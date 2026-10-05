@@ -1,0 +1,139 @@
+{
+ "loop": "whyknot-launch",
+ "finish_line": "A status pass exists in docs/roadmap/STATUS.md with a resume-here block: each of the 14 features in docs/roadmap/README.md has a verdict (built, partly built, spec only, parked) with a file:line from the code; every launch-critical flow (submit, claim, pricing and checkout CTAs, sponsor booking, newsletter, loop/waitlist) has a passing test or a NOT RUN with the reason; backend typecheck, lint and tests, frontend typecheck, lint and build and admin typecheck and lint ran green on the box. Launch is 2026-10-09; the deploy is Jay's typed line and is not a unit.",
+ "units": [
+  {
+   "id": "L00",
+   "title": "Create docs/roadmap/STATUS.md: a resume-here block plus a per-feature truth table for the 14 features, verdict and file:line from the code (all 14 read spec or parked while the backend already has routes for submit, claim, sponsor, slots, newsletter, payments, screener)",
+   "status": "todo",
+   "priority": 1,
+   "source": "AGENTS.md:116-117; docs/roadmap/README.md:29-42",
+   "notes": "The status column is stale, so read the code, not the column.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L01",
+   "title": "Gates on the box: backend typecheck, lint, bun test; frontend typecheck, lint, build; admin typecheck, lint. Record the real verdict lines. Check first whether backend tests need Mongo or env that never reaches the box (env files are not synced); if so that check is NOT RUN with the reason",
+   "status": "todo",
+   "priority": 2,
+   "source": "AGENTS.md:70-75; scripts/mini-sync.sh:1-20",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L02",
+   "title": "Pricing and sponsor CTAs: confirm none still point at #waitlist and each reaches a real checkout or order route (frontend pricing/sponsor pages versus backend payments and sponsor routes)",
+   "status": "todo",
+   "priority": 3,
+   "source": "docs/roadmap/phases/P1-revenue-loops.md:21; docs/roadmap/features/sponsored-slots.md:15-16",
+   "notes": "Money path: read and test only, test mode, no live keys.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L03",
+   "title": "Submit to review to launch flow: trace frontend/src/pages/submit, backend/src/routes/submit.ts and utils/submit.ts; confirm backend/src/tests/submit.test.ts covers it or record the gap",
+   "status": "todo",
+   "priority": 4,
+   "source": "docs/roadmap/phases/P1-revenue-loops.md:19",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L04",
+   "title": "Maker claim flow (DNS plus email plus manual review, no third parties): trace claim.ts and verify-checks.ts against the claim test",
+   "status": "todo",
+   "priority": 5,
+   "source": "docs/roadmap/features/maker-claim.md; backend/src/tests/claim.test.ts",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L05",
+   "title": "Sponsored slot bookable, labelled, measured: trace slots.ts and sponsor.ts (availability, order, metrics) against the acceptance list; record what is missing",
+   "status": "todo",
+   "priority": 5,
+   "source": "docs/roadmap/phases/P1-revenue-loops.md:18; docs/roadmap/features/sponsored-slots.md:33-35",
+   "notes": "Booking with a live payment is gate 7: test mode only.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L06",
+   "title": "Newsletter 5-3-1: trace routes/newsletter.ts, jobs/send-newsletter.ts and templates/newsletter-531.ts; confirm a send needs no code edit and archive pages exist",
+   "status": "todo",
+   "priority": 6,
+   "source": "docs/roadmap/phases/P1-revenue-loops.md:20; backend/src/tests/newsletter.test.ts",
+   "notes": "Sending real mail is outward (gate 10): dry run only.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L07",
+   "title": "Loop (waitlist) split: users see 'loop', API routes, admin and database keep 'waitlist'. Sweep every surface for a leak in either direction and for 'Alpha Community' used as a product tier",
+   "status": "todo",
+   "priority": 7,
+   "source": "docs/roadmap/DECISIONS.md:8-9; AGENTS.md:37-42",
+   "notes": "Wording fixes are copy: record, do not change.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L08",
+   "title": "Payment checkout: list exactly what ran and what is NOT RUN. The 2026-09-09 log shows browser checkout, create-order, status and webhook paths blocked (need Mongo on the deployed backend); that stays NOT RUN until Jay deploys",
+   "status": "todo",
+   "priority": 3,
+   "source": "docs/roadmap/payments-local-test-2026-09-09.md:29-36",
+   "notes": "Deploy is gate 8 and Jay's typed line.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L09",
+   "title": "Hit-every-surface sweep of the launch pages (home, discover, launches, sites, pricing, submit, sponsor, claim, newsletter, verify): light and dark, every state, reduced motion, no-WebGL fallback. Findings only; taste fixes are gate 12",
+   "status": "todo",
+   "priority": 8,
+   "source": "AGENTS.md:56-66",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L10",
+   "title": "Screener pages (frontend/src/pages/screener/*, styles/components/screener.css) are deleted in the baseline while backend/src/routes/screener.ts and tests/screener.test.ts remain. Record the truth in STATUS.md and ask Jay whether the deletion is intended",
+   "status": "todo",
+   "priority": 2,
+   "source": "git status of the baseline (D rows); backend/src/routes/screener.ts",
+   "notes": "Question for Jay (gate 12 scope); the loop continues with other units.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "L11",
+   "title": "Deploy-readiness pack for Jay: Render env var names, scripts/check-deployment.mjs read (not run against production), the deploy checklist from the payments log. Pack only; the deploy is Jay's line and never a unit",
+   "status": "todo",
+   "priority": 9,
+   "source": "docs/roadmap/payments-local-test-2026-09-09.md:38-43; AGENTS.md:46-47",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  }
+ ],
+ "questions": []
+}
