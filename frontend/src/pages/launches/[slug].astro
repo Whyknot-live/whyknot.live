@@ -1,5 +1,5 @@
 ---
-/* /launches/[slug] — one launch: story, maker, Screener evidence, backing,
+/* /launches/[slug] — one launch: story, maker, audit evidence, backing,
    discussion. Comments open with community accounts; until then the thread
    states its state honestly instead of faking activity. */
 import Layout from '../../layouts/Layout.astro';
@@ -79,7 +79,7 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
 
             {site ? (
                 <section aria-labelledby="launch-evidence" style="margin-top: var(--space-8)">
-                    <h2 id="launch-evidence">Screener evidence</h2>
+                    <h2 id="launch-evidence">Audit evidence</h2>
                     <div class="card">
                         <div class="card-meta-row">
                             <ScoreRing score={site.score} label="WhyKnot" size="sm" />
@@ -87,13 +87,13 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
                             <a class="btn btn-ghost" href={`/sites/${site.slug}`}>Full profile</a>
                         </div>
                         <p class="card-tagline" style="margin-top: var(--space-3)">
-                            Screened {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the profile.
+                            Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the profile.
                         </p>
                     </div>
                 </section>
             ) : (
                 <section aria-labelledby="launch-evidence" style="margin-top: var(--space-8)">
-                    <h2 id="launch-evidence">Screener evidence</h2>
+                    <h2 id="launch-evidence">Audit evidence</h2>
                     <p class="card-tagline">Evidence attaches during editorial review. This launch is still in the queue.</p>
                 </section>
             )}

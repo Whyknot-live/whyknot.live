@@ -299,16 +299,15 @@ import SlotPicker from './SlotPicker.astro';
             showStepError(3, 'Submissions are temporarily unavailable. Please try again later.');
             return;
         }
-        const slot = form.querySelector('input[name="slotDate"]:checked');
+        // Note: the free queue date is auto-assigned server-side to the next
+        // free day — the picker above (SlotPicker, role=radiogroup) shows live
+        // queue depth and is informational only. Paid skip (see /pricing) is
+        // the only way to choose an exact day in P1.
         const topics = (topicsInput?.value ?? '')
             .split(',')
             .map((t) => t.trim())
             .filter(Boolean)
             .slice(0, 5);
-        // Note: the free queue date is auto-assigned server-side to the next
-        // free day — the picker above shows live queue depth. Paid skip
-        // (see /pricing) is the only way to choose an exact day in P1.
-        void slot;
         const payload = {
             url: urlInput?.value.trim() ?? '',
             name: nameInput?.value.trim() ?? '',
