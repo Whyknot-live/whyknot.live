@@ -1,0 +1,84 @@
+{
+ "loop": "whyknot-honesty",
+ "finish_line": "Sponsored is always labeled, neutral in colour and has zero input into ranking, and features without a backend render real empty states and never fake data: each rule is enforced by a test that goes red on a planted violation. Metrics from the sponsored-slots spec hold: label coverage 100 percent, rank-input fields containing sponsored = 0 (tested).",
+ "units": [
+  {
+   "id": "H01",
+   "title": "Enumerate every ranking or ordering input (frontend/src/lib/content.ts sort sites at :34, :41 and launchVelocity :76; frontend/src/lib/launch-events.ts; backend/src/utils/launch-events.ts) into docs/roadmap/status/ranking-inputs.md with file:line",
+   "status": "todo",
+   "priority": 1,
+   "source": "docs/roadmap/features/sponsored-slots.md:29-31; frontend/src/lib/content.ts:76",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H02",
+   "title": "Test: no sponsored field reaches any ranking or ordering function (sponsored flag, sponsoredUntil, boost slots). Negative control: a fixture that adds a sponsored term to velocity turns it red",
+   "status": "todo",
+   "priority": 2,
+   "source": "docs/roadmap/CONSTRAINTS.md:17-22; frontend/src/content.config.ts:45-46",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H03",
+   "title": "Test: label coverage is 100 percent: every sponsored launch card, detail page and newsletter entry renders the SponsoredTag (LaunchCard.astro:36 forces Sponsored over merit badges; newsletter-531.ts carries a sponsored flag). Negative control: an unlabeled sponsored entry fails",
+   "status": "todo",
+   "priority": 3,
+   "source": "docs/roadmap/features/sponsored-slots.md:11-13,30",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H04",
+   "title": "Test: sponsored styling stays neutral: .sponsored-tag in primitives.css (:231, :243) uses neutral tokens and never merit colours. Negative control: a merit colour planted in the rule fails",
+   "status": "todo",
+   "priority": 4,
+   "source": "docs/roadmap/CONSTRAINTS.md:18-19; AGENTS.md:52; frontend/src/styles/components/primitives.css:231",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H05",
+   "title": "Honest numbers: scan frontend/src/pages and components for hard-coded counts, percentages or ratings rendered as real data, and for placeholder names; every numeric claim needs a SourceLine or is removed. Test where mechanical, finding list otherwise",
+   "status": "todo",
+   "priority": 5,
+   "source": "AGENTS.md:26; docs/roadmap/phases/P0-foundation.md:24",
+   "notes": "Replacing copy is taste: record, do not rewrite.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H06",
+   "title": "Honest empty states: features whose backend does not exist (reviews, watchlists) render a real empty state, never fake data. Test the shells (ReviewCard, WatchButton, StatTile) render no fabricated value with empty input",
+   "status": "todo",
+   "priority": 6,
+   "source": "DESIGN.md:25; AGENTS.md:26",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "H07",
+   "title": "Honest errors: backend routes return generic client errors ({ error: 'server_error' }) and never echo exception text. Test over backend/src/routes/*.ts with a forced throw",
+   "status": "todo",
+   "priority": 7,
+   "source": "AGENTS.md:82-84",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  }
+ ],
+ "questions": []
+}
