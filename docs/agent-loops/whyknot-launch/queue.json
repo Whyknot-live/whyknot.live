@@ -11,7 +11,15 @@
    "notes": "The status column is stale, so read the code, not the column.",
    "contract": null,
    "builds": 0,
-   "history": []
+   "history": [
+    {
+     "ts": "2026-10-06T01:53:46+0530",
+     "run": "plan",
+     "outcome": "no-record",
+     "note": "run ended without recording (past the 3 hour ceiling)"
+    }
+   ],
+   "stalls": 1
   },
   {
    "id": "L01",
@@ -22,7 +30,15 @@
    "notes": "",
    "contract": null,
    "builds": 0,
-   "history": []
+   "history": [
+    {
+     "ts": "2026-10-06T01:53:46+0530",
+     "run": "plan",
+     "outcome": "no-record",
+     "note": "run ended without recording (past the 3 hour ceiling)"
+    }
+   ],
+   "stalls": 1
   },
   {
    "id": "L02",
@@ -129,6 +145,55 @@
    "status": "todo",
    "priority": 9,
    "source": "docs/roadmap/payments-local-test-2026-09-09.md:38-43; AGENTS.md:46-47",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "K01",
+   "title": "Sponsor slot orders are never marked paid: nothing in backend/src sets slot_orders.status to paid (only insert 'created' at routes/sponsor.ts:176; reads of 'paid' at :94, :143, :211), so booked slots never show taken (double booking) and sponsor metrics stay empty. Money path: plan the fix, ask Jay (gate 7) before any payment-state change.",
+   "status": "todo",
+   "priority": 1,
+   "source": "routes/sponsor.ts:94,143,176,211",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": [
+    {
+     "ts": "2026-10-06T01:53:46+0530",
+     "run": "plan",
+     "outcome": "no-record",
+     "note": "run ended without recording (past the 3 hour ceiling)"
+    }
+   ],
+   "stalls": 1
+  },
+  {
+   "id": "K02",
+   "title": "PATCH /submissions/:slug has no auth (routes/submit.ts:36-38 TODO(P1)): anyone can edit any listing. Plan the lock-down to the owning maker; maker-auth scope is Jay's (gate 12).",
+   "status": "todo",
+   "priority": 2,
+   "source": "routes/submit.ts:36-38",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": [
+    {
+     "ts": "2026-10-06T01:53:46+0530",
+     "run": "plan",
+     "outcome": "no-record",
+     "note": "run ended without recording (past the 3 hour ceiling)"
+    }
+   ],
+   "stalls": 1
+  },
+  {
+   "id": "K03",
+   "title": "Payments webhook accepts unsigned events when RAZORPAY_WEBHOOK_SECRET is unset (routes/payments.ts:239-246, warn only). Make it fail closed outside development, with a test; never read env files. Money path: ask Jay (gate 7) before merging.",
+   "status": "todo",
+   "priority": 3,
+   "source": "routes/payments.ts:239-246",
    "notes": "",
    "contract": null,
    "builds": 0,
