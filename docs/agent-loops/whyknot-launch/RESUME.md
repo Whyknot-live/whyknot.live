@@ -4,14 +4,18 @@ Seeded 2026-10-05T17:19:33+0530 by loopctl from the old campaign books (seed tex
 report under the end-of-run rule; nothing of substance lost - the seed only said "no run yet").
 
 ## Run 2026-10-05 22:29 -> 2026-10-06 (role think, ACTION PLAN): units K01, K02, L00, L01 all PLANNED
-- Four contracts written and recorded via loopctl --contract: /tmp/K01.json, /tmp/K02.json,
-  /tmp/L00.json, /tmp/L01.json (persisted into queue.json by the record command).
+- Four contracts written; loopctl record was refused (the ceiling reclaimed the run lock - see the
+  Closeout at the end): durable copies live at
+  docs/agent-loops/whyknot-launch/contracts/{K01,K02,L00,L01}.json - the next run records with
+  --contract pointing THERE, not at /tmp (scratch prunes in 24h).
 - Research leads copied into the books: docs/agent-loops/whyknot-launch/research/l00-truth-table.md
   and research/k01-k02-money-and-auth.md (leads only - every citation is re-read at build time).
 - No project code or docs changed this run; no build on the Mac; no env file read or touched;
-  no deploy, no DB write, no outward mail. Loop records: the engine also logged a no-record entry at
-  01:53 (3-hour ceiling) while review waves were still running - this run's real records follow it.
-- Gate questions posted (loopctl ask): 4 total - L01/gate 9 (box env-star leftovers),
+  no deploy, no DB write, no outward mail. The engine logged a no-record entry on all four units at
+  01:53 (3-hour ceiling) and the ceiling also reclaimed the run lock, so record and ask were
+  refused - see the Closeout.
+- Gate questions drafted (loopctl ask refused by the reclaimed lock; they reach Jay in this run's
+  final report and the next run must re-ask them): 4 total - L01/gate 9 (box env-star leftovers),
   L01/gate 11+12 (two baseline gate fixes), K01/gate 7 (sponsor paid approach),
   K02/gate 12 (edit-endpoint lock-down).
 
@@ -56,7 +60,7 @@ report under the end-of-run rule; nothing of substance lost - the seed only said
 ## Reviews per unit (risk -> required passes)
 - K01 (money): 4 helper rounds, all fail, 19 findings fixed cumulatively; round-5 delta child died on
   HTTP 429 model concurrency (3 attempts) so the delta pass is IN-SESSION by the planner (labelled,
-  weaker than independent eyes) - review array now ends with two in-session passes.
+  weaker than independent eyes) - review array ends with two in-session passes.
 - K02 (security): fail, fail, fail -> round 4 PASS (15 prior fixes quote-confirmed, all five checks
   executed on the box, every planned literal probed).
 - L00 (small): rounds 1-2 substantive (12 findings, all fixed, own probe matrices); rounds 3-4
@@ -65,12 +69,14 @@ report under the end-of-run rule; nothing of substance lost - the seed only said
 - L01 (small): fail -> pass -> pass (probe matrix both times, both run paths traced).
 
 ## NOT done this run
+- No planned records and no queue questions landed (lock reclaimed - see Closeout); units remain
+  todo with contract: null in queue.json.
 - All eight box gates are NOT RUN (blocked by the env-file YES-PROBLEM). L01's build writes
   docs/roadmap/status/gates.md with the eight NOT RUN rows either way, then re-runs when unblocked.
 - docs/roadmap/STATUS.md not created - that is L00's build, contract ready.
 - K01 and K02 builds wait on their gate answers (7 and 12) and on the baseline gate fixes.
 
-## Questions waiting on Jay (4)
+## Questions waiting on Jay (4, drafted; re-ask via loopctl next run)
 1. gate 9 / L01: clear the leftover env-star template files on the box (recommended) or amend
    mini-sync's verification - otherwise every gate stays NOT RUN and the finish line cannot be met.
 2. gate 11+12 / L01: approve the two baseline fixes - screener test import to node:test like the
@@ -97,5 +103,28 @@ report under the end-of-run rule; nothing of substance lost - the seed only said
 2. K01 build follows its contract order exactly: write failing tests -> sync -> record the red on the
    box -> implement reconcileSelf -> run checks -> record the build commit hash here for verify's
    git show --stat.
-3. Verify reads: contracts in queue.json (recorded from the four /tmp files), the research/ files,
-   and this page. The engine's 01:53 no-record entry is a ceiling artefact, not a planning failure.
+3. Verify reads: contracts in contracts/, the research/ files, and this page. First action of the
+   next run: re-ask the four questions above (queue.json questions is empty).
+
+## Closeout of this run (appended after the end-run commands ran - the real outcomes)
+- The gate handed this run at 22:29 with a 3-hour ceiling (loopctl LOCK_CEILING_S = 10800). At
+  01:53 the ceiling reclaimed the run lock and wrote the no-record history entries on all four units.
+  This run was still inside its review waves and finished around 11:00, so the mandated end-run
+  sequence hit a lock that no longer existed.
+- Exact refusals captured: ask -> "refusing: ask only about a unit this run was handed" (all four
+  questions; the unit ids were correct - the lock itself is gone), record -> "refusing: no gate
+  handed this loop a run (no lock). Only the run the gate started may record." Re-running the gate
+  to regain a lock would forge a new run identity after the engine ended this one, so it was NOT
+  done (OWNER rule 15: never route around a block).
+- What still landed, verified: contracts copied to docs/agent-loops/whyknot-launch/contracts/
+  before /tmp pruning; research leads and this page in the books; commit b21af28 on
+  agent/whyknot-launch (a second commit carries this closeout); loop lock released (unlink of a
+  missing file); mini-slot release printed "not held by whyknot-launch" - the slot had already gone
+  stale (SLOT_STALE_S is 40 minutes, the run took hours) and was reclaimed, so no slot is held now.
+  Caveat for honesty: a review child re-ran mini-sync and the gate chain on the box during that
+  lapsed window; any other loop whose verdicts came out of that window should be re-run after its
+  own fresh sync.
+- What the next run inherits: four todo units, empty questions, contract: null, contracts and leads
+  on disk, all findings and the four gate questions on this page. Outcomes recorded this run can
+  only be 'no-record' plus whatever the next gate hands - the planning work itself is complete and
+  ready to record the moment a gate reopens the run.
