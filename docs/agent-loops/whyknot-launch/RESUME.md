@@ -128,3 +128,28 @@ report under the end-of-run rule; nothing of substance lost - the seed only said
   on disk, all findings and the four gate questions on this page. Outcomes recorded this run can
   only be 'no-record' plus whatever the next gate hands - the planning work itself is complete and
   ready to record the moment a gate reopens the run.
+
+## Loop Brain diagnosis 2026-10-11 (unparked all 9 parked units; root cause named)
+- ROOT CAUSE of the parks: all 9 parked units (L00,L01,L02,L03,L08,L10,K01,K02,K03) were parked by
+  the ENGINE's automatic "stuck after 3 attempts" gate (queue.json questions q1-q9, gate "5 (stuck
+  after 3 attempts)"), NOT by a Jay judgment call. Their history shows the stalls were engine-side
+  no-records ("run ended without recording", provider-fault, and the 2026-10-06 stalls-reset entry
+  that explicitly says "caused by engine defects (3 h lock ceiling on live runs; gateway restart),
+  not by this unit's work"). The work itself never advanced far enough to be judged. This is an
+  engine/communication stall, not a judgment park, so the deterministic brain's blanket "never unpark
+  on its own" would have left the lane dead forever - the LLM brain researched the evidence and
+  unblocked it via simplegate.py brain-action unpark whyknot-launch (ledger id b26acc27, tombstoned
+  and reversible).
+- ACTION TAKEN: all 9 units flipped parked->todo in the books queue (docs/agent-loops/whyknot-launch/
+  queue.json now 15 todo / 0 parked). The queue.json under ~/.hermes/loops/state/ is a STALE SNAPSHOT
+  and still shows the old 9 parked - do NOT read it as truth; the books queue is the source of truth
+  (simplegate.py:93 queue_path -> books(cfg,loop)/queue.json).
+- STILL BLOCKING (unchanged, Jay's calls): the 9 questions q1-q9 remain OPEN. Unparking re-enables
+  the lane to run; it does NOT answer the questions. But NOTE: these q1-q9 are engine-stall questions
+  ("keep parked / retry with this hint") - the REAL judgment gates this lane waits on are the FOUR
+  substantive questions on this page above (L01/gate 9 env-star files, L01/gate 11+12 baseline fixes,
+  K01/gate 7 sponsor paid-transition, K02/gate 12 edit-endpoint lock-down). Those four, not q1-q9,
+  are what unblock the actual build work.
+- BIGGER FACT: every whyknot-launch cron stage (research/plan/review/build, plus notify/digest) is
+  PAUSED since 2026-10-08 15:53 IST (hermes cron list). Unparking the queue changes nothing until
+  those jobs are resumed - that resume is Jay's operator call, reported not acted on.
