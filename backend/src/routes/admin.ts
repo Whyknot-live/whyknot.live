@@ -142,7 +142,7 @@ async function verifyAdminToken(c: any, next: any) {
   const env = validateEnv()
 
   try {
-    const payload = await verify(token, env.ADMIN_JWT_SECRET)
+    const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
 
     // Validate expiration explicitly
     if (payload.exp && payload.exp * 1000 < Date.now()) {
@@ -336,7 +336,7 @@ router.get('/admin/check', async (c) => {
   const env = validateEnv()
 
   try {
-    const payload = await verify(token, env.ADMIN_JWT_SECRET)
+    const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
 
     // Validate expiration
     if (payload.exp && payload.exp * 1000 < Date.now()) {

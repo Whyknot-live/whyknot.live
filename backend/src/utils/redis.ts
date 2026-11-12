@@ -1,11 +1,16 @@
-import { createClient, RedisClientType } from 'redis'
+import { createClient, RedisClientType, type RedisModules } from 'redis'
 import { setTimeout as delay } from 'node:timers/promises'
 import { redisLogger } from './logger'
 
-let redisClient: RedisClientType | null = null
+// The client is pinned to RESP2 (see RESP: 2 below), but the bare
+// RedisClientType defaults its RESP parameter to 3, so spell the pinned
+// type exactly: modules/functions/scripts/type-mapping as inferred.
+type PinnedRedisClient = RedisClientType<RedisModules, {}, {}, 2, {}>
+
+let redisClient: PinnedRedisClient | null = null
 let isConnecting = false
 
-export async function connectRedis(url?: string): Promise<RedisClientType> {
+export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
   if (redisClient?.isOpen) {
     redisLogger.debug('Using existing Redis connection')
     return redisClient
@@ -84,7 +89,7 @@ export async function connectRedis(url?: string): Promise<RedisClientType> {
   }
 }
 
-export function getRedisClient(): RedisClientType {
+export function getRedisClient(): PinnedRedisClient {
   if (!redisClient || !redisClient.isOpen) {
     throw new Error('Redis client is not connected. Call connectRedis() first.')
   }
