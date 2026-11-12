@@ -34,7 +34,6 @@
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
-    "@types/redis": "^4.0.11",
     "oxlint": "^1.93.0",
     "oxlint-tsgolint": "^7.0.2006",
     "tsx": "^4.23.15",
@@ -42,16 +41,6 @@
   },
   "overrides": {
     "follow-redirects": "^1.16.3",
-    "fast-xml-parser": "^5.12.0",
-    "ip-address": "^10.7.6",
-    "uuid": "^13.0.2",
-    "nanoid": "^5.1.16",
-    "postcss": "^8.5.32",
-    "js-yaml": "^4.3.2",
-    "defu": "^6.1.7",
-    "lodash": "^4.18.1",
-    "braces": "^3.0.3",
-    "fast-uri": "^4.2.3",
-    "yaml": "^2.9.1"
+    "ip-address": "^10.7.6"
   }
 }

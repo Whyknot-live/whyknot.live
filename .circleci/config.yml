@@ -1,6 +1,6 @@
 version: 2.1
 
-# Bun-first executors (Node 24 LTS inside via bun; TS 7 native, oxlint)
+# Bun-first executors (Node 26 inside via bun; TS 7 native, oxlint)
 executors:
   bun-executor:
     docker:
