@@ -34,7 +34,7 @@ export async function verifyMakerSession(
     try {
         // The audience is checked by the verifier itself: a token minted for
         // another audience (the admin cookie, for one) is rejected here.
-        const payload = await verify(token, secret, { aud: MAKER_SESSION_AUDIENCE })
+        const payload = await verify(token, secret, { alg: 'HS256', aud: MAKER_SESSION_AUDIENCE })
         const slug = typeof payload.slug === 'string' ? payload.slug : ''
         const makerHandle = typeof payload.makerHandle === 'string' ? payload.makerHandle : ''
         if (!slug || !makerHandle) return null

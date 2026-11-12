@@ -580,7 +580,7 @@ router.get('/sponsor/metrics', async (c) => {
     }
     const env = validateEnv()
     try {
-        const payload = await verify(token, env.ADMIN_JWT_SECRET)
+        const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
         if (payload.sub !== 'admin') {
             return c.json({ error: 'unauthorized' }, 401)
         }
