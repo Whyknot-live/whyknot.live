@@ -4,7 +4,7 @@ version: 2.1
 executors:
   bun-executor:
     docker:
-      - image: oven/bun:1.3.14
+      - image: oven/bun:1.4.4
     working_directory: ~/project
 
 # Define reusable commands

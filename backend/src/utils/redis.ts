@@ -41,6 +41,9 @@ export async function connectRedis(url?: string): Promise<RedisClientType> {
     // - Use minimal connections and aggressive timeouts
     redisClient = createClient({
       url: redisUrl,
+      // redis 6 defaults to RESP3; pin RESP2 to preserve v5 reply shapes
+      // (migration guide sanctions this while migrating; RESP3 needs server verification).
+      RESP: 2,
       socket: {
         connectTimeout: 5000, // Faster timeout for free tier
         reconnectStrategy: (retries: number) => {
