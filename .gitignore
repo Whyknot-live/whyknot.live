@@ -4,7 +4,7 @@ jspm_packages/
 bower_components/
 
 # === PACKAGE MANAGER FILES ===
-# Lock files (keep these ignored to rely on fresh installs)
+# Bun lockfiles are versioned for reproducible frozen installs.
 package-lock.json
 **/package-lock.json
 # yarn.lock
@@ -151,7 +151,6 @@ build/Release
 
 # === PROJECT SPECIFIC ===
 agent.md
-frontend/bun.lock
 whyknot-backend
 backend/whyknot-backend
 *.map
