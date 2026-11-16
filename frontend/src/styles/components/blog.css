@@ -99,17 +99,17 @@
 }
 
 .share-btn.twitter { 
-  background: #1da1f2; 
+  background: var(--color-blue-600); 
   color: white; 
 }
 
 .share-btn.linkedin { 
-  background: #0077b5; 
+  background: var(--color-blue-600); 
   color: white; 
 }
 
 .share-btn.facebook { 
-  background: #1877f2; 
+  background: var(--color-blue-600); 
   color: white; 
 }
 
@@ -260,32 +260,32 @@
 
 /* Category-specific styles */
 .productivity .reading-category { 
-  background: #10b981; 
+  background: var(--color-blue-600); 
   color: white;
 }
 
 .ai-ml .reading-category { 
-  background: #8b5cf6; 
+  background: var(--color-blue-600); 
   color: white;
 }
 
 .design .reading-category { 
-  background: #f59e0b; 
+  background: var(--color-blue-600); 
   color: white;
 }
 
 .development .reading-category { 
-  background: #3b82f6; 
+  background: var(--color-blue-600); 
   color: white;
 }
 
 .security .reading-category { 
-  background: #ef4444; 
+  background: var(--color-blue-600); 
   color: white;
 }
 
 .business .reading-category { 
-  background: #06b6d4; 
+  background: var(--color-blue-600); 
   color: white;
 }
 

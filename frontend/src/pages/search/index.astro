@@ -17,7 +17,7 @@ const emptyNote = knotPun('search-empty');
 <Layout title={title} description={description} noindex constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Search' }]} />
-        <SectionHeader eyebrow="Search" title="Search the library" description={description} />
+        <SectionHeader level={1} eyebrow="Search" title="Search the library" description={description} />
         <form class="filter-bar" role="search" data-search-form>
             <label class="filter-label" for="site-search">Query</label>
             <input

@@ -1,4 +1,5 @@
 import { getCollection } from 'astro:content';
+import { domainClaimState } from '../../../lib/content';
 
 export async function getStaticPaths() {
     const sites = await getCollection('sites');
@@ -15,7 +16,7 @@ export async function GET({ params }: { params: { slug: string } }) {
     if (!entry) {
         return new Response('Not found', { status: 404 });
     }
-    const site = { slug: entry.id, ...entry.data };
+    const site = { slug: entry.id, ...entry.data, ...domainClaimState(entry.data) };
     const published = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
     const body = [
         `# ${site.name}`,

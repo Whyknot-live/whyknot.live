@@ -15,7 +15,16 @@ const siteSchema = z.object({
   accessibility: z.number().int().min(0).max(100).nullish(),
   seo: z.number().int().min(0).max(100).nullish(),
   bestPractices: z.number().int().min(0).max(100).nullish(),
-  verified: z.boolean().default(false),
+  // A verified badge is never a hand-set flag. It is derived from an approved
+  // domain claim whose host matches the site URL (see domainClaimState).
+  // The method mirrors the backend claim checks (backend/src/utils/verify-checks.ts).
+  domainClaim: z
+    .object({
+      domain: z.string().trim().min(1),
+      method: z.enum(['dns', 'file', 'meta']),
+      approvedAt: z.coerce.date(),
+    })
+    .optional(),
   // Discovery facets (P0 taxonomy; all optional until editorial fills them)
   intent: z.string().optional(),
   industry: z.string().optional(),
@@ -69,7 +78,6 @@ const makerSchema = z.object({
     twitter: z.string().url().optional(),
     github: z.string().url().optional(),
   }).default({}),
-  verified: z.boolean().default(false),
   joinedAt: z.coerce.date(),
   // P1 maker-claim (C4: no new badge states — claim marking is separate copy, not a badge)
   claimStatus: z.enum(['unclaimed', 'pending', 'claimed']).default('unclaimed'),
@@ -77,7 +85,7 @@ const makerSchema = z.object({
   editorMaintained: z.boolean().default(true),
 });
 
-const topicSchema = z.object({ name: z.string(), description: z.string(), count: z.number().int().nonnegative() });
+const topicSchema = z.object({ name: z.string(), description: z.string() });
 const collectionSchema = z.object({ name: z.string(), description: z.string(), count: z.number().int().nonnegative(), siteSlugs: z.array(z.string()).default([]) });
 
 export const collections = {

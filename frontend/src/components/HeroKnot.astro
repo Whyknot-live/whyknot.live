@@ -35,10 +35,13 @@ const {
 } = Astro.props;
 
 const egg = pun ?? knotPun(punSeed);
+/* The framed stage is the hero's alone. Compact knots (empty states, cards)
+   render as the bare mark so they never inherit hero geometry. */
+const shellClass = size === "hero" ? "hero-knot knot" : "knot";
 ---
 
 <figure
-    class="hero-knot knot"
+    class={shellClass}
     data-knot
     data-size={size}
     data-tone={tone}
@@ -93,7 +96,7 @@ const egg = pun ?? knotPun(punSeed);
             if (egg instanceof HTMLElement && pulls >= 3) {
                 egg.hidden = false;
                 mount.setAttribute("data-untangled", "true");
-                console.log('%cYou pulled the thread three times. The knot yields.', 'color: #20c5b5; font-family: monospace;');
+                console.info('You pulled the thread three times. The knot yields.');
                 const win = window as unknown as { WhyKnotToast?: { show: (msg: string, tone?: string) => void } };
                 win.WhyKnotToast?.show('The knot yields. A hidden thread untangled.', 'success');
             }

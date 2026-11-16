@@ -8,7 +8,7 @@ const plan = Astro.url.searchParams.get('plan') ?? 'Verified';
 <Layout title="Payment successful | WhyKnot" description="Your WhyKnot payment succeeded. Receipt sent by email.">
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Success' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Payment successful"
             title="You're in."
             description={`Plan: ${plan}. Receipt sent by email with GST invoice. Entitlement is active. Claim your profile or submit your launch.`}

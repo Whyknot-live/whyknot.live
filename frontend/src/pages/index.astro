@@ -13,6 +13,8 @@ import SourceLine from "../components/SourceLine.astro";
 import HeroConstellation from "../components/HeroConstellation.astro";
 import Icon from "../components/Icon.astro";
 import SectionEggs from "../components/SectionEggs.astro";
+import EmptyState from "../components/EmptyState.astro";
+import EmptyLibrary from "../components/EmptyLibrary.astro";
 import { SpotlightCard } from "../components/react/SpotlightCard";
 import { CountUp } from "../components/react/CountUp";
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent } from "../lib/content";
@@ -50,6 +52,7 @@ const ticker = stackTerms(sites).slice(0, 14);
 const avg = sites.length > 0 ? sites.reduce((sum, site) => sum + site.score, 0) / sites.length : 0;
 const categoryCount = facetTerms(sites, "category").length;
 const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
+const hasLibrary = sites.length > 0;
 ---
 
 <Layout title={title} description={description} schema={schema} transparentNav={true}>
@@ -89,41 +92,46 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
         </div>
     </section>
 
-    <!-- Proof strip: confident metrics, hairline grid -->
-    <div class="container prism-proof-container">
-        <div class="prism-proof" aria-label="Library coverage">
-            <div class="prism-proof-inner" data-reveal>
-                <div class="proof-cell">
-                    <span class="proof-tag">01 // ARCHIVE</span>
-                    <span class="proof-num">{sites.length}</span>
-                    <span class="proof-label">sites curated</span>
-                </div>
-                <div class="proof-cell">
-                    <span class="proof-tag">02 // BASELINE</span>
-                    <span class="proof-num">{avg.toFixed(1)}</span>
-                    <span class="proof-label">avg WhyKnot score</span>
-                </div>
-                <div class="proof-cell">
-                    <span class="proof-tag">03 // TAXONOMY</span>
-                    <span class="proof-num">{categoryCount}</span>
-                    <span class="proof-label">categories</span>
-                </div>
-                <div class="proof-cell">
-                    <span class="proof-tag">04 // THREADS</span>
-                    <span class="proof-num">{collections.length}</span>
-                    <span class="proof-label">curated collections</span>
+    <!-- Proof strip: shown only when there is a library to measure. An empty
+         shelf does not get a row of zeroes dressed up as coverage. -->
+    {hasLibrary && (
+        <div class="container prism-proof-container">
+            <div class="prism-proof" aria-label="Library coverage">
+                <div class="prism-proof-inner" data-reveal>
+                    <div class="proof-cell">
+                        <span class="proof-tag">01 // ARCHIVE</span>
+                        <span class="proof-num">{sites.length}</span>
+                        <span class="proof-label">sites curated</span>
+                    </div>
+                    <div class="proof-cell">
+                        <span class="proof-tag">02 // BASELINE</span>
+                        <span class="proof-num">{avg.toFixed(1)}</span>
+                        <span class="proof-label">avg WhyKnot score</span>
+                    </div>
+                    <div class="proof-cell">
+                        <span class="proof-tag">03 // TAXONOMY</span>
+                        <span class="proof-num">{categoryCount}</span>
+                        <span class="proof-label">categories</span>
+                    </div>
+                    <div class="proof-cell">
+                        <span class="proof-tag">04 // THREADS</span>
+                        <span class="proof-num">{collections.length}</span>
+                        <span class="proof-label">curated collections</span>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    )}
 
+    {/* The shelf is either real or honestly empty. No placeholder cards. */}
+    {hasLibrary ? (
+        <>
     <!-- Featured: one story + shortlist -->
     {feature && (
         <section aria-labelledby="gateway-featured">
             <div class="container section">
                 <div data-reveal data-view-rise>
                     <SectionHeader
-                        index="01"
                         knot
                         eyebrow="Curated"
                         title="The top shelf"
@@ -171,7 +179,6 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
         <div class="container section">
             <div data-reveal data-view-rise>
                 <SectionHeader
-                    index="02"
                     knot
                     eyebrow="Feed"
                     title="Trending right now"
@@ -186,21 +193,35 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
             </div>
         </div>
     </section>
+        </>
+    ) : (
+        <EmptyLibrary
+            heading="The library"
+            description="Every entry is audited, scored and labeled before it appears. Until the first entries pass, this shelf stays empty."
+            title="Nothing listed yet"
+            body="The first curated sites are in review. No sponsored rows, no placeholder cards."
+            actionHref="/legal/methodology"
+            actionLabel="How curation works"
+            note="the first entry sets the bar."
+            punSeed="library-empty"
+        />
+    )}
 
     <!-- Stack ticker: live technical fingerprint telemetry -->
-    <div class="marquee" aria-label="Technologies detected across the library">
-        <div class="marquee-track">
-            {ticker.map((term) => <span class="tech-badge">{term.value}</span>)}
-            {ticker.map((term) => <span class="tech-badge" aria-hidden="true">{term.value}</span>)}
+    {ticker.length > 0 && (
+        <div class="marquee" aria-label="Technologies detected across the library">
+            <div class="marquee-track">
+                {ticker.map((term) => <span class="tech-badge">{term.value}</span>)}
+                {ticker.map((term) => <span class="tech-badge" aria-hidden="true">{term.value}</span>)}
+            </div>
         </div>
-    </div>
+    )}
 
     <!-- Launches of the week: Community-voted launches from independent makers -->
     <section aria-labelledby="gateway-launches" id="launches">
         <div class="container section">
             <div data-reveal data-view-rise>
                 <SectionHeader
-                    index="03"
                     knot
                     eyebrow="Launches"
                     title="Craft over hype"
@@ -209,24 +230,37 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                     linkLabel="All launches"
                 />
             </div>
-            <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
-                {weekLaunches.map((launch) => (
-                    <LaunchCard launch={launch} />
-                ))}
-            </div>
-            <div class="cluster" style="justify-content: center; margin-top: var(--space-6)">
-                <a class="btn btn-primary" href="/launches" data-magnet="0.12">Explore All Launches <Icon name="arrow-right" size="sm" /></a>
-                <a class="btn btn-secondary" href="/submit" data-magnet="0.12">Submit Your Launch</a>
-            </div>
+            {weekLaunches.length > 0 ? (
+                <>
+                    <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
+                        {weekLaunches.map((launch) => (
+                            <LaunchCard launch={launch} />
+                        ))}
+                    </div>
+                    <div class="cluster" style="justify-content: center; margin-top: var(--space-6)">
+                        <a class="btn btn-primary" href="/launches" data-magnet="0.12">Explore all launches <Icon name="arrow-right" size="sm" /></a>
+                        <a class="btn btn-secondary" href="/submit" data-magnet="0.12">Submit a launch</a>
+                    </div>
+                </>
+            ) : (
+                <EmptyState
+                    title="No launches on the board yet"
+                    body="Launches appear here after editorial review. Makers can queue one now."
+                    actionHref="/submit"
+                    actionLabel="Submit a launch"
+                    note="the board opens with the first launch."
+                    punSeed="launches-empty-home"
+                />
+            )}
         </div>
     </section>
 
-    <!-- Collections bento -->
+    <!-- Collections bento. Hidden while there is nothing to collect. -->
+    {collections.length > 0 && (
     <section aria-labelledby="gateway-collections">
         <div class="container section">
             <div data-reveal data-view-rise>
                 <SectionHeader
-                    index="04"
                     knot
                     eyebrow="Curated"
                     title="Collections with an opinion"
@@ -249,13 +283,13 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
             </div>
         </div>
     </section>
+    )}
 
     <!-- Trust -->
     <section aria-labelledby="gateway-trust">
         <div class="container section">
             <div data-reveal data-view-rise>
                 <SectionHeader
-                    index="05"
                     knot
                     eyebrow="Honest Rules"
                     title="Trust you don't have to take on faith"
@@ -266,23 +300,21 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
             </div>
             <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
                 <div class="card spot-card">
-                    <VerifyBadge state="verified" date="2026-09-01" />
-                    <h3>DNS-verified ownership</h3>
-                    <p class="card-tagline">We confirm makers control the domain via DNS. (We don't audit their taxes—just proof of control).</p>
+                    <h3>Domain-verified ownership</h3>
+                    <p class="card-tagline">A verified badge appears only after our check confirms control of the domain. Until then, the profile reads unverified.</p>
                 </div>
                 <div class="card spot-card">
                     <h3>Every fact cited</h3>
                     <div class="cluster">
-                        <SourceLine source="detected" timestamp="2026-09-09" confidence="high" />
-                        <SourceLine source="owner" timestamp="2026-09-02" confidence="high" />
-                        <SourceLine source="editor" timestamp="2026-09-01" />
+                        <SourceLine source="detected" />
+                        <SourceLine source="owner" />
+                        <SourceLine source="editor" />
                     </div>
-                    <p class="card-tagline">Bot detections, owner claims, and editorial notes are labeled separately. If a bot found it, we say so.</p>
+                    <p class="card-tagline">Automated detections, owner claims and editorial notes are labeled separately. A detection is never presented as certainty.</p>
                 </div>
                 <div class="card spot-card">
                     <h3>Zero pay-to-win</h3>
-                    <ScoreRing score={94} label="Example" size="sm" />
-                    <p class="card-tagline">Sponsored slots are labeled with neon clarity. Paying gets an ad slot; it buys 0 points on a score.</p>
+                    <p class="card-tagline">Sponsored slots are labeled and kept out of ranking. Paying buys an ad slot and nothing else.</p>
                 </div>
             </div>
         </div>
@@ -293,14 +325,13 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
         <div class="container section">
             <div class="card spot-card" data-tone="accent" data-reveal data-view-rise>
                 <SectionHeader
-                    index="06"
                     knot
                     eyebrow="Makers"
                     title="Built something with actual craft?"
                     aside="Tired of paywalled upvote cartels? Launch clean."
                 />
                 <div class="cluster">
-                    <a class="btn btn-primary" href="/submit" data-magnet="0.12">Submit a Launch <Icon name="arrow-right" size="sm" /></a>
+                    <a class="btn btn-primary" href="/submit" data-magnet="0.12">Submit a launch <Icon name="arrow-right" size="sm" /></a>
                     <a class="btn btn-ghost" href="/discover">See the bar</a>
                 </div>
             </div>

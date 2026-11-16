@@ -7,6 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { sendClaimVerificationEmail } from '../utils/email'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -181,15 +182,14 @@ router.post('/claim/start', async (c) => {
     method: doc.method,
   })
 
-  // TODO: send owner email with the token + instructions via
-  // sendClaimVerificationEmail(ownerEmail, { makerHandle, domain, method, token })
-  // once the email.ts hook lands (see integrator patch notes).
+  const emailResult = await sendClaimVerificationEmail(doc.ownerEmail, doc)
 
   return c.json(
     {
       ok: true,
       claimId,
       token,
+      emailSent: emailResult.ok,
       method: doc.method,
       domain,
       status: 'pending' as ClaimStatus,
