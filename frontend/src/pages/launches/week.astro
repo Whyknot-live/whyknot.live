@@ -21,7 +21,7 @@ const board = launches
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
-        <SectionHeader eyebrow="Launch board" title="This week" description={description} />
+        <SectionHeader level={1} eyebrow="Launch board" title="This week" description={description} />
         <div class="tabs" role="navigation" aria-label="Launch boards">
             <a class="tab" href="/launches">Today</a>
             <a class="tab" href="/launches/week" aria-current="page">This week</a>

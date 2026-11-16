@@ -16,7 +16,7 @@ const description =
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Methodology' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Trust on the record"
             title="Methodology"
             aside="Version 1.1. When these rules change, the version number changes with them."
@@ -88,10 +88,10 @@ const description =
                 must stay in place and are rechecked; lapses move a profile to stale or expired.
             </p>
             <div class="cluster">
-                <VerifyBadge state="verified" date="2026-09-01" />
+                <VerifyBadge state="verified" />
                 <VerifyBadge state="pending" />
-                <VerifyBadge state="stale" date="2026-04-12" />
-                <VerifyBadge state="expired" date="2026-06-01" />
+                <VerifyBadge state="stale" />
+                <VerifyBadge state="expired" />
             </div>
             <p class="method-note" style="margin-top: var(--space-4)">
                 Domain verification is not revenue verification, and neither is an editorial

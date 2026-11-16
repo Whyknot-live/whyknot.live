@@ -25,7 +25,7 @@ const {
 } = Astro.props;
 ---
 
-<SectionHeader eyebrow={eyebrow} title={title} description={description} />
+<SectionHeader level={1} eyebrow={eyebrow} title={title} description={description} />
 {sites.length > 0 ? (
     <div class="card-grid" data-cols="3">
         {sites.map((site) => <SiteCard site={site} />)}

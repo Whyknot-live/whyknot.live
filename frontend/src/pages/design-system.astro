@@ -46,6 +46,7 @@ import { SplitReveal } from '../components/react/SplitReveal';
 import { SpotlightCard } from '../components/react/SpotlightCard';
 import { CountUp } from '../components/react/CountUp';
 import { getCollection } from 'astro:content';
+import { domainClaimState } from '../lib/content';
 
 const title = "Design System - WhyKnot";
 const description = "WhyKnot's comprehensive component library and design tokens";
@@ -80,7 +81,7 @@ const typeScale = [
 
 // Living inventory: every product primitive rendered with real collection data
 const showcaseSites = (await getCollection('sites'))
- .map((entry) => ({ slug: entry.id, ...entry.data }))
+ .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
  .sort((a, b) => b.score - a.score);
 const showcaseLaunches = (await getCollection('launches'))
  .map((entry) => ({ slug: entry.id, ...entry.data }))
@@ -89,7 +90,7 @@ const showcaseCollections = (await getCollection('collections'))
  .map((entry) => ({ slug: entry.id, ...entry.data }));
 --- 
 
-<Layout
+<Layout noindex
  title={title}
  description={description}
  keywords="design system, UI components, turquoise theme, web design, component library, tokens"
@@ -1066,7 +1067,7 @@ const showcaseCollections = (await getCollection('collections'))
  <ErrorState title="Verification timed out" body="The site took too long to respond. Retry the request or inspect the archive." code="AUDIT_TIMEOUT" retryHref="/discover" note="even the best knots slip." />
  </div>
  <div class="ds-mt-5">
- <Breadcrumbs trail={[{ label: 'Discover', href: '/discover' }, { label: 'Arcade Atlas' }]} />
+ <Breadcrumbs trail={[{ label: 'Discover', href: '/discover' }, { label: 'Demo Studio' }]} />
  </div>
  <div class="ds-mt-4">
  <Pagination page={2} totalPages={5} base="/discover" />
@@ -1159,7 +1160,7 @@ const showcaseCollections = (await getCollection('collections'))
  </div>
  </div>
  <div class="ds-mt-5">
- <ScreenshotViewer name="Arcade Atlas" accent="coral" />
+ <ScreenshotViewer name="Demo Studio" accent="coral" />
  </div>
 
  <h3 class="ds-mt-8">Discussion</h3>
