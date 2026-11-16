@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { timeout } from 'hono/timeout'
+import { methodNotAllowed } from 'hono/method-not-allowed'
 import { securityHeaders, rateLimitMiddleware } from './middleware/security'
 import waitlistRouter from './routes/waitlist'
 import adminRouter from './routes/admin'
@@ -20,7 +21,7 @@ import { logger, apiLogger, createRequestTimer } from './utils/logger'
 
 const env = validateEnv()
 
-const app = new Hono()
+export const app = new Hono()
 
 // Request logging middleware with timing
 app.use('*', async (c, next) => {
@@ -67,6 +68,13 @@ app.use('/api/*', cors({
     allowHeaders: ['Content-Type', 'Authorization'],
     exposeHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
     maxAge: 86400
+}))
+
+app.use('/api/*', methodNotAllowed({
+    app,
+    onMethodNotAllowed: (c, methods) => c.json({ error: 'method_not_allowed' }, 405, {
+        Allow: methods.join(', '),
+    }),
 }))
 
 // Global rate limiting for API routes
@@ -194,25 +202,27 @@ async function shutdown(signal: string) {
     }
 }
 
-process.on('SIGTERM', () => { void shutdown('SIGTERM') })
-process.on('SIGINT', () => { void shutdown('SIGINT') })
+if (import.meta.main) {
+    process.on('SIGTERM', () => { void shutdown('SIGTERM') })
+    process.on('SIGINT', () => { void shutdown('SIGINT') })
 
-// Start server
-startup().then(() => {
-    if (process.env.NODE_ENV !== 'test') {
-        logger.info('Server started', {
-            host,
-            port,
-            environment: process.env.NODE_ENV || 'development',
-            healthCheck: `http://${host}:${port}/health`
+    // Imports expose the app for request tests without starting database connections.
+    startup().then(() => {
+        if (process.env.NODE_ENV !== 'test') {
+            logger.info('Server started', {
+                host,
+                port,
+                environment: process.env.NODE_ENV || 'development',
+                healthCheck: `http://${host}:${port}/health`
+            })
+        }
+    }).catch((error) => {
+        logger.error('Failed to start server', {
+            error: error instanceof Error ? error.message : 'Unknown error'
         })
-    }
-}).catch((error) => {
-    logger.error('Failed to start server', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        process.exit(1)
     })
-    process.exit(1)
-})
+}
 
 // Export for Bun server
 export default {

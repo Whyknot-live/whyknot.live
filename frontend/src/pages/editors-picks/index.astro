@@ -16,7 +16,7 @@ const sites = (await getFlatSites()).filter((site) => site.score >= 90);
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: "Editor's picks" }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Editorial"
             title="Editor's picks"
             description={description}

@@ -6,6 +6,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
 
 const title = 'Sites | WhyKnot';
@@ -21,15 +22,26 @@ const ordered = [...sites].sort(
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sites' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="The library"
             title="Sites"
             description={description}
         />
-        <div class="card-grid" data-cols="3">
-            {ordered.map((site) => (
-                <SiteCard site={site} />
-            ))}
-        </div>
+        {ordered.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {ordered.map((site) => (
+                    <SiteCard site={site} />
+                ))}
+            </div>
+        ) : (
+            <EmptyState standard
+                title="No sites listed yet"
+                body="Every entry is audited, scored and labeled before it appears here."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                note="the catalogue begins with one good address."
+                punSeed="sites-empty"
+            />
+        )}
     </div>
 </Layout>

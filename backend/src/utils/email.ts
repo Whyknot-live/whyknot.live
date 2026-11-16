@@ -1,6 +1,8 @@
 import { Resend } from 'resend'
 import { generateWaitlistWelcomeEmail, generateWaitlistWelcomeText } from '../templates/waitlist-welcome'
 import { emailLogger } from './logger'
+import { escapeHtml } from '../templates/newsletter-531'
+import { buildExpectedValue, verificationFilePath, type ClaimMethod } from './verify-checks'
 
 /**
  * Send welcome email to new waitlist subscriber using Resend
@@ -137,6 +139,27 @@ export async function sendNewsletterEmail(args: {
         })
         return { ok: false, reason: 'error', error: err instanceof Error ? err.message : 'Unknown error' }
     }
+}
+
+/** Send a copy of the existing DNS/file/meta challenge, not an email ownership check. */
+export async function sendClaimVerificationEmail(
+    to: string,
+    claim: { makerHandle: string; domain: string; method: ClaimMethod; token: string },
+): Promise<NewsletterEmailResult> {
+    const expected = buildExpectedValue(claim.token)
+    const instruction = claim.method === 'dns'
+        ? `Add a TXT record at _whyknot.${claim.domain} with value ${expected}.`
+        : claim.method === 'file'
+            ? `Serve https://${claim.domain}${verificationFilePath(claim.token)} with contents ${expected}.`
+            : `Add <meta name="whyknot-verify" content="${claim.token}"> to the head of https://${claim.domain}/.`
+    const text = `WhyKnot domain claim for @${claim.makerHandle}\n\nDomain: ${claim.domain}\n${instruction}\n\nReturn to the claim page and select Verify now after publishing the challenge. Receiving this email does not verify ownership. A successful domain check is followed by manual review.\n\nIf this claim was not requested, ignore this email. Do not share the token.`
+    return sendNewsletterEmail({
+        to,
+        subject: 'Your WhyKnot domain verification instructions',
+        html: `<html lang="en"><body><h1>Domain verification instructions</h1><pre>${escapeHtml(text)}</pre></body></html>`,
+        text,
+        tags: [{ name: 'category', value: 'claim' }, { name: 'type', value: 'verification' }],
+    })
 }
 
 /**

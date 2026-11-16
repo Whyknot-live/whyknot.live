@@ -1,6 +1,6 @@
 ---
 /* Countdown — SSR-safe launch countdown reusing the orphan .countdown-*
-   token classes (no <style> blocks here). Server renders the initial
+   token classes (no style blocks here). Server renders the initial
    days/hrs/min/secs; a tiny inline script ticks every [data-countdown]
    on the page once per second. */
 import { countdownParts } from '../lib/launch-events';
@@ -41,8 +41,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 <script>
     (() => {
-        if (window.__whyknotCountdownInit) return;
-        window.__whyknotCountdownInit = true;
+        if (window.whyknotCountdownInit) return;
+        window.whyknotCountdownInit = true;
         const pad2 = (n) => String(n).padStart(2, '0');
         const tick = () => {
             const now = Date.now();

@@ -48,6 +48,9 @@ const showHeader = Boolean(heading ?? body);
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
 
+    // Pre-launch owner decision: no advertising requests or measurement.
+    // A future launch requires explicit approval, never a calendar-triggered switch.
+    const SPONSOR_TRACKING_ENABLED = false;
     const EVENT_PATH = '/api/sponsor/event';
     const BOOST_PATH = '/api/sponsor/boost';
 
@@ -116,6 +119,7 @@ const showHeader = Boolean(heading ?? body);
     }
 
     async function initBoostSlots() {
+        if (!SPONSOR_TRACKING_ENABLED) return;
         const pending: HTMLElement[] = [];
         document
             .querySelectorAll<HTMLElement>('[data-ad-slot]:not([data-boost-wired])')

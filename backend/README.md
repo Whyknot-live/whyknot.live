@@ -26,7 +26,7 @@ This repository contains a secure, production-ready backend for the WhyKnot wait
 
 ```bash
 cd backend
-npm install
+bun install
 ```
 
 2. **Copy environment template:**
@@ -40,7 +40,7 @@ Then edit `.env` and set `MONGODB_URI` and `MONGODB_DB` appropriately.
 3. **Run development server:**
 
 ```bash
-npm run dev
+bun run dev
 ```
 
 The server starts on `http://localhost:10000`. Health check: `GET /` returns `{ ok: true, service: "whyknot-backend" }`.
