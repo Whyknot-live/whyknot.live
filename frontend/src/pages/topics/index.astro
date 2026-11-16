@@ -19,7 +19,7 @@ const withCounts = topics.map((topic) => ({
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Topics' }]} />
-        <SectionHeader eyebrow="Browse" title="Topics" description={description} />
+        <SectionHeader level={1} eyebrow="Browse" title="Topics" description={description} />
         <div class="card-grid" data-cols="2">
             {withCounts.map((topic) => (
                 <article class="card">

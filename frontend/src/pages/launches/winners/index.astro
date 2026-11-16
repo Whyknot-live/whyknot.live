@@ -20,7 +20,7 @@ const weeks = [...winners.keys()].sort().reverse();
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Winners' }]} />
-        <SectionHeader eyebrow="Hall of fame" title="Weekly winners" description={description} />
+        <SectionHeader level={1} eyebrow="Hall of fame" title="Weekly winners" description={description} />
         <div class="tabs" role="navigation" aria-label="Launch boards">
             <a class="tab" href="/launches">Today</a>
             <a class="tab" href="/launches/week">This week</a>

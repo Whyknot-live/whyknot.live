@@ -6,7 +6,6 @@ import Layout from '../../layouts/Layout.astro';
 import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import CheckoutButton from '../../components/CheckoutButton.astro';
 
 const title = 'Pricing | WhyKnot';
 const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
@@ -76,17 +75,18 @@ const FAQS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."
             aside="Free discovery forever. Paid tiers for makers."
         />
+        <p class="method-note" id="checkout-availability">Checkout opens at launch. Plans below describe the intended offering. Paid features are not available to purchase yet.</p>
         <div class="card-grid" data-cols="2">
             {TIERS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
                     <div class="card-meta-row">
                         <h3 style="margin: 0">{tier.name}</h3>
-                        {tier.featured && <span class="badge badge-pick">Most chosen</span>}
+                        {tier.featured && <span class="badge">Ownership plan</span>}
                     </div>
                     <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
@@ -95,7 +95,7 @@ const FAQS = [
                     </ul>
                     <div class="card-foot">
                         {'plan' in tier && tier.plan ? (
-                            <CheckoutButton plan={tier.plan} label={tier.cta} />
+                            <a class="btn btn-outline" href="/newsletter#subscribe" aria-describedby="checkout-availability">Follow launch updates</a>
                         ) : (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         )}

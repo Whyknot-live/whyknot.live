@@ -14,9 +14,10 @@ export interface Props {
     knot?: boolean;
     note?: string;
     punSeed?: string;
+    standard?: boolean;
 }
 
-const { title, body, actionHref, actionLabel, glyph, knot = true, note, punSeed = title } = Astro.props;
+const { title, body, actionHref, actionLabel, glyph, knot = true, note, punSeed = title, standard = false } = Astro.props;
 ---
 
 <div class="empty-state state-card" role="status">
@@ -27,6 +28,16 @@ const { title, body, actionHref, actionLabel, glyph, knot = true, note, punSeed 
     ) : null}
     <h3>{title}</h3>
     {body && <p>{body}</p>}
+    {standard && (
+        <ul class="empty-standard" aria-label="Before a site enters the library">
+            <li>Technical screening</li>
+            <li>Editorial review</li>
+            <li>Clear source labels</li>
+        </ul>
+    )}
     {note && <p class="hand-note">{note}</p>}
-    {actionHref && actionLabel && <a class="btn" href={actionHref}>{actionLabel}</a>}
+    <div class="cluster">
+        {actionHref && actionLabel && <a class="btn" href={actionHref}>{actionLabel}</a>}
+        {standard && <a class="btn btn-ghost" href="/newsletter#subscribe">Follow the newsletter</a>}
+    </div>
 </div>

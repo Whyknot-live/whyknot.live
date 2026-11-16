@@ -6,6 +6,7 @@
 import Layout from '../layouts/Layout.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import EmptyState from '../components/EmptyState.astro';
 import { getFlatSites, getFlatLaunches } from '../lib/content';
 import {
     buildEditorsPickBadgeHtml,
@@ -84,8 +85,8 @@ if (launch) {
     })
 }
 
-const usingExample = cards.length === 0
-if (usingExample) {
+const usingExample = cards.length === 0 && Boolean(exampleSite || exampleLaunch)
+if (usingExample && exampleSite) {
     cards.push({
         id: 'score',
         title: 'Score badge',
@@ -96,10 +97,12 @@ if (usingExample) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
-            blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
+            blurb: 'Domain ownership, proven by our claim check. Trust your visitors can see.',
             snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: exampleSite.id, name: exampleSite.name }, opts)),
         })
     }
+}
+if (usingExample && exampleLaunch) {
     if (exampleLaunch) {
         if (exampleLaunch.badge === "Editor's Pick") {
             cards.push({
@@ -124,10 +127,10 @@ const contextName = site?.name ?? launch?.name ?? ''
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Badges' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Badges that travel"
             title="Put WhyKnot on your site"
-            aside="Zero JavaScript. Light and dark. Three sizes. Score and rank only — never for sale."
+            aside="Zero JavaScript. Light and dark. Three sizes. Score and rank only, never for sale."
         />
 
         {siteSlug && !site && (
@@ -151,7 +154,17 @@ const contextName = site?.name ?? launch?.name ?? ''
             </p>
         )}
         {!usingExample && contextName && (
-            <p class="badge-example-note">Badges for <strong>{contextName}</strong> — each links back to your profile with embed tracking.</p>
+            <p class="badge-example-note">Badges for <strong>{contextName}</strong>, each linked back to your profile with embed tracking.</p>
+        )}
+        {cards.length === 0 && (
+            <EmptyState
+                title="No badges to show yet"
+                body="Badges appear once a site or launch is listed. Every badge traces back to a real profile."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                note="a badge has to point at something."
+                punSeed="badges-empty"
+            />
         )}
 
         {cards.map((card) => (

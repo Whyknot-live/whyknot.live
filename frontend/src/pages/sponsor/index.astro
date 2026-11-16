@@ -49,7 +49,7 @@ const TIERS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sponsor' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."
             description="Paid placement is always labeled, always outside the ranked grid, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
@@ -76,21 +76,25 @@ const TIERS = [
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         ) : (
-                            <a class="btn" href={`#book-${tier.slot}`}>{tier.cta}</a>
+                            <a class="btn btn-outline" href="#book">View booking status</a>
                         )}
                     </div>
                 </article>
             ))}
         </div>
 
-        <h2 id="book" style="margin-top: var(--space-10)">Book a slot</h2>
+        <h2 id="book" class="sponsor-booking-title">Booking status</h2>
+        <p class="method-note" id="sponsor-checkout-status">Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.</p>
+        <p><a class="btn btn-outline" href="/newsletter#subscribe">Follow launch updates</a></p>
         <p class="card-tagline">
             Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened).
             Sponsorship cannot change a score, a rank, or a badge.
             <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
         </p>
 
-        <form id="sponsor-form" class="card spot-card" style="margin-top: var(--space-4); display: grid; gap: var(--space-3);">
+        <form id="sponsor-form" class="card spot-card sponsor-booking" data-checkout-available="false" aria-describedby="sponsor-checkout-status">
+            <fieldset disabled class="sponsor-booking-fields">
+            <legend>Booking preview. Not available yet.</legend>
             <div>
                 <label for="sponsor-email"><strong>Receipt email</strong></label>
                 <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
@@ -122,15 +126,16 @@ const TIERS = [
                         label="Date"
                         showLabel={false}
                         value=""
-                        options={[{ value: '', label: 'Loading availability…' }]}
+                        options={[{ value: '', label: 'Booking not open yet' }]}
                     />
                 </div>
             </div>
             <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
             <div>
-                <button class="btn" id="sponsor-submit" type="submit">Continue to Razorpay</button>
+                <button class="btn" id="sponsor-submit" type="submit">Checkout opens at launch</button>
             </div>
             <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
+            </fieldset>
         </form>
 
         <h2 style="margin-top: var(--space-8)">The money rules</h2>
@@ -159,6 +164,7 @@ const TIERS = [
     const dateSel = document.getElementById('sponsor-date');
     const submitBtn = document.getElementById('sponsor-submit');
     const errEl = document.getElementById('sponsor-error');
+    const checkoutAvailable = form?.getAttribute('data-checkout-available') === 'true';
 
     function resolveApiBase() {
         const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
@@ -246,6 +252,7 @@ const TIERS = [
     }
 
     async function refreshAvailability(slotOverride) {
+        if (!checkoutAvailable) return;
         try {
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/availability`);
@@ -275,6 +282,7 @@ const TIERS = [
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!checkoutAvailable) return;
         if (errEl) errEl.hidden = true;
         const btn = submitBtn;
         const orig = btn?.textContent ?? '';

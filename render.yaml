@@ -1,0 +1,14 @@
+# Repository configuration only. Applying this to an existing service requires owner approval.
+services:
+  - type: web
+    name: whyknot-live
+    runtime: static
+    rootDir: frontend
+    buildCommand: bun install --frozen-lockfile && bun run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: off
+    envVars:
+      - key: BUN_VERSION
+        value: "1.4.2"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"

@@ -56,7 +56,11 @@ export function isValidNewsletterEmail(email: unknown): boolean {
  * Prefers a dedicated secret, falls back to the admin JWT secret, then dev-only default.
  */
 export function getNewsletterUnsubSecret(): string {
-    return process.env.NEWSLETTER_UNSUB_SECRET ?? process.env.ADMIN_JWT_SECRET ?? 'dev-newsletter-secret'
+    const secret = process.env.NEWSLETTER_UNSUB_SECRET ?? process.env.ADMIN_JWT_SECRET
+    if (!secret) {
+        throw new Error('NEWSLETTER_UNSUB_SECRET or ADMIN_JWT_SECRET must be set')
+    }
+    return secret
 }
 
 export function createUnsubscribeToken(email: string, secret: string): string {

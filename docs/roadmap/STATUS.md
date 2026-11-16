@@ -3,6 +3,111 @@
 Created 2026-10-08 from a full code-is-truth status pass (two read-only audits of source, not docs).
 Update this block every working session; the roadmap README stays the scoreboard.
 
+## Decision recovery after interrupted question round (2026-10-25)
+
+- All five owner answers survived; recorded in `DECISIONS.md` under "Recovered owner answers",
+  reflected in `FIX-PLAN-2026-10-25.md` and `frontend/pm/TODO.md`. No need to ask them again.
+- Agent drafts Careers, Status, Feedback and RSS; owner reviews copy before deployment.
+- Plans stay visible with an honest checkout-opening notice and no pretend charge action. No
+  new opening date, live credential configuration or transaction was authorized.
+- No analytics or advertising before launch. Inventory scripts and verify no optional tracker
+  requests; do not automatically enable tracking at launch or invent active preferences.
+- Verified, owned repairs may be committed on a dedicated agent branch under the lane workflow,
+  not main. Remote verification comes first; no push, merge or deployment is implied.
+- After a green build, owner reviews home, sites, new, trending, collections, pricing and consent
+  at 1440 and 390 in both themes. Copy and visual approval are still pending future deliverables;
+  they do not replace explicit production authorization.
+- This recovery pass changed documentation only. No code, branch, commit or deployment changed.
+  Builds, tests, lint and typecheck: **NOT RUN** this pass; earlier gate results below were not
+  revalidated. Repository remains on main with pre-existing changes; no staging performed.
+- Next: resume the existing `ClaimForm.astro` compiler reproduction on an approved remote compute
+  device, verify the cause rather than assume the inherited mid-tag diagnosis, repair minimally,
+  and rerun affected gates before preparing the approved drafts and screenshot review set.
+
+## Resume here (2026-10-25)
+
+- Owner asked why the live site looks sloppy and whether the features are half baked. Answer: the
+  audit is in `docs/roadmap/AUDIT-2026-10-25.md`, the repair plan in
+  `docs/roadmap/FIX-PLAN-2026-10-25.md`. Read those two before touching code.
+- **Live state measured today, not assumed.** Seven footer destinations are 404 or bounce home
+  (`/careers`, `/status`, `/feedback`, `/rss.xml` 404; `/about`, `/contact`, `/blog` are a 2-second
+  meta-refresh page to `/` with `noindex`). Live `/sites` has **zero `h1`**. At 390 the fixed nav
+  ends at 69 while `.site-main` starts content at 41.6, so the breadcrumb is clipped. The consent
+  sheet is 398px of an 844px viewport, covers the page's only action, has no close control, and its
+  background computes to `color(srgb 1 1 1 / 0.94)`. `/sites` still serves the six placeholder
+  sites. `/api/payments/config` is still `configured: false`.
+- **Artifacts removed from the Mac** (`OWNER.md` rule 23): `frontend/.astro` (5.5 MB),
+  `backend/whyknot-backend`, `backend/index.js.map`. Nothing else was left behind.
+- **Gates ran on `compute-mini`** (x86_64, bun 1.4.2, node absent). Raw log copied to
+  `docs/roadmap/logs/2026-10-25-gates-compute-mini.log`. Real exit lines:
+  - backend: install (frozen) **1**, `lockfile had changes, but lockfile is frozen` / "overrides in
+    package.json changed since bun.lock was saved"; typecheck 0; lint 0 (31 warnings, 0 errors);
+    test 0 (148 pass, 0 fail).
+  - admin: install (frozen) **1** (same drift); typecheck 0; lint 0 (8 warnings, 0 errors);
+    build 0 (Astro 7, 4 pages).
+  - frontend: install frozen/plain 0 (the box lock had already been rewritten by an earlier run to
+    Astro **7.4.2**); typecheck 0; lint 0 (11 warnings, 0 errors); build **1**,
+    `SyntaxError: export 'YAMLParseError' not found in 'yaml'`. Cause: the `yaml ^1.10.3` override
+    against Vite 8's `yaml ^2.4.2` peer. `devalue ^5` (Astro 7 wants `^6`), `diff ^3` (wants `^9`)
+    and `picomatch ^2` (Vite 8 wants `^4`) are the same class of break waiting behind it.
+- **Owner decisions added in `DECISIONS.md`**: planned surfaces are built, never removed; deploy
+  once after P0; Render builds with Bun; researched options before dependency or design changes.
+- **Lane A ran after the owner picked the latest coordinated set** (astro 7.4.2, @astrojs/react
+  7.1.1, react 19.3.1, corrected overrides, Node >=22.23.4). Package sets changed in all three
+  packages, locks regenerated on the box and copied back (`frontend/bun.lock` now resolves
+  `astro@7.4.2`). Logs: `logs/2026-10-25-lane-a-deps.log`, `logs/2026-10-25-lane-a-rerun.log`,
+  `logs/2026-10-25-frontend-build-blocked.log`.
+  - **Green after the change**: backend frozen install 0, typecheck 0, lint 0, test 0 (148 pass);
+    admin frozen install 0, typecheck 0, lint 0, build 0 (4 pages); frontend frozen install 0,
+    typecheck 0, lint 0.
+  - **Two source fixes the upgrade required**: (1) `hono@4.13.14` now demands the algorithm in JWT
+    verification, so `verify(token, secret)` became `verify(token, secret, 'HS256')` in `admin.ts`,
+    `sponsor.ts` and `maker-session.ts` (audience check kept as `{ alg, aud }`); (2) `design-system`
+    pages had an unclosed `<section>` that Astro 7's Rust compiler rejects (`design-system.astro`).
+    Three frontmatter comments containing the literal `<style>` text were rephrased so the compiler
+    cannot mistake them for tags.
+  - **Still red**: `frontend` build exits 1 with `[CompilerError] Expected \`>\` but found
+    \`Identifier\`` at `src/components/ClaimForm.astro:147:38`, the first client-script import.
+    Proven with `@astrojs/compiler-rs` directly: the file's markup compiles clean on its own, and
+    appending an empty `<script></script>` reproduces the error, so the markup leaves the parser in
+    a state where the script tag is read as attributes. The one-file bisect is the next step.
+- NOT DEPLOYED. The live site still serves the 2026-10-21 build with placeholders.
+- Next: finish the Astro 7 strict-compiler sweep starting at `ClaimForm.astro` (bisect the markup
+  against the appended-script reproduction), then F-02 to F-15 in `FIX-PLAN-2026-10-25.md`.
+
+## Resume here (2026-10-22)
+
+- Owner instruction: remove the six placeholder sites and three launches from the library, make the
+  homepage show honest empty states, and tie verified badges to real claims only.
+- What changed:
+  - **Placeholder content is gone.** `sites.json`, `launches.json`, `collections.json` and
+    `makers.json` are empty, the orphaned `content/sites/arcade-atlas.md` is deleted, the seeded
+    newsletter issue is gone, and topic counts are no longer stored (the only count shown is
+    computed from real sites).
+  - **Verified is derived, not authored.** A site badge now requires an approved `domainClaim`
+    whose domain matches the site URL host (`domainClaimState` in `frontend/src/lib/content.ts`);
+    a hand-set `verified: true` is no longer representable in the schema. A maker badge requires
+    `claimStatus: claimed` plus a recorded domain. Claim methods stay the backend's three (dns,
+    file, meta per C2). The homepage trust card no longer shows a dated verified badge, fake
+    SourceLine receipts or an example score; the verify and methodology legend badges carry states
+    without invented dates.
+  - **Homepage empty states.** With no sites: one library empty state replaces the proof strip,
+    featured and trending sections; launches get their own empty state; collections and the stack
+    marquee are hidden; the constellation HUD is suppressed. Section numbers were removed from the
+    remaining homepage headers because the sequence no longer holds.
+  - Other library surfaces got honest empty states: /sites, /discover, /trending, /new,
+    /collections, /verified, /badges and /launches/rising. /badges no longer fabricates an example
+    site when the library is empty. The design-system demo name was neutralized.
+- Gates on compute-mini (real exit lines): frontend `bun run typecheck` clean, `bun run lint`
+  11 warnings / 0 errors, `bun test` 0 failures, `bun run build` 44 pages exit 0, pagefind indexed
+  44. Astro logs one "collection ... does not exist or is empty" warning per empty collection at
+  build; it is the documented empty-collection path and does not fail the build.
+- NOT DEPLOYED, NOT COMMITTED. The live site still serves the placeholder build until a commit,
+  push and manual render deploy are authorised (production is a GATE E item).
+- Next: replace the empty shelf with real audited sites through the screener and submit pipeline,
+  then clear the design debt that needs no decision (numbered eyebrows elsewhere, em dashes in
+  older copy, Google-hosted fonts).
+
 ## Resume here (2026-10-21)
 
 - Owner picked four things (typed in chat, recorded in DECISIONS.md):
@@ -107,7 +212,7 @@ Update this block every working session; the roadmap README stays the scoreboard
   described Vercel, Railway, Heroku and Fly — none of which are used, and it contained broken
   code samples). `docs/API.md` rewritten from the source: it documented only the waitlist
   endpoint, from before the expansion. README: the broken `docs/RENDER_DEPLOYMENT.md` link, two
-  more dead links, the removed `npm run check` script, the "create a blueprint" instruction (the
+  more dead links, the removed `bun run check` script, the "create a blueprint" instruction (the
   services already exist), the env var list, and the launch line now say what is true.
   `backend/.env.example` documents `MAKER_SESSION_SECRET` and `RENDER_API_KEY`. The local
   `frontend/.env` pointed at the dead development backend; it now points at the local backend.

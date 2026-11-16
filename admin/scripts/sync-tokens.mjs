@@ -1,9 +1,9 @@
 // Keeps admin/src/styles/tokens.css in step with the single token source,
 // frontend/src/styles/tokens.css (see AGENTS.md and DESIGN.md).
 //
-//   bun scripts/sync-tokens.mjs           check (default): report drift, always exit 0 (WARN mode)
+//   bun scripts/sync-tokens.mjs           check (default): fail on drift
 //   bun scripts/sync-tokens.mjs --check   same as above
-//   bun scripts/sync-tokens.mjs --strict  check, but exit 1 on drift (use once admin is in sync)
+//   bun scripts/sync-tokens.mjs --strict  retained alias for the default strict check
 //   bun scripts/sync-tokens.mjs --write   overwrite the admin copy from the frontend source
 //
 // Before running --write: on 2026-09-29 the admin copy differed from the frontend file (for example
@@ -18,11 +18,10 @@ const HEADER = '/* GENERATED from frontend/src/styles/tokens.css by admin/script
 
 const args = new Set(process.argv.slice(2));
 const write = args.has('--write');
-const strict = args.has('--strict');
 
 if (!existsSync(SOURCE)) {
-    console.warn('tokens-sync: frontend/src/styles/tokens.css not found (admin built on its own?); skipping.');
-    process.exit(0);
+    console.error('tokens-sync: frontend/src/styles/tokens.css is required for verification.');
+    process.exit(1);
 }
 
 const source = readFileSync(SOURCE, 'utf8').replace(/\r\n/g, '\n');
@@ -64,4 +63,4 @@ console.warn(`  tokens only in frontend: ${onlyFront.length}${onlyFront.length ?
 console.warn(`  tokens only in admin:    ${onlyAdmin.length}${onlyAdmin.length ? `  ${sample(onlyAdmin)}` : ''}`);
 console.warn(`  tokens with other values: ${changed.length}${changed.length ? `  ${sample(changed)}` : ''}`);
 console.warn('  Review, then run: bun scripts/sync-tokens.mjs --write   (replaces the whole admin file)');
-process.exit(strict ? 1 : 0);
+process.exit(1);

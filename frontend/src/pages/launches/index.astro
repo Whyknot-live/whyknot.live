@@ -21,7 +21,7 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Launch board"
             title="Today's launches"
             description={description}

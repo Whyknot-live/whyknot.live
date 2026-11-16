@@ -63,8 +63,8 @@ const { id, title } = Astro.props;
         /* Virtual-cursor SR users can browse behind the Tab trap without
            background inert — hide main + footer while any modal holds focus. */
         function setBackgroundInert(on) {
-            document.querySelectorAll('main, footer.site-footer').forEach((el) => {
-                if (on) el.setAttribute('inert', '');
+            document.querySelectorAll('main, footer.site-footer, nav.main-nav').forEach((el) => {
+                if (on && !el.contains(document.querySelector('[data-modal-state="open"]'))) el.setAttribute('inert', '');
                 else if (!document.documentElement.hasAttribute('data-wk-locks')) el.removeAttribute('inert');
             });
         }

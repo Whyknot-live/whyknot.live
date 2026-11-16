@@ -150,19 +150,20 @@ const emailId = `newsletter-email-${variant}`;
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
                 })
-                    .then(async (res) => {
+                    .then((res) => {
                         if (res.ok) {
                             show(success, 'Check your inbox to confirm. See you Sunday.');
                             form.reset();
-                            return;
+                            return true;
                         }
                         if (res.status === 409) {
                             show(success, "You're already on the list. See you Sunday.");
-                            return;
+                            return true;
                         }
                         if (res.status === 429) show(error, 'Too many tries. Please wait a minute and retry.');
                         else if (res.status === 400) show(error, 'Please enter a valid email address.');
                         else show(error, 'Something went wrong. Please try again.');
+                        return false;
                     })
                     .catch(() => show(error, 'Network error. Check your connection and try again.'))
                     .finally(() => setBusy(false));

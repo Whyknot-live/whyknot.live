@@ -4,6 +4,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
 
 const title = 'Trending websites | WhyKnot';
@@ -14,10 +15,21 @@ const sites = await getFlatSites();
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Trending' }]} />
-        <SectionHeader eyebrow="Feed" title="Trending" description={description} />
-        <div class="card-grid" data-cols="3">
-            {sites.map((site) => <SiteCard site={site} />)}
-        </div>
+        <SectionHeader level={1} eyebrow="Feed" title="Trending" description={description} />
+        {sites.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {sites.map((site) => <SiteCard site={site} />)}
+            </div>
+        ) : (
+            <EmptyState standard
+                title="Nothing trending yet"
+                body="The board fills once audited sites enter the library."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                note="no scores until there is something to score."
+                punSeed="trending-empty"
+            />
+        )}
         <p class="method-note" style="margin-top: var(--space-8)">
             Ranked by WhyKnot score (editorial judgment plus automated screening). <a href="/legal/methodology">How ranking works</a>
         </p>

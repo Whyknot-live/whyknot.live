@@ -1,4 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { domainClaimState } from './domain-claim';
+
+export { domainClaimState } from './domain-claim';
 
 export type SiteEntry = CollectionEntry<'sites'>;
 export type LaunchEntry = CollectionEntry<'launches'>;
@@ -7,7 +10,12 @@ export type CollectionEntryData = CollectionEntry<'collections'>;
 
 export type FlatSite = SiteEntry['data'] & {
     slug: string;
+    // Derived from domainClaim, never stored by hand. See domainClaimState().
+    verified: boolean;
+    verifiedAt?: Date;
 };
+
+
 
 export type FlatLaunch = LaunchEntry['data'] & {
     slug: string;
@@ -25,12 +33,14 @@ export type FlatTopic = TopicEntry['data'] & {
 
 export type FlatMaker = MakerEntry['data'] & {
     slug: string;
+    // Derived: a maker badge needs a claimed profile with a recorded domain.
+    verified: boolean;
 };
 
 export async function getFlatSites(): Promise<FlatSite[]> {
     const entries = await getCollection('sites');
     return entries
-        .map((entry) => ({ slug: entry.id, ...entry.data }))
+        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
         .sort((a, b) => b.score - a.score);
 }
 
@@ -58,7 +68,11 @@ export async function getFlatTopics(): Promise<FlatTopic[]> {
 export async function getFlatMakers(): Promise<FlatMaker[]> {
     const entries = await getCollection('makers');
     return entries
-        .map((entry) => ({ slug: entry.id, ...entry.data }))
+        .map((entry) => ({
+            slug: entry.id,
+            ...entry.data,
+            verified: entry.data.claimStatus === 'claimed' && Boolean(entry.data.domain),
+        }))
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
