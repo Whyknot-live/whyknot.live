@@ -146,22 +146,60 @@ const verifySchema = z.object({
     razorpay_subscription_id: z.string().min(1).optional()
 })
 
-router.post('/payments/verify', async (c) => {
-    if (!isPaymentsConfigured()) {
-        return c.json({ error: 'payments_not_configured' }, 503)
+export type VerifyRequestBody = z.infer<typeof verifySchema>
+
+export type VerifyEffects = {
+    fetchPayment: (paymentId: string) => Promise<{
+        id?: string
+        order_id?: string
+        subscription_id?: string
+        amount?: number
+        currency?: string
+        amount_refunded?: number
+        status?: string
+    } | null>
+    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string } | null>
+    connectDb: () => Promise<unknown>
+    recordPaymentEvent: (input: {
+        paymentId?: string
+        orderId?: string
+        subscriptionId?: string
+        type: string
+        status?: string
+        raw: unknown
+    }) => Promise<boolean>
+    grantEntitlement: (input: {
+        email: string
+        tier: 'verified' | 'pro' | 'team'
+        razorpayPaymentId?: string
+        razorpayOrderId?: string
+        razorpaySubscriptionId?: string
+    }) => Promise<unknown>
+    logWarn: (message: string, meta?: Record<string, unknown>) => void
+}
+
+export type VerifyResult = { status: 200 | 400; body: Record<string, unknown> }
+
+export async function processVerify(input: {
+    body: VerifyRequestBody
+    secret: string
+    effects: VerifyEffects
+}): Promise<VerifyResult> {
+    const { body, secret, effects } = input
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, razorpay_subscription_id } = body
+    const hasOrder = Boolean(razorpay_order_id)
+    const hasSubscription = Boolean(razorpay_subscription_id)
+    const referenceMatchesPlan =
+        (body.plan === 'verified' && hasOrder && !hasSubscription) ||
+        (body.plan !== 'verified' && hasSubscription && !hasOrder)
+    if (!referenceMatchesPlan) {
+        effects.logWarn('payment verify mixed reference', { plan: body.plan })
+        return { status: 400, body: { error: 'mixed_payment_reference' } }
     }
-    const body = await c.req.json().catch(() => null)
-    const parsed = verifySchema.safeParse(body)
-    if (!parsed.success) {
-        return c.json({ error: 'invalid_request' }, 400)
-    }
-    const env = validateEnv()
-    const secret = env.RAZORPAY_KEY_SECRET ?? ''
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, razorpay_subscription_id } = parsed.data
+
     // Per Razorpay docs (Integration Steps → Verify Payment Signature):
-    // HMAC-SHA256(order_id|payment_id, key_secret). order_id must be the
-    // server-created order — re-fetch it below and check amount, never trust checkout.
-    // Subscriptions: HMAC-SHA256(payment_id|subscription_id, key_secret).
+    // HMAC-SHA256(order_id|payment_id, key_secret). Subscriptions use
+    // HMAC-SHA256(payment_id|subscription_id, key_secret).
     let ok = false
     if (razorpay_order_id) {
         ok = verifyOrderSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature, secret)
@@ -173,43 +211,105 @@ router.post('/payments/verify', async (c) => {
         ok = timingSafeEqualHex(expected, razorpay_signature)
     }
     if (!ok) {
-        apiLogger.warn('payment verify signature mismatch', { email: parsed.data.email })
-        return c.json({ error: 'invalid_signature' }, 400)
+        effects.logWarn('payment verify signature mismatch', { email: body.email })
+        return { status: 400, body: { error: 'invalid_signature' } }
     }
-    // Server-side order check: order must exist and match the plan amount.
-    if (razorpay_order_id && parsed.data.plan === 'verified') {
-        try {
-            const rzp = getRazorpay()
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const order = await (rzp.orders as any).fetch(razorpay_order_id)
-            if (order?.amount !== PLANS.verified.amountPaise || order?.currency !== (env.RAZORPAY_CURRENCY ?? 'INR')) {
-                apiLogger.warn('payment verify amount mismatch', { orderId: razorpay_order_id })
-                return c.json({ error: 'amount_mismatch' }, 400)
-            }
-        } catch (err) {
-            apiLogger.error('payment verify order fetch failed', { error: err instanceof Error ? err.message : 'Unknown' })
-            return c.json({ error: 'server_error' }, 500)
+
+    await effects.connectDb()
+    const payment = await effects.fetchPayment(razorpay_payment_id)
+    if (!payment || payment.id !== razorpay_payment_id) {
+        effects.logWarn('payment verify payment fetch mismatch', { paymentId: razorpay_payment_id })
+        return { status: 400, body: { error: 'payment_not_found' } }
+    }
+    if (razorpay_order_id && payment.order_id !== razorpay_order_id) {
+        effects.logWarn('payment verify order reference mismatch', { orderId: razorpay_order_id })
+        return { status: 400, body: { error: 'payment_reference_mismatch' } }
+    }
+    if (razorpay_subscription_id && payment.subscription_id !== razorpay_subscription_id) {
+        effects.logWarn('payment verify subscription reference mismatch', { subscriptionId: razorpay_subscription_id })
+        return { status: 400, body: { error: 'payment_reference_mismatch' } }
+    }
+    if (payment.amount_refunded !== 0) {
+        effects.logWarn('payment verify refused refunded payment', { paymentId: razorpay_payment_id })
+        return { status: 400, body: { error: 'payment_refunded' } }
+    }
+    if (payment.status !== 'captured') {
+        effects.logWarn('payment verify refused uncaptured payment', { paymentId: razorpay_payment_id })
+        return { status: 400, body: { error: 'payment_not_captured' } }
+    }
+
+    if (razorpay_order_id) {
+        const storedOrder = await effects.findPaymentOrder(razorpay_order_id)
+        if (!storedOrder) {
+            effects.logWarn('payment verify stored order missing', { orderId: razorpay_order_id })
+            return { status: 400, body: { error: 'order_not_found' } }
+        }
+        if (payment.amount !== storedOrder.amount) {
+            effects.logWarn('payment verify amount mismatch', { orderId: razorpay_order_id })
+            return { status: 400, body: { error: 'amount_mismatch' } }
+        }
+        if (payment.currency !== storedOrder.currency) {
+            effects.logWarn('payment verify currency mismatch', { orderId: razorpay_order_id })
+            return { status: 400, body: { error: 'currency_mismatch' } }
         }
     }
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const isNew = await recordPaymentEvent({
+
+    const isNew = await effects.recordPaymentEvent({
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
         subscriptionId: razorpay_subscription_id,
         type: 'verify',
         status: 'verified',
-        raw: { email: parsed.data.email, plan: parsed.data.plan }
+        raw: { email: body.email, plan: body.plan }
     })
     if (isNew) {
-        await grantEntitlement({
-            email: parsed.data.email,
-            tier: parsed.data.plan,
+        await effects.grantEntitlement({
+            email: body.email,
+            tier: body.plan,
             razorpayPaymentId: razorpay_payment_id,
             razorpayOrderId: razorpay_order_id,
             razorpaySubscriptionId: razorpay_subscription_id
         })
     }
-    return c.json({ ok: true })
+    return { status: 200, body: { ok: true } }
+}
+
+router.post('/payments/verify', async (c) => {
+    if (!isPaymentsConfigured()) {
+        return c.json({ error: 'payments_not_configured' }, 503)
+    }
+    const body = await c.req.json().catch(() => null)
+    const parsed = verifySchema.safeParse(body)
+    if (!parsed.success) {
+        return c.json({ error: 'invalid_request' }, 400)
+    }
+    const env = validateEnv()
+    const secret = env.RAZORPAY_KEY_SECRET ?? ''
+    try {
+        const result = await processVerify({
+            body: parsed.data,
+            secret,
+            effects: {
+                fetchPayment: async (paymentId) => {
+                    const rzp = getRazorpay()
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    return (rzp.payments as any).fetch(paymentId)
+                },
+                findPaymentOrder: async (orderId) =>
+                    getDb()
+                        .collection<{ amount?: number; currency?: string }>('payment_orders')
+                        .findOne({ orderId }, { projection: { amount: 1, currency: 1 } }),
+                connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
+                recordPaymentEvent,
+                grantEntitlement,
+                logWarn: (message, meta) => apiLogger.warn(message, meta)
+            }
+        })
+        return c.json(result.body, result.status)
+    } catch (err) {
+        apiLogger.error('payment verify failed', { error: err instanceof Error ? err.message : 'Unknown' })
+        return c.json({ error: 'server_error' }, 500)
+    }
 })
 
 router.get('/payments/status', async (c) => {
@@ -248,15 +348,38 @@ type WebhookEventPayload = {
             id?: string
             order_id?: string
             email?: string
-            // Signed payload fields read for the sponsor slot flip only.
+            // Signed payload fields read for the sponsor slot flip and entitlement bar.
             amount?: number
             currency?: string
+            amount_refunded?: number
+            status?: string
             notes?: Record<string, string>
         }
     }
     subscription?: { entity?: { id?: string; notes?: Record<string, string>; status?: string } }
 }
 type WebhookEvent = { event?: string; payload?: WebhookEventPayload }
+
+export type PaymentMoneyState = {
+    amount?: number
+    currency?: string
+    amount_refunded?: number
+    status?: string
+}
+
+export function isCapturedUnrefundedPayment(payment: PaymentMoneyState | undefined): boolean {
+    // Razorpay's payment entity carries amount_refunded as a number. Treat a
+    // missing value as unproven rather than zero: money paths fail closed.
+    return payment?.status === 'captured' && payment.amount_refunded === 0
+}
+
+export function paymentMatchesStoredOrder(
+    payment: PaymentMoneyState | undefined,
+    storedOrder: { amount?: number; currency?: string } | null
+): boolean {
+    if (!isCapturedUnrefundedPayment(payment) || !storedOrder) return false
+    return payment?.amount === storedOrder.amount && payment?.currency === storedOrder.currency
+}
 
 export type WebhookEffects = {
     connectDb: () => Promise<unknown>
@@ -278,6 +401,8 @@ export type WebhookEffects = {
     }) => Promise<unknown>
     // Marks the matching slot_orders row paid (no-op for entitlement orders).
     markSlotOrderPaid: (input: { orderId: string; amount?: number; currency?: string }) => Promise<unknown>
+    // Reads the server-created verified order used as the amount/currency truth.
+    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string } | null>
     // Removes the payment_events dedupe key so a redelivery reprocesses after a
     // failed side effect (idempotent effects make the replay safe).
     deletePaymentEvent: (key: string) => Promise<unknown>
@@ -341,11 +466,19 @@ export async function processWebhook(input: {
     }
     try {
         // payment.authorized arrives before payment.captured and may be out of order — log only.
-        // Grant on capture / subscription charge. Never expose internals.
-        if ((event === 'payment.captured' || event === 'order.paid') && email) {
-            await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
+        // Grant only on a captured payment with nothing refunded, and only when
+        // the signed payload matches the server-created order. Sponsor orders
+        // are stored in slot_orders rather than payment_orders, so they cannot
+        // satisfy this bar and never buy a verified tier.
+        if ((event === 'payment.captured' || event === 'order.paid') && email && orderId) {
+            const storedOrder = await effects.findPaymentOrder(orderId)
+            if (paymentMatchesStoredOrder(payment, storedOrder)) {
+                await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
+            } else {
+                effects.logWarn('verified entitlement grant refused by payment bar', { orderId })
+            }
         }
-        if (event === 'subscription.charged' && email && subscription?.id) {
+        if (event === 'subscription.charged' && email && subscription?.id && isCapturedUnrefundedPayment(payment)) {
             const plan = (subscription.notes?.plan === 'team' ? 'team' : 'pro') as 'pro' | 'team'
             await effects.grantEntitlement({ email, tier: plan, razorpayPaymentId: paymentId, razorpaySubscriptionId: subscription.id })
         }
@@ -392,6 +525,10 @@ router.post('/payments/webhook', async (c) => {
                 grantEntitlement,
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
+                findPaymentOrder: async (orderId) =>
+                    getDb()
+                        .collection<{ amount?: number; currency?: string }>('payment_orders')
+                        .findOne({ orderId }, { projection: { amount: 1, currency: 1 } }),
                 deletePaymentEvent,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }

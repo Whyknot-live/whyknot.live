@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
-import { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import { processVerify, processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -81,6 +81,7 @@ function makeEffects(seen: Set<string> = new Set()): { effects: WebhookEffects; 
             calls.flip.push(input)
             return true
         },
+        findPaymentOrder: async () => null,
         deletePaymentEvent: async (key) => {
             calls.deleted.push(key)
             seen.delete(key)
@@ -91,6 +92,184 @@ function makeEffects(seen: Set<string> = new Set()): { effects: WebhookEffects; 
     }
     return { effects, calls }
 }
+
+function signedPaymentWebhook(input: {
+    event?: string
+    payment: Record<string, unknown>
+    eventId?: string
+}) {
+    const rawBody = JSON.stringify({
+        event: input.event ?? 'payment.captured',
+        payload: { payment: { entity: input.payment } }
+    })
+    return {
+        rawBody,
+        signature: crypto.createHmac('sha256', WEBHOOK_SECRET).update(rawBody).digest('hex'),
+        eventId: input.eventId ?? `evt_${String(input.payment.id ?? 'unknown')}`
+    }
+}
+
+function effectsWithStoredOrder(storedOrder: { amount: number; currency: string } | null) {
+    const made = makeEffects()
+    const effects = {
+        ...made.effects,
+        findPaymentOrder: async () => storedOrder
+    }
+    return { effects, calls: made.calls }
+}
+
+describe('webhook refund bar for verified entitlements', () => {
+    const basePayment = {
+        id: 'pay_BAR1',
+        order_id: 'order_BAR1',
+        email: 'buyer@example.com',
+        amount: 99900,
+        currency: 'INR',
+        amount_refunded: 0,
+        status: 'captured',
+        notes: { email: 'buyer@example.com' }
+    }
+    const storedOrder = { amount: 99900, currency: 'INR' }
+
+    async function runBarCase(payment: Record<string, unknown>, stored: { amount: number; currency: string } | null = storedOrder) {
+        const hook = signedPaymentWebhook({ payment })
+        const { effects, calls } = effectsWithStoredOrder(stored)
+        const res = await processWebhook({ ...hook, secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(res.status, 200)
+        return calls
+    }
+
+    it('grants a captured payment only when nothing is refunded and the stored order matches', async () => {
+        const calls = await runBarCase(basePayment)
+        assert.strictEqual(calls.grant.length, 1)
+    })
+
+    it('never grants a partly refunded payment (negative control)', async () => {
+        const calls = await runBarCase({ ...basePayment, amount_refunded: 100 })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never grants an uncaptured payment (negative control)', async () => {
+        const calls = await runBarCase({ ...basePayment, status: 'authorized' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never grants when the amount differs from the stored order (negative control)', async () => {
+        const calls = await runBarCase({ ...basePayment, amount: 99800 })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never grants when the currency differs from the stored order (negative control)', async () => {
+        const calls = await runBarCase({ ...basePayment, currency: 'USD' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never grants when no stored verified order exists for the payment order', async () => {
+        const calls = await runBarCase(basePayment, null)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+})
+
+describe('verify path refund bar for verified entitlements', () => {
+    const secret = 'verify_secret_test'
+    const orderId = 'order_VERIFY1'
+    const paymentId = 'pay_VERIFY1'
+    const signature = crypto.createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex')
+    const validBody = {
+        email: 'buyer@example.com',
+        plan: 'verified' as const,
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: signature
+    }
+    const capturedPayment = {
+        id: paymentId,
+        order_id: orderId,
+        amount: 99900,
+        currency: 'INR',
+        amount_refunded: 0,
+        status: 'captured'
+    }
+    const storedOrder = { amount: 99900, currency: 'INR' }
+
+    function makeVerifyEffects(payment: Record<string, unknown> | null, stored: { amount: number; currency: string } | null = storedOrder) {
+        const calls = { grant: [] as unknown[], fetchPayment: 0, findOrder: 0, record: 0 }
+        const effects = {
+            fetchPayment: async () => {
+                calls.fetchPayment += 1
+                return payment
+            },
+            findPaymentOrder: async () => {
+                calls.findOrder += 1
+                return stored
+            },
+            connectDb: async () => undefined,
+            recordPaymentEvent: async () => {
+                calls.record += 1
+                return true
+            },
+            grantEntitlement: async (input: unknown) => {
+                calls.grant.push(input)
+            },
+            logWarn: () => undefined
+        }
+        return { effects, calls }
+    }
+
+    async function runVerifyCase(payment: Record<string, unknown> | null, stored: { amount: number; currency: string } | null = storedOrder, body = validBody) {
+        const { effects, calls } = makeVerifyEffects(payment, stored)
+        const res = await processVerify({ body, secret, effects })
+        return { res, calls }
+    }
+
+    it('verifies a captured payment only when nothing is refunded and the stored order matches', async () => {
+        const { res, calls } = await runVerifyCase(capturedPayment)
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.grant.length, 1)
+    })
+
+    it('never verifies a fully refunded payment (negative control)', async () => {
+        const { res, calls } = await runVerifyCase({ ...capturedPayment, amount_refunded: 99900, status: 'refunded' })
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never verifies a partly refunded payment (negative control)', async () => {
+        const { res, calls } = await runVerifyCase({ ...capturedPayment, amount_refunded: 100 })
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never verifies an uncaptured payment (negative control)', async () => {
+        const { res, calls } = await runVerifyCase({ ...capturedPayment, status: 'authorized' })
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never verifies when the amount differs from the stored order (negative control)', async () => {
+        const { res, calls } = await runVerifyCase({ ...capturedPayment, amount: 99800 })
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'amount_mismatch' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('never verifies when the currency differs from the stored order (negative control)', async () => {
+        const { res, calls } = await runVerifyCase({ ...capturedPayment, currency: 'USD' })
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'currency_mismatch' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('rejects a mixed order and subscription reference before provider or database work (negative control)', async () => {
+        const mixedBody = { ...validBody, razorpay_subscription_id: 'sub_MIXED1' }
+        const { res, calls } = await runVerifyCase(capturedPayment, storedOrder, mixedBody)
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'mixed_payment_reference' })
+        assert.strictEqual(calls.fetchPayment, 0)
+        assert.strictEqual(calls.findOrder, 0)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+})
 
 describe('webhook sponsor slot paid flip', () => {
     it('flips exactly once on a valid captured webhook', async () => {
@@ -110,8 +289,9 @@ describe('webhook sponsor slot paid flip', () => {
             amount: 250000,
             currency: 'INR'
         })
-        // Entitlement flow keeps working alongside (no behaviour lost).
-        assert.strictEqual(calls.grant.length, 1)
+        // A sponsor order is not a stored verified order, so it flips the slot
+        // without buying the verified tier.
+        assert.strictEqual(calls.grant.length, 0)
         assert.strictEqual(calls.connects, 1)
     })
 
@@ -175,6 +355,37 @@ describe('webhook sponsor slot paid flip', () => {
         assert.strictEqual(calls.record.length, 1)
         assert.strictEqual(calls.grant.length, 0)
         assert.strictEqual(calls.flip.length, 0)
+    })
+
+    it('never grants on a fully refunded captured payment (negative control)', async () => {
+        const refundedRaw = JSON.stringify({
+            event: 'payment.captured',
+            payload: {
+                payment: {
+                    entity: {
+                        id: 'pay_REFUNDED1',
+                        order_id: 'order_REFUNDED1',
+                        email: 'refund@example.com',
+                        amount: 120000,
+                        currency: 'INR',
+                        amount_refunded: 120000,
+                        status: 'captured',
+                        notes: { email: 'refund@example.com' }
+                    }
+                }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(refundedRaw).digest('hex')
+        const { effects, calls } = makeEffects()
+        const res = await processWebhook({
+            rawBody: refundedRaw,
+            signature: sig,
+            eventId: 'evt_refunded_full',
+            secret: WEBHOOK_SECRET,
+            effects
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.grant.length, 0)
     })
 
     it('rejects non-JSON bodies even with a valid signature (negative control)', async () => {
@@ -275,7 +486,7 @@ describe('webhook dedupe key is removed when a side effect fails', () => {
         assert.strictEqual(res.status, 200)
         assert.deepStrictEqual(res.body, { ok: true })
         assert.strictEqual(second.calls.flip.length, 1)
-        // Entitlement grant replays too — safe because grantEntitlement upserts.
-        assert.strictEqual(second.calls.grant.length, 1)
+        // The sponsor payment still does not grant a verified entitlement.
+        assert.strictEqual(second.calls.grant.length, 0)
     })
 })
