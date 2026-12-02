@@ -129,7 +129,7 @@ describe('webhook refund bar for verified entitlements', () => {
         status: 'captured',
         notes: { email: 'buyer@example.com' }
     }
-    const storedOrder = { amount: 99900, currency: 'INR' }
+    const storedOrder = { amount: 99900, currency: 'INR', email: 'buyer@example.com' }
 
     async function runBarCase(payment: Record<string, unknown>, stored: { amount: number; currency: string; email?: string } | null = storedOrder) {
         const hook = signedPaymentWebhook({ payment })
@@ -142,6 +142,14 @@ describe('webhook refund bar for verified entitlements', () => {
     it('grants a captured payment only when nothing is refunded and the stored order matches', async () => {
         const calls = await runBarCase(basePayment)
         assert.strictEqual(calls.grant.length, 1)
+    })
+
+
+
+    it('grants to the server-created order email rather than checkout-supplied payment email', async () => {
+        const calls = await runBarCase({ ...basePayment, email: 'attacker@example.com', notes: { email: 'attacker@example.com' } })
+        assert.strictEqual(calls.grant.length, 1)
+        assert.strictEqual((calls.grant[0] as { email?: string }).email, 'buyer@example.com')
     })
 
     it('never grants a partly refunded payment (negative control)', async () => {

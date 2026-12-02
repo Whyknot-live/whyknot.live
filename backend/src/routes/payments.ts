@@ -407,7 +407,7 @@ export type WebhookEffects = {
     // Marks the matching slot_orders row paid (no-op for entitlement orders).
     markSlotOrderPaid: (input: { orderId: string; amount?: number; currency?: string }) => Promise<unknown>
     // Reads the server-created verified order used as the amount/currency truth.
-    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string } | null>
+    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string; email?: string } | null>
     // Removes the payment_events dedupe key so a redelivery reprocesses after a
     // failed side effect (idempotent effects make the replay safe).
     deletePaymentEvent: (key: string) => Promise<unknown>
@@ -475,10 +475,10 @@ export async function processWebhook(input: {
         // the signed payload matches the server-created order. Sponsor orders
         // are stored in slot_orders rather than payment_orders, so they cannot
         // satisfy this bar and never buy a verified tier.
-        if ((event === 'payment.captured' || event === 'order.paid') && email && orderId) {
+        if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
             const storedOrder = await effects.findPaymentOrder(orderId)
-            if (paymentMatchesStoredOrder(payment, storedOrder)) {
-                await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
+            if (paymentMatchesStoredOrder(payment, storedOrder) && storedOrder?.email) {
+                await effects.grantEntitlement({ email: storedOrder.email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
             } else {
                 effects.logWarn('verified entitlement grant refused by payment bar', { orderId })
             }
