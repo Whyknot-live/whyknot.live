@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
-import { processVerify, processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import paymentsRouter, { processVerify, processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -131,7 +131,7 @@ describe('webhook refund bar for verified entitlements', () => {
     }
     const storedOrder = { amount: 99900, currency: 'INR' }
 
-    async function runBarCase(payment: Record<string, unknown>, stored: { amount: number; currency: string } | null = storedOrder) {
+    async function runBarCase(payment: Record<string, unknown>, stored: { amount: number; currency: string; email?: string } | null = storedOrder) {
         const hook = signedPaymentWebhook({ payment })
         const { effects, calls } = effectsWithStoredOrder(stored)
         const res = await processWebhook({ ...hook, secret: WEBHOOK_SECRET, effects })
@@ -190,9 +190,9 @@ describe('verify path refund bar for verified entitlements', () => {
         amount_refunded: 0,
         status: 'captured'
     }
-    const storedOrder = { amount: 99900, currency: 'INR' }
+    const storedOrder = { amount: 99900, currency: 'INR', email: 'buyer@example.com' }
 
-    function makeVerifyEffects(payment: Record<string, unknown> | null, stored: { amount: number; currency: string } | null = storedOrder) {
+    function makeVerifyEffects(payment: Record<string, unknown> | null, stored: { amount: number; currency: string; email?: string } | null = storedOrder) {
         const calls = { grant: [] as unknown[], fetchPayment: 0, findOrder: 0, record: 0 }
         const effects = {
             fetchPayment: async () => {
@@ -216,7 +216,7 @@ describe('verify path refund bar for verified entitlements', () => {
         return { effects, calls }
     }
 
-    async function runVerifyCase(payment: Record<string, unknown> | null, stored: { amount: number; currency: string } | null = storedOrder, body = validBody) {
+    async function runVerifyCase(payment: Record<string, unknown> | null, stored: { amount: number; currency: string; email?: string } | null = storedOrder, body = validBody) {
         const { effects, calls } = makeVerifyEffects(payment, stored)
         const res = await processVerify({ body, secret, effects })
         return { res, calls }
@@ -260,6 +260,15 @@ describe('verify path refund bar for verified entitlements', () => {
         assert.strictEqual(calls.grant.length, 0)
     })
 
+
+    it('never verifies into a different email than the server-created order (negative control)', async () => {
+        const body = { ...validBody, email: 'attacker@example.com' }
+        const { res, calls } = await runVerifyCase(capturedPayment, storedOrder, body)
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'email_mismatch' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
     it('rejects a mixed order and subscription reference before provider or database work (negative control)', async () => {
         const mixedBody = { ...validBody, razorpay_subscription_id: 'sub_MIXED1' }
         const { res, calls } = await runVerifyCase(capturedPayment, storedOrder, mixedBody)
@@ -268,6 +277,36 @@ describe('verify path refund bar for verified entitlements', () => {
         assert.strictEqual(calls.fetchPayment, 0)
         assert.strictEqual(calls.findOrder, 0)
         assert.strictEqual(calls.grant.length, 0)
+    })
+})
+
+
+describe('verify endpoint rate limit', () => {
+    it('returns 429 after ten verify attempts in a minute (negative control)', async () => {
+        const saved = { ...process.env }
+        process.env.MONGODB_URI = 'mongodb://localhost:27017'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+        process.env.ADMIN_JWT_SECRET = 'test-secret-test-secret-test-secret'
+        process.env.RAZORPAY_KEY_ID = 'rzp_test_dummy'
+        process.env.RAZORPAY_KEY_SECRET = 'dummy_secret'
+        try {
+            let lastStatus = 0
+            for (let i = 0; i < 11; i += 1) {
+                const res = await paymentsRouter.request('/payments/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{}'
+                })
+                lastStatus = res.status
+            }
+            assert.strictEqual(lastStatus, 429)
+        } finally {
+            for (const key of Object.keys(process.env)) {
+                if (!(key in saved)) delete process.env[key]
+            }
+            Object.assign(process.env, saved)
+        }
     })
 })
 
@@ -427,6 +466,48 @@ describe('webhook refuses unsigned bodies without a configured secret', () => {
         assert.strictEqual(calls.flip.length, 0)
         // The warn names the missing env var (no secret values exist to leak).
         assert.ok(calls.warn.some((w) => w.includes('RAZORPAY_WEBHOOK_SECRET')))
+    })
+
+    it('refuses an unsigned webhook in development unless explicitly enabled (negative control)', async () => {
+        const saved = { ...process.env }
+        process.env.MONGODB_URI = 'mongodb://localhost:27017'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+        process.env.ADMIN_JWT_SECRET = 'test-secret-test-secret-test-secret'
+        process.env.NODE_ENV = 'development'
+        delete process.env.RAZORPAY_WEBHOOK_SECRET
+        delete process.env.RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS
+        try {
+            const res = await paymentsRouter.request('/payments/webhook', { method: 'POST', body: 'not json' })
+            assert.strictEqual(res.status, 503)
+            assert.deepStrictEqual(await res.json(), { error: 'webhook_not_configured' })
+        } finally {
+            for (const key of Object.keys(process.env)) {
+                if (!(key in saved)) delete process.env[key]
+            }
+            Object.assign(process.env, saved)
+        }
+    })
+
+    it('accepts an unsigned development webhook only with the explicit escape hatch (control)', async () => {
+        const saved = { ...process.env }
+        process.env.MONGODB_URI = 'mongodb://localhost:27017'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+        process.env.ADMIN_JWT_SECRET = 'test-secret-test-secret-test-secret'
+        process.env.NODE_ENV = 'development'
+        process.env.RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS = '1'
+        delete process.env.RAZORPAY_WEBHOOK_SECRET
+        try {
+            const res = await paymentsRouter.request('/payments/webhook', { method: 'POST', body: 'not json' })
+            assert.strictEqual(res.status, 400)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_json' })
+        } finally {
+            for (const key of Object.keys(process.env)) {
+                if (!(key in saved)) delete process.env[key]
+            }
+            Object.assign(process.env, saved)
+        }
     })
 
     it('keeps the unsigned bypass in development (control)', async () => {

@@ -5,6 +5,16 @@ Stop conditions: goal reached, repeated corruption, or three hard blockers.
 Never touch: default branches, force-push, merges, deploys, production writes, live payment keys, child sessions, repo creation.
 
 16:50Z | item 1/3 (refund bar) | did: established branch agent/whyknot-cloud-20261202 at 16b2f0b and read the roadmap books; stranded branch agent/whyknot-payments-20261128 is absent from origin (no agent/* refs), so its findings are treated as prompts to re-prove rather than readable evidence | proof: red control `1 !== 0` in `bun test src/tests/payments.test.ts -t 'fully refunded'` before the fix | blocked: none | next: implement the narrow refund bar
+17:05Z | item 2/3 (payments reconciliation) | did: re-proved the six stranded findings against the live file and fixed the verify limiter, the automatic unsigned-development webhook path, client-email substitution on verify, and single-tier entitlement overwrite | proof: `bun test` 169 pass, 0 fail before the entitlement helper test file was added; focused reds included `400 !== 429`, `400 !== 503`, and missing `buildEntitlementGrant` | blocked: pause/resume and old-cycle refund cancellation are not reproducible as named because the live file has no pause/resume or refund cancellation path at all | next: page-by-reference table
+
+## Payment findings reconciliation
+
+- pause-then-resume loses access: not real as named in the live file; no pause/resume entitlement transition exists, so nothing is lost by that transition.
+- refunding an older cycle cancels a later paid one: not real as named in the live file; no refund-event cancellation path exists, so an older refund cannot cancel anything.
+- verify limiter: real; `/payments/verify` had only the global limiter, so a 10/minute route limiter now returns 429 on the eleventh attempt.
+- provider calls inside transactions: not real in the live file; the money path uses no Mongo transaction or session, so no provider call is inside one.
+- dev unsigned bypass: real as an automatic `NODE_ENV=development` bypass; it now also requires explicit `RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS=1`.
+- email-keyed entitlements: real in two parts; verify now binds the server-created order email instead of trusting the client email, and grants are stored under their own tier so Verified, Pro and Team no longer overwrite one another. Email remains the account identifier because accounts are explicitly out of scope.
 
 ## Question for Jay
 

@@ -8,6 +8,7 @@ import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from 
 import { deletePaymentEvent, grantEntitlement, getEntitlement, recordPaymentEvent } from '../utils/entitlements'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
 import { apiLogger } from '../utils/logger'
+import { rateLimitMiddleware } from '../middleware/security'
 
 const router = new Hono()
 
@@ -158,7 +159,7 @@ export type VerifyEffects = {
         amount_refunded?: number
         status?: string
     } | null>
-    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string } | null>
+    findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string; email?: string } | null>
     connectDb: () => Promise<unknown>
     recordPaymentEvent: (input: {
         paymentId?: string
@@ -244,6 +245,10 @@ export async function processVerify(input: {
             effects.logWarn('payment verify stored order missing', { orderId: razorpay_order_id })
             return { status: 400, body: { error: 'order_not_found' } }
         }
+        if (storedOrder.email?.toLowerCase() !== body.email.toLowerCase()) {
+            effects.logWarn('payment verify email mismatch', { orderId: razorpay_order_id })
+            return { status: 400, body: { error: 'email_mismatch' } }
+        }
         if (payment.amount !== storedOrder.amount) {
             effects.logWarn('payment verify amount mismatch', { orderId: razorpay_order_id })
             return { status: 400, body: { error: 'amount_mismatch' } }
@@ -274,7 +279,7 @@ export async function processVerify(input: {
     return { status: 200, body: { ok: true } }
 }
 
-router.post('/payments/verify', async (c) => {
+router.post('/payments/verify', rateLimitMiddleware({ maxRequests: 10, windowSeconds: 60, keyPrefix: 'payments-verify' }), async (c) => {
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
@@ -297,8 +302,8 @@ router.post('/payments/verify', async (c) => {
                 },
                 findPaymentOrder: async (orderId) =>
                     getDb()
-                        .collection<{ amount?: number; currency?: string }>('payment_orders')
-                        .findOne({ orderId }, { projection: { amount: 1, currency: 1 } }),
+                        .collection<{ amount?: number; currency?: string; email?: string }>('payment_orders')
+                        .findOne({ orderId }, { projection: { amount: 1, currency: 1, email: 1 } }),
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,
                 grantEntitlement,
@@ -516,9 +521,9 @@ router.post('/payments/webhook', async (c) => {
             signature,
             eventId,
             secret: webhookSecret,
-            // Development keeps the unsigned bypass (local tests, Razorpay CLI);
-            // every other runtime refuses an unverifiable webhook (fail closed).
-            allowUnsigned: process.env.NODE_ENV === 'development',
+            // Development may run unsigned only when the local escape hatch is
+            // explicitly enabled; every other runtime refuses an unverifiable webhook.
+            allowUnsigned: process.env.NODE_ENV === 'development' && env.RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS === '1',
             effects: {
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,
@@ -527,8 +532,8 @@ router.post('/payments/webhook', async (c) => {
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
                 findPaymentOrder: async (orderId) =>
                     getDb()
-                        .collection<{ amount?: number; currency?: string }>('payment_orders')
-                        .findOne({ orderId }, { projection: { amount: 1, currency: 1 } }),
+                        .collection<{ amount?: number; currency?: string; email?: string }>('payment_orders')
+                        .findOne({ orderId }, { projection: { amount: 1, currency: 1, email: 1 } }),
                 deletePaymentEvent,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }
