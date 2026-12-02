@@ -6,6 +6,7 @@ Never touch: default branches, force-push, merges, deploys, production writes, l
 
 16:50Z | item 1/3 (refund bar) | did: established branch agent/whyknot-cloud-20261202 at 16b2f0b and read the roadmap books; stranded branch agent/whyknot-payments-20261128 is absent from origin (no agent/* refs), so its findings are treated as prompts to re-prove rather than readable evidence | proof: red control `1 !== 0` in `bun test src/tests/payments.test.ts -t 'fully refunded'` before the fix | blocked: none | next: implement the narrow refund bar
 17:05Z | item 2/3 (payments reconciliation) | did: re-proved the six stranded findings against the live file and fixed the verify limiter, the automatic unsigned-development webhook path, client-email substitution on verify, and single-tier entitlement overwrite | proof: `bun test` 169 pass, 0 fail before the entitlement helper test file was added; focused reds included `400 !== 429`, `400 !== 503`, and missing `buildEntitlementGrant` | blocked: pause/resume and old-cycle refund cancellation are not reproducible as named because the live file has no pause/resume or refund cancellation path at all | next: page-by-reference table
+17:12Z | item 3/3 (page-by-reference table) | did: read the live reference surfaces and wrote docs/roadmap/REFERENCES.md with all 55 public Astro page rows and zero missing/extra routes | proof: route/table reconciliation printed `pages 55 rows 55`, `missing []`, `extra []` | blocked: none | next: package gates and handoff
 
 ## Payment findings reconciliation
 
