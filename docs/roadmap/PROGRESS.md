@@ -8,6 +8,8 @@ Never touch: default branches, force-push, merges, deploys, production writes, l
 17:05Z | item 2/3 (payments reconciliation) | did: re-proved the six stranded findings against the live file and fixed the verify limiter, the automatic unsigned-development webhook path, client-email substitution on verify, and single-tier entitlement overwrite | proof: `bun test` 169 pass, 0 fail before the entitlement helper test file was added; focused reds included `400 !== 429`, `400 !== 503`, and missing `buildEntitlementGrant` | blocked: pause/resume and old-cycle refund cancellation are not reproducible as named because the live file has no pause/resume or refund cancellation path at all | next: page-by-reference table
 17:12Z | item 3/3 (page-by-reference table) | did: read the live reference surfaces and wrote docs/roadmap/REFERENCES.md with all 55 public Astro page rows and zero missing/extra routes | proof: route/table reconciliation printed `pages 55 rows 55`, `missing []`, `extra []` | blocked: none | next: package gates and handoff
 
+17:18Z | item 1/3 (refund bar follow-up) | did: closed the remaining webhook/verify identity split so webhook grants use the server-created order email rather than checkout-supplied payment email | proof: red control actual `attacker@example.com` versus expected `buyer@example.com`, then `31 pass, 0 fail` in payments tests | blocked: none | next: final exact-head gates
+
 ## Payment findings reconciliation
 
 - pause-then-resume loses access: not real as named in the live file; no pause/resume entitlement transition exists, so nothing is lost by that transition.
