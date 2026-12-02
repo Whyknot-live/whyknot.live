@@ -10,6 +10,8 @@ Never touch: default branches, force-push, merges, deploys, production writes, l
 
 17:18Z | item 1/3 (refund bar follow-up) | did: closed the remaining webhook/verify identity split so webhook grants use the server-created order email rather than checkout-supplied payment email | proof: red control actual `attacker@example.com` versus expected `buyer@example.com`, then `31 pass, 0 fail` in payments tests | blocked: none | next: final exact-head gates
 
+17:22Z | handoff | did: push of `agent/whyknot-cloud-20261202` succeeded; PR creation was refused by the local harness before execution and was not retried; bundle/patch fallback prepared | proof: exact-head gates exit 0 on `39e2834` (`173 pass, 0 fail`; frontend 47 pages; admin 4 pages) | blocked: draft PR creation by harness refusal | next: handoff
+
 ## Payment findings reconciliation
 
 - pause-then-resume loses access: not real as named in the live file; no pause/resume entitlement transition exists, so nothing is lost by that transition.
