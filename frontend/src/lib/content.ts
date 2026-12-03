@@ -1,6 +1,8 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
+import { fetchIssueRows, mergeIssues, type ArchiveIssue } from './newsletter-archive';
+import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
 
@@ -43,6 +45,31 @@ export async function getFlatSites(): Promise<FlatSite[]> {
     return entries
         .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
         .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * The newsletter archive's one source.
+ *
+ * The seed is checked in (`src/content/newsletter.json`). Issues sent from the admin endpoint
+ * are stored in Mongo and served by `GET /api/newsletter/issues`
+ * (backend/src/routes/newsletter.ts); they are merged by `mergeIssues`, which keeps the seed
+ * order and the store's wording. When the API base is unset, or the store does not answer, the
+ * build uses the seed and says so in one line: a database outage never fails a build, and the
+ * archive never shows an issue that is not complete.
+ */
+export async function getNewsletterIssues(): Promise<ArchiveIssue[]> {
+    const seed = ((newsletterSeed as { issues?: unknown }).issues ?? []) as unknown[];
+    const curated = mergeIssues([], seed);
+
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return curated;
+
+    const rows = await fetchIssueRows(apiBase);
+    if (!rows) {
+        console.info('[newsletter] the store did not answer; the archive is the checked-in seed');
+        return curated;
+    }
+    return mergeIssues(curated, rows);
 }
 
 /**

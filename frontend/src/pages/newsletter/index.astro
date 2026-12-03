@@ -1,38 +1,15 @@
 ---
-/* /newsletter — 5-3-1 Sunday roundup archive (SEO). Static seed from
-   src/content/newsletter.json; the API (/api/newsletter/issues) serves the
-   same shape once newsletter_issues is populated in Mongo. */
+/* /newsletter — 5-3-1 Sunday roundup archive (SEO). Reads the checked-in seed
+   (src/content/newsletter.json) and merges any issue the store has published
+   (GET /api/newsletter/issues) through getNewsletterIssues(). */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
-import newsletterData from '../../content/newsletter.json';
+import { getNewsletterIssues } from '../../lib/content';
 
-interface ArchiveEntry {
-    name: string;
-    tagline: string;
-    url: string;
-    slug?: string;
-    score?: number;
-    votes?: number;
-    sponsored?: boolean;
-    blurb?: string;
-}
-
-interface ArchiveIssue {
-    number: number;
-    slug: string;
-    subject: string;
-    date: string;
-    intro?: string;
-    rising: ArchiveEntry[];
-    deals: ArchiveEntry[];
-    underdog: ArchiveEntry;
-    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean };
-}
-
-const issues = ((newsletterData as { issues: ArchiveIssue[] }).issues ?? []).slice().sort((a, b) => b.number - a.number);
+const issues = await getNewsletterIssues();
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
 const description = 'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
 const canonical = 'https://www.whyknot.live/newsletter';
