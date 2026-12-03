@@ -1,0 +1,107 @@
+/**
+ * The sitemap's page list, in one testable place.
+ *
+ * The sitemap must name every URL the build actually produced. Every list below comes from the
+ * same accessors the pages use (`frontend/src/lib/content.ts`), so a page cannot exist without a
+ * sitemap line and a sitemap line cannot point at a page the build skipped:
+ *
+ * - `/sites/<slug>` comes from `getFlatSites()`, which is the same list `getStaticPaths` builds
+ *   the profile pages from (store-backed sites included);
+ * - `/categories/<slug>` and `/stack/<slug>` come from the same sites list, grouped by the
+ *   accessor and passed in;
+ * - topics, collections, launches, makers, weekly winners and newsletter issues each come from
+ *   their own accessor.
+ *
+ * Pure: the caller passes the lists, so a test can prove a store-backed site is listed and a
+ * site the store did not return is not. Nothing here imports `astro:content`.
+ */
+import { weeklyWinners, type ScoredLaunchInput } from './launch-events'
+
+export interface SitemapEntry {
+    url: string
+    lastmod: string
+    changefreq: string
+    priority: string
+}
+
+export interface SitemapInput {
+    today: string
+    sites: Array<{ slug: string }>
+    categories: Array<{ slug: string }>
+    stacks: Array<{ slug: string }>
+    collections: Array<{ slug: string }>
+    topics: Array<{ slug: string }>
+    launches: Array<ScoredLaunchInput>
+    makers: Array<{ slug: string }>
+    issues: Array<{ slug: string }>
+}
+
+export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
+    { url: '/', changefreq: 'weekly', priority: '1.0' },
+    { url: '/discover', changefreq: 'daily', priority: '0.9' },
+    { url: '/trending', changefreq: 'daily', priority: '0.8' },
+    { url: '/rising', changefreq: 'daily', priority: '0.8' },
+    { url: '/new', changefreq: 'daily', priority: '0.8' },
+    { url: '/editors-picks', changefreq: 'weekly', priority: '0.8' },
+    { url: '/collections', changefreq: 'weekly', priority: '0.8' },
+    { url: '/topics', changefreq: 'weekly', priority: '0.7' },
+    { url: '/launches', changefreq: 'daily', priority: '0.8' },
+    { url: '/launches/week', changefreq: 'daily', priority: '0.6' },
+    { url: '/launches/rising', changefreq: 'daily', priority: '0.6' },
+    { url: '/launches/month', changefreq: 'daily', priority: '0.6' },
+    { url: '/launches/upcoming', changefreq: 'daily', priority: '0.6' },
+    { url: '/launches/winners', changefreq: 'weekly', priority: '0.6' },
+    { url: '/sponsor', changefreq: 'monthly', priority: '0.6' },
+    { url: '/newsletter', changefreq: 'weekly', priority: '0.7' },
+    { url: '/badges', changefreq: 'monthly', priority: '0.5' },
+    { url: '/maker/claim', changefreq: 'monthly', priority: '0.6' },
+    { url: '/submit', changefreq: 'monthly', priority: '0.6' },
+    { url: '/verify', changefreq: 'monthly', priority: '0.6' },
+    { url: '/verified', changefreq: 'weekly', priority: '0.7' },
+    { url: '/pricing', changefreq: 'monthly', priority: '0.7' },
+    { url: '/about', changefreq: 'monthly', priority: '0.8' },
+    { url: '/contact', changefreq: 'monthly', priority: '0.7' },
+    { url: '/blog', changefreq: 'weekly', priority: '0.9' },
+    { url: '/sites', changefreq: 'daily', priority: '0.9' },
+    { url: '/careers', changefreq: 'monthly', priority: '0.4' },
+    { url: '/status', changefreq: 'monthly', priority: '0.4' },
+    { url: '/feedback', changefreq: 'monthly', priority: '0.4' },
+    { url: '/cookie-policy', changefreq: 'yearly', priority: '0.3' },
+    { url: '/legal/methodology', changefreq: 'monthly', priority: '0.6' },
+    { url: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
+    { url: '/terms-of-service', changefreq: 'yearly', priority: '0.3' },
+]
+
+export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
+    const { today, sites, categories, stacks, collections, topics, launches, makers, issues } = input
+    const pages: SitemapEntry[] = STATIC_PAGES.map((page) => ({ ...page, lastmod: today }))
+
+    for (const site of sites) {
+        pages.push({ url: `/sites/${site.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.9' })
+    }
+    for (const term of categories) {
+        pages.push({ url: `/categories/${term.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.7' })
+    }
+    for (const term of stacks) {
+        pages.push({ url: `/stack/${term.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.6' })
+    }
+    for (const topic of topics) {
+        pages.push({ url: `/topics/${topic.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.6' })
+    }
+    for (const collection of collections) {
+        pages.push({ url: `/collections/${collection.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.7' })
+    }
+    for (const launch of launches) {
+        pages.push({ url: `/launches/${launch.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.8' })
+    }
+    for (const maker of makers) {
+        pages.push({ url: `/maker/${maker.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.6' })
+    }
+    for (const week of weeklyWinners(launches).keys()) {
+        pages.push({ url: `/launches/winners/${week}`, lastmod: today, changefreq: 'weekly', priority: '0.5' })
+    }
+    for (const issue of issues) {
+        pages.push({ url: `/newsletter/${issue.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.6' })
+    }
+    return pages
+}

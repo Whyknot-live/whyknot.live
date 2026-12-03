@@ -1,0 +1,78 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import { STATIC_PAGES, buildSitemapPages, type SitemapInput } from './sitemap-pages'
+
+const today = '2026-12-03'
+
+function input(overrides: Partial<SitemapInput> = {}): SitemapInput {
+    return {
+        today,
+        sites: [],
+        categories: [],
+        stacks: [],
+        collections: [],
+        topics: [],
+        launches: [],
+        makers: [],
+        issues: [],
+        ...overrides,
+    }
+}
+
+function urls(pages: Array<{ url: string }>): string[] {
+    return pages.map((page) => page.url)
+}
+
+describe('buildSitemapPages', () => {
+    it('lists both checked-in and store-backed site URLs', () => {
+        const pages = buildSitemapPages(
+            input({
+                sites: [{ slug: 'linear' }, { slug: 'linear.app' }],
+                categories: [{ slug: 'project-tools' }, { slug: 'scanned' }],
+                stacks: [{ slug: 'next-js' }],
+            }),
+        )
+        const list = urls(pages)
+        assert.ok(list.includes('/sites/linear'))
+        assert.ok(list.includes('/sites/linear.app'), 'a store-backed site must have a sitemap line')
+        assert.ok(list.includes('/categories/scanned'))
+        assert.ok(list.includes('/stack/next-js'))
+        assert.strictEqual(list.length, STATIC_PAGES.length + 2 + 2 + 1)
+    })
+
+    it('does not list a site the store did not return', () => {
+        const pages = buildSitemapPages(input({ sites: [{ slug: 'linear.app' }] }))
+        const list = urls(pages)
+        assert.ok(list.includes('/sites/linear.app'))
+        assert.strictEqual(list.includes('/sites/never-scanned.example'), false)
+    })
+
+    it('keeps every static page, each with today as its lastmod', () => {
+        const pages = buildSitemapPages(input())
+        assert.strictEqual(pages.length, STATIC_PAGES.length)
+        for (const page of pages) {
+            assert.strictEqual(page.lastmod, today)
+            assert.ok(page.changefreq.length > 0)
+            assert.ok(page.priority.length > 0)
+        }
+    })
+
+    it('forbids a page without a sitemap line for the launch, maker and issue lists it is given', () => {
+        const pages = buildSitemapPages(
+            input({
+                launches: [
+                    { slug: 'arcade-atlas', publishedAt: new Date('2026-11-30T00:00:00.000Z'), votes: 4, comments: 1 },
+                ],
+                makers: [{ slug: 'jo' }],
+                issues: [{ slug: 'issue-4' }],
+                collections: [{ slug: 'small-web' }],
+                topics: [{ slug: 'maps' }],
+            }),
+        )
+        const list = urls(pages)
+        for (const expected of ['/launches/arcade-atlas', '/maker/jo', '/newsletter/issue-4', '/collections/small-web', '/topics/maps']) {
+            assert.ok(list.includes(expected), expected)
+        }
+        assert.ok(list.includes('/launches/winners/2026-W49'), 'the launch week page is listed')
+    })
+})
