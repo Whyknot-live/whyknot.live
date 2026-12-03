@@ -14,7 +14,7 @@ profile or badge".
    effect: one document in `claims`.
 3. Nothing reads `claims` back. A grep for `claims` in the frontend finds no client; the badge is
    derived from the checked-in content: `frontend/src/lib/domain-claim.ts:31-40`
-   (`domainClaimState`) and `frontend/src/lib/content.ts:115-124` (`getFlatMakers`, where
+   (`domainClaimState`) and `frontend/src/lib/content.ts:140-151` (`getFlatMakers`, where
    `verified = claimStatus === 'claimed' && Boolean(domain)`).
 4. So the page a maker sees after approval is unchanged: the site profile still prints
    `VerifyBadge state="unverified"` (`frontend/src/pages/sites/[slug].astro:91`), the launch page
