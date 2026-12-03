@@ -83,7 +83,7 @@ it is not a reason to relax the review.
 | confirm: one grant per payment | `payments.test.ts:564` | delete the `if (isNew)` gate at `payments.ts:305` → `grants … exactly once` goes red |
 | webhook: no grant before capture | `payments.test.ts:342` | delete the `barRefusal` branch at `payments.ts:523-525` → authorised-payment test goes red |
 | webhook: one grant per redelivery | `payments.test.ts:140` | delete the dedupe key in `entitlements.ts:162-175` → redelivery test goes red |
-| rank: a grant never lowers a tier | `entitlements.test.ts:30`, `:46` | delete `entitlements.ts:106` → both order-of-arrival tests go red |
+| rank: a sequential grant never lowers a tier (not concurrency-safe; see the money review) | `entitlements.test.ts:30`, `:46` | delete `entitlements.ts:106` → both order-of-arrival tests go red |
 | read: a refunded row is not paid | `entitlements.test.ts:108` | delete the status fence at `entitlements.ts:90` → that test goes red |
 | read: a legacy row still reads | `entitlements.test.ts:115` | change `:90` to require `'active'` → legacy row goes red |
 

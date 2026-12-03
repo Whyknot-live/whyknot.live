@@ -11,7 +11,8 @@ Unit `review`, lane `agent/l1` at `ad52e3d`. Research and sources:
    sink and angle brackets are removed at the scan boundary.
 3. A profile links `report.md` only when that route exists; a scanned row says "detected", not
    "written by editor", and its `<title>` never shows an empty tagline.
-4. A grant never lowers a paid tier, whether the document keeps a flat `tier` or a `tiers` map.
+4. A sequential grant never lowers a paid tier, whether the document keeps a flat `tier` or a `tiers`
+   map. Concurrent grants for one email are **not** fenced (read-modify-write); that is a separate unit.
 5. A duplicate signup for a pending row resends the confirm mail; a stalled provider is bounded.
 6. A rescan never clears an admin verification.
 7. `/api/sites` answers in one pass with no `total`; `/api/sites/:slug` reads the indexed `host`.
