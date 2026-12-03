@@ -21,6 +21,7 @@ import {
     collectionsForSite,
     formatDate,
 } from '../../lib/content';
+import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
 
 export async function getStaticPaths() {
     const sites = await getFlatSites();
@@ -28,9 +29,11 @@ export async function getStaticPaths() {
 }
 
 const { site } = Astro.props;
-const selfUrl = `https://www.whyknot.live/sites/${site.slug}`;
+const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
 const title = `${site.name}: ${site.tagline} | WhyKnot`;
-const description = `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot editors with performance ${site.performance}/100.`;
+const description = site.tagline
+    ? `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot with performance ${site.performance}/100.`
+    : `${site.name} in the WhyKnot library: scored ${site.score}/100 with performance ${site.performance}/100.`;
 const published = formatDate(site.publishedAt);
 
 const categoryScores = [
@@ -40,30 +43,8 @@ const categoryScores = [
     { name: 'Best practices', value: site.bestPractices ?? null },
 ];
 
-const schema = {
-    '@context': 'https://schema.org',
-    '@graph': [
-        {
-            '@type': 'WebApplication',
-            name: site.name,
-            url: site.url,
-            description: site.tagline,
-            applicationCategory: site.category,
-            operatingSystem: 'Web Browser',
-            datePublished: published,
-            mainEntityOfPage: selfUrl,
-            author: { '@type': 'Organization', name: 'WhyKnot', url: 'https://www.whyknot.live' },
-        },
-        {
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-                { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whyknot.live' },
-                { '@type': 'ListItem', position: 2, name: 'Discover', item: 'https://www.whyknot.live/discover' },
-                { '@type': 'ListItem', position: 3, name: site.name, item: selfUrl },
-            ],
-        },
-    ],
-};
+const faq = siteFaqPairs(site);
+const schema = siteSchemaGraph(site, origin);
 
 const allSites = await getFlatSites();
 const similar = similarSites(allSites, site, 3);
@@ -176,6 +157,18 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     </div>
                 </section>
             )}
+
+            <section aria-labelledby="profile-questions" style="margin-top: var(--space-8)">
+                <h2 id="profile-questions">Questions</h2>
+                <div class="faq-list">
+                    {faq.map((pair) => (
+                        <details class="faq-item">
+                            <summary class="faq-question">{pair.question}</summary>
+                            <p class="faq-answer">{pair.answer}</p>
+                        </details>
+                    ))}
+                </div>
+            </section>
 
             <section aria-labelledby="profile-history" style="margin-top: var(--space-8)">
                 <h2 id="profile-history">Audit history</h2>
