@@ -248,15 +248,26 @@ type WebhookEventPayload = {
             id?: string
             order_id?: string
             email?: string
-            // Signed payload fields read for the sponsor slot flip only.
+            // Signed payload fields read for the payment bar and the sponsor slot flip.
             amount?: number
             currency?: string
+            status?: string
+            amount_refunded?: number
+            refund_status?: string | null
             notes?: Record<string, string>
         }
     }
     subscription?: { entity?: { id?: string; notes?: Record<string, string>; status?: string } }
 }
 type WebhookEvent = { event?: string; payload?: WebhookEventPayload }
+
+export type StoredPaymentOrder = {
+    orderId: string
+    email: string
+    plan: 'verified' | 'pro' | 'team'
+    amount: number
+    currency: string
+}
 
 export type WebhookEffects = {
     connectDb: () => Promise<unknown>
@@ -269,6 +280,9 @@ export type WebhookEffects = {
         status?: string
         raw: unknown
     }) => Promise<boolean>
+    // The order this payment was created for. The grant matches the captured
+    // amount and currency against it; a missing lookup fails closed (no grant).
+    findPaymentOrder?: (orderId: string) => Promise<StoredPaymentOrder | null>
     grantEntitlement: (input: {
         email: string
         tier: 'verified' | 'pro' | 'team'
@@ -340,18 +354,64 @@ export async function processWebhook(input: {
         return { status: 200, body: { ok: true, deduped: true } }
     }
     try {
+        // The payment bar (Jay, 3 Dec 2026): grant only on a captured payment with
+        // nothing refunded and the amount and currency the order was created for.
+        // Every refusal is logged by name and returns 200, so Razorpay neither
+        // retries nor reopens a settled refusal.
+        const captured = payment?.status === 'captured'
+        const refunded = (payment?.amount_refunded ?? 0) > 0 || Boolean(payment?.refund_status)
+        const barOk = captured && !refunded
+        const barRefusal = (): 'payment_not_captured' | 'payment_refunded' | null => {
+            if (!captured) return 'payment_not_captured'
+            if (refunded) return 'payment_refunded'
+            return null
+        }
+        const warnBar = (reason: 'payment_not_captured' | 'payment_refunded') =>
+            effects.logWarn(reason, {
+                paymentId,
+                orderId,
+                status: payment?.status,
+                amountRefunded: payment?.amount_refunded,
+                refundStatus: payment?.refund_status
+            })
         // payment.authorized arrives before payment.captured and may be out of order — log only.
         // Grant on capture / subscription charge. Never expose internals.
         if ((event === 'payment.captured' || event === 'order.paid') && email) {
-            await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
+            const reason = barRefusal()
+            if (reason) {
+                warnBar(reason)
+            } else {
+                const stored = orderId && effects.findPaymentOrder ? await effects.findPaymentOrder(orderId) : null
+                if (!stored) {
+                    // Sponsors pay into slot_orders, not payment_orders; the flip below
+                    // still runs. An entitlement payment with no order buys nothing.
+                    effects.logWarn('order_not_found', { paymentId, orderId })
+                } else if (typeof payment?.amount === 'number' && payment.amount !== stored.amount) {
+                    effects.logWarn('payment_amount_mismatch', { paymentId, orderId })
+                } else if (payment?.currency && payment.currency !== stored.currency) {
+                    effects.logWarn('payment_currency_mismatch', { paymentId, orderId })
+                } else {
+                    await effects.grantEntitlement({
+                        email: stored.email,
+                        tier: stored.plan,
+                        razorpayPaymentId: paymentId,
+                        razorpayOrderId: stored.orderId
+                    })
+                }
+            }
         }
         if (event === 'subscription.charged' && email && subscription?.id) {
-            const plan = (subscription.notes?.plan === 'team' ? 'team' : 'pro') as 'pro' | 'team'
-            await effects.grantEntitlement({ email, tier: plan, razorpayPaymentId: paymentId, razorpaySubscriptionId: subscription.id })
+            const reason = barRefusal()
+            if (reason) {
+                warnBar(reason)
+            } else {
+                const plan = (subscription.notes?.plan === 'team' ? 'team' : 'pro') as 'pro' | 'team'
+                await effects.grantEntitlement({ email, tier: plan, razorpayPaymentId: paymentId, razorpaySubscriptionId: subscription.id })
+            }
         }
         // Sponsor inventory: the same captured payment flips slot_orders created -> paid
         // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
-        if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
+        if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
             await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency })
         }
     } catch (err) {
@@ -369,6 +429,23 @@ export async function processWebhook(input: {
         throw err
     }
     return { status: 200, body: { ok: true } }
+}
+
+/**
+ * The stored order a payment was created for. The webhook grant matches the
+ * captured amount and currency against this record; no record means no grant.
+ */
+async function findPaymentOrder(orderId: string): Promise<StoredPaymentOrder | null> {
+    const doc = await getDb().collection('payment_orders').findOne({ orderId })
+    if (!doc) return null
+    const plan = doc.plan === 'team' ? 'team' : doc.plan === 'pro' ? 'pro' : 'verified'
+    return {
+        orderId: String(doc.orderId),
+        email: String(doc.email),
+        plan,
+        amount: Number(doc.amount),
+        currency: String(doc.currency)
+    }
 }
 
 router.post('/payments/webhook', async (c) => {
@@ -389,6 +466,7 @@ router.post('/payments/webhook', async (c) => {
             effects: {
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,
+                findPaymentOrder,
                 grantEntitlement,
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),

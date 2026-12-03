@@ -42,6 +42,8 @@ const capturedRaw = JSON.stringify({
                 email: 'maker@example.com',
                 amount: 250000,
                 currency: 'INR',
+                status: 'captured',
+                amount_refunded: 0,
                 notes: { email: 'maker@example.com', slot: 'launch-boost' }
             }
         }
@@ -81,6 +83,7 @@ function makeEffects(seen: Set<string> = new Set()): { effects: WebhookEffects; 
             calls.flip.push(input)
             return true
         },
+        findPaymentOrder: async () => null,
         deletePaymentEvent: async (key) => {
             calls.deleted.push(key)
             seen.delete(key)
@@ -110,8 +113,10 @@ describe('webhook sponsor slot paid flip', () => {
             amount: 250000,
             currency: 'INR'
         })
-        // Entitlement flow keeps working alongside (no behaviour lost).
-        assert.strictEqual(calls.grant.length, 1)
+        // A slot payment is not a verified-plan order, so it buys no entitlement.
+        // The bar refuses it by name rather than granting the wrong tier.
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('order_not_found')))
         assert.strictEqual(calls.connects, 1)
     })
 
@@ -275,7 +280,144 @@ describe('webhook dedupe key is removed when a side effect fails', () => {
         assert.strictEqual(res.status, 200)
         assert.deepStrictEqual(res.body, { ok: true })
         assert.strictEqual(second.calls.flip.length, 1)
-        // Entitlement grant replays too — safe because grantEntitlement upserts.
-        assert.strictEqual(second.calls.grant.length, 1)
+        // No entitlement replays either: a slot payment never bought one.
+        assert.strictEqual(second.calls.grant.length, 0)
+    })
+})
+
+// ---------- The payment bar: captured, nothing refunded, matching amount and currency ----------
+// Jay's 3 Dec decision on ASK row 4: grant only on a captured payment with nothing refunded and the
+// matching amount and currency. These controls are ported from 311ee07 onto the live file, and each
+// one fails if the gate is removed.
+
+const storedVerified = { orderId: 'order_V1', email: 'buyer@example.com', plan: 'verified' as const, amount: 99900, currency: 'INR' }
+
+function verifiedEvent(event: string, payment: Record<string, unknown>) {
+    return JSON.stringify({
+        event,
+        payload: {
+            payment: {
+                entity: {
+                    id: 'pay_V1',
+                    order_id: 'order_V1',
+                    email: 'buyer@example.com',
+                    amount: 99900,
+                    currency: 'INR',
+                    status: 'captured',
+                    amount_refunded: 0,
+                    ...payment
+                }
+            }
+        }
+    })
+}
+
+async function runWith(event: string, payment: Record<string, unknown>, stored: typeof storedVerified | null | 'no-effect' = storedVerified) {
+    const raw = verifiedEvent(event, payment)
+    const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+    const { effects, calls } = makeEffects()
+    if (stored === 'no-effect') {
+        delete (effects as { findPaymentOrder?: unknown }).findPaymentOrder
+    } else if (stored) {
+        effects.findPaymentOrder = async () => stored
+    }
+    const res = await processWebhook({ rawBody: raw, signature: sig, eventId: `evt_${event}_${JSON.stringify(payment)}`, secret: WEBHOOK_SECRET, effects })
+    return { res, calls }
+}
+
+describe('payment bar — captured, nothing refunded, matching amount and currency', () => {
+    it('grants once on a captured, unrefunded payment that matches the stored order', async () => {
+        const { res, calls } = await runWith('payment.captured', {})
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.grant.length, 1)
+        assert.strictEqual((calls.grant[0] as { email: string }).email, 'buyer@example.com')
+    })
+
+    it('grants on order.paid as well as payment.captured', async () => {
+        const { calls } = await runWith('order.paid', {})
+        assert.strictEqual(calls.grant.length, 1)
+    })
+
+    // Negative control 1: the provider has not marked the payment captured.
+    it('refuses a payment the provider has only authorised', async () => {
+        const { res, calls } = await runWith('payment.captured', { status: 'authorized' })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(calls.flip.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_not_captured')))
+    })
+
+    // Negative control 2: a partially refunded capture must not buy the full tier.
+    it('refuses a partially refunded capture', async () => {
+        const { calls } = await runWith('payment.captured', { amount_refunded: 500 })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_refunded')))
+    })
+
+    it('refuses a capture the provider flags with a refund status even at zero refunded', async () => {
+        const { calls } = await runWith('payment.captured', { refund_status: 'partial' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    // Negative control 3: money must match what the order was created for.
+    it('refuses an amount that is not the stored order amount', async () => {
+        const { calls } = await runWith('payment.captured', { amount: 1 })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_amount_mismatch')))
+    })
+
+    it('refuses a currency that is not the stored order currency', async () => {
+        const { calls } = await runWith('payment.captured', { currency: 'USD' })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_currency_mismatch')))
+    })
+
+    // Negative control 4: no stored order means nothing to match against, so no grant.
+    it('refuses when the order is not in the store', async () => {
+        const { calls } = await runWith('payment.captured', {}, null)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('order_not_found')))
+    })
+
+    it('refuses when the order lookup is not wired at all (fail closed)', async () => {
+        const { calls } = await runWith('payment.captured', {}, 'no-effect')
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('flips a sponsor slot only on a paid-in-full capture', async () => {
+        const captured = await runWith('payment.captured', { order_id: 'spon_ORDER1', amount: 250000 })
+        assert.strictEqual(captured.calls.flip.length, 1)
+        const uncaptured = await runWith('payment.captured', { order_id: 'spon_ORDER1', amount: 250000, status: 'authorized' })
+        assert.strictEqual(uncaptured.calls.flip.length, 0)
+    })
+
+    // Negative control 5: a subscription charge carries the same bar.
+    it('refuses a subscription charge whose payment is not captured', async () => {
+        const raw = JSON.stringify({
+            event: 'subscription.charged',
+            payload: {
+                payment: { entity: { id: 'pay_SUB1', email: 'pro@example.com', status: 'authorized', amount_refunded: 0 } },
+                subscription: { entity: { id: 'sub_1', notes: { plan: 'pro' }, status: 'active' } }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+        const { effects, calls } = makeEffects()
+        await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_uncaptured', secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('grants a captured subscription charge', async () => {
+        const raw = JSON.stringify({
+            event: 'subscription.charged',
+            payload: {
+                payment: { entity: { id: 'pay_SUB2', email: 'pro@example.com', status: 'captured', amount_refunded: 0 } },
+                subscription: { entity: { id: 'sub_2', notes: { plan: 'pro' }, status: 'active' } }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+        const { effects, calls } = makeEffects()
+        await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_captured', secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(calls.grant.length, 1)
+        assert.strictEqual((calls.grant[0] as { tier: string }).tier, 'pro')
     })
 })
