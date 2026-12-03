@@ -107,6 +107,26 @@ describe('site_scans document', () => {
         assert.strictEqual(doc.tagline, null)
     })
 
+    // A hostile page can put `</script><script>alert(1)</script>` in its meta description. The
+    // scanner keeps non-quote text, so the row must not carry a tag into a page or a JSON-LD script.
+    it('strips angle brackets from text a scanned page controls', () => {
+        const doc = buildSiteScanDocument(
+            audit({
+                meta: {
+                    ...audit().meta,
+                    title: 'Acme </title><script>x</script>',
+                    description: '</script><script>alert(1)</script>',
+                },
+            }),
+            new Date(),
+        )
+        assert.strictEqual(/[<>]/.test(doc.name), false)
+        assert.strictEqual(/[<>]/.test(doc.tagline ?? ''), false)
+        assert.ok((doc.tagline ?? '').includes('alert(1)'), 'the readable text is kept, the tags are not')
+        // Negative control: the raw meta text does contain angle brackets.
+        assert.strictEqual(/[<>]/.test('</script><script>alert(1)</script>'), true)
+    })
+
     it('drops a screenshot that is not an http url', () => {
         const doc = buildSiteScanDocument(
             audit({ meta: { ...audit().meta, ogImage: 'javascript:alert(1)' } }),
@@ -146,6 +166,22 @@ describe('site scan upsert', () => {
         assert.strictEqual(op.update.$setOnInsert.category, null)
         assert.strictEqual(op.update.$setOnInsert.host, 'linear.app')
         assert.strictEqual(op.options.upsert, true)
+    })
+
+    // A scan cannot verify a site; an approved domain claim can. A rescan that writes `verified`
+    // into $set would silently take an admin's badge away.
+    it('leaves an admin verification alone on a rescan', async () => {
+        const collection = new MemoryCollection()
+        const first = new Date('2026-12-01T10:00:00.000Z')
+        const second = new Date('2026-12-03T10:00:00.000Z')
+        assert.strictEqual(await persistSiteScan(collection, audit(), first), true)
+        collection.rows[0].verified = true
+        assert.strictEqual(await persistSiteScan(collection, audit(), second), true)
+        assert.strictEqual(collection.rows[0].verified, true)
+
+        const op = siteScanUpsert(buildSiteScanDocument(audit(), second))
+        assert.strictEqual('verified' in op.update.$set, false)
+        assert.strictEqual(op.update.$setOnInsert.verified, false)
     })
 
     it('answers false instead of throwing when the store refuses the write', async () => {

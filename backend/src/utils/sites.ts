@@ -16,8 +16,8 @@
  * - the scan does not categorise a site, so `category` is written as null on insert only and an
  *   editorial value, once set, survives every later scan;
  * - `verified` is never set by a scan. A verified badge comes from an approved domain claim
- *   (backend/src/routes/admin.ts:431-441), so a scan records false and the frontend can only
- *   raise it;
+ *   (backend/src/routes/admin.ts:431-441), so a scan records false on insert only and a rescan
+ *   never erases an admin's verification;
  * - the public projection is a whitelist (toPublicSite). Nothing else in the document - scan id,
  *   raw audit, headers - leaves the server.
  */
@@ -73,7 +73,10 @@ export function siteSlugFromHost(host: string): string {
 
 function cleanText(value: unknown, max: number): string | null {
     if (typeof value !== 'string') return null
-    const trimmed = value.replace(/\s+/g, ' ').trim()
+    // This text comes from a page the scanner did not write (backend/src/utils/screener.ts reads
+    // the meta description), so angle brackets are removed at the boundary. A tagline must never be
+    // able to close an inline element when the build puts it in a page or a JSON-LD script.
+    const trimmed = value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
     if (!trimmed) return null
     return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed
 }
@@ -157,12 +160,14 @@ export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
                 bestPractices: doc.bestPractices,
                 scanId: doc.scanId,
                 scannedAt: doc.scannedAt,
-                verified: doc.verified,
             },
             $setOnInsert: {
                 host: doc.host,
                 slug: doc.slug,
                 category: null,
+                // A scan never sets the badge (an approved domain claim does), so it is written only
+                // when the row is first created; a rescan must not erase an admin's verification.
+                verified: false,
                 createdAt: doc.scannedAt,
             },
         },

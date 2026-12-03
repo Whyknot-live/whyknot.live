@@ -2,6 +2,7 @@
 /* /sites/[slug] — the Verified Site Profile. Beauty (screenshot-led header),
    Function (audit-backed scores), Trust (verification + provenance on
    every fact). Unknown slugs 404 via static paths. */
+import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import ScoreRing from '../../components/ScoreRing.astro';
@@ -24,13 +25,24 @@ import {
 import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
 
 export async function getStaticPaths() {
-    const sites = await getFlatSites();
-    return sites.map((site) => ({ params: { slug: site.slug }, props: { site } }));
+    const [sites, entries] = await Promise.all([getFlatSites(), getCollection('sites')]);
+    // The markdown report route is built from the checked-in collection only, so a scanned row has
+    // no report.md to link to. The page must not ship a link that is a guaranteed 404.
+    const withReport = new Set(entries.map((entry) => entry.id));
+    return sites.map((site) => ({
+        params: { slug: site.slug },
+        props: { site, hasReport: withReport.has(site.slug) },
+    }));
 }
 
-const { site } = Astro.props;
+const { site, hasReport } = Astro.props;
 const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
-const title = `${site.name}: ${site.tagline} | WhyKnot`;
+// A checked-in entry (the same set that has a report.md) carries editorial copy, so its provenance
+// is "editor". A row that exists only in the store is a detected scan.
+const editorialSource = hasReport ? 'editor' : 'detected';
+const title = site.tagline
+    ? `${site.name}: ${site.tagline} | WhyKnot`
+    : `${site.name} | WhyKnot`;
 const description = site.tagline
     ? `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot with performance ${site.performance}/100.`
     : `${site.name} in the WhyKnot library: scored ${site.score}/100 with performance ${site.performance}/100.`;
@@ -74,11 +86,11 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <h1>{site.name}</h1>
                     <p class="profile-tagline">{site.tagline}</p>
                     <div class="card-meta-row">
-                        <SourceLine source="editor" timestamp={published} confidence={site.confidence} />
+                        <SourceLine source={editorialSource} timestamp={published} confidence={site.confidence} />
                     </div>
                     <div class="cluster">
                         <a class="btn" href={site.url}>Visit website</a>
-                        <a class="btn btn-ghost" href="./report.md">Markdown report</a>
+                        {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
                     </div>
                 </div>
             </div>
@@ -106,7 +118,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             <tr>
                                 <td>Website</td>
                                 <td><a href={site.url}>{site.url}</a></td>
-                                <td><SourceLine source="editor" timestamp={published} /></td>
+                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                             <tr>
                                 <td>Verification</td>
@@ -140,7 +152,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             <tr>
                                 <td>Added to library</td>
                                 <td><time datetime={published}>{published}</time></td>
-                                <td><SourceLine source="editor" timestamp={published} /></td>
+                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                         </tbody>
                     </table>
@@ -207,7 +219,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             <section aria-labelledby="profile-machine" style="margin-top: var(--space-8)">
                 <h2 id="profile-machine">Machine-readable</h2>
                 <div class="cluster">
-                    <a class="btn btn-ghost" href="./report.md">Markdown report</a>
+                    {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
                     <a class="btn btn-ghost" href="/llms.txt">llms.txt</a>
                     <a class="btn btn-ghost" href="/llms-full.txt">llms-full.txt</a>
                 </div>

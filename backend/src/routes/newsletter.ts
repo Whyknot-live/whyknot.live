@@ -7,7 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { getSiteBase, sendConfirmEmailIfEnabled } from '../utils/email'
+import { getSiteBase, sendConfirmEmailIfEnabled, type NewsletterEmailResult } from '../utils/email'
 
 const router = new Hono()
 
@@ -86,6 +86,25 @@ export function verifyUnsubscribeToken(email: string, token: string, secret: str
 
 export function createConfirmToken(): string {
     return crypto.randomBytes(32).toString('hex')
+}
+
+/**
+ * A duplicate submit for a still-pending row is a resend, not a dead end.
+ *
+ * The first attempt may have failed (provider down, a timeout) or the mail may have been lost;
+ * without this the subscriber has no way to ask for another one and stays pending forever. A
+ * confirmed or unsubscribed row still answers 409.
+ */
+export async function resendPendingConfirmation(
+    existing: NewsletterSubscriberDoc | null,
+    send: (email: string, confirmUrl: string) => Promise<NewsletterEmailResult> = sendConfirmEmailIfEnabled,
+): Promise<{ resent: boolean; emailSent: boolean }> {
+    if (!existing || existing.status !== 'pending' || !existing.confirmToken) {
+        return { resent: false, emailSent: false }
+    }
+    const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(existing.confirmToken)}`
+    const result = await send(existing.email, confirmUrl)
+    return { resent: true, emailSent: result.ok }
 }
 
 // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
@@ -223,6 +242,18 @@ router.post('/newsletter/subscribe', async (c) => {
     } catch (err: unknown) {
         if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
             apiLogger.debug('Duplicate newsletter attempt', { email: parsed.data.email })
+            let existing: NewsletterSubscriberDoc | null = null
+            try {
+                existing = await db
+                    .collection<NewsletterSubscriberDoc>('newsletter_subscribers')
+                    .findOne({ email: parsed.data.email.trim().toLowerCase() })
+            } catch {
+                // The duplicate lookup is best effort; the ordinary 409 answer still stands.
+            }
+            const outcome = await resendPendingConfirmation(existing)
+            if (outcome.resent) {
+                return c.json({ ok: true, pending: true, resent: true, emailSent: outcome.emailSent })
+            }
             return c.json({ error: 'already_exists' }, 409)
         }
         apiLogger.error('Newsletter subscription error', {

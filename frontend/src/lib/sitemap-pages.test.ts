@@ -70,9 +70,14 @@ describe('buildSitemapPages', () => {
             }),
         )
         const list = urls(pages)
+        // Every page the build is given must be listed, and a page it was not given must not be.
         for (const expected of ['/launches/arcade-atlas', '/maker/jo', '/newsletter/issue-4', '/collections/small-web', '/topics/maps']) {
-            assert.ok(list.includes(expected), expected)
+            assert.ok(list.includes(expected), `${expected} must have a sitemap line`)
+        }
+        for (const forbidden of ['/launches/never-published', '/maker/never-joined', '/newsletter/issue-99', '/collections/never-curated', '/topics/never-used']) {
+            assert.strictEqual(list.includes(forbidden), false, `${forbidden} must not have a sitemap line`)
         }
         assert.ok(list.includes('/launches/winners/2026-W49'), 'the launch week page is listed')
+        assert.strictEqual(new Set(list).size, list.length, 'no URL is listed twice')
     })
 })

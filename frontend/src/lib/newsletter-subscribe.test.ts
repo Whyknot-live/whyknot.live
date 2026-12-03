@@ -8,7 +8,7 @@ describe('subscribeSuccessMessage', () => {
     })
 
     // Negative control: no mail must never read as "check your inbox", and it must not send the
-    // reader back to a form that answers 409 without sending (routes/newsletter.ts:229-232).
+    // reader back to a form whose first answer was not a delivery.
     it('says the mail did not go, without promising a retry that sends nothing', () => {
         const copy = subscribeSuccessMessage(false)
         assert.doesNotMatch(copy, /inbox/i)
