@@ -48,12 +48,16 @@ Docs: `docs/roadmap/review-fixes-plan.md` line 11 loses its false `/api/sites` c
 - `catalog-merge.test.ts:207-217`, `newsletter-archive.test.ts:216-226` — same rewritten stub.
 - `json-ld.test.ts` — hostile `</script>` serialises with no `<`, `>`, or `</script`; round-trips.
 - `sites-store.test.ts` — hostile tagline stores no angle bracket; rescan keeps `verified: true`.
-- `sites-routes.test.ts` — no `total` field; lookup by `host`.
+- `sites-routes.test.ts` — no `total` field; lookup by `host` on a row whose `slug` differs from its
+  `host`. (Corrected in round 4: the first version used the same value for both, so a lookup by
+  `slug` passed the test as well.)
 - `entitlements.test.ts` — pro survives a verified purchase; legacy flat Team wins over a newer
   lower `tiers` entry.
 - `newsletter.test.ts` — stalled provider times out; pending duplicate resends; confirmed does not.
 - `discover.test.ts` — empty collection plus two store rows shows the two rows, sorted; negative
-  control with no base shows none.
+  control drives the real store accessor and gets a 503. (Corrected in round 4: the first version
+  called the loader with an empty list and never touched the store, so it could not fail if the
+  store read regressed.)
 - `sitemap-pages.test.ts:60` — asserts URLs that must not appear, and no duplicate URL.
 
 ## Gates (mini-arm, exact bytes)
