@@ -92,9 +92,14 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
 }
 
 /**
- * The write for one grant. A lower tier never replaces a higher one, so a pro subscriber who buys
- * the ₹999 verified badge stays pro. Payment references are only written when the caller supplies
- * them, so a badge purchase cannot erase a subscription id.
+ * The write for one grant. On a sequential grant a lower tier never replaces a higher one, so a pro
+ * subscriber who buys the ₹999 verified badge stays pro. Payment references are only written when
+ * the caller supplies them, so a badge purchase cannot erase a subscription id.
+ *
+ * The comparison is against the row as `applyEntitlementGrant` read it, and the update carries no
+ * compare-and-set of its own: two grants for one email that read the same row at the same moment can
+ * lose the higher tier. This is not a concurrency-safe fence — an atomic conditional write is a
+ * separate unit (the money review control reproduces the race).
  */
 export function buildEntitlementGrant(
     input: EntitlementGrantInput,
