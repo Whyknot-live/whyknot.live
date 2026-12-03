@@ -282,4 +282,71 @@ router.get('/claim/status', async (c) => {
   })
 })
 
+/** Approved claims, newest first, capped: the archive is a list of hosts, not a table dump. */
+export const VERIFIED_CLAIMS_MAX = 500
+export const VERIFIED_CLAIMS_DEFAULT = 200
+
+/** One query value to a page size the read accepts; a missing or silly limit never widens it. */
+export function clampVerifiedClaimsLimit(raw: string | undefined): number {
+  const parsed = Number.parseInt(raw ?? '', 10)
+  if (Number.isNaN(parsed)) return VERIFIED_CLAIMS_DEFAULT
+  return Math.max(1, Math.min(parsed, VERIFIED_CLAIMS_MAX))
+}
+
+/**
+ * The public shape of an approved claim: what a badge needs and nothing else.
+ *
+ * The collection also holds the owner's email, the verification token and the check log
+ * (`claim.ts:29-43`); none of the three leaves the server, and the projection is a whitelist so a
+ * field added to `ClaimDoc` later cannot leak by default.
+ */
+export type VerifiedClaimRow = {
+  makerHandle: string
+  domain: string
+  method: ClaimMethod
+  reviewedAt: Date
+}
+
+export function verifiedClaimRow(
+  claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt'>
+): VerifiedClaimRow | null {
+  if (!claim.reviewedAt) return null
+  return {
+    makerHandle: claim.makerHandle,
+    domain: claim.domain,
+    method: claim.method,
+    reviewedAt: claim.reviewedAt,
+  }
+}
+
+// GET /api/claims/verified - every approved claim, for the badge merge at build time.
+// Public on purpose: a verified badge is a public fact, and the site cannot read Mongo.
+router.get('/claims/verified', async (c) => {
+  const limit = clampVerifiedClaimsLimit(c.req.query('limit'))
+  try {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    const db = getDb()
+    // The projection is a whitelist passed to the driver, so the cursor keeps `ClaimDoc` typing and
+    // the private fields (`ownerEmail`, `token`, `checkLog`) are never read off the server at all.
+    const approved = await db
+      .collection<ClaimDoc>('claims')
+      .find(
+        { status: 'approved' },
+        { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1 } }
+      )
+      .sort({ reviewedAt: -1 })
+      .limit(limit)
+      .toArray()
+    const claims = approved
+      .map((claim) => verifiedClaimRow(claim))
+      .filter((claim): claim is NonNullable<typeof claim> => claim !== null)
+    return c.json({ ok: true, claims })
+  } catch (err) {
+    // A build must never fail because the store is down; the caller falls back to content.
+    apiLogger.error('Verified claims read error', { error: err instanceof Error ? err.message : 'Unknown error' })
+    return c.json({ ok: false, claims: [] as VerifiedClaimRow[] }, 200)
+  }
+})
+
 export default router
