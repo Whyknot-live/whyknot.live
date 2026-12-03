@@ -93,6 +93,7 @@ describe('site_scans document', () => {
         assert.strictEqual(doc.score, 91)
         assert.strictEqual(doc.accessibility, 94)
         assert.strictEqual(doc.verified, false)
+        assert.strictEqual(doc.reviewed, false)
         assert.strictEqual(doc.category, null)
         assert.strictEqual(doc.screenshot, 'https://linear.app/og.png')
         assert.strictEqual(doc.scannedAt.toISOString(), '2026-12-03T10:00:00.000Z')
@@ -184,6 +185,23 @@ describe('site scan upsert', () => {
         assert.strictEqual(op.update.$setOnInsert.verified, false)
     })
 
+    // A scan is anonymous visitor input; an editor decides whether it is reviewed. A rescan must
+    // neither set the flag nor erase a review an editor already gave.
+    it('leaves the editorial review gate alone on a rescan', async () => {
+        const collection = new MemoryCollection()
+        const first = new Date('2026-12-01T10:00:00.000Z')
+        const second = new Date('2026-12-03T10:00:00.000Z')
+        assert.strictEqual(await persistSiteScan(collection, audit(), first), true)
+        assert.strictEqual(collection.rows[0].reviewed, false, 'a new scan is unreviewed')
+        collection.rows[0].reviewed = true
+        assert.strictEqual(await persistSiteScan(collection, audit(), second), true)
+        assert.strictEqual(collection.rows[0].reviewed, true, 'a rescan cannot un-review a row')
+
+        const op = siteScanUpsert(buildSiteScanDocument(audit(), second))
+        assert.strictEqual('reviewed' in op.update.$set, false, 'a scan never sets reviewed')
+        assert.strictEqual(op.update.$setOnInsert.reviewed, false)
+    })
+
     it('answers false instead of throwing when the store refuses the write', async () => {
         const failing: SiteScansCollection = {
             updateOne: async () => {
@@ -232,6 +250,7 @@ describe('toPublicSite', () => {
             'category',
             'name',
             'performance',
+            'reviewed',
             'scannedAt',
             'score',
             'screenshot',
@@ -267,5 +286,12 @@ describe('toPublicSite', () => {
         assert.ok(site)
         assert.strictEqual(site.score, null)
         assert.strictEqual(site.accessibility, null)
+    })
+
+    it('carries the review gate so a listing can say whether a human checked it', () => {
+        assert.strictEqual(toPublicSite(storedRow())?.reviewed, false)
+        assert.strictEqual(toPublicSite(storedRow({ reviewed: true }))?.reviewed, true)
+        // Only a literal true is reviewed: a stray string must not open the gate.
+        assert.strictEqual(toPublicSite(storedRow({ reviewed: 'true' }))?.reviewed, false)
     })
 })

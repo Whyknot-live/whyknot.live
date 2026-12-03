@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
+    MAX_SITE_PAGES,
     SITE_PAGE_SIZE,
     fetchSiteRows,
     loadSiteRows,
@@ -143,6 +144,24 @@ describe('mergeSiteRows', () => {
         const [site] = mergeSiteRows([curated({ verified: true })], [row({ verified: false })])
         assert.strictEqual(site.verified, true)
     })
+
+    it('drops a row that cannot be a page without dropping the rows beside it', () => {
+        const merged = mergeSiteRows([], [
+            row({ slug: 'one.example', url: 'https://one.example/' }),
+            { slug: '' },
+            row({ slug: 'two.example', url: 'https://two.example/' }),
+        ])
+        assert.deepStrictEqual(merged.map((site) => site.slug), ['one.example', 'two.example'])
+    })
+
+    it('carries the review gate and the scan origin onto a store-only page', () => {
+        const [unreviewed] = mergeSiteRows([], [row()])
+        assert.strictEqual(unreviewed.origin, 'scan')
+        assert.strictEqual(unreviewed.reviewed, false)
+
+        const [reviewed] = mergeSiteRows([], [row({ reviewed: true })])
+        assert.strictEqual(reviewed.reviewed, true)
+    })
 })
 
 describe('fetchSiteRows', () => {
@@ -179,6 +198,34 @@ describe('fetchSiteRows', () => {
     it('refuses an answer that is not the documented shape', async () => {
         const wrong = (async () => jsonResponse({ ok: true, launches: [] })) as unknown as typeof fetch
         assert.strictEqual(await fetchSiteRows('https://api.whyknot.live', wrong), null)
+    })
+
+    // A row the store cannot project is dropped from `sites`, so a page can be short even though the
+    // store answered a full requested limit. The end of the library is `received < limit`, not the
+    // filtered count.
+    it('asks for the next page when a full raw page filtered down to a short one', async () => {
+        const firstPage = Array.from({ length: SITE_PAGE_SIZE - 1 }, (_, index) => row({ slug: `site-${index}.example` }))
+        const secondPage = [row({ slug: 'last.example' })]
+        const fetchImpl = (async (url: string | URL | Request) =>
+            String(url).includes('offset=0')
+                ? jsonResponse({ ok: true, sites: firstPage, received: SITE_PAGE_SIZE })
+                : jsonResponse({ ok: true, sites: secondPage, received: 1 })) as typeof fetch
+        const rows = await fetchSiteRows('https://api.whyknot.live', fetchImpl)
+        assert.ok(rows)
+        assert.strictEqual(rows.length, SITE_PAGE_SIZE)
+    })
+
+    // Ten full pages is the page budget; hitting it silently would truncate the library with no line
+    // in the build log. `catalog-merge.ts` announces the same condition.
+    it('says in one line when the page cap was reached', async () => {
+        const lines: string[] = []
+        const fullPage = Array.from({ length: SITE_PAGE_SIZE }, (_, index) => row({ slug: `cap-${index}.example` }))
+        const fetchImpl = (async () => jsonResponse({ ok: true, sites: fullPage, received: SITE_PAGE_SIZE })) as unknown as typeof fetch
+        const rows = await fetchSiteRows('https://api.whyknot.live', fetchImpl, (line) => lines.push(line))
+        assert.ok(rows)
+        assert.strictEqual(rows.length, SITE_PAGE_SIZE * MAX_SITE_PAGES)
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /page cap|pages/i)
     })
 })
 

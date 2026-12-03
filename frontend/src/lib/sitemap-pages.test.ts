@@ -47,6 +47,24 @@ describe('buildSitemapPages', () => {
         assert.strictEqual(list.includes('/sites/never-scanned.example'), false)
     })
 
+    // Machine-produced rows are noindex until an editor reviews them, and the sitemap must agree:
+    // inviting a search engine to a page the page itself marks noindex is a contradiction.
+    it('leaves a store scan out until an editor reviews it', () => {
+        const unreviewed = buildSitemapPages(
+            input({ sites: [{ slug: 'scan.example', origin: 'scan', reviewed: false }] }),
+        )
+        assert.strictEqual(urls(unreviewed).includes('/sites/scan.example'), false)
+
+        const reviewed = buildSitemapPages(
+            input({ sites: [{ slug: 'scan.example', origin: 'scan', reviewed: true }] }),
+        )
+        assert.ok(urls(reviewed).includes('/sites/scan.example'))
+
+        // Checked-in (editor) rows are unaffected by the gate.
+        const curated = buildSitemapPages(input({ sites: [{ slug: 'curated.example', origin: 'editor' }] }))
+        assert.ok(urls(curated).includes('/sites/curated.example'))
+    })
+
     it('keeps every static page, each with today as its lastmod', () => {
         const pages = buildSitemapPages(input())
         assert.strictEqual(pages.length, STATIC_PAGES.length)

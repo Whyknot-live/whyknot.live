@@ -18,6 +18,9 @@
  * - `verified` is never set by a scan. A verified badge comes from an approved domain claim
  *   (backend/src/routes/admin.ts:431-441), so a scan records false on insert only and a rescan
  *   never erases an admin's verification;
+ * - `reviewed` is the editorial gate, and it is not the same thing. A scan is anonymous visitor
+ *   input, so a row starts unreviewed and only an editor flips it (routes/admin-sites.ts). It is
+ *   written on insert only, so a rescan can neither invent a review nor erase one;
  * - the public projection is a whitelist (toPublicSite). Nothing else in the document - scan id,
  *   raw audit, headers - leaves the server.
  */
@@ -47,6 +50,7 @@ export interface SiteScanDocument {
     scanId: string
     scannedAt: Date
     verified: false
+    reviewed: false
 }
 
 /**
@@ -129,6 +133,7 @@ export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): Si
         scanId: audit.scanId,
         scannedAt: now,
         verified: false,
+        reviewed: false,
     }
 }
 
@@ -168,6 +173,9 @@ export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
                 // A scan never sets the badge (an approved domain claim does), so it is written only
                 // when the row is first created; a rescan must not erase an admin's verification.
                 verified: false,
+                // Same rule for the editorial gate: a scan is anonymous input, so a new row is
+                // unreviewed and only routes/admin-sites.ts may change it.
+                reviewed: false,
                 createdAt: doc.scannedAt,
             },
         },
@@ -216,6 +224,7 @@ export interface StoredSiteScan {
     bestPractices?: unknown
     scannedAt?: unknown
     verified?: unknown
+    reviewed?: unknown
 }
 
 export interface PublicSite {
@@ -233,6 +242,7 @@ export interface PublicSite {
     screenshot: string | null
     scannedAt: string | null
     verified: boolean
+    reviewed: boolean
 }
 
 function publicText(value: unknown): string | null {
@@ -282,5 +292,7 @@ export function toPublicSite(doc: StoredSiteScan | null | undefined): PublicSite
         screenshot: publicText(doc.screenshot),
         scannedAt: publicDate(doc.scannedAt),
         verified: doc.verified === true,
+        // Only a literal true opens the gate; a stray string must not.
+        reviewed: doc.reviewed === true,
     }
 }
