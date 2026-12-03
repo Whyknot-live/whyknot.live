@@ -84,6 +84,7 @@ function makeEffects(seen: Set<string> = new Set()): { effects: WebhookEffects; 
             return true
         },
         findPaymentOrder: async () => null,
+        findSubscription: async () => null,
         deletePaymentEvent: async (key) => {
             calls.deleted.push(key)
             seen.delete(key)
@@ -416,9 +417,63 @@ describe('payment bar — captured, nothing refunded, matching amount and curren
         })
         const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
         const { effects, calls } = makeEffects()
+        effects.findSubscription = async () => ({ subscriptionId: 'sub_2', email: 'pro@example.com', plan: 'pro' })
         await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_captured', secret: WEBHOOK_SECRET, effects })
         assert.strictEqual(calls.grant.length, 1)
         assert.strictEqual((calls.grant[0] as { tier: string }).tier, 'pro')
+    })
+
+    // The tier is the stored subscription's, never a default. A team subscriber whose charged
+    // event carries no notes was granted `pro` by the default.
+    it('grants the stored team plan when the charged event carries no notes', async () => {
+        const raw = JSON.stringify({
+            event: 'subscription.charged',
+            payload: {
+                payment: { entity: { id: 'pay_TEAM1', email: 'team@example.com', status: 'captured', amount_refunded: 0 } },
+                subscription: { entity: { id: 'sub_team', status: 'active' } }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+        const { effects, calls } = makeEffects()
+        effects.findSubscription = async (subscriptionId) =>
+            subscriptionId === 'sub_team' ? { subscriptionId: 'sub_team', email: 'team@example.com', plan: 'team' } : null
+        await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_team', secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(calls.grant.length, 1)
+        assert.deepStrictEqual(calls.grant[0], {
+            email: 'team@example.com',
+            tier: 'team',
+            razorpayPaymentId: 'pay_TEAM1',
+            razorpaySubscriptionId: 'sub_team'
+        })
+    })
+
+    it('refuses a charged subscription with no stored row', async () => {
+        const raw = JSON.stringify({
+            event: 'subscription.charged',
+            payload: {
+                payment: { entity: { id: 'pay_SUB3', email: 'pro@example.com', status: 'captured', amount_refunded: 0 } },
+                subscription: { entity: { id: 'sub_missing', notes: { plan: 'pro' }, status: 'active' } }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+        const { effects, calls } = makeEffects()
+        await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_missing', secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('subscription_not_found')))
+    })
+
+    // Defence in depth: Razorpay always sends amount and currency, but a payment entity without
+    // them must not pass the match by being skipped.
+    it('refuses a captured payment with no amount', async () => {
+        const { calls } = await runWith('payment.captured', { amount: undefined })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_amount_mismatch')))
+    })
+
+    it('refuses a captured payment with no currency', async () => {
+        const { calls } = await runWith('payment.captured', { currency: undefined })
+        assert.strictEqual(calls.grant.length, 0)
+        assert.ok(calls.warn.some((w) => w.includes('payment_currency_mismatch')))
     })
 })
 
@@ -601,6 +656,26 @@ describe('POST /payments/verify — the grant comes from the stored order', () =
         assert.strictEqual(calls.grant.length, 0)
     })
 
+    // Defence in depth: Razorpay always sends amount and currency, but a payment entity without
+    // them must not pass the match by being skipped.
+    it('refuses a payment with no amount', async () => {
+        const { amount: _amount, ...noAmount } = captured
+        const { effects, calls } = confirmEffects({ payment: noAmount })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(res.body.error, 'amount_mismatch')
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('refuses a payment with no currency', async () => {
+        const { currency: _currency, ...noCurrency } = captured
+        const { effects, calls } = confirmEffects({ payment: noCurrency })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(res.body.error, 'currency_mismatch')
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
     it('refuses a signature that does not match the order (negative control)', async () => {
         const { effects, calls } = confirmEffects()
         const res = await call({ signature: 'deadbeef' }, effects)
@@ -719,3 +794,136 @@ describe('confirm dedupe key is removed when the grant fails', () => {
     })
 })
 
+// ---------- One payment grants once, whichever caller arrives first ----------
+// The browser confirm path and Razorpay's webhook are two arrivals of the same money. Confirm
+// deduped on the payment id and the webhook on its event id, so a payment confirmed in the browser
+// after `payment.captured` granted twice: the reviewer proved both orderings. The fence is now
+// money-scoped, so one payment id yields at most one grantEntitlement call in total.
+
+describe('one payment grants once across the confirm path and the webhook', () => {
+    before(async () => {
+        if (!processVerifyPayment) {
+            const mod = (await import('../routes/payments')) as unknown as { processVerifyPayment?: ConfirmFn }
+            processVerifyPayment = mod.processVerifyPayment
+        }
+    })
+
+    const order = {
+        orderId: 'order_V1',
+        email: 'buyer@example.com',
+        plan: 'verified' as const,
+        amount: 99900,
+        currency: 'INR',
+    }
+    const captured = {
+        id: 'pay_V1',
+        order_id: 'order_V1',
+        email: 'buyer@example.com',
+        status: 'captured',
+        amount: 99900,
+        currency: 'INR',
+        amount_refunded: 0,
+        refund_status: null,
+    }
+
+    function moneyStore() {
+        const keys = new Set<string>()
+        const grants: Array<{ email: string; tier: string; by: string }> = []
+        const deleted: string[] = []
+        const warns: string[] = []
+        // Both callers' fakes key on the same recorded key, exactly like payment_events' unique
+        // key. Different keys for one payment is what produced the double grant.
+        const record = async (input: { eventId?: string; paymentId?: string }) => {
+            const key = input.eventId ?? `no-key:${input.paymentId ?? ''}`
+            if (keys.has(key)) return false
+            keys.add(key)
+            return true
+        }
+        const confirmEffects: ConfirmEffects = {
+            connectDb: async () => undefined,
+            findPaymentOrder: async () => order,
+            findSubscription: async () => null,
+            fetchPayment: async () => captured,
+            recordPaymentEvent: record,
+            grantEntitlement: async (input) => {
+                grants.push({ email: input.email, tier: input.tier, by: 'confirm' })
+            },
+            deletePaymentEvent: async (key) => {
+                deleted.push(key)
+                keys.delete(key)
+            },
+            logWarn: (message) => {
+                warns.push(message)
+            },
+        }
+        const webhookEffects: WebhookEffects = {
+            connectDb: async () => undefined,
+            recordPaymentEvent: record,
+            findPaymentOrder: async () => order,
+            findSubscription: async () => null,
+            grantEntitlement: async (input) => {
+                grants.push({ email: input.email, tier: input.tier, by: 'webhook' })
+            },
+            markSlotOrderPaid: async () => true,
+            deletePaymentEvent: async (key) => {
+                deleted.push(key)
+                keys.delete(key)
+            },
+            logWarn: (message) => {
+                warns.push(message)
+            },
+        }
+        const confirm = () => {
+            if (!processVerifyPayment) throw new TypeError('processVerifyPayment is not exported by routes/payments')
+            return processVerifyPayment({
+                orderId: 'order_V1',
+                paymentId: 'pay_V1',
+                signature: crypto.createHmac('sha256', CONFIRM_SECRET).update('order_V1|pay_V1').digest('hex'),
+                requestedEmail: 'buyer@example.com',
+                requestedPlan: 'verified',
+                secret: CONFIRM_SECRET,
+                effects: confirmEffects,
+            })
+        }
+        const webhook = () => {
+            const raw = JSON.stringify({
+                event: 'payment.captured',
+                payload: { payment: { entity: captured } },
+            })
+            const signature = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
+            return processWebhook({
+                rawBody: raw,
+                signature,
+                eventId: 'evt_f3_captured',
+                secret: WEBHOOK_SECRET,
+                effects: webhookEffects,
+            })
+        }
+        return { keys, grants, deleted, warns, confirm, webhook }
+    }
+
+    it('grants once when the webhook arrives before the browser confirm', async () => {
+        const h = moneyStore()
+        const hook = await h.webhook()
+        assert.strictEqual(hook.status, 200)
+        assert.strictEqual(h.grants.length, 1)
+        assert.strictEqual(h.grants[0].by, 'webhook')
+
+        const browser = await h.confirm()
+        assert.strictEqual(browser.status, 200)
+        assert.deepStrictEqual(browser.body, { ok: true })
+        assert.strictEqual(h.grants.length, 1)
+    })
+
+    it('grants once when the browser confirm arrives before the webhook', async () => {
+        const h = moneyStore()
+        const browser = await h.confirm()
+        assert.strictEqual(browser.status, 200)
+        assert.strictEqual(h.grants.length, 1)
+        assert.strictEqual(h.grants[0].by, 'confirm')
+
+        const hook = await h.webhook()
+        assert.strictEqual(hook.status, 200)
+        assert.strictEqual(h.grants.length, 1)
+    })
+})
