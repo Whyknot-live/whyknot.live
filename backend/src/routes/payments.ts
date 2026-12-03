@@ -146,6 +146,175 @@ const verifySchema = z.object({
     razorpay_subscription_id: z.string().min(1).optional()
 })
 
+// What the browser confirm path needs from the world. Injected so the grant decision is proved
+// without a Mongo or Razorpay connection, and so the same bar as the webhook is applied.
+export type VerifyEffects = {
+    connectDb: () => Promise<unknown>
+    findPaymentOrder: (orderId: string) => Promise<StoredPaymentOrder | null>
+    findSubscription: (subscriptionId: string) => Promise<StoredSubscription | null>
+    fetchPayment: (paymentId: string) => Promise<RazorpayPayment | null>
+    recordPaymentEvent: (input: {
+        paymentId: string
+        orderId?: string
+        subscriptionId?: string
+        type: string
+        status?: string
+        raw: unknown
+    }) => Promise<boolean>
+    grantEntitlement: (input: {
+        email: string
+        tier: 'verified' | 'pro' | 'team'
+        razorpayPaymentId?: string
+        razorpayOrderId?: string
+        razorpaySubscriptionId?: string
+    }) => Promise<unknown>
+    logWarn: (message: string, meta?: Record<string, unknown>) => void
+}
+
+export type VerifyInput = {
+    orderId?: string
+    subscriptionId?: string
+    paymentId: string
+    signature: string
+    requestedEmail: string
+    requestedPlan: 'verified' | 'pro' | 'team'
+    secret: string
+    effects: VerifyEffects
+}
+
+export type VerifyResult = { status: 400 | 500 | 503 | 200; body: Record<string, unknown> }
+
+export type RazorpayPayment = {
+    id?: string
+    order_id?: string
+    status?: string
+    amount?: number
+    currency?: string
+    amount_refunded?: number
+    refund_status?: string | null
+}
+
+export type StoredSubscription = {
+    subscriptionId: string
+    email: string
+    plan: 'pro' | 'team'
+}
+
+/**
+ * The browser confirm path. Before this, the route trusted `plan` and `email` from the body once
+ * the HMAC matched, and only looked the order up for `plan === 'verified'`, so one valid signature
+ * for the cheapest order bought any tier for any address. The grant now comes from the stored
+ * order: it must exist, match the requested plan and address, and its Razorpay payment must be
+ * captured with nothing refunded and the amount and currency the order was created for. Refusals
+ * name the reason and carry no address.
+ */
+export async function processVerifyPayment(input: VerifyInput): Promise<VerifyResult> {
+    const { orderId, subscriptionId, paymentId, signature, requestedEmail, requestedPlan, secret, effects } = input
+    // Per Razorpay docs (Integration Steps → Verify Payment Signature):
+    // HMAC-SHA256(order_id|payment_id, key_secret). A subscription charge signs
+    // payment_id|subscription_id instead.
+    let ok = false
+    if (orderId) {
+        ok = verifyOrderSignature(orderId, paymentId, signature, secret)
+    } else if (subscriptionId) {
+        const expected = crypto.createHmac('sha256', secret).update(`${paymentId}|${subscriptionId}`).digest('hex')
+        ok = timingSafeEqualHex(expected, signature)
+    }
+    if (!ok) {
+        effects.logWarn('payment verify signature mismatch', { orderId, paymentId })
+        return { status: 400, body: { error: 'invalid_signature' } }
+    }
+    await effects.connectDb()
+    let grantEmail: string
+    let grantTier: 'verified' | 'pro' | 'team'
+    // One read of the stored order, used twice: it decides the grant, then the amount and currency
+    // the payment must match. Two reads could see two different snapshots of the same row.
+    let storedOrder: StoredPaymentOrder | null = null
+    if (orderId) {
+        storedOrder = await effects.findPaymentOrder(orderId)
+        if (!storedOrder) {
+            effects.logWarn('payment verify order not found', { orderId, paymentId })
+            return { status: 400, body: { error: 'order_not_found' } }
+        }
+        if (storedOrder.plan !== requestedPlan || storedOrder.email.toLowerCase() !== requestedEmail.toLowerCase()) {
+            effects.logWarn('payment verify order mismatch', { orderId, paymentId })
+            return { status: 400, body: { error: 'order_mismatch' } }
+        }
+        grantEmail = storedOrder.email
+        grantTier = storedOrder.plan
+    } else if (subscriptionId) {
+        const stored = await effects.findSubscription(subscriptionId)
+        if (!stored) {
+            effects.logWarn('payment verify subscription not found', { subscriptionId, paymentId })
+            return { status: 400, body: { error: 'subscription_not_found' } }
+        }
+        if (stored.plan !== requestedPlan || stored.email.toLowerCase() !== requestedEmail.toLowerCase()) {
+            effects.logWarn('payment verify subscription mismatch', { subscriptionId, paymentId })
+            return { status: 400, body: { error: 'subscription_mismatch' } }
+        }
+        grantEmail = stored.email
+        grantTier = stored.plan
+    } else {
+        return { status: 400, body: { error: 'invalid_request' } }
+    }
+    // The webhook bar, applied before the grant: captured, nothing refunded, amount and currency
+    // the order was created for. A payment that is not the stored order's buys nothing.
+    let payment: RazorpayPayment | null
+    try {
+        payment = await effects.fetchPayment(paymentId)
+    } catch (err) {
+        effects.logWarn('payment verify payment fetch failed', { error: err instanceof Error ? err.message : 'Unknown' })
+        return { status: 500, body: { error: 'server_error' } }
+    }
+    if (orderId && payment?.order_id && payment.order_id !== orderId) {
+        effects.logWarn('payment verify payment belongs to another order', { orderId, paymentId })
+        return { status: 400, body: { error: 'order_mismatch' } }
+    }
+    if (payment?.status !== 'captured') {
+        effects.logWarn('payment_not_captured', { paymentId, orderId, status: payment?.status })
+        return { status: 400, body: { error: 'payment_not_captured' } }
+    }
+    if ((payment.amount_refunded ?? 0) > 0 || payment.refund_status) {
+        effects.logWarn('payment_refunded', {
+            paymentId,
+            orderId,
+            amountRefunded: payment.amount_refunded,
+            refundStatus: payment.refund_status
+        })
+        return { status: 400, body: { error: 'payment_refunded' } }
+    }
+    if (orderId && storedOrder) {
+        if (typeof payment.amount === 'number' && payment.amount !== storedOrder.amount) {
+            effects.logWarn('payment_amount_mismatch', { paymentId, orderId })
+            return { status: 400, body: { error: 'amount_mismatch' } }
+        }
+        if (payment.currency && payment.currency !== storedOrder.currency) {
+            effects.logWarn('payment_currency_mismatch', { paymentId, orderId })
+            return { status: 400, body: { error: 'currency_mismatch' } }
+        }
+    }
+    const isNew = await effects.recordPaymentEvent({
+        paymentId,
+        orderId,
+        subscriptionId,
+        type: 'verify',
+        status: 'verified',
+        // Never the address: the stored record is the only copy that matters.
+        raw: { orderId, subscriptionId }
+    })
+    if (isNew) {
+        await effects.grantEntitlement({
+            email: grantEmail,
+            tier: grantTier,
+            razorpayPaymentId: paymentId,
+            razorpayOrderId: orderId,
+            razorpaySubscriptionId: subscriptionId
+        })
+    }
+    // A replay (double click, retried request) confirms again and grants once.
+    return { status: 200, body: { ok: true } }
+}
+
 router.post('/payments/verify', async (c) => {
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
@@ -156,60 +325,34 @@ router.post('/payments/verify', async (c) => {
         return c.json({ error: 'invalid_request' }, 400)
     }
     const env = validateEnv()
-    const secret = env.RAZORPAY_KEY_SECRET ?? ''
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, razorpay_subscription_id } = parsed.data
-    // Per Razorpay docs (Integration Steps → Verify Payment Signature):
-    // HMAC-SHA256(order_id|payment_id, key_secret). order_id must be the
-    // server-created order — re-fetch it below and check amount, never trust checkout.
-    // Subscriptions: HMAC-SHA256(payment_id|subscription_id, key_secret).
-    let ok = false
-    if (razorpay_order_id) {
-        ok = verifyOrderSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature, secret)
-    } else if (razorpay_subscription_id) {
-        const expected = crypto
-            .createHmac('sha256', secret)
-            .update(`${razorpay_payment_id}|${razorpay_subscription_id}`)
-            .digest('hex')
-        ok = timingSafeEqualHex(expected, razorpay_signature)
-    }
-    if (!ok) {
-        apiLogger.warn('payment verify signature mismatch', { email: parsed.data.email })
-        return c.json({ error: 'invalid_signature' }, 400)
-    }
-    // Server-side order check: order must exist and match the plan amount.
-    if (razorpay_order_id && parsed.data.plan === 'verified') {
-        try {
-            const rzp = getRazorpay()
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const order = await (rzp.orders as any).fetch(razorpay_order_id)
-            if (order?.amount !== PLANS.verified.amountPaise || order?.currency !== (env.RAZORPAY_CURRENCY ?? 'INR')) {
-                apiLogger.warn('payment verify amount mismatch', { orderId: razorpay_order_id })
-                return c.json({ error: 'amount_mismatch' }, 400)
+    try {
+        const result = await processVerifyPayment({
+            orderId: parsed.data.razorpay_order_id,
+            subscriptionId: parsed.data.razorpay_subscription_id,
+            paymentId: parsed.data.razorpay_payment_id,
+            signature: parsed.data.razorpay_signature,
+            requestedEmail: parsed.data.email,
+            requestedPlan: parsed.data.plan,
+            secret: env.RAZORPAY_KEY_SECRET ?? '',
+            effects: {
+                connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
+                findPaymentOrder,
+                findSubscription,
+                fetchPayment: async (paymentId) => {
+                    const rzp = getRazorpay()
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    return (await (rzp.payments as any).fetch(paymentId)) as RazorpayPayment
+                },
+                recordPaymentEvent,
+                grantEntitlement,
+                logWarn: (message, meta) => apiLogger.warn(message, meta)
             }
-        } catch (err) {
-            apiLogger.error('payment verify order fetch failed', { error: err instanceof Error ? err.message : 'Unknown' })
-            return c.json({ error: 'server_error' }, 500)
-        }
-    }
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const isNew = await recordPaymentEvent({
-        paymentId: razorpay_payment_id,
-        orderId: razorpay_order_id,
-        subscriptionId: razorpay_subscription_id,
-        type: 'verify',
-        status: 'verified',
-        raw: { email: parsed.data.email, plan: parsed.data.plan }
-    })
-    if (isNew) {
-        await grantEntitlement({
-            email: parsed.data.email,
-            tier: parsed.data.plan,
-            razorpayPaymentId: razorpay_payment_id,
-            razorpayOrderId: razorpay_order_id,
-            razorpaySubscriptionId: razorpay_subscription_id
         })
+        return c.json(result.body, result.status)
+    } catch (err) {
+        apiLogger.error('payment verify failed', { error: err instanceof Error ? err.message : 'Unknown' })
+        return c.json({ error: 'server_error' }, 500)
     }
-    return c.json({ ok: true })
 })
 
 router.get('/payments/status', async (c) => {
@@ -445,6 +588,21 @@ async function findPaymentOrder(orderId: string): Promise<StoredPaymentOrder | n
         plan,
         amount: Number(doc.amount),
         currency: String(doc.currency)
+    }
+}
+
+/**
+ * The stored subscription a pro/team charge was created for. The confirm path grants what this
+ * record says, never what the browser asked for.
+ */
+async function findSubscription(subscriptionId: string): Promise<StoredSubscription | null> {
+    const doc = await getDb().collection('subscriptions').findOne({ subscriptionId })
+    if (!doc) return null
+    const plan = doc.plan === 'team' ? 'team' : 'pro'
+    return {
+        subscriptionId: String(doc.subscriptionId),
+        email: String(doc.email),
+        plan
     }
 }
 
