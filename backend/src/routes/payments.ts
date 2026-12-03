@@ -205,6 +205,16 @@ export type StoredSubscription = {
 }
 
 /**
+ * The one key that decides whether a payment has already granted a tier. The browser confirm path
+ * and the webhook both claim it before granting, so one payment id yields at most one
+ * grantEntitlement call whichever caller arrives first. A caller with no payment id falls back to
+ * its own event key: there is no money record to join on.
+ */
+function paymentGrantKey(paymentId: string | undefined, fallback: string): string {
+    return `grant:${paymentId ?? fallback}`
+}
+
+/**
  * The browser confirm path. Before this, the route trusted `plan` and `email` from the body once
  * the HMAC matched, and only looked the order up for `plan === 'verified'`, so one valid signature
  * for the cheapest order bought any tier for any address. The grant now comes from the stored
@@ -288,18 +298,22 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
         return { status: 400, body: { error: 'payment_refunded' } }
     }
     if (orderId && storedOrder) {
-        if (typeof payment.amount === 'number' && payment.amount !== storedOrder.amount) {
+        // Defence in depth: Razorpay always sends both, but a missing field must refuse, never
+        // skip the match and grant.
+        if (payment.amount !== storedOrder.amount) {
             effects.logWarn('payment_amount_mismatch', { paymentId, orderId })
             return { status: 400, body: { error: 'amount_mismatch' } }
         }
-        if (payment.currency && payment.currency !== storedOrder.currency) {
+        if (payment.currency !== storedOrder.currency) {
             effects.logWarn('payment_currency_mismatch', { paymentId, orderId })
             return { status: 400, body: { error: 'currency_mismatch' } }
         }
     }
     // One dedupe key for this payment's confirm, written before the grant and removed if the
-    // grant fails. `verify:<paymentId>` mirrors what recordPaymentEvent derives on its own.
-    const eventKey = `verify:${paymentId}`
+    // grant fails. It is money-scoped, not caller-scoped, so the webhook's claim of the same
+    // payment cannot grant a second time. `verify:<paymentId>` mirrors what recordPaymentEvent
+    // derives on its own.
+    const eventKey = paymentGrantKey(paymentId, `verify:${paymentId}`)
     const isNew = await effects.recordPaymentEvent({
         eventId: eventKey,
         paymentId,
@@ -447,6 +461,9 @@ export type WebhookEffects = {
     // The order this payment was created for. The grant matches the captured
     // amount and currency against it; a missing lookup fails closed (no grant).
     findPaymentOrder?: (orderId: string) => Promise<StoredPaymentOrder | null>
+    // The stored subscription a charge belongs to. The grant takes its plan, never a default and
+    // never the payload's notes; a missing row fails closed (no grant).
+    findSubscription: (subscriptionId: string) => Promise<StoredSubscription | null>
     grantEntitlement: (input: {
         email: string
         tier: 'verified' | 'pro' | 'team'
@@ -505,6 +522,23 @@ export async function processWebhook(input: {
         payment?.email ?? payment?.notes?.email ?? subscription?.notes?.email
     // One dedupe key, used both to record and (on a failed side effect) to clear.
     const dedupeKey = eventId || `${event}:${paymentId ?? subscription?.id ?? Date.now()}`
+    // One money-scoped key decides the grant, shared with the browser confirm path, so a payment
+    // the browser confirmed after this webhook (or before it) grants once in total.
+    let claimedGrantKey: string | null = null
+    const claimGrant = async (grantPaymentId: string | undefined): Promise<boolean> => {
+        const key = paymentGrantKey(grantPaymentId, dedupeKey)
+        const claimed = await effects.recordPaymentEvent({
+            eventId: key,
+            paymentId: grantPaymentId,
+            orderId,
+            subscriptionId: subscription?.id,
+            type: 'grant',
+            status: 'claimed',
+            raw: { paymentId: grantPaymentId, orderId, subscriptionId: subscription?.id }
+        })
+        if (claimed) claimedGrantKey = key
+        return claimed
+    }
     const isNew = await effects.recordPaymentEvent({
         eventId: dedupeKey,
         paymentId,
@@ -550,10 +584,13 @@ export async function processWebhook(input: {
                     // Sponsors pay into slot_orders, not payment_orders; the flip below
                     // still runs. An entitlement payment with no order buys nothing.
                     effects.logWarn('order_not_found', { paymentId, orderId })
-                } else if (typeof payment?.amount === 'number' && payment.amount !== stored.amount) {
+                } else if (payment?.amount !== stored.amount) {
                     effects.logWarn('payment_amount_mismatch', { paymentId, orderId })
-                } else if (payment?.currency && payment.currency !== stored.currency) {
+                } else if (payment?.currency !== stored.currency) {
                     effects.logWarn('payment_currency_mismatch', { paymentId, orderId })
+                } else if (!(await claimGrant(paymentId))) {
+                    // The other caller already granted this payment. Bookkeeping row only.
+                    effects.logWarn('payment_grant_deduplicated', { paymentId, orderId })
                 } else {
                     await effects.grantEntitlement({
                         email: stored.email,
@@ -569,8 +606,21 @@ export async function processWebhook(input: {
             if (reason) {
                 warnBar(reason)
             } else {
-                const plan = (subscription.notes?.plan === 'team' ? 'team' : 'pro') as 'pro' | 'team'
-                await effects.grantEntitlement({ email, tier: plan, razorpayPaymentId: paymentId, razorpaySubscriptionId: subscription.id })
+                // The tier is the stored subscription's, not a default and not the payload's
+                // notes: a team subscriber's charged event that carried no notes read as `pro`.
+                const stored = await effects.findSubscription(subscription.id)
+                if (!stored) {
+                    effects.logWarn('subscription_not_found', { paymentId, subscriptionId: subscription.id })
+                } else if (!(await claimGrant(paymentId))) {
+                    effects.logWarn('payment_grant_deduplicated', { paymentId, subscriptionId: subscription.id })
+                } else {
+                    await effects.grantEntitlement({
+                        email: stored.email,
+                        tier: stored.plan,
+                        razorpayPaymentId: paymentId,
+                        razorpaySubscriptionId: subscription.id
+                    })
+                }
             }
         }
         // Sponsor inventory: the same captured payment flips slot_orders created -> paid
@@ -579,9 +629,9 @@ export async function processWebhook(input: {
             await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency })
         }
     } catch (err) {
-        // The dedupe key was committed BEFORE the side effects, so returning the
+        // The dedupe keys were committed BEFORE the side effects, so returning the
         // error as-is would let Razorpay's retry hit the dedupe and skip the
-        // effect forever (a paid slot stuck at 'created'). Remove the key first:
+        // effect forever (a paid slot stuck at 'created'). Remove both keys first:
         // redelivery then reprocesses, and both effects are idempotent
         // (grantEntitlement upserts, markSponsorOrderPaid only flips 'created').
         // Cleanup is best-effort: the original failure still surfaces as 500.
@@ -589,6 +639,13 @@ export async function processWebhook(input: {
             await effects.deletePaymentEvent(dedupeKey)
         } catch {
             effects.logWarn('webhook dedupe key cleanup failed')
+        }
+        if (claimedGrantKey) {
+            try {
+                await effects.deletePaymentEvent(claimedGrantKey)
+            } catch {
+                effects.logWarn('webhook grant key cleanup failed')
+            }
         }
         throw err
     }
@@ -646,6 +703,7 @@ router.post('/payments/webhook', async (c) => {
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,
                 findPaymentOrder,
+                findSubscription,
                 grantEntitlement,
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
