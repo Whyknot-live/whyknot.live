@@ -160,6 +160,7 @@ export type VerifyEffects = {
         status?: string
     } | null>
     findPaymentOrder: (orderId: string) => Promise<{ amount?: number; currency?: string; email?: string } | null>
+    findSubscription: (subscriptionId: string) => Promise<{ email?: string; plan?: 'pro' | 'team' } | null>
     connectDb: () => Promise<unknown>
     recordPaymentEvent: (input: {
         paymentId?: string
@@ -176,6 +177,7 @@ export type VerifyEffects = {
         razorpayOrderId?: string
         razorpaySubscriptionId?: string
     }) => Promise<unknown>
+    deletePaymentEvent: (key: string) => Promise<unknown>
     logWarn: (message: string, meta?: Record<string, unknown>) => void
 }
 
@@ -259,6 +261,22 @@ export async function processVerify(input: {
         }
     }
 
+    if (razorpay_subscription_id) {
+        const storedSubscription = await effects.findSubscription(razorpay_subscription_id)
+        if (!storedSubscription) {
+            effects.logWarn('payment verify stored subscription missing', { subscriptionId: razorpay_subscription_id })
+            return { status: 400, body: { error: 'subscription_not_found' } }
+        }
+        if (storedSubscription.email?.toLowerCase() !== body.email.toLowerCase()) {
+            effects.logWarn('payment verify subscription email mismatch', { subscriptionId: razorpay_subscription_id })
+            return { status: 400, body: { error: 'email_mismatch' } }
+        }
+        if (storedSubscription.plan !== body.plan) {
+            effects.logWarn('payment verify subscription plan mismatch', { subscriptionId: razorpay_subscription_id })
+            return { status: 400, body: { error: 'plan_mismatch' } }
+        }
+    }
+
     const isNew = await effects.recordPaymentEvent({
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
@@ -268,13 +286,22 @@ export async function processVerify(input: {
         raw: { email: body.email, plan: body.plan }
     })
     if (isNew) {
-        await effects.grantEntitlement({
-            email: body.email,
-            tier: body.plan,
-            razorpayPaymentId: razorpay_payment_id,
-            razorpayOrderId: razorpay_order_id,
-            razorpaySubscriptionId: razorpay_subscription_id
-        })
+        try {
+            await effects.grantEntitlement({
+                email: body.email,
+                tier: body.plan,
+                razorpayPaymentId: razorpay_payment_id,
+                razorpayOrderId: razorpay_order_id,
+                razorpaySubscriptionId: razorpay_subscription_id
+            })
+        } catch (err) {
+            try {
+                await effects.deletePaymentEvent(`verify:${razorpay_payment_id}`)
+            } catch {
+                effects.logWarn('payment verify dedupe key cleanup failed', { paymentId: razorpay_payment_id })
+            }
+            throw err
+        }
     }
     return { status: 200, body: { ok: true } }
 }
@@ -304,9 +331,14 @@ router.post('/payments/verify', rateLimitMiddleware({ maxRequests: 10, windowSec
                     getDb()
                         .collection<{ amount?: number; currency?: string; email?: string }>('payment_orders')
                         .findOne({ orderId }, { projection: { amount: 1, currency: 1, email: 1 } }),
+                findSubscription: async (subscriptionId) =>
+                    getDb()
+                        .collection<{ email?: string; plan?: 'pro' | 'team' }>('subscriptions')
+                        .findOne({ subscriptionId }, { projection: { email: 1, plan: 1 } }),
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,
                 grantEntitlement,
+                deletePaymentEvent,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }
         })

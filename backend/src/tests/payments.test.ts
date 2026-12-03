@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
-import paymentsRouter, { processVerify, processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import paymentsRouter, { processVerify, processWebhook, verifyOrderSignature, verifyWebhookSignature, type VerifyRequestBody, type WebhookEffects } from '../routes/payments'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -201,7 +201,7 @@ describe('verify path refund bar for verified entitlements', () => {
     const storedOrder = { amount: 99900, currency: 'INR', email: 'buyer@example.com' }
 
     function makeVerifyEffects(payment: Record<string, unknown> | null, stored: { amount: number; currency: string; email?: string } | null = storedOrder) {
-        const calls = { grant: [] as unknown[], fetchPayment: 0, findOrder: 0, record: 0 }
+        const calls = { grant: [] as unknown[], fetchPayment: 0, findOrder: 0, findSubscription: 0, record: 0, deleted: [] as string[] }
         const effects = {
             fetchPayment: async () => {
                 calls.fetchPayment += 1
@@ -211,6 +211,10 @@ describe('verify path refund bar for verified entitlements', () => {
                 calls.findOrder += 1
                 return stored
             },
+            findSubscription: async () => {
+                calls.findSubscription += 1
+                return { email: 'buyer@example.com', plan: 'pro' as const }
+            },
             connectDb: async () => undefined,
             recordPaymentEvent: async () => {
                 calls.record += 1
@@ -219,12 +223,15 @@ describe('verify path refund bar for verified entitlements', () => {
             grantEntitlement: async (input: unknown) => {
                 calls.grant.push(input)
             },
+            deletePaymentEvent: async (key: string) => {
+                calls.deleted.push(key)
+            },
             logWarn: () => undefined
         }
         return { effects, calls }
     }
 
-    async function runVerifyCase(payment: Record<string, unknown> | null, stored: { amount: number; currency: string; email?: string } | null = storedOrder, body = validBody) {
+    async function runVerifyCase(payment: Record<string, unknown> | null, stored: { amount: number; currency: string; email?: string } | null = storedOrder, body: VerifyRequestBody = validBody) {
         const { effects, calls } = makeVerifyEffects(payment, stored)
         const res = await processVerify({ body, secret, effects })
         return { res, calls }
@@ -285,6 +292,32 @@ describe('verify path refund bar for verified entitlements', () => {
         assert.strictEqual(calls.fetchPayment, 0)
         assert.strictEqual(calls.findOrder, 0)
         assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('rejects a subscription verify when the stored plan differs (negative control)', async () => {
+        const subscriptionId = 'sub_PRO1'
+        const subscriptionPaymentId = 'pay_SUB1'
+        const body = {
+            email: 'buyer@example.com',
+            plan: 'team' as const,
+            razorpay_payment_id: subscriptionPaymentId,
+            razorpay_subscription_id: subscriptionId,
+            razorpay_signature: crypto.createHmac('sha256', secret).update(`${subscriptionPaymentId}|${subscriptionId}`).digest('hex')
+        }
+        const payment = { id: subscriptionPaymentId, subscription_id: subscriptionId, amount: 49900, currency: 'INR', amount_refunded: 0, status: 'captured' }
+        const { res, calls } = await runVerifyCase(payment, null, body)
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'plan_mismatch' })
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('clears the verify dedupe key when the grant write fails', async () => {
+        const { effects, calls } = makeVerifyEffects(capturedPayment)
+        effects.grantEntitlement = async () => {
+            throw new Error('mongo write failed')
+        }
+        await assert.rejects(processVerify({ body: validBody, secret, effects }), /mongo write failed/)
+        assert.deepStrictEqual(calls.deleted, [`verify:${paymentId}`])
     })
 })
 
