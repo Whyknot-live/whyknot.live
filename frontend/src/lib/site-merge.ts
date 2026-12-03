@@ -41,6 +41,7 @@ export interface ApiSiteRow {
     screenshot?: unknown
     scannedAt?: unknown
     verified?: unknown
+    reviewed?: unknown
 }
 
 /** A validated row. Mirrors the server projection (backend/src/utils/sites.ts). */
@@ -59,6 +60,7 @@ export interface PublicSite {
     screenshot: string | null
     scannedAt: Date
     verified: boolean
+    reviewed: boolean
 }
 
 /** The shape the site pages already read. Structural so this file does not import Astro. */
@@ -81,6 +83,10 @@ export interface SiteLike {
     verified: boolean
     verifiedAt?: Date
     screenshot?: string | null
+    /** `editor` for a checked-in row, `scan` for a store row. */
+    origin?: 'editor' | 'scan'
+    /** The editorial gate; only meaningful for a scan. */
+    reviewed?: boolean
     [key: string]: unknown
 }
 
@@ -135,6 +141,7 @@ export function parseSiteRow(raw: unknown): PublicSite | null {
         screenshot: text(row.screenshot),
         scannedAt,
         verified: row.verified === true,
+        reviewed: row.reviewed === true,
     }
 }
 
@@ -164,6 +171,8 @@ export function siteFromRow(row: PublicSite): SiteLike {
         publishedAt: row.scannedAt,
         verified: row.verified,
         screenshot: row.screenshot,
+        origin: 'scan',
+        reviewed: row.reviewed,
     }
 }
 
@@ -206,6 +215,8 @@ export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] 
             verified: entry.verified || row.verified,
             stack: entry.stack.length > 0 ? entry.stack : row.stack,
             screenshot: entry.screenshot ?? row.screenshot,
+            // A matched row is still the editor's page: the store only refreshes measurements.
+            origin: entry.origin ?? 'editor',
         }
     })
 
@@ -253,13 +264,14 @@ function implId(fetchImpl: typeof fetch): number {
 export function fetchSiteRows(
     apiBase: string,
     fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = () => {},
 ): Promise<unknown[] | null> {
     const base = apiBase.trim().replace(/\/+$/, '')
     if (!base) return Promise.resolve(null)
     const key = `${base}#${implId(fetchImpl)}`
     let pending = siteRequests.get(key)
     if (!pending) {
-        pending = loadSiteRowsFromStore(base, fetchImpl)
+        pending = loadSiteRowsFromStore(base, fetchImpl, log)
         siteRequests.set(key, pending)
     }
     return pending
@@ -268,11 +280,12 @@ export function fetchSiteRows(
 async function loadSiteRowsFromStore(
     base: string,
     fetchImpl: typeof fetch,
+    log: (line: string) => void,
 ): Promise<unknown[] | null> {
     const rows: unknown[] = []
     let offset = 0
     for (let page = 0; page < MAX_SITE_PAGES; page += 1) {
-        let body: { ok?: unknown; sites?: unknown }
+        let body: { ok?: unknown; sites?: unknown; received?: unknown }
         try {
             const response = await fetchImpl(`${base}/api/sites?limit=${SITE_PAGE_SIZE}&offset=${offset}`, {
                 headers: { accept: 'application/json' },
@@ -284,11 +297,20 @@ async function loadSiteRowsFromStore(
             return null
         }
         if (body?.ok === false || !Array.isArray(body?.sites)) return null
-        rows.push(...body.sites)
-        // A short page is the end. The store need not send a total, so one full pass is enough.
-        if (body.sites.length < SITE_PAGE_SIZE) return rows
-        offset += body.sites.length
+        const sites = body.sites
+        // `received` is the raw rows before the server dropped any that cannot be a page. Paging
+        // must end on `received < limit`: ending on the filtered length would read a dropped row as
+        // the end of the library.
+        const received = typeof body.received === 'number' ? body.received : sites.length
+        rows.push(...sites)
+        if (received < SITE_PAGE_SIZE) return rows
+        offset += received
     }
+    // Ten full pages is the budget. Hitting it silently would truncate the library with nothing in
+    // the build log, so it says so in one line, the way the other merges announce a fallback.
+    log(
+        `[sites] the store answered ${MAX_SITE_PAGES} full pages (${rows.length} rows); the library may be larger than this build publishes`,
+    )
     return rows
 }
 
@@ -328,7 +350,7 @@ export async function loadSiteRows(
         )
         return null
     }
-    const rows = await fetchSiteRows(apiBase, fetchImpl)
+    const rows = await fetchSiteRows(apiBase, fetchImpl, log)
     if (!rows) {
         log(
             curatedIsEmpty

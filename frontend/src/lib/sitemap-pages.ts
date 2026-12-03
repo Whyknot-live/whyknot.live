@@ -26,7 +26,8 @@ export interface SitemapEntry {
 
 export interface SitemapInput {
     today: string
-    sites: Array<{ slug: string }>
+    /** `origin` and `reviewed` gate a store scan; a checked-in row carries neither. */
+    sites: Array<{ slug: string; origin?: 'editor' | 'scan'; reviewed?: boolean }>
     categories: Array<{ slug: string }>
     stacks: Array<{ slug: string }>
     collections: Array<{ slug: string }>
@@ -77,6 +78,9 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
     const pages: SitemapEntry[] = STATIC_PAGES.map((page) => ({ ...page, lastmod: today }))
 
     for (const site of sites) {
+        // An unreviewed scan is a noindex profile (pages/sites/[slug].astro), so inviting a search
+        // engine to it would contradict the page. It joins the sitemap when an editor reviews it.
+        if (site.origin === 'scan' && site.reviewed !== true) continue
         pages.push({ url: `/sites/${site.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.9' })
     }
     for (const term of categories) {

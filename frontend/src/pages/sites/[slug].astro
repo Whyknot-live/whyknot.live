@@ -23,6 +23,7 @@ import {
     formatDate,
 } from '../../lib/content';
 import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
+import { categoryHref } from '../../lib/links';
 
 export async function getStaticPaths() {
     const [sites, entries] = await Promise.all([getFlatSites(), getCollection('sites')]);
@@ -40,6 +41,10 @@ const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
 // A checked-in entry (the same set that has a report.md) carries editorial copy, so its provenance
 // is "editor". A row that exists only in the store is a detected scan.
 const editorialSource = hasReport ? 'editor' : 'detected';
+// A store-only row is an automated scan of a page nobody at WhyKnot has read. It stays noindex and
+// out of the sitemap until an editor reviews it (backend/src/routes/admin-sites.ts), and the page
+// says so instead of presenting the scan as an endorsement.
+const unreviewedScan = site.origin === 'scan' && site.reviewed !== true;
 const title = site.tagline
     ? `${site.name}: ${site.tagline} | WhyKnot`
     : `${site.name} | WhyKnot`;
@@ -63,12 +68,12 @@ const similar = similarSites(allSites, site, 3);
 const related = collectionsForSite(await getFlatCollections(), site.slug);
 ---
 
-<Layout title={title} description={description} schema={schema} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent noindex={unreviewedScan}>
     <div class="container section">
         <Breadcrumbs
             trail={[
                 { label: 'Discover', href: '/discover' },
-                { label: site.category, href: `/categories/${site.category.toLowerCase()}` },
+                { label: site.category, href: categoryHref(site.category) },
                 { label: site.name },
             ]}
         />
@@ -102,6 +107,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <ScoreBars rows={categoryScores} />
                 </div>
                 <p class="method-note">
+                    {unreviewedScan && 'This entry is an automated scan and is waiting for an editor to review it. '}
                     {site.scannedAt
                         ? `Every score on this page comes from our own audit of the live page, last run ${formatDate(site.scannedAt)}: performance, accessibility, best practice and SEO, with the overall a weighted blend of the four.`
                         : 'This entry sits in the library but has not been audited yet, so the scores shown are an editorial estimate, not a measurement.'}

@@ -4,9 +4,11 @@ import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
 import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
+import { slugify } from './slug';
 import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
+export { slugify };
 
 export type SiteEntry = CollectionEntry<'sites'>;
 export type LaunchEntry = CollectionEntry<'launches'>;
@@ -20,6 +22,10 @@ export type FlatSite = SiteEntry['data'] & {
     verifiedAt?: Date;
     // The scanned page's own og:image, when it published one. Store-backed sites only.
     screenshot?: string | null;
+    // Where the entry came from: an editor's checked-in row, or an automated scan of the store.
+    // A scan is anonymous input and stays out of the sitemap until an editor reviews it.
+    origin?: 'editor' | 'scan';
+    reviewed?: boolean;
 };
 
 
@@ -77,7 +83,7 @@ export type SiteSourceDeps = {
 export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[]> {
     const entries = deps.entries ?? (await getCollection('sites'));
     const curated = entries
-        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
+        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data), origin: 'editor' as const }))
         .sort((a, b) => b.score - a.score);
 
     // A scanned site is a stored row (backend/src/utils/sites.ts); the checked-in collection is
@@ -85,7 +91,7 @@ export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[
     // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
     const apiBase = (deps.apiBase ?? import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
-    const merged = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
+    const merged: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
 
     const claims = await approvedClaims();
     if (!claims) return merged.sort((a, b) => b.score - a.score);
@@ -175,14 +181,6 @@ export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLa
 export function launchVelocity(launch: FlatLaunch, now: number): number {
     const days = Math.max(1, (now - launch.publishedAt.valueOf()) / (24 * 60 * 60 * 1000));
     return (launch.votes + launch.comments * 3) / days;
-}
-
-export function slugify(value: string): string {
-    return value
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
 }
 
 /** Single-value taxonomy facets present on a site. */
