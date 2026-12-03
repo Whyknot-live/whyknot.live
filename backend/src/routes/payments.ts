@@ -154,6 +154,7 @@ export type VerifyEffects = {
     findSubscription: (subscriptionId: string) => Promise<StoredSubscription | null>
     fetchPayment: (paymentId: string) => Promise<RazorpayPayment | null>
     recordPaymentEvent: (input: {
+        eventId?: string
         paymentId: string
         orderId?: string
         subscriptionId?: string
@@ -161,6 +162,9 @@ export type VerifyEffects = {
         status?: string
         raw: unknown
     }) => Promise<boolean>
+    // Removes the dedupe key a failed grant committed, so the client's retry can grant. The
+    // webhook has the same effect for the same reason (see processWebhook).
+    deletePaymentEvent: (key: string) => Promise<unknown>
     grantEntitlement: (input: {
         email: string
         tier: 'verified' | 'pro' | 'team'
@@ -293,7 +297,11 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
             return { status: 400, body: { error: 'currency_mismatch' } }
         }
     }
+    // One dedupe key for this payment's confirm, written before the grant and removed if the
+    // grant fails. `verify:<paymentId>` mirrors what recordPaymentEvent derives on its own.
+    const eventKey = `verify:${paymentId}`
     const isNew = await effects.recordPaymentEvent({
+        eventId: eventKey,
         paymentId,
         orderId,
         subscriptionId,
@@ -303,13 +311,25 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
         raw: { orderId, subscriptionId }
     })
     if (isNew) {
-        await effects.grantEntitlement({
-            email: grantEmail,
-            tier: grantTier,
-            razorpayPaymentId: paymentId,
-            razorpayOrderId: orderId,
-            razorpaySubscriptionId: subscriptionId
-        })
+        try {
+            await effects.grantEntitlement({
+                email: grantEmail,
+                tier: grantTier,
+                razorpayPaymentId: paymentId,
+                razorpayOrderId: orderId,
+                razorpaySubscriptionId: subscriptionId
+            })
+        } catch (err) {
+            // The key was committed before the grant. Left in place, every retry would dedupe
+            // past the failure and answer 200 {"ok":true} while the customer holds nothing.
+            // Unpublish it so the retry grants; cleanup is best-effort, the failure still surfaces.
+            try {
+                await effects.deletePaymentEvent(eventKey)
+            } catch {
+                effects.logWarn('payment verify dedupe key cleanup failed', { paymentId, orderId })
+            }
+            throw err
+        }
     }
     // A replay (double click, retried request) confirms again and grants once.
     return { status: 200, body: { ok: true } }
@@ -344,6 +364,7 @@ router.post('/payments/verify', async (c) => {
                     return (await (rzp.payments as any).fetch(paymentId)) as RazorpayPayment
                 },
                 recordPaymentEvent,
+                deletePaymentEvent,
                 grantEntitlement,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }

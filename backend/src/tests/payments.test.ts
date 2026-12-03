@@ -435,8 +435,9 @@ type ConfirmEffects = {
     findPaymentOrder: (orderId: string) => Promise<unknown>
     findSubscription: (subscriptionId: string) => Promise<unknown>
     fetchPayment: (paymentId: string) => Promise<unknown>
-    recordPaymentEvent: (input: { paymentId?: string }) => Promise<boolean>
+    recordPaymentEvent: (input: { eventId?: string; paymentId?: string }) => Promise<boolean>
     grantEntitlement: (input: { email: string; tier: string }) => Promise<unknown>
+    deletePaymentEvent?: (key: string) => Promise<unknown>
     logWarn: (message: string, meta?: Record<string, unknown>) => void
 }
 
@@ -608,3 +609,113 @@ describe('POST /payments/verify — the grant comes from the stored order', () =
         assert.strictEqual(res.body.error, 'invalid_signature')
     })
 })
+
+// ---------- A failed grant must be retryable, not answered "ok" forever ----------
+// The confirm path commits its dedupe key before the grant, exactly like the webhook. Without an
+// unpublish, one Mongo blip on the grant leaves the key in place and every retry dedupes past the
+// failure: the customer is told 200 {"ok":true} and holds nothing, permanently.
+
+describe('confirm dedupe key is removed when the grant fails', () => {
+    before(async () => {
+        if (!processVerifyPayment) {
+            const mod = (await import('../routes/payments')) as unknown as { processVerifyPayment?: ConfirmFn }
+            processVerifyPayment = mod.processVerifyPayment
+        }
+    })
+
+    function retryableEffects() {
+        const keys = new Set<string>()
+        const recordedKeys: string[] = []
+        const deleted: string[] = []
+        const grants: Array<{ email: string; tier: string }> = []
+        const warns: string[] = []
+        let grantFails = true
+        const effects: ConfirmEffects = {
+            connectDb: async () => undefined,
+            findPaymentOrder: async () => ({
+                orderId: 'order_CHEAP',
+                email: 'buyer@example.com',
+                plan: 'verified' as const,
+                amount: 99900,
+                currency: 'INR',
+            }),
+            findSubscription: async () => null,
+            fetchPayment: async () => ({
+                id: 'pay_CHEAP1',
+                order_id: 'order_CHEAP',
+                status: 'captured',
+                amount: 99900,
+                currency: 'INR',
+                amount_refunded: 0,
+                refund_status: null,
+            }),
+            recordPaymentEvent: async (input) => {
+                const key = input.eventId ?? `verify:${input.paymentId ?? 'none'}`
+                recordedKeys.push(key)
+                if (keys.has(key)) return false
+                keys.add(key)
+                return true
+            },
+            grantEntitlement: async (input) => {
+                if (grantFails) throw new Error('mongo blip on grant')
+                grants.push({ email: input.email, tier: input.tier })
+            },
+            deletePaymentEvent: async (key) => {
+                deleted.push(key)
+                keys.delete(key)
+            },
+            logWarn: (message) => {
+                warns.push(message)
+            },
+        }
+        const confirm = () => {
+            if (!processVerifyPayment) throw new TypeError('processVerifyPayment is not exported by routes/payments')
+            return processVerifyPayment({
+                orderId: 'order_CHEAP',
+                paymentId: 'pay_CHEAP1',
+                signature: crypto.createHmac('sha256', 'test_secret_123').update('order_CHEAP|pay_CHEAP1').digest('hex'),
+                requestedEmail: 'buyer@example.com',
+                requestedPlan: 'verified',
+                secret: 'test_secret_123',
+                effects,
+            })
+        }
+        return {
+            confirm,
+            setGrantFails: (value: boolean) => {
+                grantFails = value
+            },
+            keys,
+            recordedKeys,
+            deleted,
+            grants,
+            warns,
+        }
+    }
+
+    it('returns an error on the failed grant and lets the retry grant exactly once', async () => {
+        const h = retryableEffects()
+        await assert.rejects(h.confirm(), /mongo blip on grant/)
+        assert.strictEqual(h.grants.length, 0)
+        const failedKey = h.recordedKeys[0]
+
+        // The client retries the same confirm. With the key still committed the retry dedupes
+        // past the failure and answers 200 ok while granting nothing.
+        h.setGrantFails(false)
+        const retry = await h.confirm()
+        assert.strictEqual(retry.status, 200)
+        assert.deepStrictEqual(retry.body, { ok: true })
+        assert.deepStrictEqual(h.grants, [{ email: 'buyer@example.com', tier: 'verified' }])
+
+        // The very key the failed attempt committed is the one unpublish removed, and the
+        // successful retry then committed it again so a further replay still dedupes.
+        assert.deepStrictEqual(h.deleted, [failedKey])
+        assert.strictEqual(h.keys.has(failedKey), true)
+
+        // A further replay still dedupes: exactly one grant for the one payment.
+        const replay = await h.confirm()
+        assert.strictEqual(replay.status, 200)
+        assert.strictEqual(h.grants.length, 1)
+    })
+})
+
