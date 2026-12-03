@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test'
+import { before, describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
 import { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
@@ -419,5 +419,192 @@ describe('payment bar — captured, nothing refunded, matching amount and curren
         await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_sub_captured', secret: WEBHOOK_SECRET, effects })
         assert.strictEqual(calls.grant.length, 1)
         assert.strictEqual((calls.grant[0] as { tier: string }).tier, 'pro')
+    })
+})
+
+// ---------- The browser confirm path: the grant is the stored order's, never the caller's ----------
+// Before this fix POST /payments/verify trusted `plan` and `email` from the body after the HMAC
+// check and only looked the order up for `plan === 'verified'`, so a valid signature for the
+// cheapest order bought any tier for any address. These controls fail if the grant is read from
+// the request again.
+
+const CONFIRM_SECRET = 'test_secret_123'
+
+type ConfirmEffects = {
+    connectDb: () => Promise<unknown>
+    findPaymentOrder: (orderId: string) => Promise<unknown>
+    findSubscription: (subscriptionId: string) => Promise<unknown>
+    fetchPayment: (paymentId: string) => Promise<unknown>
+    recordPaymentEvent: (input: { paymentId?: string }) => Promise<boolean>
+    grantEntitlement: (input: { email: string; tier: string }) => Promise<unknown>
+    logWarn: (message: string, meta?: Record<string, unknown>) => void
+}
+
+type ConfirmInput = {
+    orderId?: string
+    subscriptionId?: string
+    paymentId: string
+    signature: string
+    requestedEmail: string
+    requestedPlan: 'verified' | 'pro' | 'team'
+    secret: string
+    effects: ConfirmEffects
+}
+
+type ConfirmFn = (input: ConfirmInput) => Promise<{ status: number; body: Record<string, unknown> }>
+
+// Loaded dynamically so this file still runs while the confirm path is being written: a missing
+// export is one named failure here instead of a load error that hides every other test.
+let processVerifyPayment: ConfirmFn | undefined
+
+describe('POST /payments/verify — the grant comes from the stored order', () => {
+    before(async () => {
+        const mod = (await import('../routes/payments')) as unknown as { processVerifyPayment?: ConfirmFn }
+        processVerifyPayment = mod.processVerifyPayment
+    })
+
+    function signed(orderId: string, paymentId: string): string {
+        return crypto.createHmac('sha256', CONFIRM_SECRET).update(`${orderId}|${paymentId}`).digest('hex')
+    }
+
+    const cheapOrder = {
+        orderId: 'order_CHEAP',
+        email: 'buyer@example.com',
+        plan: 'verified' as const,
+        amount: 99900,
+        currency: 'INR',
+    }
+
+    const captured = {
+        id: 'pay_CHEAP1',
+        order_id: 'order_CHEAP',
+        status: 'captured',
+        amount: 99900,
+        currency: 'INR',
+        amount_refunded: 0,
+        refund_status: null,
+    }
+
+    function confirmEffects(options: {
+        stored?: Record<string, unknown> | null
+        subscription?: Record<string, unknown> | null
+        payment?: Record<string, unknown> | null
+    } = {}) {
+        const calls = { grant: [] as Array<{ email: string; tier: string }>, record: [] as string[], warn: [] as string[] }
+        const seen = new Set<string>()
+        const effects: ConfirmEffects = {
+            connectDb: async () => undefined,
+            findPaymentOrder: async () => (options.stored === undefined ? cheapOrder : options.stored),
+            findSubscription: async () => (options.subscription === undefined ? null : options.subscription),
+            fetchPayment: async () => (options.payment === undefined ? captured : options.payment),
+            recordPaymentEvent: async (input) => {
+                const key = input.paymentId ?? 'no-payment'
+                calls.record.push(key)
+                if (seen.has(key)) return false
+                seen.add(key)
+                return true
+            },
+            grantEntitlement: async (input) => {
+                calls.grant.push({ email: input.email, tier: input.tier })
+            },
+            logWarn: (message) => {
+                calls.warn.push(message)
+            },
+        }
+        return { effects, calls }
+    }
+
+    function call(overrides: Partial<ConfirmInput> = {}, effects: ConfirmEffects): Promise<{ status: number; body: Record<string, unknown> }> {
+        if (!processVerifyPayment) throw new TypeError('processVerifyPayment is not exported by routes/payments')
+        return processVerifyPayment({
+            orderId: 'order_CHEAP',
+            paymentId: 'pay_CHEAP1',
+            signature: signed('order_CHEAP', 'pay_CHEAP1'),
+            requestedEmail: 'buyer@example.com',
+            requestedPlan: 'verified',
+            secret: CONFIRM_SECRET,
+            ...overrides,
+            effects: overrides.effects ?? effects,
+        })
+    }
+
+    // The blocker: a cheap order's valid signature asking for a dearer tier and another address.
+    it('refuses a dearer tier and another email than the stored order', async () => {
+        const { effects, calls } = confirmEffects()
+        const res = await call({ requestedPlan: 'team', requestedEmail: 'anyone@else.com' }, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(res.body.error, 'order_mismatch')
+    })
+
+    it('refuses a refunded order', async () => {
+        const { effects, calls } = confirmEffects({ payment: { ...captured, amount_refunded: 500 } })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(res.body.error, 'payment_refunded')
+    })
+
+    it('refuses an order that is not captured', async () => {
+        const { effects, calls } = confirmEffects({ payment: { ...captured, status: 'authorized' } })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(res.body.error, 'payment_not_captured')
+    })
+
+    it('refuses an unknown razorpay_order_id', async () => {
+        const { effects, calls } = confirmEffects({ stored: null })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(res.body.error, 'order_not_found')
+    })
+
+    it('grants the stored tier to the stored email exactly once', async () => {
+        const { effects, calls } = confirmEffects()
+        const first = await call({}, effects)
+        assert.strictEqual(first.status, 200)
+        assert.deepStrictEqual(calls.grant, [{ email: 'buyer@example.com', tier: 'verified' }])
+        // A replayed confirm (double click, retried request) must not grant twice.
+        const second = await call({}, effects)
+        assert.strictEqual(second.status, 200)
+        assert.strictEqual(calls.grant.length, 1)
+    })
+
+    it('refuses a subscription confirm whose stored subscription is missing', async () => {
+        const { effects, calls } = confirmEffects({ subscription: null })
+        const signature = crypto
+            .createHmac('sha256', CONFIRM_SECRET)
+            .update('pay_SUB1|sub_1')
+            .digest('hex')
+        const res = await call(
+            {
+                orderId: undefined,
+                subscriptionId: 'sub_1',
+                paymentId: 'pay_SUB1',
+                signature,
+                requestedPlan: 'pro',
+                requestedEmail: 'pro@example.com',
+            },
+            effects
+        )
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('refuses a valid signature for an amount the order did not buy', async () => {
+        const { effects, calls } = confirmEffects({ payment: { ...captured, amount: 100 } })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('refuses a signature that does not match the order (negative control)', async () => {
+        const { effects, calls } = confirmEffects()
+        const res = await call({ signature: 'deadbeef' }, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(calls.grant.length, 0)
+        assert.strictEqual(res.body.error, 'invalid_signature')
     })
 })
