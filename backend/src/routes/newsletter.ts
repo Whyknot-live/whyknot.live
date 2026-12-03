@@ -11,6 +11,10 @@ import { getSiteBase, sendConfirmEmailIfEnabled } from '../utils/email'
 
 const router = new Hono()
 
+/** The archive asks for one page; the read can never widen past this. */
+export const MAX_ISSUES_PAGE = 60
+export const DEFAULT_ISSUES_PAGE = 24
+
 const EMAIL_MAX_LENGTH = 254
 const QUERY_MAX_LENGTH = 200
 
@@ -301,11 +305,16 @@ router.get('/newsletter/issues', async (c) => {
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     const db = getDb()
     try {
+        // The archive asks for one page; a missing or silly limit must never widen the read.
+        const requested = Number.parseInt(c.req.query('limit') ?? '', 10)
+        const limit = Number.isNaN(requested)
+            ? DEFAULT_ISSUES_PAGE
+            : Math.max(1, Math.min(requested, MAX_ISSUES_PAGE))
         const issues = await db
             .collection('newsletter_issues')
             .find({})
             .sort({ number: -1 })
-            .limit(4)
+            .limit(limit)
             .toArray()
         // Empty fallback: archive page renders EmptyState + subscribe form when 0.
         return c.json({ ok: true, issues })

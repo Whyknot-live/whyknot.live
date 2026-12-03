@@ -124,6 +124,34 @@ export async function sendIssueToSubscribers(args: {
 }
 
 /**
+ * The archive document for a sent issue.
+ *
+ * The archive (`GET /api/newsletter/issues`) reads `newsletter_issues`, so the send path has to
+ * leave the issue there or no issue is ever published. Pure: the caller supplies the run and the
+ * clock, so the shape is testable without a database.
+ *
+ * `slug` is the unique key (`utils/mongo.ts:158-161`), so a retried send updates one row instead
+ * of adding a second archive card. Delivery counts ride along, but an issue archived after a
+ * failed send is still the issue - the archive is the public record, not a delivery receipt.
+ */
+export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<NewsletterSendRun, 'sent' | 'failed'>, at: Date): Record<string, unknown> {
+    return {
+        number: issue.number,
+        slug: issue.slug,
+        subject: issue.subject,
+        date: issue.date,
+        ...(issue.intro ? { intro: issue.intro } : {}),
+        rising: issue.rising,
+        deals: issue.deals,
+        underdog: issue.underdog,
+        ...(issue.sponsor ? { sponsor: issue.sponsor } : {}),
+        sent: run.sent,
+        failed: run.failed,
+        updatedAt: at,
+    }
+}
+
+/**
  * Dry-run entrypoint. Counts confirmed subs and logs — never sends in P1.
  */
 export async function main(): Promise<{ dryRun: true; subs: number }> {

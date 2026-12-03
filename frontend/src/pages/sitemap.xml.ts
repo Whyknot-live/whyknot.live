@@ -1,8 +1,7 @@
 // XML sitemap: static pages plus every content-driven public URL.
 // /search is intentionally excluded (noindex). Filter/sort states create no URLs.
-import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, facetTerms, stackTerms } from '../lib/content';
+import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
 import { weeklyWinners } from '../lib/launch-events';
-import newsletterSeed from '../content/newsletter.json';
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -84,7 +83,7 @@ export async function GET({ site }: { site?: URL }) {
     for (const week of weeklyWinners(launches).keys()) {
         pages.push({ url: `/launches/winners/${week}`, lastmod: today, changefreq: 'weekly', priority: '0.5' });
     }
-    for (const issue of ((newsletterSeed as { issues?: { slug: string }[] }).issues ?? [])) {
+    for (const issue of await getNewsletterIssues()) {
         pages.push({ url: `/newsletter/${issue.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.6' });
     }
 

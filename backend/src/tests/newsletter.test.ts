@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import { isValidNewsletterEmail, createUnsubscribeToken, verifyUnsubscribeToken } from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import type { NewsletterEntry } from '../templates/newsletter-531'
-import { buildIssueFromContent, sendIssueToSubscribers } from '../jobs/send-newsletter'
+import { buildIssueFromContent, issueArchiveDocument, sendIssueToSubscribers } from '../jobs/send-newsletter'
 import { sendNewsletterEmail } from '../utils/email'
 
 function entry(name: string, sponsored = false): NewsletterEntry {
@@ -192,6 +192,46 @@ describe('sendIssueToSubscribers', () => {
     })
 })
 
+describe('issueArchiveDocument', () => {
+    async function builtIssue() {
+        return buildIssueFromContent(
+            [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
+            [entry('D1'), entry('D2'), entry('D3')],
+            entry('U1'),
+            undefined,
+            { number: 7, slug: 'issue-7', subject: 'Roundup seven', date: '2026-12-06', intro: 'Hello' }
+        )
+    }
+
+    it('carries the whole issue so the archive can render it', async () => {
+        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, new Date('2026-12-06T18:00:00Z'))
+        assert.strictEqual(doc.number, 7)
+        assert.strictEqual(doc.slug, 'issue-7')
+        assert.strictEqual(doc.subject, 'Roundup seven')
+        assert.strictEqual(doc.date, '2026-12-06')
+        assert.strictEqual(doc.intro, 'Hello')
+        assert.strictEqual((doc.rising as unknown[]).length, 5)
+        assert.strictEqual((doc.deals as unknown[]).length, 3)
+        assert.strictEqual((doc.underdog as { name: string }).name, 'U1')
+    })
+
+    it('records the delivery counts and when the row was last written', async () => {
+        const at = new Date('2026-12-06T18:00:00Z')
+        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, at)
+        assert.strictEqual(doc.sent, 12)
+        assert.strictEqual(doc.failed, 1)
+        assert.deepStrictEqual(doc.updatedAt, at)
+    })
+
+    // Negative control: the upsert must never mutate the issue it was handed (a retry reuses it).
+    it('does not mutate the issue it was given', async () => {
+        const issue = await builtIssue()
+        const before = JSON.stringify(issue)
+        issueArchiveDocument(issue, { sent: 1, failed: 0 }, new Date())
+        assert.strictEqual(JSON.stringify(issue), before)
+    })
+})
+
 describe('sendNewsletterEmail gating', () => {
     it('no-ops without RESEND_API_KEY and never throws', async () => {
         const savedEnable = process.env.ENABLE_EMAIL
@@ -214,5 +254,48 @@ describe('sendNewsletterEmail gating', () => {
             if (savedKey === undefined) delete process.env.RESEND_API_KEY
             else process.env.RESEND_API_KEY = savedKey
         }
+    })
+})
+
+describe('issueArchiveDocument', () => {
+    const at = new Date('2026-12-06T18:00:00.000Z')
+
+    async function builtIssue() {
+        return buildIssueFromContent(
+            [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
+            [entry('D1'), entry('D2'), entry('D3')],
+            entry('U1'),
+            { name: 'Sponsor Co', tagline: 't', url: 'https://sponsor.example', sponsored: true },
+            { number: 4, slug: 'issue-4', subject: 'The fourth roundup', date: '2026-12-06', intro: 'Short version.' }
+        )
+    }
+
+    it('carries the issue and the delivery counts', async () => {
+        const issue = await builtIssue()
+        const doc = issueArchiveDocument(issue, { sent: 12, failed: 1 }, at)
+        assert.strictEqual(doc.number, 4)
+        assert.strictEqual(doc.slug, 'issue-4')
+        assert.strictEqual(doc.subject, 'The fourth roundup')
+        assert.strictEqual(doc.date, '2026-12-06')
+        assert.strictEqual(doc.intro, 'Short version.')
+        assert.strictEqual(doc.sent, 12)
+        assert.strictEqual(doc.failed, 1)
+        assert.deepStrictEqual(doc.updatedAt, at)
+    })
+
+    it('keeps all 5 rising, 3 deals and the underdog', async () => {
+        const issue = await builtIssue()
+        const doc = issueArchiveDocument(issue, { sent: 0, failed: 0 }, at)
+        assert.strictEqual((doc.rising as unknown[]).length, 5)
+        assert.strictEqual((doc.deals as unknown[]).length, 3)
+        assert.ok(doc.underdog)
+        assert.ok(doc.sponsor)
+    })
+
+    it('does not mutate the issue it was given', async () => {
+        const issue = await builtIssue()
+        const before = JSON.stringify(issue)
+        issueArchiveDocument(issue, { sent: 3, failed: 0 }, at)
+        assert.strictEqual(JSON.stringify(issue), before)
     })
 })
