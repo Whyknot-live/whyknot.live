@@ -43,7 +43,7 @@ const description = 'Where this listing sits in review.';
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
-    import { fetchListing, readListingSlug } from '../../lib/launch-status';
+    import { badgeVariant, fetchListing, readListingSlug } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
 
     const loading = document.getElementById('listing-loading');
@@ -55,20 +55,11 @@ const description = 'Where this listing sits in review.';
     const status = document.getElementById('listing-status');
     const editLink = document.getElementById('listing-edit') as HTMLAnchorElement | null;
 
-    /** Badge tone per state. Only `approved`/`rejected` are final; the rest are in-flight. */
-    const VARIANTS: Record<string, string> = {
-        queued: 'info',
-        changes_requested: 'warning',
-        approved: 'success',
-        rejected: 'danger',
-        unknown: 'warning',
-    };
-
     function show(copy: { eyebrow: string; headline: string; body: string }, state = 'unknown') {
         if (loading) loading.hidden = true;
         if (eyebrow) {
             eyebrow.textContent = copy.eyebrow;
-            eyebrow.setAttribute('data-variant', VARIANTS[state] ?? 'warning');
+            eyebrow.setAttribute('data-variant', badgeVariant(state));
             eyebrow.hidden = false;
         }
         if (headline) headline.textContent = copy.headline;
@@ -87,14 +78,21 @@ const description = 'Where this listing sits in review.';
             return;
         }
 
-        const outcome = await fetchListing(slug, { apiBase: getApiBaseUrl() });
+        const outcome = await fetchListing(slug, {
+            apiBase: getApiBaseUrl(),
+            // A pitch in progress is only readable by the maker holding this listing's key, so the
+            // status page presents it. A stranger's request for the same slug gets a 404.
+            makerSession: readMakerSession(slug),
+        });
         if (outcome.state !== 'ok') {
             // A missing or unreachable listing still gets an honest, neutral badge.
             show(outcome.copy, 'unknown');
             return;
         }
 
-        show(outcome.copy, outcome.state);
+        // The badge tone follows the listing's own status (queued, approved, ...), never the
+        // transport result: passing 'ok' here painted every approved listing as a warning.
+        show(outcome.copy, outcome.listingState);
         if (name && outcome.listing.name) {
             name.textContent = outcome.listing.name;
             name.hidden = false;

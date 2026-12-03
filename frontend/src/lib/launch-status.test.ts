@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
+    badgeVariant,
     describeListing,
     fetchListing,
     readListingSlug,
@@ -171,5 +172,50 @@ describe('fetchListing', () => {
             fetchImpl: (async () => new Response('<html>nope</html>', { status: 502 })) as unknown as typeof fetch,
         })
         assert.strictEqual(outcome.state, 'error')
+    })
+
+    // A pitch in progress is only readable by its maker, so the status page must present this
+    // listing's key. Without it the API answers 404 for a queued listing.
+    it('presents the maker session so the maker can read their own queued listing', async () => {
+        let sentAuthorization: string | null = null
+        await fetchListing('acme-notes', {
+            apiBase: 'https://api.example.test',
+            makerSession: 'maker-key-123',
+            fetchImpl: (async (_url: string, init?: RequestInit) => {
+                const headers = (init?.headers ?? {}) as Record<string, string>
+                sentAuthorization = headers.authorization ?? null
+                return jsonResponse({ slug: 'acme-notes', status: 'queued' })
+            }) as unknown as typeof fetch,
+        })
+        assert.strictEqual(sentAuthorization, 'Bearer maker-key-123')
+    })
+
+    it('sends no authorization header when the browser holds no key', async () => {
+        let sawAuthorization = false
+        await fetchListing('acme-notes', {
+            apiBase: 'https://api.example.test',
+            fetchImpl: (async (_url: string, init?: RequestInit) => {
+                const headers = (init?.headers ?? {}) as Record<string, string>
+                sawAuthorization = 'authorization' in headers
+                return jsonResponse({ slug: 'acme-notes', status: 'approved' })
+            }) as unknown as typeof fetch,
+        })
+        assert.strictEqual(sawAuthorization, false)
+    })
+})
+
+// The badge tone is the listing's own status. The page used to pass the transport result ('ok'),
+// so an approved listing rendered as a warning — the one thing a maker most needs to read right.
+describe('badgeVariant', () => {
+    it('paints an approved listing success and a rejection danger', () => {
+        assert.strictEqual(badgeVariant('approved'), 'success')
+        assert.strictEqual(badgeVariant('rejected'), 'danger')
+    })
+
+    it('keeps in-flight states informational and unknown neutral', () => {
+        assert.strictEqual(badgeVariant('queued'), 'info')
+        assert.strictEqual(badgeVariant('changes_requested'), 'warning')
+        assert.strictEqual(badgeVariant('ok'), 'warning')
+        assert.strictEqual(badgeVariant(''), 'warning')
     })
 })

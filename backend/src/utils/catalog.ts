@@ -80,13 +80,15 @@ export function sortPublicLaunches(launches: PublicLaunch[]): PublicLaunch[] {
 
 export const DEFAULT_PAGE_SIZE = 24
 export const MAX_PAGE_SIZE = 60
+/** Paging past this is a bot or a mistake: the server never scans an unbounded number of rows. */
+export const MAX_OFFSET = 10_000
 
-/** Clamp untrusted paging input. A page size the client picks is never trusted. */
+/** Clamp untrusted paging input. A page size or offset the client picks is never trusted. */
 export function pageWindow(rawLimit: string | null, rawOffset: string | null): { limit: number; offset: number } {
     const limit = Number.parseInt(rawLimit ?? '', 10)
     const offset = Number.parseInt(rawOffset ?? '', 10)
     return {
         limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
-        offset: Number.isFinite(offset) && offset > 0 ? offset : 0,
+        offset: Number.isFinite(offset) && offset > 0 ? Math.min(offset, MAX_OFFSET) : 0,
     }
 }

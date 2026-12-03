@@ -1,7 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
-import { fetchIssueRows, mergeIssues, type ArchiveIssue } from './newsletter-archive';
+import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
 import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import newsletterSeed from '../content/newsletter.json';
@@ -54,19 +54,18 @@ export type FlatMaker = MakerEntry['data'] & {
  * (`backend/src/routes/admin.ts:431-441` writes `claims`, and the badge read only content).
  * `applyVerifiedClaims` may only raise a badge, never lower one.
  */
+const announceClaimsFallback = onceLogger(console.info);
+
 async function approvedClaims(): Promise<unknown[] | null> {
     const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     if (!apiBase) return null;
-    const rows = await fetchApprovedClaims(apiBase);
-    if (!rows) {
-        console.info('[claims] the store did not answer; badges come from the checked-in claims');
-        return null;
-    }
-    return rows;
+    return fetchApprovedClaims(apiBase, fetch, announceClaimsFallback);
 }
 
 // One line per build, however many pages ask for the list.
 const announceSitesFallback = onceLogger(console.info);
+const announceIssuesFallback = onceLogger(console.info);
+const announceCatalogFallback = onceLogger(console.info);
 
 export async function getFlatSites(): Promise<FlatSite[]> {
     const entries = await getCollection('sites');
@@ -98,16 +97,15 @@ export async function getFlatSites(): Promise<FlatSite[]> {
  */
 export async function getNewsletterIssues(): Promise<ArchiveIssue[]> {
     const seed = ((newsletterSeed as { issues?: unknown }).issues ?? []) as unknown[];
-    const curated = mergeIssues([], seed);
+    // The seed goes through the same parser as the store: one malformed row is dropped, never
+    // rendered as a half issue.
+    const curated = parseArchiveIssues(seed);
 
     const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     if (!apiBase) return curated;
 
-    const rows = await fetchIssueRows(apiBase);
-    if (!rows) {
-        console.info('[newsletter] the store did not answer; the archive is the checked-in seed');
-        return curated;
-    }
+    const rows = await fetchIssueRows(apiBase, fetch, announceIssuesFallback);
+    if (!rows) return curated;
     return mergeIssues(curated, rows);
 }
 
@@ -129,11 +127,8 @@ export async function getFlatLaunches(): Promise<FlatLaunch[]> {
     const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     if (!apiBase) return curated;
 
-    const rows = await fetchCatalogLaunches(apiBase);
-    if (!rows) {
-        console.info('[catalog] the store did not answer; the launch board is the curated collection');
-        return curated;
-    }
+    const rows = await fetchCatalogLaunches(apiBase, fetch, announceCatalogFallback);
+    if (!rows) return curated;
     return mergeLaunches(curated, rows, new Date()) as FlatLaunch[];
 }
 

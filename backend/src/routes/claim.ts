@@ -294,6 +294,17 @@ export function clampVerifiedClaimsLimit(raw: string | undefined): number {
 }
 
 /**
+ * A full page may have cut off an approved claim, and a claim that is missing takes a live badge
+ * off a maker's profile. There is no paging scheme yet, so the read says so in one line instead of
+ * shipping the loss quietly. Null means the page was not full and nothing can have been dropped.
+ */
+export function verifiedClaimsTruncationWarning(rowCount: number, limit: number): string | null {
+  return rowCount >= limit
+    ? `verified claims page is full (${limit}); an older approved claim may be missing`
+    : null
+}
+
+/**
  * The public shape of an approved claim: what a badge needs and nothing else.
  *
  * The collection also holds the owner's email, the verification token and the check log
@@ -338,6 +349,10 @@ router.get('/claims/verified', async (c) => {
       .sort({ reviewedAt: -1 })
       .limit(limit)
       .toArray()
+    const truncation = verifiedClaimsTruncationWarning(approved.length, limit)
+    if (truncation) {
+      apiLogger.warn(truncation, { limit, rows: approved.length })
+    }
     const claims = approved
       .map((claim) => verifiedClaimRow(claim))
       .filter((claim): claim is NonNullable<typeof claim> => claim !== null)

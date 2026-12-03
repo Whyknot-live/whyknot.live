@@ -163,24 +163,24 @@ export async function sendClaimVerificationEmail(
 }
 
 /**
- * Send the double-opt-in confirm email. Fire-and-forget: the subscribe
- * response never waits on the mail provider.
+ * Send the double-opt-in confirm email and report what happened. The subscribe route awaits it so
+ * the page can say "check your inbox" only when a mail actually left, and say "we could not send
+ * it — ask again" when it did not. A failure never fails the subscription.
  */
-export function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): void {
-    void (async () => {
-        const { buildConfirmEmailHtml, buildConfirmEmailText } = await import('../templates/newsletter-confirm')
-        const result = await sendNewsletterEmail({
-            to: email,
-            subject: 'Confirm your WhyKnot 5-3-1 subscription',
-            html: buildConfirmEmailHtml({ email, confirmUrl }),
-            text: buildConfirmEmailText({ email, confirmUrl }),
-            tags: [
-                { name: 'category', value: 'newsletter' },
-                { name: 'type', value: 'confirm' },
-            ],
-        })
-        if (!result.ok) {
-            emailLogger.warn('Confirm email not delivered', { email, reason: result.reason })
-        }
-    })()
+export async function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): Promise<NewsletterEmailResult> {
+    const { buildConfirmEmailHtml, buildConfirmEmailText } = await import('../templates/newsletter-confirm')
+    const result = await sendNewsletterEmail({
+        to: email,
+        subject: 'Confirm your WhyKnot 5-3-1 subscription',
+        html: buildConfirmEmailHtml({ email, confirmUrl }),
+        text: buildConfirmEmailText({ email, confirmUrl }),
+        tags: [
+            { name: 'category', value: 'newsletter' },
+            { name: 'type', value: 'confirm' },
+        ],
+    })
+    if (!result.ok) {
+        emailLogger.warn('Confirm email not delivered', { email, reason: result.reason })
+    }
+    return result
 }

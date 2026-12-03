@@ -7,6 +7,10 @@ import {
     sortPublicLaunches,
     toPublicLaunch,
 } from '../utils/catalog'
+// Read at run time so the clamp test names the value it is proving, and a missing export is one
+// named failure rather than a load error that hides the rest of this file.
+const catalogModule = await import('../utils/catalog')
+const MAX_OFFSET = (catalogModule as unknown as { MAX_OFFSET?: number }).MAX_OFFSET ?? 10_000
 
 const approved = {
     slug: 'arcade-atlas',
@@ -112,5 +116,11 @@ describe('pageWindow', () => {
     it('refuses a negative offset', () => {
         assert.deepStrictEqual(pageWindow('10', '-5'), { limit: 10, offset: 0 })
         assert.deepStrictEqual(pageWindow('10', '20'), { limit: 10, offset: 20 })
+    })
+
+    // The offset is untrusted too: a huge one forces a near-full scan on the server.
+    it('clamps an offset the client asks for', () => {
+        assert.deepStrictEqual(pageWindow('10', '999999999'), { limit: 10, offset: MAX_OFFSET })
+        assert.deepStrictEqual(pageWindow('10', 'abc'), { limit: 10, offset: 0 })
     })
 })

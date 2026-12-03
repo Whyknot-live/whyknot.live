@@ -102,6 +102,23 @@ export function toListingState(status: unknown): ListingState {
     return KNOWN[status] ?? 'unknown'
 }
 
+/**
+ * Badge tone per state. Only `approved` and `rejected` are final; the rest are in flight. Kept
+ * here, not in the page, so a test can prove an approved listing renders success and never a
+ * warning — the page used to pass the transport result ('ok') and paint every listing the same.
+ */
+const VARIANTS: Record<ListingState, string> = {
+    queued: 'info',
+    changes_requested: 'warning',
+    approved: 'success',
+    rejected: 'danger',
+    unknown: 'warning',
+}
+
+export function badgeVariant(state: string): string {
+    return VARIANTS[state as ListingState] ?? VARIANTS.unknown
+}
+
 /** The copy for a listing. Never says approved unless the stored status said so. */
 export function describeListing(listing: {
     slug: string
@@ -129,6 +146,8 @@ export function describeListing(listing: {
 export interface FetchDeps {
     apiBase: string
     fetchImpl?: typeof fetch
+    /** This listing's maker key, when the browser holds one. Without it a pitch in progress is a 404. */
+    makerSession?: string | null
 }
 
 /**
@@ -139,9 +158,11 @@ export interface FetchDeps {
 export async function fetchListing(slug: string, deps: FetchDeps): Promise<ListingOutcome> {
     const doFetch = deps.fetchImpl ?? fetch
     const url = `${deps.apiBase.replace(/\/+$/, '')}/api/submissions/${encodeURIComponent(slug)}`
+    const headers: Record<string, string> = { accept: 'application/json' }
+    if (deps.makerSession) headers.authorization = `Bearer ${deps.makerSession}`
     let res: Response
     try {
-        res = await doFetch(url, { headers: { accept: 'application/json' } })
+        res = await doFetch(url, { headers })
     } catch {
         return { state: 'error', copy: ERROR }
     }

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     applyVerifiedClaims,
@@ -124,9 +124,12 @@ test('makers: a maker with no recorded domain takes the approved one', () => {
 
 test('makers: an already-verified maker is never lowered', () => {
     const before = maker({ verified: true });
-    const { makers } = applyVerifiedClaims([before], [], []);
+    // A matching claim, not an empty list: with [] the function returns early and this test could
+    // never fail. Against a real claim the guard is what keeps the object and its own day intact.
+    const { makers } = applyVerifiedClaims([before], [], [row()]);
     assert.equal(makers[0].verified, true);
     assert.equal(makers[0], before);
+    assert.equal(makers[0].verifiedAt, undefined);
 });
 
 test('makers: an already-verified maker keeps its own approval day, not the claim day', () => {
@@ -227,4 +230,46 @@ test('fetch: a store that failed, answered not-ok, or threw falls back to the co
     const shapeless = (async () =>
         new Response(JSON.stringify({ ok: true, claims: 'nope' }), { status: 200 })) as unknown as typeof fetch;
     assert.equal(await fetchApprovedClaims('https://api.example', shapeless), null);
+});
+
+// The badge list is read on every page that shows a maker or a site. One endpoint, one request:
+// the global rate limit is 100/min (docs/API.md:34), so per-page fetches 429 a populated store and
+// silently ship a build with badges missing.
+describe('fetchApprovedClaims build safety', () => {
+    test('fetches once across fifty page renders and asks for a timeout', async () => {
+        let calls = 0;
+        let sawSignal: AbortSignal | undefined;
+        const stub = (async (_input: string | URL | Request, init?: RequestInit) => {
+            calls += 1;
+            sawSignal = init?.signal ?? undefined;
+            return new Response(JSON.stringify({ ok: true, claims: [row()] }), { status: 200 });
+        }) as unknown as typeof fetch;
+        const results = await Promise.all(
+            Array.from({ length: 50 }, () => fetchApprovedClaims('https://build.example', stub))
+        );
+        assert.equal(calls, 1);
+        assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1));
+        assert.ok(sawSignal instanceof AbortSignal);
+    });
+
+    test('returns the fallback and prints one line when the socket times out', async () => {
+        const lines: string[] = [];
+        const stub = (async () => {
+            throw new Error('The operation was aborted due to timeout');
+        }) as unknown as typeof fetch;
+        for (let i = 0; i < 50; i += 1) {
+            assert.equal(await fetchApprovedClaims('https://slow.example', stub, (line) => lines.push(line)), null);
+        }
+        assert.equal(lines.length, 1);
+    });
+
+    test('says when a full page may have dropped an older approved claim', async () => {
+        const lines: string[] = [];
+        const full = Array.from({ length: 500 }, (_, i) => row({ makerHandle: `maker${i}` }));
+        const stub = (async () =>
+            new Response(JSON.stringify({ ok: true, claims: full }), { status: 200 })) as unknown as typeof fetch;
+        const rows = await fetchApprovedClaims('https://full.example', stub, (line) => lines.push(line));
+        assert.equal(rows?.length, 500);
+        assert.ok(lines.some((line) => /older claim/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`);
+    });
 });

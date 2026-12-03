@@ -213,13 +213,13 @@ router.post('/newsletter/subscribe', async (c) => {
             id: res.insertedId.toString(),
         })
 
-        // Double opt-in: fire-and-forget confirm email. The API never blocks
-        // on the mail provider; a failed confirm just means the maker clicks
-        // again later (resend link lands here).
+        // Double opt-in: the confirm email is awaited so the page can tell the truth about whether
+        // a mail left. Sending is disabled in development and without a key, and a failed send
+        // never fails the subscription — the maker can ask again and the resend link lands here.
         const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(confirmToken)}`
-        sendConfirmEmailIfEnabled(email, confirmUrl)
+        const emailResult = await sendConfirmEmailIfEnabled(email, confirmUrl)
 
-        return c.json({ ok: true, pending: true, id: res.insertedId })
+        return c.json({ ok: true, pending: true, id: res.insertedId, emailSent: emailResult.ok })
     } catch (err: unknown) {
         if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
             apiLogger.debug('Duplicate newsletter attempt', { email: parsed.data.email })
