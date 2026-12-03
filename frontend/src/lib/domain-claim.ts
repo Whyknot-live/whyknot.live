@@ -25,6 +25,11 @@ function bareHost(url: string): string {
     }
 }
 
+/** The host a published URL lives on, under the same rule the badge uses. Empty when unparseable. */
+export function siteHost(url: string): string {
+    return bareHost(url);
+}
+
 function bareDomain(domain: string): string {
     return domain
         .trim()

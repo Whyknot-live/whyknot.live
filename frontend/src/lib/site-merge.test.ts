@@ -1,0 +1,236 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import {
+    SITE_PAGE_SIZE,
+    fetchSiteRows,
+    loadSiteRows,
+    mergeSiteRows,
+    onceLogger,
+    parseSiteRow,
+    siteFromRow,
+    type SiteLike,
+} from './site-merge'
+
+/** A row as GET /api/sites returns it. */
+function row(overrides: Record<string, unknown> = {}) {
+    return {
+        slug: 'linear.app',
+        name: 'Linear - Plan and build products',
+        url: 'https://linear.app/',
+        tagline: 'Linear is a purpose-built tool for planning and building products.',
+        category: null,
+        stack: ['Next.js', 'Vercel'],
+        score: 91,
+        performance: 88,
+        accessibility: 94,
+        seo: 92,
+        bestPractices: 90,
+        screenshot: 'https://linear.app/og.png',
+        scannedAt: '2026-12-03T10:00:00.000Z',
+        verified: false,
+        ...overrides,
+    }
+}
+
+/** A checked-in site, shaped like the Astro collection entry the pages read. */
+function curated(overrides: Record<string, unknown> = {}): SiteLike {
+    return {
+        slug: 'linear',
+        name: 'Linear',
+        url: 'https://linear.app',
+        tagline: 'The issue tracker that feels fast',
+        type: 'Web app',
+        category: 'Project tools',
+        accent: 'blue',
+        score: 84,
+        performance: 80,
+        accessibility: null,
+        seo: null,
+        bestPractices: null,
+        stack: [],
+        publishedAt: new Date('2026-11-01T00:00:00.000Z'),
+        verified: false,
+        ...overrides,
+    }
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+}
+
+describe('parseSiteRow', () => {
+    it('accepts a storable row and keeps its numbers', () => {
+        const site = parseSiteRow(row())
+        assert.ok(site)
+        assert.strictEqual(site.slug, 'linear.app')
+        assert.strictEqual(site.score, 91)
+        assert.strictEqual(site.accessibility, 94)
+        assert.strictEqual(site.scannedAt.toISOString(), '2026-12-03T10:00:00.000Z')
+        assert.strictEqual(site.category, null)
+    })
+
+    it('refuses a row that cannot be an audited profile', () => {
+        assert.strictEqual(parseSiteRow(null), null)
+        assert.strictEqual(parseSiteRow(row({ slug: '' })), null)
+        assert.strictEqual(parseSiteRow(row({ name: '  ' })), null)
+        assert.strictEqual(parseSiteRow(row({ score: null })), null)
+        assert.strictEqual(parseSiteRow(row({ performance: 'fast' })), null)
+        assert.strictEqual(parseSiteRow(row({ scannedAt: 'yesterday' })), null)
+        assert.strictEqual(parseSiteRow(row({ url: 'not a url' })), null)
+    })
+
+    it('drops non-string technology entries rather than rendering them', () => {
+        const site = parseSiteRow(row({ stack: ['Astro', 42, '  ', 'Vercel'] }))
+        assert.ok(site)
+        assert.deepStrictEqual(site.stack, ['Astro', 'Vercel'])
+    })
+})
+
+describe('mergeSiteRows', () => {
+    it('lets the store update a checked-in site without taking its editorial copy', () => {
+        const [site] = mergeSiteRows([curated()], [row()])
+        assert.strictEqual(site.slug, 'linear')
+        assert.strictEqual(site.name, 'Linear', 'editorial name wins')
+        assert.strictEqual(site.category, 'Project tools', 'editorial category wins')
+        assert.strictEqual(site.tagline, 'The issue tracker that feels fast')
+        assert.strictEqual(site.score, 91, 'measured score comes from the scan')
+        assert.strictEqual(site.performance, 88)
+        assert.strictEqual(site.accessibility, 94)
+        assert.deepStrictEqual(site.stack, ['Next.js', 'Vercel'], 'an empty editorial stack takes the measured one')
+    })
+
+    it('keeps an editorial stack when one exists', () => {
+        const [site] = mergeSiteRows([curated({ stack: ['Next.js'] })], [row({ stack: ['Next.js', 'Vercel', 'Sentry'] })])
+        assert.deepStrictEqual(site.stack, ['Next.js'])
+    })
+
+    it('turns a store-only site into its own page with only labels the data supports', () => {
+        const merged = mergeSiteRows([], [row()])
+        assert.strictEqual(merged.length, 1)
+        const site = merged[0]
+        assert.strictEqual(site.slug, 'linear.app')
+        assert.strictEqual(site.name, 'Linear - Plan and build products')
+        assert.strictEqual(site.type, 'Website')
+        assert.strictEqual(site.category, 'Scanned')
+        assert.strictEqual(site.publishedAt.toISOString(), '2026-12-03T10:00:00.000Z')
+        assert.strictEqual(site.screenshot, 'https://linear.app/og.png')
+    })
+
+    it('never publishes an empty tagline it was not given', () => {
+        const [site] = mergeSiteRows([], [row({ slug: 'bare.example', url: 'https://bare.example/', tagline: null })])
+        assert.strictEqual(site.tagline, '')
+    })
+
+    it('produces one page for a row the store returns twice', () => {
+        const merged = mergeSiteRows([], [row(), row()])
+        assert.strictEqual(merged.length, 1)
+    })
+
+    it('skips a store row whose slug is already a checked-in page, so no URL is built twice', () => {
+        const merged = mergeSiteRows([curated({ slug: 'linear.app', url: 'https://elsewhere.example' })], [row()])
+        assert.strictEqual(merged.length, 1)
+        assert.strictEqual(merged[0].slug, 'linear.app')
+        assert.strictEqual(merged[0].name, 'Linear')
+    })
+
+    it('matches on host, ignoring a www prefix and a trailing slash', () => {
+        const [site] = mergeSiteRows([curated({ url: 'https://www.linear.app/' })], [row({ url: 'https://linear.app' })])
+        assert.strictEqual(site.slug, 'linear')
+        assert.strictEqual(site.score, 91)
+    })
+
+    it('keeps a badge an approved claim already raised', () => {
+        const [site] = mergeSiteRows([curated({ verified: true })], [row({ verified: false })])
+        assert.strictEqual(site.verified, true)
+    })
+})
+
+describe('fetchSiteRows', () => {
+    it('pages until the store says there is nothing left', async () => {
+        const pageOne = Array.from({ length: SITE_PAGE_SIZE }, (_, index) => row({ slug: `site-${index}.example` }))
+        const pageTwo = [row({ slug: 'last.example' })]
+        const seen: string[] = []
+        const fetchImpl = (async (url: string | URL | Request) => {
+            seen.push(String(url))
+            return String(url).includes('offset=0')
+                ? jsonResponse({ ok: true, sites: pageOne, total: SITE_PAGE_SIZE + 1 })
+                : jsonResponse({ ok: true, sites: pageTwo, total: SITE_PAGE_SIZE + 1 })
+        }) as typeof fetch
+
+        const rows = await fetchSiteRows('https://api.whyknot.live/', fetchImpl)
+        assert.ok(rows)
+        assert.strictEqual(rows.length, SITE_PAGE_SIZE + 1)
+        assert.strictEqual(seen.length, 2)
+    })
+
+    it('returns null when the store does not answer', async () => {
+        const unavailable = (async () => jsonResponse({ ok: false, sites: [] }, 503)) as unknown as typeof fetch
+        assert.strictEqual(await fetchSiteRows('https://api.whyknot.live', unavailable), null)
+
+        const broken = (async () => {
+            throw new Error('ECONNREFUSED')
+        }) as unknown as typeof fetch
+        assert.strictEqual(await fetchSiteRows('https://api.whyknot.live', broken), null)
+
+        const noBase = (async () => jsonResponse({ ok: true, sites: [] })) as unknown as typeof fetch
+        assert.strictEqual(await fetchSiteRows('  ', noBase), null)
+    })
+
+    it('refuses an answer that is not the documented shape', async () => {
+        const wrong = (async () => jsonResponse({ ok: true, launches: [] })) as unknown as typeof fetch
+        assert.strictEqual(await fetchSiteRows('https://api.whyknot.live', wrong), null)
+    })
+})
+
+describe('loadSiteRows', () => {
+    it('says one line, and only one, when no API base is set', async () => {
+        const lines: string[] = []
+        const rows = await loadSiteRows('', false, undefined, (line) => lines.push(line))
+        assert.strictEqual(rows, null)
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /no API base/i)
+    })
+
+    it('says the library is empty when there is no base and nothing checked in', async () => {
+        const lines: string[] = []
+        await loadSiteRows('', true, undefined, (line) => lines.push(line))
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /empty library/i)
+    })
+
+    it('says one line and falls back when the store errors', async () => {
+        const lines: string[] = []
+        const unavailable = (async () => jsonResponse({ ok: false, sites: [] }, 503)) as unknown as typeof fetch
+        const rows = await loadSiteRows('https://api.whyknot.live', false, unavailable, (line) => lines.push(line))
+        assert.strictEqual(rows, null)
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /store did not answer/i)
+    })
+
+    it('does not speak when the store answers', async () => {
+        const lines: string[] = []
+        const answered = (async () => jsonResponse({ ok: true, sites: [row()], total: 1 })) as unknown as typeof fetch
+        const rows = await loadSiteRows('https://api.whyknot.live', false, answered, (line) => lines.push(line))
+        assert.ok(rows)
+        assert.strictEqual(rows.length, 1)
+        assert.deepStrictEqual(lines, [])
+    })
+})
+
+describe('siteFromRow', () => {
+    it('uses the stored category when an editor has set one', () => {
+        const site = siteFromRow(parseSiteRow(row({ category: 'Project tools' }))!)
+        assert.strictEqual(site.category, 'Project tools')
+    })
+})
+
+describe('onceLogger', () => {
+    it('speaks one line however many pages ask', () => {
+        const lines: string[] = []
+        const announce = onceLogger((line) => lines.push(line))
+        announce('[sites] no API base is set')
+        announce('[sites] no API base is set')
+        announce('[sites] the store did not answer')
+        assert.deepStrictEqual(lines, ['[sites] no API base is set'])
+    })
+})
