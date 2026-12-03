@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import { z } from 'zod'
 import { readFileSync } from 'node:fs'
 import * as emailUtils from '../utils/email'
+import { verifiedClaimsTruncationWarning } from '../routes/claim'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -198,5 +199,15 @@ describe('Claim meta matcher', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+})
+
+// A full page may have cut off an approved claim; a missing claim takes a live badge off a
+// maker's profile. The read must say so, and must stay quiet when nothing can have been dropped.
+describe('verified claims truncation warning', () => {
+  it('warns only when the page came back full', () => {
+    assert.match(String(verifiedClaimsTruncationWarning(500, 500)), /older approved claim may be missing/)
+    assert.strictEqual(verifiedClaimsTruncationWarning(499, 500), null)
+    assert.strictEqual(verifiedClaimsTruncationWarning(0, 500), null)
   })
 })

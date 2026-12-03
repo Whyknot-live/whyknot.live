@@ -6,6 +6,7 @@ import {
     parseArchiveIssue,
     type ArchiveIssue,
 } from './newsletter-archive'
+import * as archiveModule from './newsletter-archive'
 
 function entry(name: string, overrides: Record<string, unknown> = {}) {
     return {
@@ -190,5 +191,63 @@ describe('fetchIssueRows', () => {
         }) as unknown as typeof fetch)
         assert.strictEqual(rows, null)
         assert.strictEqual(called, false)
+    })
+})
+
+// The archive is rendered on several pages. One endpoint, one request: the global rate limit is
+// 100/min (docs/API.md:34), and a per-page fetch 429s a long archive and silently ships it short.
+describe('fetchIssueRows build safety', () => {
+    it('fetches once across fifty page renders and asks for a timeout', async () => {
+        let calls = 0
+        let sawSignal: AbortSignal | undefined
+        const stub = (async (_url: string, init?: RequestInit) => {
+            calls += 1
+            sawSignal = init?.signal ?? undefined
+            return new Response(JSON.stringify({ ok: true, issues: [issue()] }), { status: 200 })
+        }) as unknown as typeof fetch
+        const results = await Promise.all(
+            Array.from({ length: 50 }, () => fetchIssueRows('https://build.example', stub))
+        )
+        assert.strictEqual(calls, 1)
+        assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1))
+        assert.ok(sawSignal instanceof AbortSignal)
+    })
+
+    it('returns the fallback and prints one line when the socket times out', async () => {
+        const lines: string[] = []
+        const stub = (async () => {
+            throw new Error('The operation was aborted due to timeout')
+        }) as unknown as typeof fetch
+        for (let i = 0; i < 50; i += 1) {
+            assert.strictEqual(await fetchIssueRows('https://slow.example', stub, (line) => lines.push(line)), null)
+        }
+        assert.strictEqual(lines.length, 1)
+    })
+
+    it('says when a full page may have dropped an older issue', async () => {
+        const lines: string[] = []
+        const full = Array.from({ length: 50 }, (_, i) => issue({ number: 100 - i, slug: `issue-${100 - i}` }))
+        const stub = (async () => new Response(JSON.stringify({ ok: true, issues: full }), { status: 200 })) as unknown as typeof fetch
+        const rows = await fetchIssueRows('https://full.example', stub, (line) => lines.push(line))
+        assert.strictEqual(rows?.length, 50)
+        assert.ok(lines.some((line) => /older issue/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`)
+    })
+})
+
+// A malformed checked-in seed row used to reach the page unvalidated and render a half issue.
+describe('parseArchiveIssues — the seed gets the same parser as the API', () => {
+    const parse = (archiveModule as unknown as { parseArchiveIssues?: (rows: unknown[]) => ArchiveIssue[] }).parseArchiveIssues
+
+    it('drops an incomplete seed row and keeps the complete one', () => {
+        if (!parse) throw new TypeError('parseArchiveIssues is not exported by newsletter-archive')
+        const rows = parse([issue(), { number: 5, slug: 'issue-5', subject: 'Half an issue' }])
+        assert.strictEqual(rows.length, 1)
+        assert.strictEqual(rows[0].slug, 'issue-4')
+    })
+
+    it('dedupes a slug that arrives twice', () => {
+        if (!parse) throw new TypeError('parseArchiveIssues is not exported by newsletter-archive')
+        const rows = parse([issue(), issue()])
+        assert.strictEqual(rows.length, 1)
     })
 })

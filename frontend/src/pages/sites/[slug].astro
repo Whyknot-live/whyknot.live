@@ -90,10 +90,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <ScoreBars rows={categoryScores} />
                 </div>
                 <p class="method-note">
-                    Overall blends editorial judgment with verified performance.
                     {site.scannedAt
-                        ? ` Last audited ${formatDate(site.scannedAt)}.`
-                        : ' Performance metrics evaluated upon library entry.'}
+                        ? `Every score on this page comes from our own audit of the live page, last run ${formatDate(site.scannedAt)}: performance, accessibility, best practice and SEO, with the overall a weighted blend of the four.`
+                        : 'This entry sits in the library but has not been audited yet, so the scores shown are an editorial estimate, not a measurement.'}
                     <a href="/legal/methodology">How ranking works</a>
                 </p>
             </section>

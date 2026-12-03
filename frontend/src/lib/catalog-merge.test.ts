@@ -183,3 +183,44 @@ describe('fetchCatalogLaunches', () => {
         assert.strictEqual(await fetchCatalogLaunches('   '), null)
     })
 })
+
+// A build renders many pages, each asking for the launch board. One endpoint, one request: the
+// global rate limit is 100/min (docs/API.md:34), so per-page fetches 429 a large catalogue and
+// silently ship a board with launches missing. The timeout stops a half-open socket hanging it.
+describe('fetchCatalogLaunches build safety', () => {
+    it('fetches once across fifty page renders and asks for a timeout', async () => {
+        let calls = 0
+        let sawSignal: AbortSignal | undefined
+        const stub = (async (_url: string, init?: RequestInit) => {
+            calls += 1
+            sawSignal = init?.signal ?? undefined
+            return new Response(JSON.stringify({ launches: [row()] }), { status: 200 })
+        }) as unknown as typeof fetch
+        const results = await Promise.all(
+            Array.from({ length: 50 }, () => fetchCatalogLaunches('https://build.example', stub))
+        )
+        assert.strictEqual(calls, 1)
+        assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1))
+        assert.ok(sawSignal instanceof AbortSignal)
+    })
+
+    it('returns the fallback and prints one line when the socket times out', async () => {
+        const lines: string[] = []
+        const stub = (async () => {
+            throw new Error('The operation was aborted due to timeout')
+        }) as unknown as typeof fetch
+        for (let i = 0; i < 50; i += 1) {
+            assert.strictEqual(await fetchCatalogLaunches('https://slow.example', stub, (line) => lines.push(line)), null)
+        }
+        assert.strictEqual(lines.length, 1)
+    })
+
+    it('says when a full page may have dropped an older launch', async () => {
+        const lines: string[] = []
+        const full = Array.from({ length: 60 }, (_, i) => row({ slug: `launch-${i}`, name: `Launch ${i}` }))
+        const stub = (async () => new Response(JSON.stringify({ launches: full }), { status: 200 })) as unknown as typeof fetch
+        const rows = await fetchCatalogLaunches('https://full.example', stub, (line) => lines.push(line))
+        assert.strictEqual(rows?.length, 60)
+        assert.ok(lines.some((line) => /older launch/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`)
+    })
+})

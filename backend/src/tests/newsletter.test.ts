@@ -1,10 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { isValidNewsletterEmail, createUnsubscribeToken, verifyUnsubscribeToken } from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import type { NewsletterEntry } from '../templates/newsletter-531'
 import { buildIssueFromContent, issueArchiveDocument, sendIssueToSubscribers } from '../jobs/send-newsletter'
-import { sendNewsletterEmail } from '../utils/email'
+import { sendConfirmEmailIfEnabled, sendNewsletterEmail } from '../utils/email'
 
 function entry(name: string, sponsored = false): NewsletterEntry {
     return { name, tagline: `${name} tagline`, url: `https://example.com/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, sponsored }
@@ -297,5 +298,34 @@ describe('issueArchiveDocument', () => {
         const before = JSON.stringify(issue)
         issueArchiveDocument(issue, { sent: 3, failed: 0 }, at)
         assert.strictEqual(JSON.stringify(issue), before)
+    })
+})
+
+// The subscribe page tells the visitor to check an inbox. The route must know whether a mail was
+// actually handed to the provider, and say so, or the page is claiming a delivery it never made.
+describe('newsletter confirmation email is reported honestly', () => {
+    it('returns the disabled result instead of pretending a mail left', async () => {
+        const savedEnable = process.env.ENABLE_EMAIL
+        const savedKey = process.env.RESEND_API_KEY
+        delete process.env.ENABLE_EMAIL
+        delete process.env.RESEND_API_KEY
+        try {
+            const result = await sendConfirmEmailIfEnabled('reader@example.com', 'https://www.whyknot.live/newsletter/confirm?token=x')
+            assert.strictEqual(result.ok, false)
+            assert.strictEqual(result.reason, 'disabled')
+        } finally {
+            if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
+            else process.env.ENABLE_EMAIL = savedEnable
+            if (savedKey === undefined) delete process.env.RESEND_API_KEY
+            else process.env.RESEND_API_KEY = savedKey
+        }
+    })
+
+    it('awaits the send and puts emailSent on the subscribe response (source guard)', () => {
+        const source = readFileSync(new URL('../routes/newsletter.ts', import.meta.url), 'utf8')
+        const awaitAt = source.indexOf('await sendConfirmEmailIfEnabled(')
+        const sentAt = source.indexOf('emailSent: emailResult.ok')
+        assert.ok(awaitAt > -1, 'the route must await the confirm send')
+        assert.ok(sentAt > awaitAt, 'the response must carry the real emailSent value')
     })
 })

@@ -130,6 +130,23 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
 }
 
 /**
+ * Parse a whole list the way the page consumes it. The checked-in seed and the store's rows both
+ * go through this: a malformed seed row is dropped instead of rendering a half issue, and a slug
+ * that arrives twice produces one card.
+ */
+export function parseArchiveIssues(rows: unknown[]): ArchiveIssue[] {
+    const seen = new Set<string>()
+    const issues: ArchiveIssue[] = []
+    for (const raw of rows) {
+        const issue = parseArchiveIssue(raw)
+        if (!issue || seen.has(issue.slug)) continue
+        seen.add(issue.slug)
+        issues.push(issue)
+    }
+    return issues
+}
+
+/**
  * Merge API issues over the static seed.
  *
  * A seed issue the API also has is replaced in place with the store's wording (the store is the
@@ -161,24 +178,75 @@ export function mergeIssues(seed: ArchiveIssue[], rows: unknown[]): ArchiveIssue
 /** A page size the route accepts; one page covers the archive for years. */
 export const ARCHIVE_PAGE_SIZE = 50
 
+/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
+const FETCH_TIMEOUT_MS = 5_000
+
+/**
+ * One endpoint, one request per build. Several pages render the archive and the global rate limit
+ * is 100/min (docs/API.md), so a fetch per page 429s a long archive and silently ships it short.
+ */
+const issueRequests = new Map<string, Promise<unknown[] | null>>()
+const implIds = new WeakMap<typeof fetch, number>()
+let nextImplId = 1
+
+function implId(fetchImpl: typeof fetch): number {
+    const existing = implIds.get(fetchImpl)
+    if (existing !== undefined) return existing
+    const id = nextImplId
+    nextImplId += 1
+    implIds.set(fetchImpl, id)
+    return id
+}
+
 /**
  * Fetch the archive rows. Returns null - never throws - when the store cannot answer, so a build
- * never fails because a database is down; the caller falls back to the seed.
+ * never fails because a database is down; the caller falls back to the seed. The fallback and any
+ * possible truncation are announced once so the build log says why.
  */
-export async function fetchIssueRows(
+export function fetchIssueRows(
     apiBase: string,
-    fetchImpl: typeof fetch = fetch
+    fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = (line) => console.warn(line)
 ): Promise<unknown[] | null> {
     const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return null
+    if (!base) return Promise.resolve(null)
+    const key = `${base}#${implId(fetchImpl)}`
+    let pending = issueRequests.get(key)
+    if (!pending) {
+        pending = loadIssueRows(base, fetchImpl, log)
+        issueRequests.set(key, pending)
+    }
+    return pending
+}
+
+async function loadIssueRows(
+    base: string,
+    fetchImpl: typeof fetch,
+    log: (line: string) => void
+): Promise<unknown[] | null> {
     try {
         const response = await fetchImpl(`${base}/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`, {
             headers: { accept: 'application/json' },
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         })
-        if (!response.ok) return null
+        if (!response.ok) {
+            log(`newsletter archive read answered ${response.status}; falling back to the seed`)
+            return null
+        }
         const body = (await response.json()) as { issues?: unknown }
-        return Array.isArray(body?.issues) ? body.issues : null
-    } catch {
+        if (!Array.isArray(body?.issues)) {
+            log('newsletter archive read did not answer an issue list; falling back to the seed')
+            return null
+        }
+        // No paging scheme yet: a full page may have cut off an issue that was already sent, which
+        // would take it off the archive. Say so instead of shipping it quietly.
+        if (body.issues.length >= ARCHIVE_PAGE_SIZE) {
+            log(`newsletter archive page is full (${ARCHIVE_PAGE_SIZE}); an older issue may be missing`)
+        }
+        return body.issues
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : 'unknown error'
+        log(`newsletter archive read failed (${reason}); falling back to the seed`)
         return null
     }
 }
