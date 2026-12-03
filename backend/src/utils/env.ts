@@ -40,7 +40,10 @@ const envSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   RAZORPAY_CURRENCY: z.string().optional(),
   RAZORPAY_PLAN_PRO_ID: z.string().optional(),
-  RAZORPAY_PLAN_TEAM_ID: z.string().optional()
+  RAZORPAY_PLAN_TEAM_ID: z.string().optional(),
+  // Inbound mail: the Cloudflare Email Worker sends x-wyknot-mail-secret on every relay.
+  // Optional so existing deploys keep booting; POST /internal/mail fails closed (503) without it.
+  MAIL_INBOUND_SECRET: z.string().optional()
 })
 
 export function validateEnv() {

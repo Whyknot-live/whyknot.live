@@ -15,6 +15,7 @@ import claimRouter from './routes/claim'
 import newsletterRouter from './routes/newsletter'
 import screenerRouter from './routes/screener'
 import catalogRouter from './routes/catalog'
+import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
 import { connectRedis, disconnectRedis, checkRedisHealth } from './utils/redis'
@@ -92,6 +93,11 @@ app.route('/api', claimRouter)
 app.route('/api', newsletterRouter)
 app.route('/api', screenerRouter)
 app.route('/api', catalogRouter)
+app.route('/api', mailRouter)
+
+// The Cloudflare Email Worker relays to /internal/mail, not under /api: it is a machine
+// endpoint with its own constant-time secret, and it must not inherit the browser CORS shape.
+app.route('/', internalMailRouter)
 
 // robots.txt - block all search engine indexing of API
 app.get('/robots.txt', (c) => {

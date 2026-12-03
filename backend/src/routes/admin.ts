@@ -129,8 +129,9 @@ router.post('/admin/login',
   }
 )
 
-// Middleware to verify admin token
-async function verifyAdminToken(c: any, next: any) {
+// Middleware to verify admin token. Exported so the mail reads reuse this one check
+// instead of growing a second, weaker copy of it.
+export async function verifyAdminToken(c: any, next: any) {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
 

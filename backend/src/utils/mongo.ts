@@ -171,6 +171,16 @@ export async function connectMongo(uri: string, dbName: string) {
             { issueSlug: 1 },
             { background: true }
         )
+        // Inbound mail: one row per Message-ID + recipient (a retried delivery stores nothing
+        // new), and newest-first reads for the list.
+        await db.collection('mail_messages').createIndex(
+            { messageKey: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('mail_messages').createIndex(
+            { receivedAt: -1 },
+            { background: true }
+        )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
         dbLogger.warn('Index creation warning', {

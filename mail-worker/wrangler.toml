@@ -1,0 +1,16 @@
+# Whyknot inbound mail relay (Cloudflare Email Worker)
+# Not deployed by an agent. Jay makes the Cloudflare account, the zone and the routes.
+#
+# No secret lives in this file. Set them with:
+#   wrangler secret put MAIL_INBOUND_SECRET
+#   wrangler secret put MAIL_API_URL        (or keep MAIL_API_URL as the var below)
+
+name = "whyknot-mail"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+
+[vars]
+MAIL_API_URL = "https://api.whyknot.live"
+
+# Routes are configured in Cloudflare Email Routing, not here: one rule per address
+# (hello@, privacy@, legal@, support@) with the action "Send to a Worker" -> whyknot-mail.
