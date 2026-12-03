@@ -182,6 +182,45 @@ describe('fetchSiteRows', () => {
     })
 })
 
+// The library is asked for on every page, three facet builders and twice per profile. One endpoint,
+// one request: the global rate limit is 100/min (docs/API.md), so per-call fetches 429 a 100-page
+// build and ship an empty /sites section. The timeout stops a half-open socket hanging the build.
+describe('fetchSiteRows build safety', () => {
+    it('fetches once across fifty page renders and asks for a timeout', async () => {
+        let calls = 0
+        let sawSignal: AbortSignal | undefined
+        const stub = (async (_url: string, init?: RequestInit) => {
+            calls += 1
+            sawSignal = init?.signal ?? undefined
+            return jsonResponse({ ok: true, sites: [row()] })
+        }) as unknown as typeof fetch
+        const results = await Promise.all(
+            Array.from({ length: 50 }, () => fetchSiteRows('https://build.example', stub)),
+        )
+        assert.strictEqual(calls, 1)
+        assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1))
+        assert.ok(sawSignal instanceof AbortSignal)
+    })
+
+    // The stub answers successfully when the request carries no signal, so deleting
+    // `AbortSignal.timeout` from the fetch options makes this test fail rather than pass.
+    it('returns the fallback and prints one line when the socket times out', async () => {
+        const lines: string[] = []
+        const stub = (async (_url: string, init?: RequestInit) => {
+            if (!(init?.signal instanceof AbortSignal)) {
+                return jsonResponse({ ok: true, sites: [row()] })
+            }
+            throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+        }) as unknown as typeof fetch
+        // Production wraps the log in onceLogger (content.ts:66,80); use the same shape here.
+        const announce = onceLogger((line) => lines.push(line))
+        for (let i = 0; i < 50; i += 1) {
+            assert.strictEqual(await loadSiteRows('https://slow.example', false, stub, announce), null)
+        }
+        assert.strictEqual(lines.length, 1)
+    })
+})
+
 describe('loadSiteRows', () => {
     it('says one line, and only one, when no API base is set', async () => {
         const lines: string[] = []

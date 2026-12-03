@@ -213,10 +213,15 @@ describe('fetchIssueRows build safety', () => {
         assert.ok(sawSignal instanceof AbortSignal)
     })
 
+    // The stub answers successfully when the request carries no signal, so deleting
+    // `AbortSignal.timeout` from the fetch options makes this test fail rather than pass.
     it('returns the fallback and prints one line when the socket times out', async () => {
         const lines: string[] = []
-        const stub = (async () => {
-            throw new Error('The operation was aborted due to timeout')
+        const stub = (async (_url: string, init?: RequestInit) => {
+            if (!(init?.signal instanceof AbortSignal)) {
+                return new Response(JSON.stringify({ ok: true, issues: [issue()] }), { status: 200 })
+            }
+            throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
         }) as unknown as typeof fetch
         for (let i = 0; i < 50; i += 1) {
             assert.strictEqual(await fetchIssueRows('https://slow.example', stub, (line) => lines.push(line)), null)
