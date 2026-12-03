@@ -8,8 +8,12 @@ Unit: lane `agent/l1` was blocked at `72d2f16` by a 6/10 review. Research and ev
 1. `POST /api/payments/verify` grants only what the stored `payment_orders` row says, only when the
    Razorpay payment is captured, unrefunded, and for that order's amount and currency. A refusal
    names its reason and logs no address.
-2. The build makes one request per endpoint, with a five-second timeout, and says in one line when
-   it fell back or when a full page may have dropped a published row.
+2. The build makes one request per endpoint per process, with a five-second timeout on every read
+   including `/api/sites`, and says in one line when it fell back or when a full page may have
+   dropped a published row. A failed read is cached for the process (a production build starts
+   clean; a dev server is restarted after the store returns), so one outage cannot turn into a
+   request storm. Round 3 closed the `/api/sites` gap this line used to claim: see
+   `review-fixes-2-plan.md`.
 3. A listing is readable by its maker and, once approved, by everyone; a guessed slug for a pitch
    in progress is a 404.
 4. Untrusted paging is clamped on both numbers.
@@ -33,8 +37,9 @@ Backend:
 
 Frontend:
 
-- `src/lib/claim-merge.ts`, `catalog-merge.ts`, `newsletter-archive.ts` — module-scope in-flight
-  cache, `AbortSignal.timeout(5_000)`, one-line fallback and truncation logs; `parseArchiveIssues`.
+- `src/lib/claim-merge.ts`, `catalog-merge.ts`, `newsletter-archive.ts`, `site-merge.ts` —
+  module-scope in-flight cache, `AbortSignal.timeout(5_000)`, one-line fallback and truncation
+  logs; `parseArchiveIssues`. Round 3 brought `site-merge.ts` onto the same pattern.
 - `src/lib/content.ts` — `onceLogger` for the three announcements; the seed parsed by
   `parseArchiveIssues`.
 - `src/lib/launch-status.ts` and `pages/launch-status/index.astro` — `badgeVariant`, the
