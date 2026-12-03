@@ -2,6 +2,7 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, type ArchiveIssue } from './newsletter-archive';
+import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
 import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
@@ -38,13 +39,37 @@ export type FlatMaker = MakerEntry['data'] & {
     slug: string;
     // Derived: a maker badge needs a claimed profile with a recorded domain.
     verified: boolean;
+    // Set when an approved claim raised the badge; a hand-set claim keeps its own day.
+    verifiedAt?: Date;
 };
+
+/**
+ * The verified badge's two sources, in one place.
+ *
+ * The checked-in `domainClaim` field still works; an approved claim in the store now raises the
+ * same badge, because approval used to change nothing the site could see
+ * (`backend/src/routes/admin.ts:431-441` writes `claims`, and the badge read only content).
+ * `applyVerifiedClaims` may only raise a badge, never lower one.
+ */
+async function approvedClaims(): Promise<unknown[] | null> {
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return null;
+    const rows = await fetchApprovedClaims(apiBase);
+    if (!rows) {
+        console.info('[claims] the store did not answer; badges come from the checked-in claims');
+        return null;
+    }
+    return rows;
+}
 
 export async function getFlatSites(): Promise<FlatSite[]> {
     const entries = await getCollection('sites');
-    return entries
+    const curated = entries
         .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
         .sort((a, b) => b.score - a.score);
+    const claims = await approvedClaims();
+    if (!claims) return curated;
+    return applyVerifiedClaims([], curated, claims).sites;
 }
 
 /**
@@ -114,13 +139,16 @@ export async function getFlatTopics(): Promise<FlatTopic[]> {
 
 export async function getFlatMakers(): Promise<FlatMaker[]> {
     const entries = await getCollection('makers');
-    return entries
+    const curated = entries
         .map((entry) => ({
             slug: entry.id,
             ...entry.data,
             verified: entry.data.claimStatus === 'claimed' && Boolean(entry.data.domain),
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
+    const claims = await approvedClaims();
+    if (!claims) return curated;
+    return applyVerifiedClaims(curated, [], claims).makers;
 }
 
 export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLaunch[] {

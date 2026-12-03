@@ -1,0 +1,230 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    applyVerifiedClaims,
+    bareDomain,
+    bareHost,
+    fetchApprovedClaims,
+    parseApprovedClaim,
+    type ClaimableMaker,
+    type ClaimableSite,
+} from './claim-merge';
+
+const DAY = '2026-12-01T00:00:00.000Z';
+
+function row(overrides: Record<string, unknown> = {}) {
+    return { makerHandle: 'ada', domain: 'ada.builds', method: 'dns', reviewedAt: DAY, ...overrides };
+}
+
+type Maker = ClaimableMaker & { name: string };
+type Site = ClaimableSite & { slug: string };
+
+const maker = (overrides: Partial<Maker> = {}): Maker => ({
+    slug: 'ada',
+    name: 'Ada',
+    domain: 'ada.builds',
+    verified: false,
+    ...overrides,
+});
+
+const site = (overrides: Partial<Site> = {}): Site => ({
+    slug: 'ada-site',
+    url: 'https://ada.builds',
+    verified: false,
+    ...overrides,
+});
+
+test('parse: a complete approved claim parses', () => {
+    const parsed = parseApprovedClaim(row());
+    assert.ok(parsed);
+    assert.equal(parsed.makerHandle, 'ada');
+    assert.equal(parsed.domain, 'ada.builds');
+    assert.equal(parsed.method, 'dns');
+    assert.equal(parsed.reviewedAt.toISOString(), DAY);
+});
+
+test('parse: a handle with a space, an empty handle and a missing handle are refused', () => {
+    assert.equal(parseApprovedClaim(row({ makerHandle: 'ada lovelace' })), null);
+    assert.equal(parseApprovedClaim(row({ makerHandle: '   ' })), null);
+    assert.equal(parseApprovedClaim(row({ makerHandle: undefined })), null);
+});
+
+test('parse: a domain that normalises to nothing, or has no dot, is refused', () => {
+    assert.equal(parseApprovedClaim(row({ domain: 'https://' })), null);
+    assert.equal(parseApprovedClaim(row({ domain: 'localhost' })), null);
+    assert.equal(parseApprovedClaim(row({ domain: 42 })), null);
+});
+
+test('parse: an unknown method is refused', () => {
+    assert.equal(parseApprovedClaim(row({ method: 'carrier-pigeon' })), null);
+});
+
+test('parse: an unparseable or missing approval day is refused', () => {
+    assert.equal(parseApprovedClaim(row({ reviewedAt: 'sometime' })), null);
+    assert.equal(parseApprovedClaim(row({ reviewedAt: undefined })), null);
+});
+
+test('parse: a non-object is refused', () => {
+    assert.equal(parseApprovedClaim(null), null);
+    assert.equal(parseApprovedClaim('ada'), null);
+    assert.equal(parseApprovedClaim([]), null);
+});
+
+test('normalise: scheme, www, path and case are stripped the way the badge strips them', () => {
+    assert.equal(bareDomain('https://WWW.Ada.Builds/pricing/'), 'ada.builds');
+    assert.equal(bareHost('https://www.ada.builds/pricing'), 'ada.builds');
+    assert.equal(bareHost('not a url'), '');
+});
+
+test('makers: an approved claim with the recorded domain verifies the maker', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row()]);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0].verifiedAt?.toISOString(), DAY);
+});
+
+test('makers: a recorded domain written with a scheme or www still matches', () => {
+    const { makers } = applyVerifiedClaims([maker({ domain: 'https://www.ada.builds/' })], [], [row({ domain: 'ADA.builds' })]);
+    assert.equal(makers[0].verified, true);
+});
+
+test('makers: a handle typed in another case still matches the lowercase slug', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row({ makerHandle: 'Ada' })]);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0].verifiedAt?.toISOString(), DAY);
+});
+
+test('makers: a claim for another handle leaves the maker unverified', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row({ makerHandle: 'grace' })]);
+    assert.equal(makers[0].verified, false);
+    assert.equal(makers[0].verifiedAt, undefined);
+});
+
+test('makers: a claim for a different domain than the recorded one is refused', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row({ domain: 'ada.example' })]);
+    assert.equal(makers[0].verified, false);
+});
+
+test('makers: a newer claim for another domain never hides the one on the recorded domain', () => {
+    const other = row({ domain: 'ada.example', reviewedAt: '2026-12-02T00:00:00.000Z' });
+    const { makers } = applyVerifiedClaims([maker()], [], [row(), other]);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0].verifiedAt?.toISOString(), DAY);
+});
+
+test('makers: two claims on the recorded domain keep the newest approval day', () => {
+    const newer = row({ reviewedAt: '2026-12-02T00:00:00.000Z' });
+    const { makers } = applyVerifiedClaims([maker()], [], [row(), newer]);
+    assert.equal(makers[0].verifiedAt?.toISOString(), '2026-12-02T00:00:00.000Z');
+});
+
+test('makers: a maker with no recorded domain takes the approved one', () => {
+    const { makers } = applyVerifiedClaims([maker({ domain: undefined })], [], [row()]);
+    assert.equal(makers[0].verified, true);
+});
+
+test('makers: an already-verified maker is never lowered', () => {
+    const before = maker({ verified: true });
+    const { makers } = applyVerifiedClaims([before], [], []);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0], before);
+});
+
+test('makers: an already-verified maker keeps its own approval day, not the claim day', () => {
+    const day = new Date('2026-11-01T00:00:00.000Z');
+    const before = maker({ verified: true, verifiedAt: day });
+    const { makers } = applyVerifiedClaims([before], [], [row()]);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0].verifiedAt?.toISOString(), day.toISOString());
+});
+
+test('makers: an invalid row among valid ones is skipped, not thrown', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row({ domain: '' }), 'nonsense', row()]);
+    assert.equal(makers[0].verified, true);
+});
+
+test('makers: the input array and its objects are not mutated', () => {
+    const input = [maker()];
+    applyVerifiedClaims(input, [], [row()]);
+    assert.equal(input[0].verified, false);
+});
+
+test('sites: an approved claim verifies the site on the same host', () => {
+    const { sites } = applyVerifiedClaims([], [site()], [row()]);
+    assert.equal(sites[0].verified, true);
+    assert.equal(sites[0].verifiedAt?.toISOString(), DAY);
+});
+
+test('sites: www and a path on the site URL still match', () => {
+    const { sites } = applyVerifiedClaims([], [site({ url: 'https://www.ada.builds/pricing' })], [row()]);
+    assert.equal(sites[0].verified, true);
+});
+
+test('sites: another domain leaves the site unverified', () => {
+    const { sites } = applyVerifiedClaims([], [site({ url: 'https://grace.dev' })], [row()]);
+    assert.equal(sites[0].verified, false);
+});
+
+test('sites: a lookalike subdomain of the claimed host is not the claim', () => {
+    const { sites } = applyVerifiedClaims([], [site({ url: 'https://ada.builds.evil.example' })], [row()]);
+    assert.equal(sites[0].verified, false);
+});
+
+test('sites: an unparseable site URL fails closed', () => {
+    const { sites } = applyVerifiedClaims([], [site({ url: 'not a url' })], [row()]);
+    assert.equal(sites[0].verified, false);
+});
+
+test('sites: an already-verified site keeps its own approval day', () => {
+    const day = new Date('2026-11-01T00:00:00.000Z');
+    const before = site({ verified: true, verifiedAt: day });
+    const { sites } = applyVerifiedClaims([], [before], [row()]);
+    assert.equal(sites[0].verifiedAt?.toISOString(), day.toISOString());
+});
+
+test('sites: a duplicate claim verifies once and keeps the newest approval', () => {
+    const newer = row({ reviewedAt: '2026-12-02T00:00:00.000Z' });
+    const { sites } = applyVerifiedClaims([], [site()], [row(), newer]);
+    assert.equal(sites[0].verifiedAt?.toISOString(), '2026-12-02T00:00:00.000Z');
+});
+
+test('an empty claim list returns the same rows, copied', () => {
+    const makers = [maker()];
+    const { makers: out } = applyVerifiedClaims(makers, [], []);
+    assert.equal(out[0], makers[0]);
+    assert.notEqual(out, makers);
+});
+
+test('a claim list that is not iterable does not throw', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], null as unknown as unknown[]);
+    assert.equal(makers[0].verified, false);
+});
+
+test('fetch: an answered store returns its rows, and no base returns nothing', async () => {
+    const asked: string[] = [];
+    const fake = (async (input: string | URL | Request) => {
+        asked.push(String(input));
+        return new Response(JSON.stringify({ ok: true, claims: [row()] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const rows = await fetchApprovedClaims('https://api.example/', fake);
+    assert.equal(rows?.length, 1);
+    assert.equal(asked[0], 'https://api.example/api/claims/verified?limit=500');
+    assert.equal(await fetchApprovedClaims('   ', fake), null);
+});
+
+test('fetch: a store that failed, answered not-ok, or threw falls back to the content', async () => {
+    const failed = (async () =>
+        new Response(JSON.stringify({ ok: false, claims: [] }), { status: 200 })) as unknown as typeof fetch;
+    assert.equal(await fetchApprovedClaims('https://api.example', failed), null);
+
+    const http = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+    assert.equal(await fetchApprovedClaims('https://api.example', http), null);
+
+    const thrown = (async () => {
+        throw new Error('offline');
+    }) as unknown as typeof fetch;
+    assert.equal(await fetchApprovedClaims('https://api.example', thrown), null);
+
+    const shapeless = (async () =>
+        new Response(JSON.stringify({ ok: true, claims: 'nope' }), { status: 200 })) as unknown as typeof fetch;
+    assert.equal(await fetchApprovedClaims('https://api.example', shapeless), null);
+});
