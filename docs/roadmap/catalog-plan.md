@@ -60,3 +60,17 @@ sponsor and claim effects (06, 08). They each get their own plan.
 
 Backend tests, frontend tests, typecheck, lint, build in all three packages — on a box, not this Mac.
 Until a box admits a job every result here is **NOT RUN** and is said so plainly.
+
+## Decisions taken while wiring step 2 (3 Dec 2026)
+
+- **A stored launch carries `badge: 'New'`.** The store records an approval, not a screening score, so
+  'Screened' or 'Verified' would claim an audit that never happened; 'New' claims only recency.
+- **`votes` and `comments` read 0.** No event exists for a stored launch until feature 05, and 0 is the
+  true count rather than a placeholder.
+- **Curated placement wins, store wording wins.** A static entry the store also has keeps its rank,
+  badge, votes and story, and takes the store's name, tagline, url and handle. A store-only launch is
+  appended after the curated list with the next rank.
+- **A launch whose slot day is ahead is `scheduled`**, so the existing `liveOnly()` keeps it off today's
+  board and on `/launches/upcoming` where it belongs.
+- **A row with no usable date is dropped.** It cannot be placed on a board, and putting it first would
+  be a lie about when it shipped.

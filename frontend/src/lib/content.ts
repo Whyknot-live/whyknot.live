@@ -1,5 +1,6 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
+import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 
 export { domainClaimState } from './domain-claim';
 
@@ -44,11 +45,30 @@ export async function getFlatSites(): Promise<FlatSite[]> {
         .sort((a, b) => b.score - a.score);
 }
 
+/**
+ * The launch board's one source.
+ *
+ * Curated entries come from the content collection. An approved submission lives in Mongo and
+ * arrives from `GET /api/launches` (backend/src/routes/catalog.ts); it is merged by
+ * `mergeLaunches`, which keeps the curated order and the store's wording. When the API base is
+ * unset, or the store does not answer, the build uses the collection and says so in one line:
+ * a database outage never fails a build, and the site never shows an invented launch.
+ */
 export async function getFlatLaunches(): Promise<FlatLaunch[]> {
     const entries = await getCollection('launches');
-    return entries
+    const curated = entries
         .map((entry) => ({ slug: entry.id, ...entry.data }))
         .sort((a, b) => a.rank - b.rank);
+
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return curated;
+
+    const rows = await fetchCatalogLaunches(apiBase);
+    if (!rows) {
+        console.info('[catalog] the store did not answer; the launch board is the curated collection');
+        return curated;
+    }
+    return mergeLaunches(curated, rows, new Date()) as FlatLaunch[];
 }
 
 export async function getFlatCollections(): Promise<FlatCollection[]> {
