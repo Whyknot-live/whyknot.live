@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
+    DEFAULT_ISSUES_PAGE,
     isValidNewsletterEmail,
     createUnsubscribeToken,
     verifyUnsubscribeToken,
@@ -9,7 +10,12 @@ import {
 } from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import type { NewsletterEntry } from '../templates/newsletter-531'
-import { buildIssueFromContent, issueArchiveDocument, sendIssueToSubscribers } from '../jobs/send-newsletter'
+import {
+    MAX_NEWSLETTER_SENDS_PER_RUN,
+    buildIssueFromContent,
+    issueArchiveDocument,
+    sendIssueToSubscribers,
+} from '../jobs/send-newsletter'
 import { sendConfirmEmailIfEnabled, sendNewsletterEmail } from '../utils/email'
 
 function entry(name: string, sponsored = false): NewsletterEntry {
@@ -195,6 +201,34 @@ describe('sendIssueToSubscribers', () => {
         assert.strictEqual(run.sponsor, true)
         assert.strictEqual(run.attempts[1].ok, false)
         assert.strictEqual(run.attempts[1].error, 'provider down')
+    })
+
+    // 300 subscribers on a 100-a-day free tier is 300 provider calls the endpoint cannot make.
+    // A run is bounded to one day's ceiling and reports the rows it left for a later run.
+    it('caps one run at the provider day and reports the rows it did not attempt', async () => {
+        const issue = await fixtureIssue()
+        let calls = 0
+        const recipients = Array.from({ length: MAX_NEWSLETTER_SENDS_PER_RUN + 50 }, (_, index) => ({
+            email: `sub-${index}@example.com`,
+            unsubscribeToken: `tok-${index}`,
+        }))
+        const run = await sendIssueToSubscribers({
+            issue,
+            recipients,
+            send: async () => {
+                calls += 1
+                return true
+            },
+        })
+        assert.strictEqual(calls, MAX_NEWSLETTER_SENDS_PER_RUN, 'the provider is called at most the cap')
+        assert.strictEqual(run.attempts.length, MAX_NEWSLETTER_SENDS_PER_RUN)
+        assert.strictEqual(run.sent, MAX_NEWSLETTER_SENDS_PER_RUN)
+        assert.strictEqual(run.skipped, 50, 'the untouched rows are reported, not silently failed')
+    })
+
+    it('keeps one archive page size on both sides of the API', () => {
+        // frontend/src/lib/newsletter-archive.ts asks for 50; the route default must agree.
+        assert.strictEqual(DEFAULT_ISSUES_PAGE, 50)
     })
 })
 

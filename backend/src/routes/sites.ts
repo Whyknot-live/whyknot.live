@@ -52,9 +52,12 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
             const db = await deps.db()
             const collection = db.collection(SITE_SCANS_COLLECTION)
             // One pass: the caller pages until a short page, so no second count over every row.
+            // `received` is the raw rows the store returned, before `toPublicSite` drops the ones
+            // that cannot be a page. The caller ends paging on `received < limit`, never on the
+            // filtered length, or a dropped row would look like the end of the library.
             const rows = await collection.find({}).sort({ scannedAt: -1 }).skip(offset).limit(limit).toArray()
             const sites = rows.map((row) => toPublicSite(row)).filter((site) => site !== null)
-            return c.json({ ok: true, sites, limit, offset })
+            return c.json({ ok: true, sites, received: rows.length, limit, offset })
         } catch (err) {
             apiLogger.error('Public sites error', { error: err instanceof Error ? err.message : 'Unknown error' })
             return c.json({ ok: false, sites: [] }, 503)

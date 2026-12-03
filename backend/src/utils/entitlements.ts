@@ -85,8 +85,10 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
             updatedAt: bestState?.updatedAt ?? doc.updatedAt,
         }
     }
-    // No active state anywhere: keep a legacy row readable rather than reporting it as absent.
-    return doc.tier ? doc : null
+    // No active state anywhere. A legacy row that never recorded a status is still readable, but a
+    // row whose status says refunded or cancelled is not a paid tier and must not read as one.
+    if (!isTier(doc.tier)) return null
+    return doc.status === undefined || doc.status === 'active' ? doc : null
 }
 
 /**

@@ -13,7 +13,9 @@ const router = new Hono()
 
 /** The archive asks for one page; the read can never widen past this. */
 export const MAX_ISSUES_PAGE = 60
-export const DEFAULT_ISSUES_PAGE = 24
+// frontend/src/lib/newsletter-archive.ts asks for 50 per page; the route default must agree or the
+// archive quietly drops the last ten issues of every page.
+export const DEFAULT_ISSUES_PAGE = 50
 
 const EMAIL_MAX_LENGTH = 254
 const QUERY_MAX_LENGTH = 200

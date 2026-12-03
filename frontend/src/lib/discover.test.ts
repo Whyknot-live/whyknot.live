@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { loadDiscoverBoard } from './discover'
-import { mergeSiteRows } from './site-merge'
+import { DISCOVER_CARD_LIMIT, loadDiscoverBoard } from './discover'
+import { loadSiteRows, mergeSiteRows } from './site-merge'
 import type { FlatSite } from './content'
 
 /** A row as GET /api/sites returns it. */
@@ -41,10 +41,29 @@ describe('discover board', () => {
         assert.strictEqual(board[0].name, 'Beta')
     })
 
-    // Negative control: the same empty collection with no store rows is an empty board, so the
-    // assertion above is about the store rows and not about the loader answering anything.
-    it('shows nothing when neither the collection nor the store has a site', async () => {
-        const board = await loadDiscoverBoard(async () => [])
+    // Negative control: the same empty collection with the real store accessor answering null is an
+    // empty board, so the assertion above is about the store rows and not about the loader answering
+    // anything.
+    it('shows nothing when the real store accessor returns null', async () => {
+        const unavailable = (async () =>
+            new Response(JSON.stringify({ ok: false, sites: [] }), {
+                status: 503,
+                headers: { 'content-type': 'application/json' },
+            })) as unknown as typeof fetch
+        const rows = await loadSiteRows('https://unavailable.example', true, unavailable, () => {})
+        assert.strictEqual(rows, null)
+        const board = await loadDiscoverBoard(async () => mergeSiteRows([], rows ?? []) as unknown as FlatSite[])
         assert.deepStrictEqual(board, [])
+    })
+
+    // The board rendered every row the store returned, up to ten pages of sixty. A visitor-facing
+    // grid is capped and the page says so.
+    it('caps the grid instead of rendering every stored page', async () => {
+        const stored = Array.from({ length: DISCOVER_CARD_LIMIT + 80 }, (_, index) =>
+            row({ slug: `s-${index}.example`, url: `https://s-${index}.example/`, score: index % 100 }),
+        )
+        const board = await loadDiscoverBoard(async () => mergeSiteRows([], stored) as unknown as FlatSite[])
+        assert.strictEqual(board.length, DISCOVER_CARD_LIMIT)
+        assert.ok(DISCOVER_CARD_LIMIT < DISCOVER_CARD_LIMIT + 80)
     })
 })

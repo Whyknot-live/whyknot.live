@@ -102,4 +102,19 @@ describe('selectEntitlement reads the legacy top-level tier', () => {
         })
         assert.strictEqual(selected?.tier, 'verified')
     })
+
+    // The branch this covers is the fallback: no active state anywhere. A legacy row that never
+    // recorded a status is still readable; a row whose status says refunded is not a paid tier.
+    it('returns null for a row whose flat status is no longer active', () => {
+        const refunded = selectEntitlement({ email: 'buyer@example.com', tier: 'pro', status: 'refunded' })
+        assert.strictEqual(refunded, null)
+        const cancelled = selectEntitlement({ email: 'buyer@example.com', tier: 'team', status: 'cancelled' })
+        assert.strictEqual(cancelled, null)
+    })
+
+    it('still reads a legacy row that carries no status at all', () => {
+        const selected = selectEntitlement({ email: 'buyer@example.com', tier: 'pro' })
+        assert.strictEqual(selected?.tier, 'pro')
+        assert.strictEqual(selected?.status, undefined)
+    })
 })

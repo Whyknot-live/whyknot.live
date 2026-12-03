@@ -594,9 +594,17 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
     recipients: recipients.length,
     sent: run.sent,
     failed: run.failed,
+    skipped: run.skipped,
     sponsor: run.sponsor,
   })
-  return c.json({ ok: true, recipients: recipients.length, sent: run.sent, failed: run.failed, sponsor: run.sponsor })
+  return c.json({
+    ok: true,
+    recipients: recipients.length,
+    sent: run.sent,
+    failed: run.failed,
+    skipped: run.skipped,
+    sponsor: run.sponsor,
+  })
 })
 
 export default router

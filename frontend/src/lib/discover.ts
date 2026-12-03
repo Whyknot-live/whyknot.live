@@ -4,6 +4,15 @@ import type { FlatSite } from './content';
 export type DiscoverLoader = () => Promise<FlatSite[]>;
 
 /**
+ * The most cards the board renders.
+ *
+ * The store can now hold more pages than a visitor-facing grid should paint, and every card is
+ * server-rendered: a library of a thousand scans would be a thousand cards in one HTML file. The
+ * page says it is showing the top slice and links to `/sites` for the rest.
+ */
+export const DISCOVER_CARD_LIMIT = 120;
+
+/**
  * The discover board's list.
  *
  * It must come from the merged library (`getFlatSites`), the same source `/sites/<slug>` and every
@@ -15,5 +24,5 @@ export type DiscoverLoader = () => Promise<FlatSite[]>;
  */
 export async function loadDiscoverBoard(loadSites: DiscoverLoader): Promise<FlatSite[]> {
     const sites = await loadSites();
-    return [...sites].sort((a, b) => b.score - a.score);
+    return [...sites].sort((a, b) => b.score - a.score).slice(0, DISCOVER_CARD_LIMIT);
 }
