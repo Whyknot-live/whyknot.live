@@ -1,0 +1,303 @@
+/**
+ * Build-time site merge: a scanned site becomes a library page.
+ *
+ * The library is a checked-in Astro collection (`frontend/src/content/sites.json`), which is
+ * `{}` right now. A site that the screener has scanned lives in Mongo and arrives through
+ * `GET /api/sites` (backend/src/routes/sites.ts). This module is the only place that turns an
+ * API row into something a page can render, so the rules are testable without Astro and without
+ * a network:
+ *
+ * - a row needs a slug, a name, a URL, an overall score, a performance score and a scan day.
+ *   Anything less cannot be an audited profile, so it is dropped rather than half-rendered;
+ * - a row that normalises to the host of a checked-in site updates that site in place: the
+ *   editorial fields (name, tagline, url, category) stay the editor's, and every measured field
+ *   (the four scores, the composite, the scan day, the technology list when the editor left it
+ *   empty) becomes the newer store truth;
+ * - a row with no checked-in match is its own page at its hostname slug, with the scan's own
+ *   title and description. `type` and `category` are the only labels it is given: "Website"
+ *   because the scanner refuses anything that does not answer as HTML, and "Scanned" because the
+ *   scan measures a site rather than categorising it. No other copy is invented;
+ * - a row never appears twice, and a row whose slug is already a checked-in page is skipped so a
+ *   build never emits two pages for one URL;
+ * - a build with no store, or a store that does not answer, uses the checked-in collection and
+ *   says so in exactly one line. A database outage never fails a build.
+ */
+
+import { siteHost } from './domain-claim'
+
+/** One row as `GET /api/sites` returns it, before validation. */
+export interface ApiSiteRow {
+    slug?: unknown
+    name?: unknown
+    url?: unknown
+    tagline?: unknown
+    category?: unknown
+    stack?: unknown
+    score?: unknown
+    performance?: unknown
+    accessibility?: unknown
+    seo?: unknown
+    bestPractices?: unknown
+    screenshot?: unknown
+    scannedAt?: unknown
+    verified?: unknown
+}
+
+/** A validated row. Mirrors the server projection (backend/src/utils/sites.ts). */
+export interface PublicSite {
+    slug: string
+    name: string
+    url: string
+    tagline: string | null
+    category: string | null
+    stack: string[]
+    score: number
+    performance: number
+    accessibility: number | null
+    seo: number | null
+    bestPractices: number | null
+    screenshot: string | null
+    scannedAt: Date
+    verified: boolean
+}
+
+/** The shape the site pages already read. Structural so this file does not import Astro. */
+export interface SiteLike {
+    slug: string
+    name: string
+    url: string
+    tagline: string
+    type: string
+    category: string
+    accent: 'coral' | 'blue' | 'green' | 'yellow'
+    score: number
+    performance: number
+    accessibility?: number | null
+    seo?: number | null
+    bestPractices?: number | null
+    stack: string[]
+    scannedAt?: Date
+    publishedAt: Date
+    verified: boolean
+    verifiedAt?: Date
+    screenshot?: string | null
+    [key: string]: unknown
+}
+
+function text(value: unknown): string | null {
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+}
+
+function score(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null
+}
+
+function day(value: unknown): Date | null {
+    if (value instanceof Date) return Number.isNaN(value.valueOf()) ? null : value
+    const asText = text(value)
+    if (!asText) return null
+    const parsed = new Date(asText)
+    return Number.isNaN(parsed.valueOf()) ? null : parsed
+}
+
+/**
+ * One API row to one validated site, or null when it must not be shown.
+ *
+ * Everything required here is something the profile page actually states, so a row that cannot
+ * state it is refused: a page with no score would have to invent one.
+ */
+export function parseSiteRow(raw: unknown): PublicSite | null {
+    if (!raw || typeof raw !== 'object') return null
+    const row = raw as ApiSiteRow
+    const slug = text(row.slug)
+    const name = text(row.name)
+    const url = text(row.url)
+    const overall = score(row.score)
+    const performance = score(row.performance)
+    const scannedAt = day(row.scannedAt)
+    if (!slug || !name || !url || overall === null || performance === null || !scannedAt) return null
+    if (!URL.canParse(url)) return null
+    const stack = Array.isArray(row.stack)
+        ? row.stack.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        : []
+    return {
+        slug,
+        name,
+        url,
+        tagline: text(row.tagline),
+        category: text(row.category),
+        stack,
+        score: overall,
+        performance,
+        accessibility: score(row.accessibility),
+        seo: score(row.seo),
+        bestPractices: score(row.bestPractices),
+        screenshot: text(row.screenshot),
+        scannedAt,
+        verified: row.verified === true,
+    }
+}
+
+/**
+ * A store-only row as a library page.
+ *
+ * `tagline` is left empty when the site publishes no description; the page then says so in its
+ * own words rather than borrowing other copy. `type` and `category` are the only labels added,
+ * and both state how the entry arrived.
+ */
+export function siteFromRow(row: PublicSite): SiteLike {
+    return {
+        slug: row.slug,
+        name: row.name,
+        url: row.url,
+        tagline: row.tagline ?? '',
+        type: 'Website',
+        category: row.category ?? 'Scanned',
+        accent: 'blue',
+        score: row.score,
+        performance: row.performance,
+        accessibility: row.accessibility,
+        seo: row.seo,
+        bestPractices: row.bestPractices,
+        stack: row.stack,
+        scannedAt: row.scannedAt,
+        publishedAt: row.scannedAt,
+        verified: row.verified,
+        screenshot: row.screenshot,
+    }
+}
+
+/**
+ * Merge store rows into the checked-in list.
+ *
+ * The checked-in order and copy are kept; a matched site takes only measured fields. A row the
+ * store returns twice, that fails validation, or whose slug already names a checked-in page
+ * produces no second page.
+ */
+export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] {
+    const incoming: PublicSite[] = []
+    const seen = new Set<string>()
+    for (const raw of rows) {
+        const row = parseSiteRow(raw)
+        if (!row || seen.has(row.slug)) continue
+        seen.add(row.slug)
+        incoming.push(row)
+    }
+
+    const byHost = new Map<string, PublicSite>()
+    for (const row of incoming) {
+        const host = siteHost(row.url)
+        if (host && !byHost.has(host)) byHost.set(host, row)
+    }
+
+    const merged: SiteLike[] = curated.map((entry) => {
+        const host = siteHost(entry.url)
+        const row = host ? byHost.get(host) : undefined
+        if (!row) return entry
+        byHost.delete(host)
+        return {
+            ...entry,
+            score: row.score,
+            performance: row.performance,
+            accessibility: row.accessibility ?? entry.accessibility,
+            seo: row.seo ?? entry.seo,
+            bestPractices: row.bestPractices ?? entry.bestPractices,
+            scannedAt: row.scannedAt,
+            verified: entry.verified || row.verified,
+            stack: entry.stack.length > 0 ? entry.stack : row.stack,
+            screenshot: entry.screenshot ?? row.screenshot,
+        }
+    })
+
+    const slugs = new Set(curated.map((entry) => entry.slug))
+    for (const row of byHost.values()) {
+        if (slugs.has(row.slug)) continue
+        slugs.add(row.slug)
+        merged.push(siteFromRow(row))
+    }
+    return merged
+}
+
+/** One page the store accepts; ten pages bound a build's worst case. */
+export const SITE_PAGE_SIZE = 60
+export const MAX_SITE_PAGES = 10
+
+/**
+ * Fetch every stored site. Returns null - never throws - when the store cannot answer, so a
+ * build never fails because a database is down; the caller falls back to the checked-in list.
+ */
+export async function fetchSiteRows(
+    apiBase: string,
+    fetchImpl: typeof fetch = fetch,
+): Promise<unknown[] | null> {
+    const base = apiBase.trim().replace(/\/+$/, '')
+    if (!base) return null
+    const rows: unknown[] = []
+    let offset = 0
+    for (let page = 0; page < MAX_SITE_PAGES; page += 1) {
+        let body: { ok?: unknown; sites?: unknown; total?: unknown }
+        try {
+            const response = await fetchImpl(`${base}/api/sites?limit=${SITE_PAGE_SIZE}&offset=${offset}`, {
+                headers: { accept: 'application/json' },
+            })
+            if (!response.ok) return null
+            body = (await response.json()) as typeof body
+        } catch {
+            return null
+        }
+        if (body?.ok === false || !Array.isArray(body?.sites)) return null
+        rows.push(...body.sites)
+        const total = typeof body.total === 'number' ? body.total : rows.length
+        if (body.sites.length < SITE_PAGE_SIZE || rows.length >= total) return rows
+        offset += body.sites.length
+    }
+    return rows
+}
+
+/**
+ * A logger that speaks once, however many pages call the accessor.
+ *
+ * A build asks for sites from several places (the index, the sitemap, every facet page), so the
+ * fallback would otherwise print the same line a dozen times. One build gets one line.
+ */
+export function onceLogger(log: (line: string) => void = console.info): (line: string) => void {
+    let announced = false
+    return (line: string) => {
+        if (announced) return
+        announced = true
+        log(line)
+    }
+}
+
+/**
+ * The build's one decision, with its one line of output.
+ *
+ * Returns null when the checked-in collection is the list. Exactly one line is logged in that
+ * case, and it says whether the build is publishing an empty library, so an empty collection is
+ * never silent.
+ */
+export async function loadSiteRows(
+    apiBase: string,
+    curatedIsEmpty: boolean,
+    fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = console.info,
+): Promise<unknown[] | null> {
+    if (!apiBase.trim()) {
+        log(
+            curatedIsEmpty
+                ? '[sites] no API base is set and no sites are checked in; this build publishes an empty library'
+                : '[sites] no API base is set; the library is the checked-in collection',
+        )
+        return null
+    }
+    const rows = await fetchSiteRows(apiBase, fetchImpl)
+    if (!rows) {
+        log(
+            curatedIsEmpty
+                ? '[sites] the store did not answer and no sites are checked in; this build publishes an empty library'
+                : '[sites] the store did not answer; the library is the checked-in collection',
+        )
+        return null
+    }
+    return rows
+}

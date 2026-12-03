@@ -3,6 +3,7 @@ import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, type ArchiveIssue } from './newsletter-archive';
 import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
+import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
@@ -17,6 +18,8 @@ export type FlatSite = SiteEntry['data'] & {
     // Derived from domainClaim, never stored by hand. See domainClaimState().
     verified: boolean;
     verifiedAt?: Date;
+    // The scanned page's own og:image, when it published one. Store-backed sites only.
+    screenshot?: string | null;
 };
 
 
@@ -62,14 +65,25 @@ async function approvedClaims(): Promise<unknown[] | null> {
     return rows;
 }
 
+// One line per build, however many pages ask for the list.
+const announceSitesFallback = onceLogger(console.info);
+
 export async function getFlatSites(): Promise<FlatSite[]> {
     const entries = await getCollection('sites');
     const curated = entries
         .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
         .sort((a, b) => b.score - a.score);
+
+    // A scanned site is a stored row (backend/src/utils/sites.ts); the checked-in collection is
+    // the editor's copy. Merge keeps the editorial fields and takes the measured ones
+    // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    const rows = await loadSiteRows(apiBase, curated.length === 0, fetch, announceSitesFallback);
+    const merged = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
+
     const claims = await approvedClaims();
-    if (!claims) return curated;
-    return applyVerifiedClaims([], curated, claims).sites;
+    if (!claims) return merged.sort((a, b) => b.score - a.score);
+    return applyVerifiedClaims([], merged, claims).sites.sort((a, b) => b.score - a.score);
 }
 
 /**
