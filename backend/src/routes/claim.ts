@@ -330,6 +330,10 @@ export function verifiedClaimRow(
   }
 }
 
+// One line per process: every build reads this endpoint, and a full page would otherwise print the
+// same warning on every request for as long as the store stays above the cap.
+let truncationAnnounced = false
+
 // GET /api/claims/verified - every approved claim, for the badge merge at build time.
 // Public on purpose: a verified badge is a public fact, and the site cannot read Mongo.
 router.get('/claims/verified', async (c) => {
@@ -350,7 +354,8 @@ router.get('/claims/verified', async (c) => {
       .limit(limit)
       .toArray()
     const truncation = verifiedClaimsTruncationWarning(approved.length, limit)
-    if (truncation) {
+    if (truncation && !truncationAnnounced) {
+      truncationAnnounced = true
       apiLogger.warn(truncation, { limit, rows: approved.length })
     }
     const claims = approved

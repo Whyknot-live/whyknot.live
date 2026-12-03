@@ -194,7 +194,9 @@ const FETCH_TIMEOUT_MS = 5_000
 /**
  * One endpoint, one request per build. The board is rendered on many pages and the global rate
  * limit is 100/min (docs/API.md), so a fetch per page 429s a full catalog and silently ships a
- * board with launches missing. The in-flight promise is cached at module scope and shared.
+ * board with launches missing. The in-flight promise is cached at module scope and shared. The cache
+ * lives for one process: a production build starts clean, and a dev server is restarted after the
+ * store returns, so a failed read is never served to a later build.
  */
 const catalogRequests = new Map<string, Promise<unknown[] | null>>()
 const implIds = new WeakMap<typeof fetch, number>()

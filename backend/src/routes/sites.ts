@@ -19,7 +19,6 @@ import { apiLogger } from '../utils/logger'
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface SitesDb {
     collection(name: string): {
-        countDocuments(filter: Record<string, unknown>): Promise<number>
         find(filter: Record<string, unknown>): {
             sort(order: Record<string, 1 | -1>): {
                 skip(count: number): {
@@ -52,12 +51,10 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
         try {
             const db = await deps.db()
             const collection = db.collection(SITE_SCANS_COLLECTION)
-            const [total, rows] = await Promise.all([
-                collection.countDocuments({}),
-                collection.find({}).sort({ scannedAt: -1 }).skip(offset).limit(limit).toArray(),
-            ])
+            // One pass: the caller pages until a short page, so no second count over every row.
+            const rows = await collection.find({}).sort({ scannedAt: -1 }).skip(offset).limit(limit).toArray()
             const sites = rows.map((row) => toPublicSite(row)).filter((site) => site !== null)
-            return c.json({ ok: true, sites, total, limit, offset })
+            return c.json({ ok: true, sites, limit, offset })
         } catch (err) {
             apiLogger.error('Public sites error', { error: err instanceof Error ? err.message : 'Unknown error' })
             return c.json({ ok: false, sites: [] }, 503)
@@ -71,7 +68,9 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
         }
         try {
             const db = await deps.db()
-            const doc = await db.collection(SITE_SCANS_COLLECTION).findOne({ slug })
+            // The unique index is on `host`, and the slug is the host (backend/src/utils/sites.ts),
+            // so this is an index hit rather than a full collection scan on every profile request.
+            const doc = await db.collection(SITE_SCANS_COLLECTION).findOne({ host: slug })
             const site = toPublicSite(doc)
             if (!site) {
                 return c.json({ ok: false, sites: [] }, 404)

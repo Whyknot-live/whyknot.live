@@ -5,9 +5,9 @@
  * form used to promise "check your inbox" even when email was disabled or the provider refused — a
  * delivery the reader would wait for and never get. Two honest answers, nothing in between.
  *
- * The unsent case says the list entry is not active, not "try again": a second submit answers 409
- * and sends nothing (backend/src/routes/newsletter.ts:229-232), so a retry told to come back would
- * promise a mail that cannot arrive.
+ * The unsent case says the list entry is not active, not "try again": the first mail did not leave,
+ * so promising an inbox would promise a mail that cannot arrive. (A second submit for a still-pending
+ * row now resends it; a 409 means the row is already confirmed or unsubscribed.)
  */
 export function subscribeSuccessMessage(emailSent: boolean): string {
     return emailSent

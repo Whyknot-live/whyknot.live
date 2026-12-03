@@ -94,18 +94,59 @@ export interface NewsletterEmailResult {
     error?: string
 }
 
-/**
- * Send one transactional newsletter email (confirm or issue) via Resend.
- * Never throws — email failures must never break an API response.
- * Returns a structured result so callers can record honest send status.
- */
-export async function sendNewsletterEmail(args: {
-    to: string
+/** A stalled provider must not leave a subscriber pending (or a request open) forever. */
+export const NEWSLETTER_SEND_TIMEOUT_MS = 8_000
+
+interface EmailSendResult {
+    data?: { id?: string } | null
+    error?: { message: string } | null
+}
+
+type EmailSend = (payload: {
+    from: string
+    to: string[]
     subject: string
     html: string
     text: string
+    replyTo?: string
     tags: Array<{ name: string; value: string }>
-}): Promise<NewsletterEmailResult> {
+}) => Promise<EmailSendResult>
+
+/** Resolve to null after `ms`, so a provider that never answers cannot hang the caller. */
+export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms)
+    })
+    try {
+        return await Promise.race([promise, timeout])
+    } finally {
+        if (timer) clearTimeout(timer)
+    }
+}
+
+export interface NewsletterSendDeps {
+    /** Injectable for tests; production builds it from RESEND_API_KEY. */
+    send?: EmailSend
+    timeoutMs?: number
+}
+
+/**
+ * Send one transactional newsletter email (confirm or issue) via Resend.
+ * Never throws — email failures must never break an API response.
+ * Returns a structured result so callers can record honest send status. The send is bounded so a
+ * provider that stops answering cannot leave a real subscriber pending forever.
+ */
+export async function sendNewsletterEmail(
+    args: {
+        to: string
+        subject: string
+        html: string
+        text: string
+        tags: Array<{ name: string; value: string }>
+    },
+    deps: NewsletterSendDeps = {},
+): Promise<NewsletterEmailResult> {
     if (process.env.ENABLE_EMAIL !== '1') {
         emailLogger.debug('Email disabled, skipping newsletter send', { to: args.to })
         return { ok: false, reason: 'disabled' }
@@ -115,17 +156,24 @@ export async function sendNewsletterEmail(args: {
         emailLogger.warn('RESEND_API_KEY not configured, skipping newsletter send', { to: args.to })
         return { ok: false, reason: 'no_key' }
     }
+    const payload = {
+        from: process.env.EMAIL_FROM || 'whyknot.live <noreply@whyknot.live>',
+        to: [args.to],
+        subject: args.subject,
+        html: args.html,
+        text: args.text,
+        replyTo: process.env.EMAIL_REPLY_TO,
+        tags: args.tags,
+    }
+    const send: EmailSend = deps.send ?? ((body) => new Resend(apiKey).emails.send(body))
+    const timeoutMs = deps.timeoutMs ?? NEWSLETTER_SEND_TIMEOUT_MS
     try {
-        const resend = new Resend(apiKey)
-        const { data, error } = await resend.emails.send({
-            from: process.env.EMAIL_FROM || 'whyknot.live <noreply@whyknot.live>',
-            to: [args.to],
-            subject: args.subject,
-            html: args.html,
-            text: args.text,
-            replyTo: process.env.EMAIL_REPLY_TO,
-            tags: args.tags,
-        })
+        const result = await withTimeout(send(payload), timeoutMs)
+        if (result === null) {
+            emailLogger.error('Newsletter email send timed out', { to: args.to, timeoutMs })
+            return { ok: false, reason: 'error', error: 'timeout' }
+        }
+        const { data, error } = result
         if (error) {
             emailLogger.error('Newsletter email rejected by Resend', { to: args.to, error: error.message })
             return { ok: false, reason: 'rejected', error: error.message }

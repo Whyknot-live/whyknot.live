@@ -171,7 +171,9 @@ const FETCH_TIMEOUT_MS = 5_000
  * One endpoint, one request per build. Every page that shows a maker asks for this list, and the
  * global rate limit is 100/min (docs/API.md), so per-page fetches would 429 a populated store and
  * silently ship a build with badges missing. The promise is cached at module scope — including the
- * in-flight one — so fifty pages share a single request.
+ * in-flight one — so fifty pages share a single request. The cache lives for one process: a
+ * production build starts clean, and a dev server is restarted after the store returns, so a failed
+ * read is never served to a later build.
  */
 const claimRequests = new Map<string, Promise<unknown[] | null>>()
 const implIds = new WeakMap<typeof fetch, number>()

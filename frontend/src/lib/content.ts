@@ -67,8 +67,15 @@ const announceSitesFallback = onceLogger(console.info);
 const announceIssuesFallback = onceLogger(console.info);
 const announceCatalogFallback = onceLogger(console.info);
 
-export async function getFlatSites(): Promise<FlatSite[]> {
-    const entries = await getCollection('sites');
+/** The three inputs `getFlatSites` reads, injectable so a test can stand in for Astro and the store. */
+export type SiteSourceDeps = {
+    entries?: SiteEntry[];
+    apiBase?: string;
+    fetchImpl?: typeof fetch;
+};
+
+export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[]> {
+    const entries = deps.entries ?? (await getCollection('sites'));
     const curated = entries
         .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
         .sort((a, b) => b.score - a.score);
@@ -76,8 +83,8 @@ export async function getFlatSites(): Promise<FlatSite[]> {
     // A scanned site is a stored row (backend/src/utils/sites.ts); the checked-in collection is
     // the editor's copy. Merge keeps the editorial fields and takes the measured ones
     // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
-    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
-    const rows = await loadSiteRows(apiBase, curated.length === 0, fetch, announceSitesFallback);
+    const apiBase = (deps.apiBase ?? import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
     const merged = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
 
     const claims = await approvedClaims();

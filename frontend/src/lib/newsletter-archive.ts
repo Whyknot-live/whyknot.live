@@ -184,6 +184,8 @@ const FETCH_TIMEOUT_MS = 5_000
 /**
  * One endpoint, one request per build. Several pages render the archive and the global rate limit
  * is 100/min (docs/API.md), so a fetch per page 429s a long archive and silently ships it short.
+ * The cache lives for one process: a production build starts clean, and a dev server is restarted
+ * after the store returns, so a failed read is never served to a later build.
  */
 const issueRequests = new Map<string, Promise<unknown[] | null>>()
 const implIds = new WeakMap<typeof fetch, number>()

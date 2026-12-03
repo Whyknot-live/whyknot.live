@@ -1,7 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { isValidNewsletterEmail, createUnsubscribeToken, verifyUnsubscribeToken } from '../routes/newsletter'
+import {
+    isValidNewsletterEmail,
+    createUnsubscribeToken,
+    verifyUnsubscribeToken,
+    resendPendingConfirmation,
+    type NewsletterSubscriberDoc,
+} from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import type { NewsletterEntry } from '../templates/newsletter-531'
 import { buildIssueFromContent, issueArchiveDocument, sendIssueToSubscribers } from '../jobs/send-newsletter'
@@ -321,11 +326,78 @@ describe('newsletter confirmation email is reported honestly', () => {
         }
     })
 
-    it('awaits the send and puts emailSent on the subscribe response (source guard)', () => {
-        const source = readFileSync(new URL('../routes/newsletter.ts', import.meta.url), 'utf8')
-        const awaitAt = source.indexOf('await sendConfirmEmailIfEnabled(')
-        const sentAt = source.indexOf('emailSent: emailResult.ok')
-        assert.ok(awaitAt > -1, 'the route must await the confirm send')
-        assert.ok(sentAt > awaitAt, 'the response must carry the real emailSent value')
+    // Behaviour, not source text: a provider that never answers must not hold the request open.
+    it('gives up on a stalled provider instead of waiting forever', async () => {
+        const savedEnable = process.env.ENABLE_EMAIL
+        const savedKey = process.env.RESEND_API_KEY
+        process.env.ENABLE_EMAIL = '1'
+        process.env.RESEND_API_KEY = 'test-key'
+        try {
+            const result = await sendNewsletterEmail(
+                {
+                    to: 'reader@example.com',
+                    subject: 'Confirm',
+                    html: '<p>Confirm</p>',
+                    text: 'Confirm',
+                    tags: [{ name: 'type', value: 'confirm' }],
+                },
+                { send: () => new Promise(() => {}), timeoutMs: 10 },
+            )
+            assert.strictEqual(result.ok, false)
+            assert.strictEqual(result.reason, 'error')
+            assert.strictEqual(result.error, 'timeout')
+        } finally {
+            if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
+            else process.env.ENABLE_EMAIL = savedEnable
+            if (savedKey === undefined) delete process.env.RESEND_API_KEY
+            else process.env.RESEND_API_KEY = savedKey
+        }
+    })
+})
+
+function pendingSubscriber(overrides: Partial<NewsletterSubscriberDoc> = {}): NewsletterSubscriberDoc {
+    return {
+        email: 'reader@example.com',
+        status: 'pending',
+        source: 'footer',
+        confirmToken: 'confirm-token-123',
+        unsubscribeToken: 'unsub-token-123',
+        consentAt: new Date('2026-12-01T00:00:00Z'),
+        ip: '203.0.113.1',
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+        ...overrides,
+    }
+}
+
+// A duplicate submit used to be a dead end: 409 with no mail sent, so a subscriber whose first
+// confirm mail failed stayed pending forever with no way to ask again.
+describe('a pending duplicate resends the confirmation', () => {
+    it('sends the confirm link again and reports whether it left', async () => {
+        let sentUrl = ''
+        const outcome = await resendPendingConfirmation(pendingSubscriber(), async (email, url) => {
+            assert.strictEqual(email, 'reader@example.com')
+            sentUrl = url
+            return { ok: true }
+        })
+        assert.strictEqual(outcome.resent, true)
+        assert.strictEqual(outcome.emailSent, true)
+        assert.match(sentUrl, /token=confirm-token-123/)
+    })
+
+    it('does not send to a confirmed row', async () => {
+        let called = false
+        const outcome = await resendPendingConfirmation(pendingSubscriber({ status: 'confirmed' }), async () => {
+            called = true
+            return { ok: true }
+        })
+        assert.deepStrictEqual(outcome, { resent: false, emailSent: false })
+        assert.strictEqual(called, false)
+    })
+
+    it('does not claim a resend for a missing row', async () => {
+        const outcome = await resendPendingConfirmation(null, async () => {
+            throw new Error('must not send')
+        })
+        assert.deepStrictEqual(outcome, { resent: false, emailSent: false })
     })
 })

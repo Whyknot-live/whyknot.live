@@ -7,10 +7,6 @@ import type { StoredSiteScan } from '../utils/sites'
 function fakeDb(rows: StoredSiteScan[], fail = false): SitesDb {
     return {
         collection: () => ({
-            countDocuments: async () => {
-                if (fail) throw new Error('store down')
-                return rows.length
-            },
             find: () => ({
                 sort: () => ({
                     skip: (skip: number) => ({
@@ -23,9 +19,10 @@ function fakeDb(rows: StoredSiteScan[], fail = false): SitesDb {
                     }),
                 }),
             }),
+            // The route queries the indexed `host`, not the unindexed `slug`.
             findOne: async (filter: Record<string, unknown>) => {
                 if (fail) throw new Error('store down')
-                return rows.find((row) => row.slug === filter.slug) ?? null
+                return rows.find((row) => row.host === filter.host) ?? null
             },
         }),
     }
@@ -58,9 +55,11 @@ describe('public site routes', () => {
         const router = createSitesRouter({ db: async () => fakeDb(rows) })
         const response = await router.request('/sites?limit=500')
         assert.strictEqual(response.status, 200)
-        const body = (await response.json()) as { ok: boolean; sites: unknown[]; total: number; limit: number }
+        const body = (await response.json()) as { ok: boolean; sites: unknown[]; limit: number }
         assert.strictEqual(body.ok, true)
-        assert.strictEqual(body.total, 2)
+        // One pass: no `total` field and no second count over the collection.
+        assert.strictEqual(body.sites.length, 2)
+        assert.strictEqual('total' in body, false)
         assert.strictEqual(body.limit, 60)
         const serialised = JSON.stringify(body)
         assert.strictEqual(serialised.includes('ownerEmail'), false)
