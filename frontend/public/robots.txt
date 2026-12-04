@@ -1,8 +1,16 @@
 # robots.txt for WhyKnot.live
-# This file tells search engines which pages to crawl and which to avoid
+# Policy: AI search crawlers are welcome (search is how a directory gets found);
+# AI training-only crawlers are refused by name. Last reviewed 2026-12-03.
+# Note: named groups replace the "*" group in robots.txt, so each named group
+# repeats the site-wide disallows that matter.
 
-# Allow all search engines to crawl the site
+# --- Everyone else: allowed, with this site's own guards -------------------
 User-agent: *
+# Content Signals Policy (Cloudflare, CC0, 24 Sep 2025). It states intent; it is
+# not enforced by anyone. It must agree with the rules below: search=yes because
+# search crawlers are allowed, ai-input=yes because AI answers may quote and link
+# these pages, ai-train=no because ClaudeBot/GPTBot/CCBot etc. are disallowed.
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 
 # Search-result and machine endpoints stay out of the crawl:
@@ -36,25 +44,72 @@ Allow: /*.gif$
 Allow: /*.svg$
 Allow: /*.webp$
 
+# --- AI search and classic search: allowed explicitly ----------------------
+# Each token below is the one its vendor publishes for its search crawler.
+# Googlebot, bingbot, DuckDuckBot, YandexBot, Baiduspider, Slurp, Applebot are
+# classic search. OAI-SearchBot, Claude-SearchBot, PerplexityBot,
+# meta-webindexer and Amzn-SearchBot are AI search / answer engines that cite
+# and link pages. None of these is a training crawler.
+User-agent: Googlebot
+User-agent: bingbot
+User-agent: DuckDuckBot
+User-agent: YandexBot
+User-agent: Baiduspider
+User-agent: Slurp
+User-agent: Applebot
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: meta-webindexer
+User-agent: Amzn-SearchBot
+Allow: /
+Disallow: /search
+Disallow: /*.json$
+Disallow: /.env
+Disallow: /node_modules/
+
+# --- AI training only: refused by name ------------------------------------
+# Each of these exists to build or improve a model, not to send a visitor.
+# Refusing them does not remove the site from that vendor's search product,
+# where a separate search token exists (see the block above).
+
+# OpenAI training crawler (separate from OAI-SearchBot).
+User-agent: GPTBot
+Disallow: /
+
+# Anthropic training crawler. Anthropic's search crawler is Claude-SearchBot,
+# which is allowed above, so this does not remove the site from Claude search.
+User-agent: ClaudeBot
+Disallow: /
+
+# Anthropic's older crawler token; not on Anthropic's current bot page, kept
+# here because a request still carrying it is not a search request.
+User-agent: anthropic-ai
+Disallow: /
+
+# Google's control token for Gemini training and grounding. It has no user
+# agent of its own and does not affect Googlebot or Google Search.
+User-agent: Google-Extended
+Disallow: /
+
+# Apple's opt-out token. It does not crawl; it decides whether content already
+# crawled by Applebot may train Apple's foundation models. Applebot stays allowed.
+User-agent: Applebot-Extended
+Disallow: /
+
+# Common Crawl: the open corpus most model builders train from.
+User-agent: CCBot
+Disallow: /
+
+# Amazon: "used to improve our products and services ... may be used to train
+# Amazon AI models". Amazon's search crawler is Amzn-SearchBot, allowed above.
+User-agent: Amazonbot
+Disallow: /
+
+# Meta: "training foundation AI models or improving products by indexing
+# content directly". Meta's AI search crawler is meta-webindexer, allowed above.
+User-agent: meta-externalagent
+Disallow: /
+
 # Specify the sitemap location (canonical HTTPS URL only)
 Sitemap: https://www.whyknot.live/sitemap.xml
-
-# Specific rules for major search engines
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Slurp
-Allow: /
-
-# Allow social media crawlers for better sharing
-User-agent: facebookexternalhit
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: LinkedInBot
-Allow: /

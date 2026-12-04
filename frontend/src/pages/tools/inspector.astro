@@ -1,0 +1,431 @@
+---
+/* /tools/inspector — llms.txt and meta inspector. Paste mode is fully local;
+   URL mode only reads a site that sends cross-origin permission, and says so
+   when it does not. Eight checks report pass / warn / fail, never a score:
+   the Screener already scores a page from our server, and this is its opposite
+   — no queue, no wait, no server, the markup never leaves the tab. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+
+const title = 'llms.txt and meta inspector | WhyKnot tools';
+const description =
+    'Check an llms.txt file or a page head for the eight things a crawler needs. Runs in your tab: no queue, no server, no upload, no score out of 100.';
+---
+
+<Layout title={title} description={description} constrainContent>
+    <div class="section">
+        <Breadcrumbs trail={[{ label: 'llms.txt inspector' }]} />
+        <SectionHeader level={1}
+            eyebrow="Tools"
+            title="Read what a crawler is handed"
+            aside="No queue. No server. No score."
+        />
+
+        <p class="tool-lead">
+            The opposite of the Screener: no queue, no wait, no server. Paste your page source or your llms.txt
+            and it is read in this tab — your markup never leaves it, and nothing is stored.
+        </p>
+
+        <div class="tool-stack">
+            <div class="tool-seg" role="group" aria-label="What are you pasting">
+                <button type="button" data-mode="html" aria-pressed="true" aria-controls="panel-html">Page source</button>
+                <button type="button" data-mode="llms" aria-pressed="false" aria-controls="panel-llms">llms.txt</button>
+                <button type="button" data-mode="url" aria-pressed="false" aria-controls="panel-url">Fetch a URL</button>
+            </div>
+
+            <section class="tool-panel" id="panel-html" data-panel="html" aria-labelledby="html-heading">
+                <h2 id="html-heading" class="tool-panel-title">Page source</h2>
+                <div class="tool-field">
+                    <label class="tool-label" for="html-input">Paste the HTML</label>
+                    <textarea
+                        class="form-textarea tool-code-input"
+                        id="html-input"
+                        data-html-input
+                        rows="10"
+                        spellcheck="false"
+                        placeholder="&lt;!doctype html&gt; …"
+                    ></textarea>
+                    <p class="tool-hint">
+                        In your browser: View Source, select all, copy. The checks read the <code>&lt;head&gt;</code>
+                        only — title, description, canonical, robots, Open Graph and the <code>rel</code> links.
+                    </p>
+                </div>
+                <div class="tool-actions">
+                    <button type="button" class="btn btn-primary" data-html-run>Check the markup</button>
+                </div>
+            </section>
+
+            <section class="tool-panel" id="panel-llms" data-panel="llms" aria-labelledby="llms-heading" hidden>
+                <h2 id="llms-heading" class="tool-panel-title">llms.txt</h2>
+                <div class="tool-field">
+                    <label class="tool-label" for="llms-input">Paste the file</label>
+                    <textarea
+                        class="form-textarea tool-code-input tool-code-input--short"
+                        id="llms-input"
+                        data-llms-input
+                        rows="8"
+                        spellcheck="false"
+                        placeholder="# Your project&#10;&#10;&gt; One sentence on what it is.&#10;&#10;## Docs&#10;- [Start here](https://example.com/docs)"
+                    ></textarea>
+                    <p class="tool-hint">
+                        Eight structural checks from llms.txt v2.1: the one required H1, the optional summary and
+                        Base URL, the section and link shape, and the targets themselves.
+                    </p>
+                </div>
+                <div class="tool-actions">
+                    <button type="button" class="btn btn-primary" data-llms-run>Check the file</button>
+                </div>
+            </section>
+
+            <section class="tool-panel" id="panel-url" data-panel="url" aria-labelledby="url-heading" hidden>
+                <h2 id="url-heading" class="tool-panel-title">Fetch a URL</h2>
+                <div class="tool-field">
+                    <label class="tool-label" for="url-input">Site address</label>
+                    <input
+                        class="form-input"
+                        id="url-input"
+                        data-url-input
+                        type="text"
+                        inputmode="url"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        placeholder="example.com"
+                    />
+                    <p class="tool-hint">
+                        This reads the page and its <code>/llms.txt</code> straight from your browser. Most sites
+                        do not permit that, and then it tells you so rather than guessing. Paste mode always works.
+                    </p>
+                </div>
+                <div class="tool-actions">
+                    <button type="button" class="btn btn-primary" data-url-run>Fetch and check</button>
+                </div>
+            </section>
+
+            <section class="tool-panel" aria-labelledby="results-heading">
+                <h2 id="results-heading" class="tool-panel-title">Results</h2>
+                <p class="tool-status" data-results-status role="status" aria-live="polite">
+                    Nothing checked yet. Paste something above.
+                </p>
+                <div data-results></div>
+            </section>
+        </div>
+
+        <section class="tool-limits" aria-labelledby="inspector-limits">
+            <h2 id="inspector-limits">What this cannot do</h2>
+            <ul>
+                <li>A passing file proves syntax, not readership. Nothing here shows that any AI system fetches, reads or cites your site.</li>
+                <li>We check the root <code>/llms.txt</code> and the <code>rel</code> links in the HTML you paste. We do not crawl your site, probe the links inside the file, or test whether your CDN blocks GPTBot — that needs a server and a forged user agent.</li>
+                <li>No score out of 100. Eight checks can honestly say pass, warn or fail; a number on top would look like a measurement without being one.</li>
+                <li>URL mode only works where the site allows cross-origin reads. Most sites do not. Paste mode always works.</li>
+            </ul>
+        </section>
+
+        <p class="tool-hint">
+            Also in tools: the <a href="/tools/og-card">OG card maker</a>.
+        </p>
+
+        <div class="tool-cta">
+            <p>Built something with actual craft? <a href="/submit" class="btn btn-primary">Submit your site</a></p>
+        </div>
+    </div>
+
+    <script>
+        import { inspectHtml, looksLikeHtml, type HeadFacts } from '../../lib/meta-inspect';
+        import { checkLlmsTxt } from '../../lib/llms-check';
+        import type { Check, CheckCounts } from '../../lib/tool-checks';
+
+        type Mode = 'html' | 'llms' | 'url';
+
+        interface FetchResult {
+            ok: boolean;
+            text?: string;
+            status?: number;
+            timedOut?: boolean;
+        }
+
+        const FACT_ROWS: Array<{ key: keyof HeadFacts; label: string }> = [
+            { key: 'title', label: 'Title' },
+            { key: 'description', label: 'Description' },
+            { key: 'canonical', label: 'Canonical' },
+            { key: 'robots', label: 'Robots meta' },
+            { key: 'ogTitle', label: 'og:title' },
+            { key: 'ogImage', label: 'og:image' },
+            { key: 'describedBy', label: 'rel="describedby"' },
+            { key: 'markdownAlternate', label: 'Markdown alternate' },
+        ];
+
+        function initInspector() {
+            const modeButtons = document.querySelectorAll('[data-mode]');
+            const panels: Record<Mode, HTMLElement | null> = {
+                html: document.querySelector('[data-panel="html"]'),
+                llms: document.querySelector('[data-panel="llms"]'),
+                url: document.querySelector('[data-panel="url"]'),
+            };
+            const htmlInput = document.querySelector('[data-html-input]');
+            const llmsInput = document.querySelector('[data-llms-input]');
+            const urlInput = document.querySelector('[data-url-input]');
+            const htmlRun = document.querySelector('[data-html-run]');
+            const llmsRun = document.querySelector('[data-llms-run]');
+            const urlRun = document.querySelector('[data-url-run]');
+            const status = document.querySelector('[data-results-status]');
+            const results = document.querySelector('[data-results]');
+
+            if (!(htmlInput instanceof HTMLTextAreaElement)) return;
+            if (!(llmsInput instanceof HTMLTextAreaElement)) return;
+            if (!(urlInput instanceof HTMLInputElement)) return;
+            if (!(htmlRun instanceof HTMLButtonElement)) return;
+            if (!(llmsRun instanceof HTMLButtonElement)) return;
+            if (!(urlRun instanceof HTMLButtonElement)) return;
+            if (!(results instanceof HTMLElement)) return;
+
+            const setStatus = (text: string, error = false) => {
+                if (!(status instanceof HTMLElement)) return;
+                status.textContent = text;
+                if (error) status.setAttribute('data-state', 'error');
+                else status.removeAttribute('data-state');
+            };
+
+            const setMode = (mode: Mode) => {
+                for (const button of modeButtons) {
+                    button.setAttribute('aria-pressed', String(button.getAttribute('data-mode') === mode));
+                }
+                for (const [name, panel] of Object.entries(panels)) {
+                    if (panel instanceof HTMLElement) panel.hidden = name !== mode;
+                }
+            };
+
+            const renderFacts = (facts: HeadFacts) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'table-scroll';
+                const table = document.createElement('table');
+                table.className = 'data-table tool-facts';
+                const body = document.createElement('tbody');
+                for (const row of FACT_ROWS) {
+                    const tr = document.createElement('tr');
+                    const th = document.createElement('th');
+                    th.scope = 'row';
+                    th.textContent = row.label;
+                    const td = document.createElement('td');
+                    const value = facts[row.key];
+                    td.textContent = value ?? 'Not set';
+                    if (!value) td.className = 'tool-missing';
+                    tr.append(th, td);
+                    body.append(tr);
+                }
+                table.append(body);
+                wrap.append(table);
+                results.append(wrap);
+            };
+
+            const renderChecks = (heading: string, checks: Check[], counts: CheckCounts) => {
+                const title = document.createElement('h3');
+                title.className = 'tool-result-title';
+                title.textContent = heading;
+                results.append(title);
+
+                const tally = document.createElement('p');
+                tally.className = 'tool-counts';
+                for (const state of ['pass', 'warn', 'fail'] as const) {
+                    const count = document.createElement('span');
+                    count.className = 'tool-count';
+                    count.dataset.state = state;
+                    count.textContent = `${counts[state]} ${state}`;
+                    tally.append(count);
+                }
+                results.append(tally);
+
+                const list = document.createElement('ul');
+                list.className = 'tool-check-list';
+                for (const check of checks) {
+                    const item = document.createElement('li');
+                    item.className = 'tool-check';
+                    item.dataset.state = check.state;
+
+                    const head = document.createElement('div');
+                    head.className = 'tool-check-head';
+                    const code = document.createElement('code');
+                    code.className = 'tool-check-code';
+                    code.textContent = check.code;
+                    const label = document.createElement('span');
+                    label.className = 'tool-check-label';
+                    label.textContent = check.label;
+                    head.append(code, label);
+
+                    const pill = document.createElement('span');
+                    pill.className = 'tool-state';
+                    pill.dataset.state = check.state;
+                    pill.textContent = check.state === 'pass' ? 'Pass' : check.state === 'warn' ? 'Warn' : 'Fail';
+
+                    const detail = document.createElement('p');
+                    detail.className = 'tool-check-detail';
+                    detail.textContent = check.line ? `${check.detail} (line ${check.line})` : check.detail;
+
+                    item.append(head, pill, detail);
+                    list.append(item);
+                }
+                results.append(list);
+            };
+
+            const renderNote = (text: string) => {
+                const note = document.createElement('p');
+                note.className = 'tool-status';
+                note.textContent = text;
+                results.append(note);
+            };
+
+            const describe = (counts: CheckCounts) =>
+                `${counts.pass} pass, ${counts.warn} warn, ${counts.fail} fail. Read in this tab; nothing left it.`;
+
+            const runHtml = () => {
+                const value = htmlInput.value;
+                if (!value.trim()) {
+                    setStatus('Paste a page source first. Nothing was sent anywhere.', true);
+                    return;
+                }
+                if (!looksLikeHtml(value)) {
+                    setStatus('That reads like Markdown, not HTML. Use the llms.txt tab for a file.', true);
+                    return;
+                }
+                const report = inspectHtml(value);
+                results.replaceChildren();
+                renderFacts(report.facts);
+                renderChecks('Eight head checks', report.checks, report.counts);
+                setStatus(describe(report.counts));
+            };
+
+            const runLlms = () => {
+                const value = llmsInput.value;
+                if (!value.trim()) {
+                    setStatus('Paste the file first. Nothing was sent anywhere.', true);
+                    return;
+                }
+                if (looksLikeHtml(value)) {
+                    setStatus('That reads like HTML, not Markdown. Use the page source tab for a page.', true);
+                    return;
+                }
+                const report = checkLlmsTxt(value);
+                results.replaceChildren();
+                if (report.title) {
+                    const note = document.createElement('p');
+                    note.className = 'tool-hint';
+                    note.textContent = `H1: ${report.title} · ${report.linkCount} link${report.linkCount === 1 ? '' : 's'}`;
+                    results.append(note);
+                }
+                renderChecks('Eight structural checks', report.checks, report.counts);
+                setStatus(describe(report.counts));
+            };
+
+            const fetchText = async (url: string): Promise<FetchResult> => {
+                const controller = new AbortController();
+                const timer = window.setTimeout(() => controller.abort(), 8000);
+                try {
+                    const response = await fetch(url, { mode: 'cors', credentials: 'omit', signal: controller.signal });
+                    if (!response.ok) return { ok: false, status: response.status };
+                    return { ok: true, text: await response.text() };
+                } catch {
+                    return { ok: false, timedOut: controller.signal.aborted };
+                } finally {
+                    window.clearTimeout(timer);
+                }
+            };
+
+            const CORS_SENTENCE =
+                'Your browser was not allowed to read that site. It sends no cross-origin permission ' +
+                '(no Access-Control-Allow-Origin), so this page cannot see its files. Paste the page source ' +
+                'instead — paste mode always works, and the markup never leaves this tab.';
+
+            const TIMEOUT_SENTENCE =
+                'The site did not answer within 8 seconds, so nothing was checked. That is not a pass. ' +
+                'Paste the page source instead — paste mode always works.';
+
+            const isAbsolute = (value: string): boolean => {
+                try {
+                    const url = new URL(value);
+                    return url.protocol === 'http:' || url.protocol === 'https:';
+                } catch {
+                    return false;
+                }
+            };
+
+            const runUrl = async () => {
+                const raw = urlInput.value.trim();
+                if (!raw) {
+                    setStatus('Type a site address first, for example example.com.', true);
+                    return;
+                }
+                let target: URL;
+                try {
+                    target = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+                } catch {
+                    setStatus('That is not a URL. Try example.com.', true);
+                    return;
+                }
+
+                const llmsUrl = new URL('/llms.txt', target.origin).href;
+                urlRun.disabled = true;
+                setStatus(`Fetching ${target.host} from this tab…`);
+
+                const [page, llms] = await Promise.allSettled([fetchText(target.href), fetchText(llmsUrl)]);
+                urlRun.disabled = false;
+                results.replaceChildren();
+
+                const pageResult: FetchResult = page.status === 'fulfilled' ? page.value : { ok: false };
+                let llmsResult: FetchResult = llms.status === 'fulfilled' ? llms.value : { ok: false };
+                const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
+
+                if (!pageResult.ok && !llmsResult.ok) {
+                    const timedOut = pageResult.timedOut === true || llmsResult.timedOut === true;
+                    setStatus(timedOut ? TIMEOUT_SENTENCE : CORS_SENTENCE, true);
+                    setMode('html');
+                    htmlInput.focus();
+                    return;
+                }
+
+                if (pageReport) {
+                    renderFacts(pageReport.facts);
+                    renderChecks('Eight head checks', pageReport.checks, pageReport.counts);
+                    setStatus(describe(pageReport.counts));
+                } else {
+                    setStatus('The page itself could not be read from this tab. Paste its source into the page tab.');
+                }
+
+                // A page may name its own llms.txt with rel="describedby" instead of
+                // the root path. When the root read failed, follow that link once.
+                const declared = pageReport?.facts.describedBy ?? null;
+                if (!llmsResult.ok && declared && declared !== llmsUrl && isAbsolute(declared)) {
+                    llmsResult = await fetchText(declared);
+                }
+
+                if (llmsResult.ok && llmsResult.text) {
+                    const llmsReport = checkLlmsTxt(llmsResult.text);
+                    renderChecks('Eight structural checks on the llms.txt', llmsReport.checks, llmsReport.counts);
+                } else {
+                    const why = llmsResult.timedOut
+                        ? 'no answer in 8 seconds'
+                        : llmsResult.status
+                          ? `HTTP ${llmsResult.status}`
+                          : 'no cross-origin permission';
+                    renderNote(
+                        `No readable llms.txt at ${llmsUrl} (${why}). Paste the file into the llms.txt tab to check it.`,
+                    );
+                }
+            };
+
+            for (const button of modeButtons) {
+                button.addEventListener('click', () => {
+                    const mode = button.getAttribute('data-mode');
+                    if (mode === 'html' || mode === 'llms' || mode === 'url') setMode(mode);
+                });
+            }
+            htmlRun.addEventListener('click', runHtml);
+            llmsRun.addEventListener('click', runLlms);
+            urlRun.addEventListener('click', () => {
+                void runUrl();
+            });
+        }
+
+        initInspector();
+    </script>
+</Layout>
