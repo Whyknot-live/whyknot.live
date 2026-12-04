@@ -6,7 +6,6 @@ import {
     readReviews,
     reviewFormProblem,
     reviewsUrl,
-    summaryLabel,
     writeReview,
 } from './reviews'
 
@@ -99,9 +98,9 @@ describe('the form rule', () => {
     })
 
     it('labels a summary without inventing a number', () => {
-        assert.strictEqual(summaryLabel(null, 0), 'No reviews yet')
-        assert.strictEqual(summaryLabel(5, 1), '5.0 from 1 review')
-        assert.strictEqual(summaryLabel(4.5, 3), '4.5 from 3 reviews')
+        assert.strictEqual(averageLabel(null, 0), 'No reviews yet')
+        assert.strictEqual(averageLabel(5, 1), '5.0 from 1 review')
+        assert.strictEqual(averageLabel(4.5, 3), '4.5 from 3 reviews')
     })
 })
 

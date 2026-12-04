@@ -58,6 +58,10 @@ describe('the page reads its numbers from the API, never from the build', () => 
         // Zero is a real reading on a fresh store; showing it after a failure would be a lie.
         const catchBlock = page.slice(page.indexOf('} catch {'))
         assert.strictEqual(/formatCount\(\s*0\s*\)/.test(catchBlock), false)
-        assert.match(catchBlock, /stats-error/)
+        // The failure path unhides the error paragraph, declared once in the markup. Asserted as
+        // the unhide plus the declaration rather than the bare id inside the catch, so this bites
+        // on the behaviour and not on where the string happens to sit.
+        assert.match(page, /id="stats-error"/)
+        assert.match(catchBlock, /error\.hidden\s*=\s*false/)
     })
 })

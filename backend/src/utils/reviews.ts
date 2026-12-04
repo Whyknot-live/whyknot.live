@@ -68,13 +68,27 @@ export function normaliseRating(value: unknown): number | null {
     return value >= 1 && value <= 5 ? value : null
 }
 
+/**
+ * True when the text carries a character no reader should ever receive. Newline and tab are the
+ * only control characters a review may hold; everything else (a terminal escape, a null) is
+ * refused. Written as a code-point walk rather than a character-class regex so the check has no
+ * invisible characters in its own source.
+ */
+function hasControlCharacters(text: string): boolean {
+    for (const char of text) {
+        const code = char.codePointAt(0) ?? 0
+        if (code === 0x0a || code === 0x09) continue
+        if (code < 0x20 || code === 0x7f) return true
+    }
+    return false
+}
+
 /** Trimmed, and with runs of blank lines collapsed: a review is prose, not a layout. */
 export function normaliseBody(value: unknown): string | null {
     if (typeof value !== 'string') return null
     const body = value.replace(/\r\n/g, '\n').trim()
     if (body.length < MIN_BODY || body.length > MAX_BODY) return null
-    // Control characters other than newline and tab would let a review carry terminal escapes.
-    if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(body)) return null
+    if (hasControlCharacters(body)) return null
     return body
 }
 
