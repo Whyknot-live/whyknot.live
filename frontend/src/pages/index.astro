@@ -4,7 +4,6 @@
 import Layout from "../layouts/Layout.astro";
 import Waitlist from "../components/Waitlist.astro";
 import SectionHeader from "../components/SectionHeader.astro";
-import SiteCard from "../components/SiteCard.astro";
 import LaunchCard from "../components/LaunchCard.astro";
 import CollectionCard from "../components/CollectionCard.astro";
 import ScoreRing from "../components/ScoreRing.astro";
@@ -197,8 +196,18 @@ const scannedCount = sites.length - reviewedCount;
                     linkLabel="Full ranking"
                 />
             </div>
-            <div class="rail" data-reveal style="--reveal-delay: 100ms">
-                {rail.map((site) => <SiteCard site={site} />)}
+            <div class="rail rank-rail" data-reveal style="--reveal-delay: 100ms">
+                <ol class="rank-list" role="list" aria-label="Top six sites by WhyKnot score">
+                    {rail.map((site, index) => (
+                        <li>
+                            <a class="rank-item" href={`/sites/${site.slug}`}>
+                                <span class="rank-num">{String(index + 1).padStart(2, '0')}</span>
+                                <span class="rank-name">{site.name}</span>
+                                <span class="rank-score"><span class="sr-only">WhyKnot score </span>{site.score}</span>
+                            </a>
+                        </li>
+                    ))}
+                </ol>
                 <a class="rail-end" href="/trending">Full ranking <Icon name="arrow-right" size="sm" /></a>
             </div>
         </div>
