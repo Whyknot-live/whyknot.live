@@ -12,3 +12,9 @@ services:
         value: "1.4.2"
       - key: SKIP_INSTALL_DEPS
         value: "true"
+      # The catalog is read at BUILD time, not in the browser. With this unset the build never calls
+      # the store and ships the checked-in seed alone (frontend/src/lib/content.ts:95), which is why
+      # the deployed site showed an empty board while the store had rows. Build-time by design: a
+      # store outage then degrades to the seed instead of breaking the reader's page.
+      - key: PUBLIC_API_BASE_URL
+        value: https://api.whyknot.live
