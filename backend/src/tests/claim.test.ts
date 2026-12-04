@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { z } from 'zod'
-import { readFileSync } from 'node:fs'
 import * as emailUtils from '../utils/email'
+import { createClaimRouter, verifiedClaimsTruncationWarning, type ClaimDb, type ClaimDoc } from '../routes/claim'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -72,12 +72,61 @@ describe('Claim verification email', () => {
     }
   })
 
-  it('awaits email only after the claim is persisted and reports provider acceptance honestly', () => {
-    const source = readFileSync(new URL('../routes/claim.ts', import.meta.url), 'utf8')
-    const insert = source.indexOf("collection<ClaimDoc>('claims').insertOne(doc)")
-    const send = source.indexOf('await sendClaimVerificationEmail(doc.ownerEmail, doc)')
-    assert.ok(insert >= 0 && send > insert)
-    assert.ok(source.includes('emailSent: emailResult.ok'))
+  it('stores the claim, then reports the provider result it parsed on the response', async () => {
+    const fixtures = {
+      MONGODB_URI: 'mongodb://127.0.0.1:1',
+      MONGODB_DB: 'whyknot_claim_fixture',
+      ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+      ADMIN_JWT_SECRET: 'fixture-only-secret-at-least-32-characters',
+    }
+    const saved = new Map(Object.keys(fixtures).map((key) => [key, process.env[key]]))
+    Object.assign(process.env, fixtures)
+    try {
+      const rows: ClaimDoc[] = []
+      const db: ClaimDb = {
+        collection: () => ({
+          insertOne: async (doc: ClaimDoc) => {
+            rows.push(doc)
+            return { acknowledged: true }
+          },
+          findOne: async () => null,
+          updateOne: async () => ({ matchedCount: 0 }),
+          find: () => ({
+            sort: () => ({
+              limit: () => ({ toArray: async () => [] }),
+            }),
+          }),
+        }),
+      }
+      let sentAfterInsert = false
+      const router = createClaimRouter({
+        db: async () => db,
+        sendEmail: async (to, doc) => {
+          sentAfterInsert = rows.length === 1 && rows[0].claimId === doc.claimId && to === doc.ownerEmail
+          return { ok: false, reason: 'disabled' }
+        },
+      })
+      const response = await router.request('/claim/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: 'maker',
+          domain: 'example.com',
+          method: 'dns',
+          ownerEmail: 'owner@example.com',
+        }),
+      })
+      assert.strictEqual(response.status, 201)
+      const body = (await response.json()) as { ok: boolean; emailSent: boolean; claimId: string }
+      assert.strictEqual(body.ok, true)
+      assert.strictEqual(sentAfterInsert, true, 'the mail is sent only after the claim is stored')
+      assert.strictEqual(body.emailSent, false, 'the response carries the provider result, not a constant')
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
   })
 })
 
@@ -198,5 +247,15 @@ describe('Claim meta matcher', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+})
+
+// A full page may have cut off an approved claim; a missing claim takes a live badge off a
+// maker's profile. The read must say so, and must stay quiet when nothing can have been dropped.
+describe('verified claims truncation warning', () => {
+  it('warns only when the page came back full', () => {
+    assert.match(String(verifiedClaimsTruncationWarning(500, 500)), /older approved claim may be missing/)
+    assert.strictEqual(verifiedClaimsTruncationWarning(499, 500), null)
+    assert.strictEqual(verifiedClaimsTruncationWarning(0, 500), null)
   })
 })

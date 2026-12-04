@@ -1,7 +1,14 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
+import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
+import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
+import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
+import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
+import { slugify } from './slug';
+import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
+export { slugify };
 
 export type SiteEntry = CollectionEntry<'sites'>;
 export type LaunchEntry = CollectionEntry<'launches'>;
@@ -13,6 +20,12 @@ export type FlatSite = SiteEntry['data'] & {
     // Derived from domainClaim, never stored by hand. See domainClaimState().
     verified: boolean;
     verifiedAt?: Date;
+    // The scanned page's own og:image, when it published one. Store-backed sites only.
+    screenshot?: string | null;
+    // Where the entry came from: an editor's checked-in row, or an automated scan of the store.
+    // A scan is anonymous input and stays out of the sitemap until an editor reviews it.
+    origin?: 'editor' | 'scan';
+    reviewed?: boolean;
 };
 
 
@@ -35,20 +48,101 @@ export type FlatMaker = MakerEntry['data'] & {
     slug: string;
     // Derived: a maker badge needs a claimed profile with a recorded domain.
     verified: boolean;
+    // Set when an approved claim raised the badge; a hand-set claim keeps its own day.
+    verifiedAt?: Date;
 };
 
-export async function getFlatSites(): Promise<FlatSite[]> {
-    const entries = await getCollection('sites');
-    return entries
-        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data) }))
-        .sort((a, b) => b.score - a.score);
+/**
+ * The verified badge's two sources, in one place.
+ *
+ * The checked-in `domainClaim` field still works; an approved claim in the store now raises the
+ * same badge, because approval used to change nothing the site could see
+ * (`backend/src/routes/admin.ts:431-441` writes `claims`, and the badge read only content).
+ * `applyVerifiedClaims` may only raise a badge, never lower one.
+ */
+const announceClaimsFallback = onceLogger(console.info);
+
+async function approvedClaims(): Promise<unknown[] | null> {
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return null;
+    return fetchApprovedClaims(apiBase, fetch, announceClaimsFallback);
 }
 
+// One line per build, however many pages ask for the list.
+const announceSitesFallback = onceLogger(console.info);
+const announceIssuesFallback = onceLogger(console.info);
+const announceCatalogFallback = onceLogger(console.info);
+
+/** The three inputs `getFlatSites` reads, injectable so a test can stand in for Astro and the store. */
+export type SiteSourceDeps = {
+    entries?: SiteEntry[];
+    apiBase?: string;
+    fetchImpl?: typeof fetch;
+};
+
+export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[]> {
+    const entries = deps.entries ?? (await getCollection('sites'));
+    const curated = entries
+        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data), origin: 'editor' as const }))
+        .sort((a, b) => b.score - a.score);
+
+    // A scanned site is a stored row (backend/src/utils/sites.ts); the checked-in collection is
+    // the editor's copy. Merge keeps the editorial fields and takes the measured ones
+    // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
+    const apiBase = (deps.apiBase ?? import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
+    const merged: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
+
+    const claims = await approvedClaims();
+    if (!claims) return merged.sort((a, b) => b.score - a.score);
+    return applyVerifiedClaims([], merged, claims).sites.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * The newsletter archive's one source.
+ *
+ * The seed is checked in (`src/content/newsletter.json`). Issues sent from the admin endpoint
+ * are stored in Mongo and served by `GET /api/newsletter/issues`
+ * (backend/src/routes/newsletter.ts); they are merged by `mergeIssues`, which keeps the seed
+ * order and the store's wording. When the API base is unset, or the store does not answer, the
+ * build uses the seed and says so in one line: a database outage never fails a build, and the
+ * archive never shows an issue that is not complete.
+ */
+export async function getNewsletterIssues(): Promise<ArchiveIssue[]> {
+    const seed = ((newsletterSeed as { issues?: unknown }).issues ?? []) as unknown[];
+    // The seed goes through the same parser as the store: one malformed row is dropped, never
+    // rendered as a half issue.
+    const curated = parseArchiveIssues(seed);
+
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return curated;
+
+    const rows = await fetchIssueRows(apiBase, fetch, announceIssuesFallback);
+    if (!rows) return curated;
+    return mergeIssues(curated, rows);
+}
+
+/**
+ * The launch board's one source.
+ *
+ * Curated entries come from the content collection. An approved submission lives in Mongo and
+ * arrives from `GET /api/launches` (backend/src/routes/catalog.ts); it is merged by
+ * `mergeLaunches`, which keeps the curated order and the store's wording. When the API base is
+ * unset, or the store does not answer, the build uses the collection and says so in one line:
+ * a database outage never fails a build, and the site never shows an invented launch.
+ */
 export async function getFlatLaunches(): Promise<FlatLaunch[]> {
     const entries = await getCollection('launches');
-    return entries
+    const curated = entries
         .map((entry) => ({ slug: entry.id, ...entry.data }))
         .sort((a, b) => a.rank - b.rank);
+
+    const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
+    if (!apiBase) return curated;
+
+    const rows = await fetchCatalogLaunches(apiBase, fetch, announceCatalogFallback);
+    if (!rows) return curated;
+    return mergeLaunches(curated, rows, new Date()) as FlatLaunch[];
 }
 
 export async function getFlatCollections(): Promise<FlatCollection[]> {
@@ -67,13 +161,16 @@ export async function getFlatTopics(): Promise<FlatTopic[]> {
 
 export async function getFlatMakers(): Promise<FlatMaker[]> {
     const entries = await getCollection('makers');
-    return entries
+    const curated = entries
         .map((entry) => ({
             slug: entry.id,
             ...entry.data,
             verified: entry.data.claimStatus === 'claimed' && Boolean(entry.data.domain),
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
+    const claims = await approvedClaims();
+    if (!claims) return curated;
+    return applyVerifiedClaims(curated, [], claims).makers;
 }
 
 export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLaunch[] {
@@ -84,14 +181,6 @@ export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLa
 export function launchVelocity(launch: FlatLaunch, now: number): number {
     const days = Math.max(1, (now - launch.publishedAt.valueOf()) / (24 * 60 * 60 * 1000));
     return (launch.votes + launch.comments * 3) / days;
-}
-
-export function slugify(value: string): string {
-    return value
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
 }
 
 /** Single-value taxonomy facets present on a site. */

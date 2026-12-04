@@ -1,0 +1,64 @@
+---
+/* /newsletter/confirm — the page the confirmation email links to
+   (`backend/src/routes/newsletter.ts:215`). The API route confirms the token; this page only
+   shows what the API answered, so it can never say "subscribed" on its own word. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+
+const title = 'Confirm your subscription | WhyKnot';
+const description = 'Confirm your WhyKnot newsletter subscription.';
+const canonical = 'https://www.whyknot.live/newsletter/confirm';
+---
+
+<Layout title={title} description={description} canonical={canonical} constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
+        <SectionHeader level={1}
+            eyebrow="Newsletter · 5-3-1"
+            title="Confirm your subscription"
+            description="One click, then the Sunday roundup arrives by email."
+        />
+
+        <div class="confirm-panel" data-confirm data-state="confirming" role="status" aria-live="polite">
+            <h2 class="confirm-title" data-confirm-title>Confirming your subscription</h2>
+            <p class="confirm-body" data-confirm-body>Checking this link with the newsletter service.</p>
+            <a class="btn" data-confirm-action href="/newsletter" hidden>Read the archive</a>
+        </div>
+
+        <noscript>
+            <p class="confirm-note">
+                This page needs JavaScript to finish the confirmation. Open the link again with it enabled,
+                or subscribe from the newsletter page.
+            </p>
+        </noscript>
+    </div>
+</Layout>
+
+<script>
+import { getApiBaseUrl } from '../../lib/api-base';
+import { confirmNewsletter, readConfirmToken } from '../../lib/newsletter-confirm';
+
+const panel = document.querySelector<HTMLElement>('[data-confirm]');
+const titleEl = document.querySelector<HTMLElement>('[data-confirm-title]');
+const bodyEl = document.querySelector<HTMLElement>('[data-confirm-body]');
+const actionEl = document.querySelector<HTMLAnchorElement>('[data-confirm-action]');
+
+async function run() {
+    if (!panel || !titleEl || !bodyEl || !actionEl) return;
+    const token = readConfirmToken(window.location.search);
+    const outcome = await confirmNewsletter(token, { apiBase: getApiBaseUrl() });
+    panel.dataset.state = outcome.state;
+    titleEl.textContent = outcome.copy.title;
+    bodyEl.textContent = outcome.copy.body;
+    if (outcome.copy.actionHref) {
+        actionEl.href = outcome.copy.actionHref;
+        actionEl.textContent = outcome.copy.actionLabel;
+        actionEl.hidden = false;
+    } else {
+        actionEl.hidden = true;
+    }
+}
+
+void run();
+</script>

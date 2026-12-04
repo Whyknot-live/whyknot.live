@@ -21,7 +21,7 @@ import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facet
 
 const title = "WhyKnot | Discover websites worth a click";
 const description =
-    "WhyKnot is a hand-picked library of exceptional websites. Scored on real performance, verified by actual humans, free of AI slop.";
+    "WhyKnot is a curated library of exceptional websites. Scored on real performance, read by an editor, free of AI slop.";
 
 const schema = {
     "@context": "https://schema.org",
@@ -53,6 +53,10 @@ const avg = sites.length > 0 ? sites.reduce((sum, site) => sum + site.score, 0) 
 const categoryCount = facetTerms(sites, "category").length;
 const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
 const hasLibrary = sites.length > 0;
+// A store row is an anonymous scan until an editor reviews it, so the page may not call every
+// entry "curated". The counts say which is which.
+const reviewedCount = sites.filter((site) => site.origin !== "scan" || site.reviewed === true).length;
+const scannedCount = sites.length - reviewedCount;
 ---
 
 <Layout title={title} description={description} schema={schema} transparentNav={true}>
@@ -67,8 +71,8 @@ const hasLibrary = sites.length > 0;
                 Discover websites <em>worth a <span class="gradient-text">click.</span></em>
             </h1>
             <p class="gateway-sub" data-reveal data-blur style="--reveal-delay: 120ms">
-                A hand-picked library of exceptional websites. Scored on real performance,
-                verified by actual humans, and untangled from the noise.
+                A curated library of exceptional websites. Scored on real performance,
+                read by an editor, and untangled from the noise.
             </p>
             <form class="scan-bar" action="/search" method="get" role="search" data-reveal style="--reveal-delay: 220ms">
                 <svg class="scan-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -101,7 +105,7 @@ const hasLibrary = sites.length > 0;
                     <div class="proof-cell">
                         <span class="proof-tag">01 // ARCHIVE</span>
                         <span class="proof-num">{sites.length}</span>
-                        <span class="proof-label">sites curated</span>
+                        <span class="proof-label">sites in the library</span>
                     </div>
                     <div class="proof-cell">
                         <span class="proof-tag">02 // BASELINE</span>
@@ -120,6 +124,12 @@ const hasLibrary = sites.length > 0;
                     </div>
                 </div>
             </div>
+            {scannedCount > 0 && (
+                <p class="method-note" style="margin-top: var(--space-3)">
+                    {reviewedCount} of {sites.length} entries have been read by an editor;
+                    {scannedCount === 1 ? ' 1 is a scan' : ` ${scannedCount} are scans`} awaiting review.
+                </p>
+            )}
         </div>
     )}
 
