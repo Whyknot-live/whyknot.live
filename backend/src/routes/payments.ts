@@ -5,7 +5,14 @@ import crypto from 'node:crypto'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
-import { deletePaymentEvent, grantEntitlement, getEntitlement, recordPaymentEvent } from '../utils/entitlements'
+import {
+    deletePaymentEvent,
+    findEntitlementByPaymentId,
+    grantEntitlement,
+    getEntitlement,
+    recordPaymentEvent,
+    revokeEntitlement
+} from '../utils/entitlements'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
 import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
@@ -454,6 +461,16 @@ type WebhookEventPayload = {
             notes?: Record<string, string>
         }
     }
+    // Razorpay has no `payment.refunded` event: a refund arrives as refund.created / .processed /
+    // .failed / .speed_changed, carrying the refund that names the payment it returned.
+    refund?: {
+        entity?: {
+            id?: string
+            payment_id?: string
+            amount?: number
+            status?: string
+        }
+    }
     subscription?: { entity?: { id?: string; notes?: Record<string, string>; status?: string } }
 }
 type WebhookEvent = { event?: string; payload?: WebhookEventPayload }
@@ -483,6 +500,21 @@ export type WebhookEffects = {
     // The stored subscription a charge belongs to. The grant takes its plan, never a default and
     // never the payload's notes; a missing row fails closed (no grant).
     findSubscription: (subscriptionId: string) => Promise<StoredSubscription | null>
+    // The live payment, re-read at grant time: the signed body was true when Razorpay produced the
+    // event, not when we process it (a refund can land in between). Optional so a test can opt out.
+    fetchPayment?: (paymentId: string) => Promise<RazorpayPayment | null>
+    // Which address and tier a payment bought, for a refund to take back. Optional: without it the
+    // webhook logs and settles rather than guessing.
+    findEntitlementForPayment?: (paymentId: string) => Promise<{ email: string; tier: 'verified' | 'pro' | 'team' } | null>
+    // Writes the refunded/cancelled state on one tier. Never creates a row.
+    revokeEntitlement?: (input: {
+        email: string
+        tier: 'verified' | 'pro' | 'team'
+        reason: 'refunded' | 'cancelled'
+        razorpayPaymentId?: string
+        razorpayRefundId?: string
+        razorpaySubscriptionId?: string
+    }) => Promise<unknown>
     grantEntitlement: (input: {
         email: string
         tier: 'verified' | 'pro' | 'team'
@@ -570,13 +602,35 @@ export async function processWebhook(input: {
     if (!isNew) {
         return { status: 200, body: { ok: true, deduped: true } }
     }
+    // Set once a grant lands. The money-scoped grant key is unpublished only when the GRANT itself
+    // failed: a later side effect throwing must not reopen a settled grant, or an old captured event
+    // redelivered after a refund would re-activate the tier the refund just took back (F3).
+    let grantSucceeded = false
+    const grantOnce = async (grant: Parameters<WebhookEffects['grantEntitlement']>[0]) => {
+        await effects.grantEntitlement(grant)
+        grantSucceeded = true
+    }
     try {
         // The payment bar (Jay, 3 Dec 2026): grant only on a captured payment with
         // nothing refunded and the amount and currency the order was created for.
         // Every refusal is logged by name and returns 200, so Razorpay neither
         // retries nor reopens a settled refusal.
-        const captured = payment?.status === 'captured'
-        const refunded = (payment?.amount_refunded ?? 0) > 0 || Boolean(payment?.refund_status)
+        //
+        // The signed body was true when Razorpay produced the event, not when we process it, so a
+        // grant re-reads the live payment first — the browser confirm path already does (F3). A read
+        // that throws propagates: Razorpay's retry reprocesses, which is right for a transient error.
+        const grantEvent =
+            event === 'payment.captured' || event === 'order.paid' || event === 'subscription.charged'
+        let live: RazorpayPayment | null = null
+        if (effects.fetchPayment && grantEvent && paymentId) {
+            live = await effects.fetchPayment(paymentId)
+        }
+        // Never fall back to the stale body when a live read was asked for and came back empty.
+        const liveMissing = Boolean(effects.fetchPayment && grantEvent && paymentId && !live)
+        if (liveMissing) effects.logWarn('payment_not_found_at_grant', { paymentId, orderId })
+        const source = live ?? payment
+        const captured = !liveMissing && source?.status === 'captured'
+        const refunded = (source?.amount_refunded ?? 0) > 0 || Boolean(source?.refund_status)
         const barOk = captured && !refunded
         const barRefusal = (): 'payment_not_captured' | 'payment_refunded' | null => {
             if (!captured) return 'payment_not_captured'
@@ -587,9 +641,9 @@ export async function processWebhook(input: {
             effects.logWarn(reason, {
                 paymentId,
                 orderId,
-                status: payment?.status,
-                amountRefunded: payment?.amount_refunded,
-                refundStatus: payment?.refund_status
+                status: source?.status,
+                amountRefunded: source?.amount_refunded,
+                refundStatus: source?.refund_status
             })
         // payment.authorized arrives before payment.captured and may be out of order — log only.
         // Grant on capture / subscription charge. Never expose internals.
@@ -603,15 +657,15 @@ export async function processWebhook(input: {
                     // Sponsors pay into slot_orders, not payment_orders; the flip below
                     // still runs. An entitlement payment with no order buys nothing.
                     effects.logWarn('order_not_found', { paymentId, orderId })
-                } else if (payment?.amount !== stored.amount) {
+                } else if (source?.amount !== stored.amount) {
                     effects.logWarn('payment_amount_mismatch', { paymentId, orderId })
-                } else if (payment?.currency !== stored.currency) {
+                } else if (source?.currency !== stored.currency) {
                     effects.logWarn('payment_currency_mismatch', { paymentId, orderId })
                 } else if (!(await claimGrant(paymentId))) {
                     // The other caller already granted this payment. Bookkeeping row only.
                     effects.logWarn('payment_grant_deduplicated', { paymentId, orderId })
                 } else {
-                    await effects.grantEntitlement({
+                    await grantOnce({
                         email: stored.email,
                         tier: stored.plan,
                         razorpayPaymentId: paymentId,
@@ -633,7 +687,7 @@ export async function processWebhook(input: {
                 } else if (!(await claimGrant(paymentId))) {
                     effects.logWarn('payment_grant_deduplicated', { paymentId, subscriptionId: subscription.id })
                 } else {
-                    await effects.grantEntitlement({
+                    await grantOnce({
                         email: stored.email,
                         tier: stored.plan,
                         razorpayPaymentId: paymentId,
@@ -642,10 +696,75 @@ export async function processWebhook(input: {
                 }
             }
         }
+        // A refund or a terminated subscription takes the tier back (F2). Razorpay sends no
+        // `payment.refunded`: refunds arrive as refund.* with the payment they returned, and the
+        // stored per-tier payment id is the only join (a refund carries none of our order notes).
+        const refund = evt.payload?.refund?.entity
+        if (refund && refund.status === 'processed') {
+            const refundPaymentId = refund.payment_id ?? paymentId
+            // Only a FULL refund revokes: a partial refund leaves the buyer what they still paid for.
+            const fullRefund =
+                source?.refund_status === 'full' ||
+                (typeof source?.amount === 'number' &&
+                    source.amount > 0 &&
+                    typeof source?.amount_refunded === 'number' &&
+                    source.amount_refunded >= source.amount)
+            if (!fullRefund) {
+                effects.logWarn('refund_partial_ignored', {
+                    refundId: refund.id,
+                    paymentId: refundPaymentId,
+                    amount: source?.amount,
+                    amountRefunded: source?.amount_refunded,
+                    refundStatus: source?.refund_status
+                })
+            } else if (!refundPaymentId) {
+                effects.logWarn('refund_without_payment', { refundId: refund.id })
+            } else if (!effects.findEntitlementForPayment || !effects.revokeEntitlement) {
+                effects.logWarn('refund_revoke_not_wired', { refundId: refund.id })
+            } else {
+                const holder = await effects.findEntitlementForPayment(refundPaymentId)
+                if (!holder) {
+                    effects.logWarn('refund_no_entitlement', { refundId: refund.id, paymentId: refundPaymentId })
+                } else {
+                    await effects.revokeEntitlement({
+                        email: holder.email,
+                        tier: holder.tier,
+                        reason: 'refunded',
+                        razorpayPaymentId: refundPaymentId,
+                        razorpayRefundId: refund.id
+                    })
+                }
+            }
+        }
+        // Only cancelled and completed are unambiguously terminal; halted has stopped billing, so it
+        // revokes too and a later successful charge writes the tier back through the grant path. A
+        // pause still bills the period the buyer paid for, so it is left alone.
+        if (
+            subscription?.id &&
+            (event === 'subscription.cancelled' ||
+                event === 'subscription.completed' ||
+                event === 'subscription.halted')
+        ) {
+            if (!effects.revokeEntitlement) {
+                effects.logWarn('subscription_revoke_not_wired', { subscriptionId: subscription.id })
+            } else {
+                const stored = await effects.findSubscription(subscription.id)
+                if (!stored) {
+                    effects.logWarn('subscription_not_found', { subscriptionId: subscription.id })
+                } else {
+                    await effects.revokeEntitlement({
+                        email: stored.email,
+                        tier: stored.plan,
+                        reason: 'cancelled',
+                        razorpaySubscriptionId: subscription.id
+                    })
+                }
+            }
+        }
         // Sponsor inventory: the same captured payment flips slot_orders created -> paid
         // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
         if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
-            await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency })
+            await effects.markSlotOrderPaid({ orderId, amount: source?.amount, currency: source?.currency })
         }
     } catch (err) {
         // The dedupe keys were committed BEFORE the side effects, so returning the
@@ -653,13 +772,15 @@ export async function processWebhook(input: {
         // effect forever (a paid slot stuck at 'created'). Remove both keys first:
         // redelivery then reprocesses, and both effects are idempotent
         // (grantEntitlement upserts, markSponsorOrderPaid only flips 'created').
+        // The grant key is removed only when the grant itself failed: once it has
+        // landed, a redelivery must dedupe instead of granting a second time.
         // Cleanup is best-effort: the original failure still surfaces as 500.
         try {
             await effects.deletePaymentEvent(dedupeKey)
         } catch {
             effects.logWarn('webhook dedupe key cleanup failed')
         }
-        if (claimedGrantKey) {
+        if (claimedGrantKey && !grantSucceeded) {
             try {
                 await effects.deletePaymentEvent(claimedGrantKey)
             } catch {
@@ -723,6 +844,17 @@ router.post('/payments/webhook', async (c) => {
                 recordPaymentEvent,
                 findPaymentOrder,
                 findSubscription,
+                // The signed body was true when Razorpay produced the event, not now: re-read the
+                // live payment before granting, as the browser confirm path does.
+                fetchPayment: isPaymentsConfigured()
+                    ? async (paymentId: string) => {
+                          const rzp = getRazorpay()
+                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                          return (await (rzp.payments as any).fetch(paymentId)) as RazorpayPayment
+                      }
+                    : undefined,
+                findEntitlementForPayment: findEntitlementByPaymentId,
+                revokeEntitlement,
                 grantEntitlement,
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
