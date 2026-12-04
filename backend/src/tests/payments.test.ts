@@ -1370,7 +1370,7 @@ describe('refund, cancellation and the grant that must not come back', () => {
                 fetchPayment: async () => ({
                     id: 'pay_TEAM1',
                     order_id: 'order_TEAM1',
-                    status: 'refunded',
+                    status: 'captured',
                     amount: 149900,
                     currency: 'INR',
                     amount_refunded: 149900,
@@ -1402,7 +1402,48 @@ describe('refund, cancellation and the grant that must not come back', () => {
             })
             assert.strictEqual(res.status, 200)
             assert.strictEqual(grants.length, 0, 'a refunded payment must not grant even from an old captured event')
-            assert.ok(base.calls.warn.includes('payment_refunded'))
+            assert.ok(base.calls.warn.includes('payment_refunded'), 'the refusal is the refund, not a missing capture')
+        })
+
+        it('refuses a captured event whose live payment is no longer captured at all', async () => {
+            const base = makeEffects()
+            const grants: unknown[] = []
+            const effects: WebhookEffects = {
+                ...base.effects,
+                findPaymentOrder: async () => ({
+                    orderId: 'order_TEAM1',
+                    email: 'buyer@example.com',
+                    plan: 'team',
+                    amount: 149900,
+                    currency: 'INR',
+                }),
+                fetchPayment: async () => ({ id: 'pay_TEAM1', status: 'refunded', amount: 149900, currency: 'INR' }),
+                grantEntitlement: async (input) => {
+                    grants.push(input)
+                },
+            }
+            const { raw, sig } = signedEvent('payment.captured', {
+                payment: {
+                    entity: {
+                        id: 'pay_TEAM1',
+                        order_id: 'order_TEAM1',
+                        email: 'buyer@example.com',
+                        amount: 149900,
+                        currency: 'INR',
+                        status: 'captured',
+                        amount_refunded: 0,
+                    },
+                },
+            })
+            await processWebhook({
+                rawBody: raw,
+                signature: sig,
+                eventId: 'evt_stale_uncaptured',
+                secret: WEBHOOK_SECRET,
+                effects,
+            })
+            assert.strictEqual(grants.length, 0)
+            assert.ok(base.calls.warn.includes('payment_not_captured'))
         })
     })
 }
