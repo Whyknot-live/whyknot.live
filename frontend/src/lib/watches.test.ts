@@ -1,0 +1,259 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import {
+    ALERT_OPTIONS,
+    DEVICE_KEY_STORAGE,
+    DEFAULT_ALERTS,
+    enabledAlerts,
+    ensureDeviceKey,
+    isValidDeviceKey,
+    newDeviceKey,
+    readDeviceKey,
+    readWatch,
+    readWatchCount,
+    readWatchState,
+    watchCountLabel,
+    watchesUrl,
+    writeWatch,
+} from './watches'
+
+type Call = { url: string; init?: RequestInit }
+
+function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+    })
+}
+
+function recorder(response: () => Response): { fetchImpl: typeof fetch; calls: Call[] } {
+    const calls: Call[] = []
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init })
+        return response()
+    }) as unknown as typeof fetch
+    return { fetchImpl, calls }
+}
+
+function memoryStorage(initial: Record<string, string> = {}, options: { failWrites?: boolean } = {}) {
+    const store = new Map(Object.entries(initial))
+    return {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+            if (options.failWrites) throw new Error('quota')
+            store.set(key, value)
+        },
+        dump: () => Object.fromEntries(store),
+    }
+}
+
+const STATE = { count: 7, watching: true, alerts: { ...DEFAULT_ALERTS, digest: true } }
+
+describe('device key', () => {
+    it('is 32 random hex characters and differs between visits', () => {
+        const first = newDeviceKey()
+        const second = newDeviceKey()
+        assert.match(String(first), /^[0-9a-f]{32}$/)
+        assert.match(String(second), /^[0-9a-f]{32}$/)
+        assert.notStrictEqual(first, second)
+        assert.ok(isValidDeviceKey(first))
+    })
+
+    it('accepts exactly the 16 to 64 url-safe characters the server accepts', () => {
+        assert.strictEqual(isValidDeviceKey('a'.repeat(15)), false)
+        assert.strictEqual(isValidDeviceKey('a'.repeat(16)), true)
+        assert.strictEqual(isValidDeviceKey('a'.repeat(64)), true)
+        assert.strictEqual(isValidDeviceKey('a'.repeat(65)), false)
+        assert.strictEqual(isValidDeviceKey('has space padded out'), false)
+        assert.strictEqual(isValidDeviceKey('has/slash/padded/out'), false)
+        assert.strictEqual(isValidDeviceKey(null), false)
+    })
+
+    it('reads a stored key and ignores a stored value the server would refuse', () => {
+        const storage = memoryStorage({ [DEVICE_KEY_STORAGE]: 'a'.repeat(32) })
+        assert.strictEqual(readDeviceKey(storage), 'a'.repeat(32))
+
+        const stale = memoryStorage({ [DEVICE_KEY_STORAGE]: 'short' })
+        assert.strictEqual(readDeviceKey(stale), null)
+    })
+
+    it('mints once, then reuses the same key', () => {
+        const storage = memoryStorage()
+        const first = ensureDeviceKey(storage)
+        const second = ensureDeviceKey(storage)
+        assert.strictEqual(first, second)
+        assert.strictEqual(storage.dump()[DEVICE_KEY_STORAGE], first)
+    })
+
+    it('still returns a key when storage refuses a write, and survives storage being absent', () => {
+        const locked = memoryStorage({}, { failWrites: true })
+        const key = ensureDeviceKey(locked)
+        assert.ok(isValidDeviceKey(key))
+        assert.deepStrictEqual(locked.dump(), {})
+
+        const absent = ensureDeviceKey(null)
+        assert.ok(isValidDeviceKey(absent))
+    })
+
+    it('returns null, never a guessed key, when the browser has no crypto source', () => {
+        assert.strictEqual(newDeviceKey(null), null)
+    })
+})
+
+describe('watch urls', () => {
+    it('trims trailing slashes and keeps the api prefix', () => {
+        assert.strictEqual(
+            watchesUrl('https://api.example.com//', 'acme'),
+            'https://api.example.com/api/sites/acme/watches'
+        )
+    })
+
+    it('encodes the slug so a crafted one cannot add a path segment', () => {
+        assert.strictEqual(
+            watchesUrl('https://api.example.com', 'a/b?c'),
+            'https://api.example.com/api/sites/a%2Fb%3Fc/watches'
+        )
+    })
+})
+
+describe('answers', () => {
+    it('reads a count and a full watch state, and refuses a count nobody could have measured', () => {
+        assert.deepStrictEqual(readWatchState({ ok: true, ...STATE }), STATE)
+        assert.strictEqual(readWatchState({ ok: true, ...STATE, count: -1 }), null)
+        assert.strictEqual(readWatchState({ ok: true, ...STATE, count: 2.5 }), null)
+        assert.strictEqual(readWatchState({ ok: true, ...STATE, count: '7' }), null)
+        assert.strictEqual(readWatchState({ ok: false }), null)
+        assert.strictEqual(readWatchState({ ok: true, count: 1 }), null)
+        assert.strictEqual(
+            readWatchState({ ok: true, ...STATE, alerts: { ...DEFAULT_ALERTS, reviews: 'yes' } }),
+            null
+        )
+    })
+
+    it('reads the keyless count and hides zero from the page', () => {
+        assert.strictEqual(readWatchCount({ ok: true, count: 3 }), 3)
+        assert.strictEqual(readWatchCount({ ok: true, count: 0 }), 0)
+        assert.strictEqual(readWatchCount({ ok: true, count: -2 }), null)
+        assert.strictEqual(readWatchCount({ ok: false }), null)
+
+        assert.strictEqual(watchCountLabel(0), null)
+        assert.strictEqual(watchCountLabel(1), '1 watching')
+        assert.strictEqual(watchCountLabel(128), '128 watching')
+        assert.strictEqual(watchCountLabel(-1), null)
+        assert.strictEqual(watchCountLabel(1.5), null)
+    })
+
+    it('names only the alert choices that are on, in the same order as the panel', () => {
+        assert.deepStrictEqual(enabledAlerts(DEFAULT_ALERTS), ['New reviews', 'Score changes', 'Verification changes'])
+        assert.deepStrictEqual(enabledAlerts({ ...DEFAULT_ALERTS, digest: true }).at(-1), 'Weekly digest')
+        assert.deepStrictEqual(
+            enabledAlerts({ reviews: false, score: false, verification: false, digest: false }),
+            []
+        )
+        assert.deepStrictEqual(
+            ALERT_OPTIONS.map((option) => option.key),
+            ['reviews', 'score', 'verification', 'digest']
+        )
+    })
+})
+
+describe('talking to the server', () => {
+    it('sends the device key in the header and reads the server state', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, ...STATE }))
+        const result = await readWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'a'.repeat(32),
+            fetchImpl,
+        })
+        assert.deepStrictEqual(result, { kind: 'ok', state: STATE })
+        assert.strictEqual(calls.length, 1)
+        const headers = (calls[0].init?.headers ?? {}) as Record<string, string>
+        assert.strictEqual(headers['X-Watch-Key'], 'a'.repeat(32))
+        assert.strictEqual(headers.Authorization, undefined)
+    })
+
+    it('turns an outage into its own result, never an empty count', async () => {
+        const { fetchImpl } = recorder(() => jsonResponse({ ok: false }, 503))
+        assert.deepStrictEqual(
+            await readWatch({ apiBase: 'https://api.example.com', slug: 'acme', deviceKey: 'a'.repeat(32), fetchImpl }),
+            { kind: 'unavailable' }
+        )
+    })
+
+    it('reports a failed read as a status, including a thrown fetch', async () => {
+        const { fetchImpl } = recorder(() => jsonResponse({}, 500))
+        assert.deepStrictEqual(
+            await readWatch({ apiBase: 'https://api.example.com', slug: 'acme', deviceKey: 'a'.repeat(32), fetchImpl }),
+            { kind: 'failed', status: 500 }
+        )
+        const throwing = (async () => {
+            throw new Error('offline')
+        }) as unknown as typeof fetch
+        assert.deepStrictEqual(
+            await readWatch({ apiBase: 'https://api.example.com', slug: 'acme', deviceKey: 'a'.repeat(32), fetchImpl: throwing }),
+            { kind: 'failed', status: 0 }
+        )
+    })
+
+    it('writes with PUT, the key header and the whole alert set, and returns the server state', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, ...STATE }))
+        const result = await writeWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'b'.repeat(32),
+            watching: true,
+            alerts: { ...DEFAULT_ALERTS, digest: true },
+            fetchImpl,
+        })
+        assert.deepStrictEqual(result, { kind: 'ok', state: STATE })
+        assert.strictEqual(calls[0].init?.method, 'PUT')
+        const body = JSON.parse(String(calls[0].init?.body)) as Record<string, unknown>
+        assert.strictEqual(body.watching, true)
+        assert.deepStrictEqual(body.alerts, { ...DEFAULT_ALERTS, digest: true })
+        assert.strictEqual((calls[0].init?.headers as Record<string, string>)['X-Watch-Key'], 'b'.repeat(32))
+    })
+
+    it('prints the server sentence for a refused write, and maps an outage and a throw', async () => {
+        const refused = recorder(() => jsonResponse({ ok: false, reason: 'Each alert choice must be true or false.' }, 400))
+        assert.deepStrictEqual(
+            await writeWatch({
+                apiBase: 'https://api.example.com',
+                slug: 'acme',
+                deviceKey: 'c'.repeat(32),
+                watching: true,
+                alerts: DEFAULT_ALERTS,
+                fetchImpl: refused.fetchImpl,
+            }),
+            { kind: 'invalid', reason: 'Each alert choice must be true or false.' }
+        )
+
+        const outage = recorder(() => jsonResponse({ ok: false }, 503))
+        assert.deepStrictEqual(
+            await writeWatch({
+                apiBase: 'https://api.example.com',
+                slug: 'acme',
+                deviceKey: 'c'.repeat(32),
+                watching: true,
+                alerts: DEFAULT_ALERTS,
+                fetchImpl: outage.fetchImpl,
+            }),
+            { kind: 'unavailable' }
+        )
+
+        const throwing = (async () => {
+            throw new Error('offline')
+        }) as unknown as typeof fetch
+        assert.deepStrictEqual(
+            await writeWatch({
+                apiBase: 'https://api.example.com',
+                slug: 'acme',
+                deviceKey: 'c'.repeat(32),
+                watching: true,
+                alerts: DEFAULT_ALERTS,
+                fetchImpl: throwing,
+            }),
+            { kind: 'failed', status: 0 }
+        )
+    })
+})
