@@ -58,6 +58,9 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     font-weight: 600;
+    /* A flex row inside a narrow card used to squeeze this to one letter per line, which read as
+       a vertical smear and clipped the card's bottom edge. It never wraps now. */
+    white-space: nowrap;
 }
 
 /* ---------- Score bar (CWV / category meters) ---------- */
@@ -363,6 +366,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 .card-foot .perf-note { font-size: var(--text-sm); color: var(--color-text-muted); }
 .card-foot .perf-note strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
+/* The ring keeps its size in the foot; the note beside it gives up width first. */
+.card-foot .score-ring { flex-shrink: 0; }
 
 .launch-card-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .launch-foot {
