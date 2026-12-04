@@ -7,6 +7,7 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
 import { deletePaymentEvent, grantEntitlement, getEntitlement, recordPaymentEvent } from '../utils/entitlements'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
+import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
 
 const router = new Hono()
@@ -191,6 +192,7 @@ export type VerifyResult = { status: 400 | 500 | 503 | 200; body: Record<string,
 export type RazorpayPayment = {
     id?: string
     order_id?: string
+    subscription_id?: string
     status?: string
     amount?: number
     currency?: string
@@ -224,6 +226,15 @@ function paymentGrantKey(paymentId: string | undefined, fallback: string): strin
  */
 export async function processVerifyPayment(input: VerifyInput): Promise<VerifyResult> {
     const { orderId, subscriptionId, paymentId, signature, requestedEmail, requestedPlan, secret, effects } = input
+    const hasOrder = Boolean(orderId)
+    const hasSubscription = Boolean(subscriptionId)
+    const referenceMatchesPlan =
+        (requestedPlan === 'verified' && hasOrder && !hasSubscription) ||
+        (requestedPlan !== 'verified' && hasSubscription && !hasOrder)
+    if (!referenceMatchesPlan) {
+        effects.logWarn('payment verify mixed reference', { orderId, subscriptionId, paymentId })
+        return { status: 400, body: { error: 'mixed_payment_reference' } }
+    }
     // Per Razorpay docs (Integration Steps → Verify Payment Signature):
     // HMAC-SHA256(order_id|payment_id, key_secret). A subscription charge signs
     // payment_id|subscription_id instead.
@@ -280,9 +291,17 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
         effects.logWarn('payment verify payment fetch failed', { error: err instanceof Error ? err.message : 'Unknown' })
         return { status: 500, body: { error: 'server_error' } }
     }
-    if (orderId && payment?.order_id && payment.order_id !== orderId) {
+    if (!payment || payment.id !== paymentId) {
+        effects.logWarn('payment verify payment fetch mismatch', { paymentId })
+        return { status: 400, body: { error: 'payment_not_found' } }
+    }
+    if (orderId && payment.order_id !== orderId) {
         effects.logWarn('payment verify payment belongs to another order', { orderId, paymentId })
-        return { status: 400, body: { error: 'order_mismatch' } }
+        return { status: 400, body: { error: 'payment_reference_mismatch' } }
+    }
+    if (subscriptionId && payment.subscription_id && payment.subscription_id !== subscriptionId) {
+        effects.logWarn('payment verify payment belongs to another subscription', { subscriptionId, paymentId })
+        return { status: 400, body: { error: 'payment_reference_mismatch' } }
     }
     if (payment?.status !== 'captured') {
         effects.logWarn('payment_not_captured', { paymentId, orderId, status: payment?.status })
@@ -349,7 +368,7 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
     return { status: 200, body: { ok: true } }
 }
 
-router.post('/payments/verify', async (c) => {
+router.post('/payments/verify', rateLimitMiddleware({ maxRequests: 10, windowSeconds: 60, keyPrefix: 'payments-verify' }), async (c) => {
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
@@ -696,9 +715,9 @@ router.post('/payments/webhook', async (c) => {
             signature,
             eventId,
             secret: webhookSecret,
-            // Development keeps the unsigned bypass (local tests, Razorpay CLI);
-            // every other runtime refuses an unverifiable webhook (fail closed).
-            allowUnsigned: process.env.NODE_ENV === 'development',
+            // Development may run unsigned only when the local escape hatch is
+            // explicitly enabled; every other runtime refuses an unverifiable webhook.
+            allowUnsigned: process.env.NODE_ENV === 'development' && env.RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS === '1',
             effects: {
                 connectDb: () => connectMongo(env.MONGODB_URI, env.MONGODB_DB),
                 recordPaymentEvent,

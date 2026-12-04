@@ -1,7 +1,7 @@
 import { before, describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
-import { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import paymentsRouter, { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -584,10 +584,11 @@ describe('POST /payments/verify — the grant comes from the stored order', () =
         })
     }
 
-    // The blocker: a cheap order's valid signature asking for a dearer tier and another address.
-    it('refuses a dearer tier and another email than the stored order', async () => {
+    // The blocker: a cheap order's valid signature asking for another address. A dearer tier with
+    // an order reference is refused by the reference-shape control below before any lookup.
+    it('refuses another email than the stored order', async () => {
         const { effects, calls } = confirmEffects()
-        const res = await call({ requestedPlan: 'team', requestedEmail: 'anyone@else.com' }, effects)
+        const res = await call({ requestedEmail: 'anyone@else.com' }, effects)
         assert.strictEqual(res.status, 400)
         assert.strictEqual(calls.grant.length, 0)
         assert.strictEqual(res.body.error, 'order_mismatch')
@@ -674,6 +675,115 @@ describe('POST /payments/verify — the grant comes from the stored order', () =
         assert.strictEqual(res.status, 400)
         assert.strictEqual(res.body.error, 'currency_mismatch')
         assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('rejects mixed order and subscription references before provider or database work', async () => {
+        const { effects, calls } = confirmEffects()
+        let connects = 0
+        let fetches = 0
+        effects.connectDb = async () => {
+            connects += 1
+        }
+        effects.fetchPayment = async () => {
+            fetches += 1
+            return captured
+        }
+        const res = await call({ subscriptionId: 'sub_EXTRA1' }, effects)
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(res.body, { error: 'mixed_payment_reference' })
+        assert.strictEqual(connects, 0)
+        assert.strictEqual(fetches, 0)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('rejects a reference shape that does not match the requested plan', async () => {
+        const { effects, calls } = confirmEffects()
+        const subscriptionSignature = crypto
+            .createHmac('sha256', CONFIRM_SECRET)
+            .update('pay_SUB1|sub_1')
+            .digest('hex')
+        const verifiedWithSubscription = await call(
+            {
+                orderId: undefined,
+                subscriptionId: 'sub_1',
+                paymentId: 'pay_SUB1',
+                signature: subscriptionSignature,
+                requestedPlan: 'verified',
+            },
+            effects
+        )
+        assert.strictEqual(verifiedWithSubscription.status, 400)
+        assert.strictEqual(verifiedWithSubscription.body.error, 'mixed_payment_reference')
+
+        const proWithOrder = await call({ requestedPlan: 'pro' }, effects)
+        assert.strictEqual(proWithOrder.status, 400)
+        assert.strictEqual(proWithOrder.body.error, 'mixed_payment_reference')
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('refuses a fetched payment whose id is not the signed payment id', async () => {
+        const { effects, calls } = confirmEffects({ payment: { ...captured, id: 'pay_OTHER' } })
+        const res = await call({}, effects)
+        assert.strictEqual(res.status, 400)
+        assert.strictEqual(res.body.error, 'payment_not_found')
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('refuses a fetched order payment whose signed order reference is missing or different', async () => {
+        const { order_id: _orderId, ...withoutOrder } = captured
+        const missing = confirmEffects({ payment: withoutOrder })
+        const missingRes = await call({}, missing.effects)
+        assert.strictEqual(missingRes.status, 400)
+        assert.strictEqual(missingRes.body.error, 'payment_reference_mismatch')
+        assert.strictEqual(missing.calls.grant.length, 0)
+
+        const different = confirmEffects({ payment: { ...captured, order_id: 'order_OTHER' } })
+        const differentRes = await call({}, different.effects)
+        assert.strictEqual(differentRes.status, 400)
+        assert.strictEqual(differentRes.body.error, 'payment_reference_mismatch')
+        assert.strictEqual(different.calls.grant.length, 0)
+    })
+
+    it('accepts a subscription payment with no entity back-reference but refuses a different one', async () => {
+        const subscription = { subscriptionId: 'sub_1', email: 'pro@example.com', plan: 'pro' as const }
+        const subscriptionPayment = {
+            id: 'pay_SUB1',
+            subscription_id: 'sub_1',
+            status: 'captured',
+            amount: 49900,
+            currency: 'INR',
+            amount_refunded: 0,
+            refund_status: null,
+        }
+        const signature = crypto
+            .createHmac('sha256', CONFIRM_SECRET)
+            .update('pay_SUB1|sub_1')
+            .digest('hex')
+        const input = {
+            orderId: undefined,
+            subscriptionId: 'sub_1',
+            paymentId: 'pay_SUB1',
+            signature,
+            requestedPlan: 'pro' as const,
+            requestedEmail: 'pro@example.com',
+        }
+
+        const missing = confirmEffects({
+            subscription,
+            payment: { ...subscriptionPayment, subscription_id: undefined },
+        })
+        const missingRes = await call(input, missing.effects)
+        assert.strictEqual(missingRes.status, 200)
+        assert.deepStrictEqual(missing.calls.grant, [{ email: 'pro@example.com', tier: 'pro' }])
+
+        const different = confirmEffects({
+            subscription,
+            payment: { ...subscriptionPayment, subscription_id: 'sub_OTHER' },
+        })
+        const differentRes = await call(input, different.effects)
+        assert.strictEqual(differentRes.status, 400)
+        assert.strictEqual(differentRes.body.error, 'payment_reference_mismatch')
+        assert.strictEqual(different.calls.grant.length, 0)
     })
 
     it('refuses a signature that does not match the order (negative control)', async () => {
@@ -925,5 +1035,71 @@ describe('one payment grants once across the confirm path and the webhook', () =
         const hook = await h.webhook()
         assert.strictEqual(hook.status, 200)
         assert.strictEqual(h.grants.length, 1)
+    })
+})
+
+// ---------- Route wiring controls: stricter verify limiting and explicit unsigned development access ----------
+
+function withPaymentsEnv<T>(overrides: Record<string, string | undefined>, run: () => Promise<T>): Promise<T> {
+    const saved = { ...process.env }
+    Object.assign(process.env, {
+        MONGODB_URI: 'mongodb://localhost:27017',
+        MONGODB_DB: 'whyknot_test',
+        ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+        ADMIN_JWT_SECRET: 'test-secret-test-secret-test-secret',
+        RAZORPAY_KEY_ID: 'rzp_test_dummy',
+        RAZORPAY_KEY_SECRET: 'dummy_secret',
+        TRUST_PROXY_FORWARDED: '1',
+        ...overrides,
+    })
+    for (const [key, value] of Object.entries(overrides)) {
+        if (value === undefined) delete process.env[key]
+    }
+    return run().finally(() => {
+        for (const key of Object.keys(process.env)) {
+            if (!(key in saved)) delete process.env[key]
+        }
+        for (const [key, value] of Object.entries(saved)) {
+            if (value !== undefined) process.env[key] = value
+        }
+    })
+}
+
+describe('payments route money hardening', () => {
+    it('returns 429 after ten verify attempts in a minute', async () => {
+        await withPaymentsEnv({}, async () => {
+            let lastStatus = 0
+            for (let i = 0; i < 11; i += 1) {
+                const res = await paymentsRouter.request('/payments/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.10' },
+                    body: '{}',
+                })
+                lastStatus = res.status
+            }
+            assert.strictEqual(lastStatus, 429)
+        })
+    })
+
+    it('refuses an unsigned development webhook unless the explicit escape hatch is enabled', async () => {
+        await withPaymentsEnv({ NODE_ENV: 'development', RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS: undefined }, async () => {
+            const res = await paymentsRouter.request('/payments/webhook', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.11' },
+                body: 'not-json',
+            })
+            assert.strictEqual(res.status, 503)
+            assert.deepStrictEqual(await res.json(), { error: 'webhook_not_configured' })
+        })
+
+        await withPaymentsEnv({ NODE_ENV: 'development', RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS: '1' }, async () => {
+            const res = await paymentsRouter.request('/payments/webhook', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.12' },
+                body: 'not-json',
+            })
+            assert.strictEqual(res.status, 400)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_json' })
+        })
     })
 })
