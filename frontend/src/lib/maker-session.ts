@@ -9,10 +9,17 @@
 
 export const MAKER_SESSION_KEY_PREFIX = 'whyknot:maker-session:';
 
-/** The slice of the Web Storage API this module needs. */
+/**
+ * The slice of the Web Storage API this module needs. `removeItem`, `length` and `key` are
+ * optional because reading one listing's token does not need them; the whole-store reader below
+ * uses them when the storage offers them.
+ */
 export type SessionStorage = {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
+    removeItem?(key: string): void;
+    readonly length?: number;
+    key?(index: number): string | null;
 };
 
 export function makerSessionKey(slug: string): string {
@@ -46,5 +53,54 @@ export function readMakerSession(
         return storage.getItem(makerSessionKey(slug));
     } catch {
         return null;
+    }
+}
+
+/**
+ * Any maker session this browser holds, and which listing it was minted for.
+ *
+ * The token proves WHO is asking, not which launch they own: backing someone else's launch is
+ * the ordinary case (`backend/src/routes/votes.ts:3-11`). So a maker who submitted one launch can
+ * boost any launch from this browser, and the boost control needs the nearest token rather than
+ * the one for the page being read. The current listing wins when it has one, because that is the
+ * session this person just used.
+ */
+export function readAnyMakerSession(
+    storage: SessionStorage | null = browserStorage(),
+    preferSlug?: string
+): { slug: string; token: string } | null {
+    if (!storage) return null;
+
+    if (preferSlug) {
+        const own = readMakerSession(preferSlug, storage);
+        if (own) return { slug: preferSlug, token: own };
+    }
+
+    try {
+        const total = storage.length;
+        const keyAt = storage.key;
+        if (typeof total !== 'number' || typeof keyAt !== 'function') return null;
+        for (let index = 0; index < total; index += 1) {
+            const key = keyAt.call(storage, index);
+            if (!key || !key.startsWith(MAKER_SESSION_KEY_PREFIX)) continue;
+            const token = storage.getItem(key);
+            if (token) return { slug: key.slice(MAKER_SESSION_KEY_PREFIX.length), token };
+        }
+    } catch {
+        return null;
+    }
+    return null;
+}
+
+/** Forget one listing's token. Nothing else is touched. */
+export function clearMakerSession(
+    slug: string,
+    storage: SessionStorage | null = browserStorage()
+): void {
+    if (!storage?.removeItem) return;
+    try {
+        storage.removeItem(makerSessionKey(slug));
+    } catch {
+        // A storage that cannot delete still holds a token the server will refuse; no throw.
     }
 }
