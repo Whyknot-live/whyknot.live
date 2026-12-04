@@ -23,7 +23,7 @@ export type ReviewSummary = {
     reviews: PublicReview[]
 }
 
-export type ReviewsResult =
+export type ReadResult =
     | { kind: 'ok'; summary: ReviewSummary }
     | { kind: 'unavailable' }
     | { kind: 'failed'; status: number }
@@ -98,11 +98,6 @@ export function averageLabel(average: number | null, count: number): string {
     return `${average.toFixed(1)} from ${count} review${count === 1 ? '' : 's'}`
 }
 
-export type ReadResult =
-    | { kind: 'ok'; summary: ReviewSummary }
-    | { kind: 'unavailable' }
-    | { kind: 'failed'; status: number }
-
 export interface ReadInput {
     apiBase: string
     slug: string
@@ -135,40 +130,6 @@ export async function readSiteReviews(input: ReadInput): Promise<ReadResult> {
     }
     const summary = readReviews(payload)
     return summary === null ? { kind: 'failed', status: response.status } : { kind: 'ok', summary }
-}
-
-export interface ReadInput {
-    apiBase: string
-    slug: string
-    fetchImpl?: typeof fetch
-}
-
-/** The site's reviews, as served. An outage is its own answer, never an empty site. */
-export async function readSiteReviews(input: ReadInput): Promise<ReviewsResult> {
-    const base = input.apiBase.trim()
-    if (!base) return { kind: 'failed', status: 0 }
-    const doFetch = input.fetchImpl ?? fetch
-
-    let response: Response
-    try {
-        response = await doFetch(reviewsUrl(base, input.slug), {
-            headers: { Accept: 'application/json' },
-        })
-    } catch {
-        return { kind: 'failed', status: 0 }
-    }
-
-    if (response.status === 503) return { kind: 'unavailable' }
-    if (!response.ok) return { kind: 'failed', status: response.status }
-
-    let payload: unknown
-    try {
-        payload = await response.json()
-    } catch {
-        return { kind: 'failed', status: response.status }
-    }
-    const summary = readReviews(payload)
-    return summary ? { kind: 'ok', summary } : { kind: 'failed', status: response.status }
 }
 
 export interface WriteInput {
