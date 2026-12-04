@@ -1,43 +1,21 @@
 ---
-/* /newsletter/[slug] — one 5-3-1 issue. Static paths from the backfilled
-   seed (src/content/newsletter.json); NewsArticle schema + canonical. */
+/* /newsletter/[slug] — one 5-3-1 issue. Static paths from the checked-in seed
+   (src/content/newsletter.json) plus any issue the store has published
+   (GET /api/newsletter/issues), both through getNewsletterIssues(). */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
-import newsletterData from '../../content/newsletter.json';
-
-interface IssueEntry {
-    name: string;
-    tagline: string;
-    url: string;
-    slug?: string;
-    score?: number;
-    votes?: number;
-    sponsored?: boolean;
-    blurb?: string;
-}
-
-interface Issue {
-    number: number;
-    slug: string;
-    subject: string;
-    date: string;
-    intro?: string;
-    rising: IssueEntry[];
-    deals: IssueEntry[];
-    underdog: IssueEntry;
-    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean };
-}
-
-const allIssues = ((newsletterData as { issues: Issue[] }).issues ?? []).slice().sort((a, b) => a.number - b.number);
+import { getNewsletterIssues } from '../../lib/content';
+import type { ArchiveIssue } from '../../lib/newsletter-archive';
 
 export async function getStaticPaths() {
-    const data = (await import('../../content/newsletter.json')).default as { issues: Issue[] };
-    return (data.issues ?? []).map((issue) => ({ params: { slug: issue.slug }, props: { issue } }));
+    const issues = await getNewsletterIssues();
+    return issues.map((issue) => ({ params: { slug: issue.slug }, props: { issue } }));
 }
 
-const { issue } = Astro.props as { issue: Issue };
+const { issue } = Astro.props as { issue: ArchiveIssue };
+const allIssues = await getNewsletterIssues();
 const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}`;
 const title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
 const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
@@ -47,7 +25,7 @@ const sponsor = issue.sponsor ?? {
     url: 'https://www.whyknot.live/pricing',
     sponsored: false,
 };
-const others = allIssues.filter((entry) => entry.slug !== issue.slug).slice(-2).reverse();
+const others = allIssues.filter((entry) => entry.slug !== issue.slug).slice(0, 2);
 
 const schema = {
     '@context': 'https://schema.org',

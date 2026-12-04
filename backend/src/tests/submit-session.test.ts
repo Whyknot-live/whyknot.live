@@ -7,6 +7,7 @@ import submitRouter, {
     extractBearerToken,
     makerSessionSecret
 } from '../routes/submit'
+import * as submitModule from '../routes/submit'
 import {
     MAKER_SESSION_AUDIENCE,
     MAKER_SESSION_TTL_SECONDS,
@@ -147,6 +148,44 @@ describe('the maker session secret', () => {
 
     it('falls back to the admin secret so existing deploys keep working', () => {
         assert.strictEqual(makerSessionSecret({ ADMIN_JWT_SECRET: 'admin' }), 'admin')
+    })
+})
+
+// The public read of a listing: a queued or rejected pitch must not be readable by anyone who
+// guesses its slug (slugify(name), then -2, -3). Only an approved listing, or the maker holding
+// this listing's session, may see it.
+describe('GET /api/submissions/:slug visibility', () => {
+    type Visibility = (doc: { slug: string; makerHandle: string; status: string }, session: { slug: string; makerHandle: string } | null) => { visible: boolean; story: boolean }
+    const visibility = (submitModule as unknown as { submissionVisibility?: Visibility }).submissionVisibility
+
+    function check(doc: { slug: string; makerHandle: string; status: string }, session: { slug: string; makerHandle: string } | null) {
+        if (!visibility) throw new TypeError('submissionVisibility is not exported by routes/submit')
+        return visibility(doc, session)
+    }
+
+    const queued = { slug: 'acme', makerHandle: 'jay', status: 'queued' }
+    const owner = { slug: 'acme', makerHandle: 'jay' }
+
+    it('shows an approved listing to everyone, without the story', () => {
+        assert.deepStrictEqual(check({ ...queued, status: 'approved' }, null), { visible: true, story: false })
+    })
+
+    it('hides a queued or rejected listing from a stranger', () => {
+        assert.strictEqual(check(queued, null).visible, false)
+        assert.strictEqual(check({ ...queued, status: 'rejected' }, null).visible, false)
+        assert.strictEqual(check({ ...queued, status: 'changes_requested' }, null).visible, false)
+    })
+
+    it('shows a queued listing and its story to the maker who owns it', () => {
+        assert.deepStrictEqual(check(queued, owner), { visible: true, story: true })
+    })
+
+    it('hides a queued listing from a session for another listing', () => {
+        assert.strictEqual(check(queued, { slug: 'other', makerHandle: 'jay' }).visible, false)
+    })
+
+    it('hides it from a session with another handle on the same slug', () => {
+        assert.strictEqual(check(queued, { slug: 'acme', makerHandle: 'someone-else' }).visible, false)
     })
 })
 

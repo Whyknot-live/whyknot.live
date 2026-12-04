@@ -38,9 +38,15 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  // Explicit local-development escape hatch: unsigned webhooks stay disabled
+  // unless both this is 1 and NODE_ENV is development.
+  RAZORPAY_ALLOW_UNSIGNED_WEBHOOKS: z.enum(['0', '1']).optional(),
   RAZORPAY_CURRENCY: z.string().optional(),
   RAZORPAY_PLAN_PRO_ID: z.string().optional(),
-  RAZORPAY_PLAN_TEAM_ID: z.string().optional()
+  RAZORPAY_PLAN_TEAM_ID: z.string().optional(),
+  // Inbound mail: the Cloudflare Email Worker sends x-wyknot-mail-secret on every relay.
+  // Optional so existing deploys keep booting; POST /internal/mail fails closed (503) without it.
+  MAIL_INBOUND_SECRET: z.string().optional()
 })
 
 export function validateEnv() {

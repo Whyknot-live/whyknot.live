@@ -1,7 +1,16 @@
+import { getCollection } from 'astro:content';
 import { getFlatSites, getFlatCollections, getFlatTopics } from '../lib/content';
 
 export async function GET() {
-    const [sites, collections, topics] = await Promise.all([getFlatSites(), getFlatCollections(), getFlatTopics()]);
+    const [sites, collections, topics, entries] = await Promise.all([
+        getFlatSites(),
+        getFlatCollections(),
+        getFlatTopics(),
+        // The report route is built from the checked-in collection only, so a scanned row has no
+        // report.md and must not be offered one.
+        getCollection('sites'),
+    ]);
+    const withReport = new Set(entries.map((entry) => entry.id));
     const lines = [
         '# WhyKnot',
         '',
@@ -33,7 +42,9 @@ export async function GET() {
         '',
         '## Machine-readable profiles',
         '',
-        ...sites.map((site) => `- [${site.name} report](https://www.whyknot.live/sites/${site.slug}/report.md)`),
+        ...sites
+            .filter((site) => withReport.has(site.slug))
+            .map((site) => `- [${site.name} report](https://www.whyknot.live/sites/${site.slug}/report.md)`),
         '',
         'Full profiles with provenance: https://www.whyknot.live/llms-full.txt',
         '',

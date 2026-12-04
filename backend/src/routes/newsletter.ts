@@ -7,9 +7,15 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { getSiteBase, sendConfirmEmailIfEnabled } from '../utils/email'
+import { getSiteBase, sendConfirmEmailIfEnabled, type NewsletterEmailResult } from '../utils/email'
 
 const router = new Hono()
+
+/** The archive asks for one page; the read can never widen past this. */
+export const MAX_ISSUES_PAGE = 60
+// frontend/src/lib/newsletter-archive.ts asks for 50 per page; the route default must agree or the
+// archive quietly drops the last ten issues of every page.
+export const DEFAULT_ISSUES_PAGE = 50
 
 const EMAIL_MAX_LENGTH = 254
 const QUERY_MAX_LENGTH = 200
@@ -82,6 +88,25 @@ export function verifyUnsubscribeToken(email: string, token: string, secret: str
 
 export function createConfirmToken(): string {
     return crypto.randomBytes(32).toString('hex')
+}
+
+/**
+ * A duplicate submit for a still-pending row is a resend, not a dead end.
+ *
+ * The first attempt may have failed (provider down, a timeout) or the mail may have been lost;
+ * without this the subscriber has no way to ask for another one and stays pending forever. A
+ * confirmed or unsubscribed row still answers 409.
+ */
+export async function resendPendingConfirmation(
+    existing: NewsletterSubscriberDoc | null,
+    send: (email: string, confirmUrl: string) => Promise<NewsletterEmailResult> = sendConfirmEmailIfEnabled,
+): Promise<{ resent: boolean; emailSent: boolean }> {
+    if (!existing || existing.status !== 'pending' || !existing.confirmToken) {
+        return { resent: false, emailSent: false }
+    }
+    const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(existing.confirmToken)}`
+    const result = await send(existing.email, confirmUrl)
+    return { resent: true, emailSent: result.ok }
 }
 
 // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
@@ -209,16 +234,28 @@ router.post('/newsletter/subscribe', async (c) => {
             id: res.insertedId.toString(),
         })
 
-        // Double opt-in: fire-and-forget confirm email. The API never blocks
-        // on the mail provider; a failed confirm just means the maker clicks
-        // again later (resend link lands here).
+        // Double opt-in: the confirm email is awaited so the page can tell the truth about whether
+        // a mail left. Sending is disabled in development and without a key, and a failed send
+        // never fails the subscription — the maker can ask again and the resend link lands here.
         const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(confirmToken)}`
-        sendConfirmEmailIfEnabled(email, confirmUrl)
+        const emailResult = await sendConfirmEmailIfEnabled(email, confirmUrl)
 
-        return c.json({ ok: true, pending: true, id: res.insertedId })
+        return c.json({ ok: true, pending: true, id: res.insertedId, emailSent: emailResult.ok })
     } catch (err: unknown) {
         if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
             apiLogger.debug('Duplicate newsletter attempt', { email: parsed.data.email })
+            let existing: NewsletterSubscriberDoc | null = null
+            try {
+                existing = await db
+                    .collection<NewsletterSubscriberDoc>('newsletter_subscribers')
+                    .findOne({ email: parsed.data.email.trim().toLowerCase() })
+            } catch {
+                // The duplicate lookup is best effort; the ordinary 409 answer still stands.
+            }
+            const outcome = await resendPendingConfirmation(existing)
+            if (outcome.resent) {
+                return c.json({ ok: true, pending: true, resent: true, emailSent: outcome.emailSent })
+            }
             return c.json({ error: 'already_exists' }, 409)
         }
         apiLogger.error('Newsletter subscription error', {
@@ -301,11 +338,16 @@ router.get('/newsletter/issues', async (c) => {
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     const db = getDb()
     try {
+        // The archive asks for one page; a missing or silly limit must never widen the read.
+        const requested = Number.parseInt(c.req.query('limit') ?? '', 10)
+        const limit = Number.isNaN(requested)
+            ? DEFAULT_ISSUES_PAGE
+            : Math.max(1, Math.min(requested, MAX_ISSUES_PAGE))
         const issues = await db
             .collection('newsletter_issues')
             .find({})
             .sort({ number: -1 })
-            .limit(4)
+            .limit(limit)
             .toArray()
         // Empty fallback: archive page renders EmptyState + subscribe form when 0.
         return c.json({ ok: true, issues })

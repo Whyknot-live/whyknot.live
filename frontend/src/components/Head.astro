@@ -1,4 +1,6 @@
 ---
+import { serializeJsonLd } from "../lib/json-ld";
+
 export interface Props {
   title?: string;
   description?: string;
@@ -126,7 +128,7 @@ const finalSchema = schema || defaultSchema;
 <script
   type="application/ld+json"
   is:inline
-  set:html={JSON.stringify(finalSchema)}
+  set:html={serializeJsonLd(finalSchema)}
 />
 
 <!-- Additional Meta for Search Engines -->
