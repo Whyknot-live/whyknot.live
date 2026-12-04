@@ -14,6 +14,7 @@ import CollectionCard from '../../components/CollectionCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
+import SiteReviews from '../../components/SiteReviews.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import {
     getFlatSites,
@@ -164,6 +165,8 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     </table>
                 </div>
             </section>
+
+            <SiteReviews slug={site.slug} siteName={site.name} />
 
             {site.editorNote && (
                 <section aria-labelledby="profile-note" style="margin-top: var(--space-8)">
