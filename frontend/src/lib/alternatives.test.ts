@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { alternativeSites, stackHref, type AlternativeCandidate } from './alternatives'
+import { sitesForStack, stackTerms } from './stack-terms'
 import { slugify } from './slug'
 
 function peer(overrides: Partial<AlternativeCandidate> & { slug: string }): AlternativeCandidate {
@@ -126,10 +127,10 @@ describe('stack links agree in both directions', () => {
         peer({ slug: 'delta', stack: [] }),
     ]
 
+    // The real functions the pages call, not a copy of their rule: stack-terms.ts is Astro-free
+    // precisely so this file can load it.
     function stackMembers(slug: string): string[] {
-        return library
-            .filter((site) => (site.stack ?? []).some((tech) => slugify(tech) === slug))
-            .map((site) => site.slug)
+        return sitesForStack(library, slug).map((site) => site.slug)
     }
 
     it('every tool on a profile resolves to a stack page that lists that profile', () => {
@@ -145,14 +146,14 @@ describe('stack links agree in both directions', () => {
         }
     })
 
-    it('every stack page has at least one site, so no tool page is an orphan', () => {
-        const terms = new Set<string>()
-        for (const site of library) for (const tech of site.stack ?? []) terms.add(slugify(tech))
-        for (const slug of terms) {
-            assert.ok(stackMembers(slug).length > 0, `/stack/${slug} exists with no sites`)
+    it('every stack term has at least one site, so no tool page is an orphan', () => {
+        const terms = stackTerms(library)
+        assert.ok(terms.length > 0, 'the fixture should produce stack terms')
+        for (const term of terms) {
+            assert.ok(stackMembers(term.slug).length > 0, `/stack/${term.slug} exists with no sites`)
         }
         // Sites with no stack contribute no terms, so they can never create an empty page.
-        assert.strictEqual(terms.has(slugify('')), false)
+        assert.ok(!terms.some((term) => term.slug === ''))
     })
 
     it('slugifies the tech, so a hand-typed slug cannot drift from the page', () => {
