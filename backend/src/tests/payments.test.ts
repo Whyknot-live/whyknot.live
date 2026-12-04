@@ -1103,3 +1103,347 @@ describe('payments route money hardening', () => {
         })
     })
 })
+
+// ---------- A refund or a cancelled subscription takes the tier back (F2/F3, 4 Dec 2026) ----------
+//
+// Razorpay has no `payment.refunded` event; refunds arrive as refund.created / refund.processed /
+// refund.failed with payload.refund.entity.payment_id, joined to the tier we already store. Only a
+// FULL refund revokes: a partial refund keeps what the buyer still paid for.
+
+type RevokeCall = {
+    email: string
+    tier: string
+    reason: string
+    razorpayPaymentId?: string
+    razorpayRefundId?: string
+    razorpaySubscriptionId?: string
+}
+
+function signedEvent(event: string, payload: Record<string, unknown>) {
+    const raw = JSON.stringify({ event, payload })
+    return { raw, sig: crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex') }
+}
+
+function revokeEffects(
+    holder: { email: string; tier: 'verified' | 'pro' | 'team' } | null = { email: 'buyer@example.com', tier: 'team' },
+    overrides: Partial<WebhookEffects> = {},
+) {
+    const base = makeEffects()
+    const revokes: RevokeCall[] = []
+    const effects: WebhookEffects = {
+        ...base.effects,
+        findEntitlementForPayment: async () => holder,
+        revokeEntitlement: async (input) => {
+            revokes.push(input as RevokeCall)
+        },
+        ...overrides,
+    }
+    return { effects, revokes, calls: base.calls }
+}
+
+const fullRefundPayload = {
+    refund: { entity: { id: 'rfnd_TEAM1', payment_id: 'pay_TEAM1', amount: 149900, status: 'processed' } },
+    payment: {
+        entity: {
+            id: 'pay_TEAM1',
+            order_id: 'order_TEAM1',
+            amount: 149900,
+            amount_refunded: 149900,
+            refund_status: 'full',
+            status: 'refunded',
+        },
+    },
+}
+
+describe('refund, cancellation and the grant that must not come back', () => {
+    it('revokes the tier a full refund returned', async () => {
+        const { effects, revokes } = revokeEffects()
+        const { raw, sig } = signedEvent('refund.processed', fullRefundPayload)
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_refund_full_1',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(revokes.length, 1)
+        assert.strictEqual(revokes[0].tier, 'team')
+        assert.strictEqual(revokes[0].email, 'buyer@example.com')
+        assert.strictEqual(revokes[0].reason, 'refunded')
+        assert.strictEqual(revokes[0].razorpayPaymentId, 'pay_TEAM1')
+        assert.strictEqual(revokes[0].razorpayRefundId, 'rfnd_TEAM1')
+    })
+
+    it('revokes on refund.created only once the refund is processed', async () => {
+        const { effects, revokes } = revokeEffects()
+        const processed = signedEvent('refund.created', fullRefundPayload)
+        const first = await processWebhook({
+            rawBody: processed.raw,
+            signature: processed.sig,
+            eventId: 'evt_refund_created_processed',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(first.status, 200)
+        assert.strictEqual(revokes.length, 1, 'a processed refund revokes even on refund.created')
+
+        const pendingPayload = {
+            ...fullRefundPayload,
+            refund: { entity: { ...fullRefundPayload.refund.entity, status: 'pending' } },
+        }
+        const pending = signedEvent('refund.created', pendingPayload)
+        const second = await processWebhook({
+            rawBody: pending.raw,
+            signature: pending.sig,
+            eventId: 'evt_refund_created_pending',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(second.status, 200)
+        assert.strictEqual(revokes.length, 1, 'a pending refund has not returned the money yet')
+    })
+
+    it('keeps the tier on a partial refund', async () => {
+        const { effects, revokes, calls } = revokeEffects()
+        const partial = {
+            refund: { entity: { id: 'rfnd_PART1', payment_id: 'pay_TEAM1', amount: 50000, status: 'processed' } },
+            payment: {
+                entity: {
+                    id: 'pay_TEAM1',
+                    amount: 149900,
+                    amount_refunded: 50000,
+                    refund_status: 'partial',
+                    status: 'captured',
+                },
+            },
+        }
+        const { raw, sig } = signedEvent('refund.processed', partial)
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_refund_partial',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(revokes.length, 0, 'a partial refund does not revoke what the buyer still paid for')
+        assert.ok(calls.warn.includes('refund_partial_ignored'))
+    })
+
+    it('does nothing for a failed refund', async () => {
+        const { effects, revokes } = revokeEffects()
+        const { raw, sig } = signedEvent('refund.failed', {
+            refund: { entity: { id: 'rfnd_BAD', payment_id: 'pay_TEAM1', amount: 149900, status: 'failed' } },
+            payment: { entity: { id: 'pay_TEAM1', amount: 149900, status: 'captured' } },
+        })
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_refund_failed',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(revokes.length, 0)
+    })
+
+    it('logs and settles when a refund finds no entitlement', async () => {
+        const { effects, revokes, calls } = revokeEffects(null)
+        const { raw, sig } = signedEvent('refund.processed', fullRefundPayload)
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_refund_unknown',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200, 'an unknown refund is settled, never retried forever')
+        assert.strictEqual(revokes.length, 0)
+        assert.ok(calls.warn.includes('refund_no_entitlement'))
+    })
+
+    it('revokes the stored tier when a subscription is cancelled', async () => {
+        const { effects, revokes } = revokeEffects(null, {
+            findSubscription: async () => ({ subscriptionId: 'sub_TEAM9', email: 'team@example.com', plan: 'team' }),
+        })
+        const { raw, sig } = signedEvent('subscription.cancelled', {
+            subscription: { entity: { id: 'sub_TEAM9', status: 'cancelled' } },
+        })
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_sub_cancelled',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(revokes.length, 1)
+        assert.strictEqual(revokes[0].tier, 'team')
+        assert.strictEqual(revokes[0].email, 'team@example.com')
+        assert.strictEqual(revokes[0].reason, 'cancelled')
+        assert.strictEqual(revokes[0].razorpaySubscriptionId, 'sub_TEAM9')
+    })
+
+    it('leaves a paused subscription alone', async () => {
+        const { effects, revokes } = revokeEffects(null, {
+            findSubscription: async () => ({ subscriptionId: 'sub_TEAM9', email: 'team@example.com', plan: 'team' }),
+        })
+        const { raw, sig } = signedEvent('subscription.paused', {
+            subscription: { entity: { id: 'sub_TEAM9', status: 'paused' } },
+        })
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_sub_paused',
+            secret: WEBHOOK_SECRET,
+            effects,
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(revokes.length, 0, 'a pause still bills the period the buyer paid for')
+    })
+
+    // F3: the grant key is money-scoped and must only be unpublished when the GRANT failed. A later
+    // side effect that throws (the sponsor flip) must not reopen a settled grant, or an old captured
+    // event redelivered after a refund re-activates the tier the refund just took back.
+    it('does not re-grant on redelivery when only a later side effect failed', async () => {
+        const base = makeEffects()
+        const grants: unknown[] = []
+        const effects: WebhookEffects = {
+            ...base.effects,
+            findPaymentOrder: async () => ({
+                orderId: 'order_TEAM1',
+                email: 'buyer@example.com',
+                plan: 'team',
+                amount: 149900,
+                currency: 'INR',
+            }),
+            grantEntitlement: async (input) => {
+                grants.push(input)
+            },
+            markSlotOrderPaid: async () => {
+                throw new Error('slot flip blew up')
+            },
+        }
+        const { raw, sig } = signedEvent('payment.captured', {
+            payment: {
+                entity: {
+                    id: 'pay_TEAM1',
+                    order_id: 'order_TEAM1',
+                    email: 'buyer@example.com',
+                    amount: 149900,
+                    currency: 'INR',
+                    status: 'captured',
+                    amount_refunded: 0,
+                },
+            },
+        })
+        await assert.rejects(() =>
+            processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_cap_flip_1', secret: WEBHOOK_SECRET, effects }),
+        )
+        assert.strictEqual(grants.length, 1)
+        assert.ok(!base.calls.deleted.includes('grant:pay_TEAM1'), 'the grant key must survive a later side effect failing')
+        assert.ok(base.calls.deleted.includes('evt_cap_flip_1'), 'the event key is still unpublished so the slot retries')
+
+        await assert.rejects(() =>
+            processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_cap_flip_2', secret: WEBHOOK_SECRET, effects }),
+        )
+        assert.strictEqual(grants.length, 1, 'a redelivered captured event must not grant a second time')
+    })
+})
+
+// F3, first half: the signed body was true when Razorpay produced the event, not when we process it.
+{
+    describe('the grant bar reads the live payment, not the signed body alone', () => {
+        it('refuses a grant the stale payload still claims', async () => {
+            const base = makeEffects()
+            const grants: unknown[] = []
+            const effects: WebhookEffects = {
+                ...base.effects,
+                findPaymentOrder: async () => ({
+                    orderId: 'order_TEAM1',
+                    email: 'buyer@example.com',
+                    plan: 'team',
+                    amount: 149900,
+                    currency: 'INR',
+                }),
+                fetchPayment: async () => ({
+                    id: 'pay_TEAM1',
+                    order_id: 'order_TEAM1',
+                    status: 'captured',
+                    amount: 149900,
+                    currency: 'INR',
+                    amount_refunded: 149900,
+                    refund_status: 'full',
+                }),
+                grantEntitlement: async (input) => {
+                    grants.push(input)
+                },
+            }
+            const { raw, sig } = signedEvent('payment.captured', {
+                payment: {
+                    entity: {
+                        id: 'pay_TEAM1',
+                        order_id: 'order_TEAM1',
+                        email: 'buyer@example.com',
+                        amount: 149900,
+                        currency: 'INR',
+                        status: 'captured',
+                        amount_refunded: 0,
+                    },
+                },
+            })
+            const res = await processWebhook({
+                rawBody: raw,
+                signature: sig,
+                eventId: 'evt_stale_captured',
+                secret: WEBHOOK_SECRET,
+                effects,
+            })
+            assert.strictEqual(res.status, 200)
+            assert.strictEqual(grants.length, 0, 'a refunded payment must not grant even from an old captured event')
+            assert.ok(base.calls.warn.includes('payment_refunded'), 'the refusal is the refund, not a missing capture')
+        })
+
+        it('refuses a captured event whose live payment is no longer captured at all', async () => {
+            const base = makeEffects()
+            const grants: unknown[] = []
+            const effects: WebhookEffects = {
+                ...base.effects,
+                findPaymentOrder: async () => ({
+                    orderId: 'order_TEAM1',
+                    email: 'buyer@example.com',
+                    plan: 'team',
+                    amount: 149900,
+                    currency: 'INR',
+                }),
+                fetchPayment: async () => ({ id: 'pay_TEAM1', status: 'refunded', amount: 149900, currency: 'INR' }),
+                grantEntitlement: async (input) => {
+                    grants.push(input)
+                },
+            }
+            const { raw, sig } = signedEvent('payment.captured', {
+                payment: {
+                    entity: {
+                        id: 'pay_TEAM1',
+                        order_id: 'order_TEAM1',
+                        email: 'buyer@example.com',
+                        amount: 149900,
+                        currency: 'INR',
+                        status: 'captured',
+                        amount_refunded: 0,
+                    },
+                },
+            })
+            await processWebhook({
+                rawBody: raw,
+                signature: sig,
+                eventId: 'evt_stale_uncaptured',
+                secret: WEBHOOK_SECRET,
+                effects,
+            })
+            assert.strictEqual(grants.length, 0)
+            assert.ok(base.calls.warn.includes('payment_not_captured'))
+        })
+    })
+}
