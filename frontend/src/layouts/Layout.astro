@@ -566,5 +566,13 @@ const currentYear = new Date().getFullYear();
 		initKnotEggs();
   });
  </script>
+ <script>
+  import { pageCounter } from '../lib/page-counter';
+
+  // One first-party page count per view: our own aggregate number, no cookie, no
+  // identifier and no third party (see lib/page-counter.ts).
+  pageCounter.init();
+  document.addEventListener('astro:page-load', () => pageCounter.init());
+ </script>
  </body>
 </html>
