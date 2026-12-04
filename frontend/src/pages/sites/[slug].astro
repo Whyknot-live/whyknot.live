@@ -15,6 +15,8 @@ import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
 import SiteReviews from '../../components/SiteReviews.astro';
+import WatchButton from '../../components/WatchButton.astro';
+import AlertPrefs from '../../components/AlertPrefs.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import {
     getFlatSites,
@@ -97,6 +99,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <div class="cluster">
                         <a class="btn" href={site.url}>Visit website</a>
                         {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
+                        <WatchButton slug={site.slug} name={site.name} />
                     </div>
                 </div>
             </div>
@@ -164,6 +167,15 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                         </tbody>
                     </table>
                 </div>
+            </section>
+
+            <section aria-labelledby="profile-follow" style="margin-top: var(--space-8)">
+                <h2 id="profile-follow">Follow updates</h2>
+                <p class="field-hint" style="margin-bottom: var(--space-3)">
+                    A watch is saved in this browser, and the count beside the button is the number of
+                    devices watching this profile.
+                </p>
+                <AlertPrefs slug={site.slug} name={site.name} />
             </section>
 
             <SiteReviews slug={site.slug} siteName={site.name} />
