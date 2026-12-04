@@ -3,6 +3,7 @@ import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
 import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
+import { makersFromClaims } from './maker-index';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import { slugify } from './slug';
 import newsletterSeed from '../content/newsletter.json';
@@ -50,6 +51,8 @@ export type FlatMaker = MakerEntry['data'] & {
     verified: boolean;
     // Set when an approved claim raised the badge; a hand-set claim keeps its own day.
     verifiedAt?: Date;
+    // `claim` marks a profile that exists only because an approved claim created it.
+    origin?: 'editor' | 'claim';
 };
 
 /**
@@ -170,7 +173,10 @@ export async function getFlatMakers(): Promise<FlatMaker[]> {
         .sort((a, b) => a.name.localeCompare(b.name));
     const claims = await approvedClaims();
     if (!claims) return curated;
-    return applyVerifiedClaims(curated, [], claims).makers;
+    // Approval raises a badge on a profile the collection already has, and now also creates the
+    // profile for a maker nobody curated: an approved claim is the only proof of a maker we hold.
+    const raised = applyVerifiedClaims(curated, [], claims).makers;
+    return makersFromClaims(raised, claims).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLaunch[] {

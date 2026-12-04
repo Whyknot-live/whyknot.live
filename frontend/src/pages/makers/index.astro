@@ -1,0 +1,44 @@
+---
+/* /makers — everyone with a profile the store can prove.
+   A maker appears here for one of two reasons: an editor wrote the profile, or an approved domain
+   claim created it (frontend/src/lib/maker-index.ts). Nothing else invents a person. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+import MakerCard from '../../components/MakerCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import { getFlatLaunches, getFlatMakers, launchesForMaker } from '../../lib/content';
+
+const title = 'Makers | WhyKnot';
+const description = 'The people and studios behind the sites in the library, with their domains verified.';
+const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()]);
+---
+
+<Layout title={title} description={description} constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Makers' }]} />
+        <SectionHeader level={1} eyebrow="Makers" title="Makers" description={description} />
+        {makers.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {makers.map((maker) => (
+                    <MakerCard
+                        handle={maker.slug}
+                        name={maker.name}
+                        bio={maker.bio}
+                        launches={launchesForMaker(launches, maker.slug).length}
+                        verification={maker.verified ? 'verified' : 'unverified'}
+                    />
+                ))}
+            </div>
+        ) : (
+            <EmptyState standard
+                title="No makers yet"
+                body="A maker appears once an editor writes a profile or an owner verifies their domain."
+                actionHref="/maker/claim"
+                actionLabel="Verify your domain"
+                note="a profile needs one proven owner."
+                punSeed="makers-empty"
+            />
+        )}
+    </div>
+</Layout>
