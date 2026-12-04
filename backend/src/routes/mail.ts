@@ -6,6 +6,14 @@ import PostalMime, { type Email } from 'postal-mime'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { apiLogger } from '../utils/logger'
+import {
+  buildBrevoPayload,
+  isValidMailAddress,
+  normalizeSendInput,
+  sendBrevoEmail,
+  textToHtml,
+  type MailSendInput,
+} from '../utils/brevo'
 import { verifyAdminToken } from './admin'
 
 /**
@@ -59,7 +67,12 @@ export type MailMessageDoc = {
   headers: Record<string, string>
   attachments: MailAttachmentRef[]
   spam: MailSpam
-  source: 'cloudflare-email-worker'
+  source: 'cloudflare-email-worker' | 'brevo-outbound'
+  /**
+   * Inbound rows file with `in`; `out` rows are what the panel sent through Brevo. Optional and
+   * defaulted at read time, so every row filed before this field existed still lists as inbound.
+   */
+  direction?: 'in' | 'out'
   sentAt: Date | null
   receivedAt: Date
   createdAt: Date
@@ -313,6 +326,7 @@ export type MailListRow = {
   receivedAt: Date
   spam: { flagged: boolean }
   attachmentCount: number
+  direction: 'in' | 'out'
 }
 
 type StoredMail = MailMessageDoc & { '_id'?: unknown }
@@ -320,6 +334,11 @@ type StoredMail = MailMessageDoc & { '_id'?: unknown }
 /** Mongo's own id field, read by key so the identifier stays out of the row builders' names. */
 function documentId(doc: StoredMail): string {
   return String(doc['_id'] ?? '')
+}
+
+/** Rows filed before `direction` existed are inbound; only an explicit `out` is outbound. */
+function directionOf(doc: StoredMail): 'in' | 'out' {
+  return doc.direction === 'out' ? 'out' : 'in'
 }
 
 /**
@@ -337,6 +356,7 @@ export function listRow(doc: StoredMail): MailListRow {
     receivedAt: doc.receivedAt,
     spam: { flagged: doc.spam.flagged },
     attachmentCount: doc.attachments.length,
+    direction: directionOf(doc),
   }
 }
 
@@ -358,6 +378,7 @@ export function messageRow(doc: StoredMail) {
     spam: doc.spam,
     sentAt: doc.sentAt,
     receivedAt: doc.receivedAt,
+    direction: directionOf(doc),
   }
 }
 
@@ -371,6 +392,7 @@ const MAIL_LIST_PROJECTION = {
   receivedAt: 1,
   spam: 1,
   attachments: 1,
+  direction: 1,
 }
 
 export function clampMailLimit(raw: string | undefined): number {
@@ -387,6 +409,27 @@ export function clampMailPage(raw: string | undefined): number {
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** A search term longer than this is cut, not refused: the reader typed, the panel listens. */
+export const MAIL_SEARCH_MAX_LENGTH = 120
+
+/**
+ * The list filter for `?q=`. One escaped, case-insensitive regex over the fields a reader can
+ * actually see: subject, sender name and address, the stored snippet and the full text body.
+ *
+ * The term is escaped before it reaches Mongo, so `.*` is a literal dot and a star, never a
+ * pattern: no runaway regex and no ReDoS on the store. The pattern is bounded by
+ * `MAIL_SEARCH_MAX_LENGTH`, so a hostile query cannot ask the database for a huge expression.
+ */
+export function buildMailListFilter(rawQuery: string | undefined): Filter<MailMessageDoc> {
+  const q = (rawQuery ?? '').trim().slice(0, MAIL_SEARCH_MAX_LENGTH)
+  if (!q) return {}
+  const pattern = new RegExp(escapeRegex(q), 'i')
+  // Computed keys: Mongo accepts dotted paths (`from.email`), which the mapped type cannot name.
+  const fields = ['subject', 'from.name', 'from.email', 'snippet', 'text'] as const
+  const branches = fields.map((field) => ({ [field]: pattern })) as unknown as Filter<MailMessageDoc>[]
+  return { $or: branches }
 }
 
 // ---------- routes ----------
@@ -468,17 +511,11 @@ internalMailRouter.post(
 
 export const mailRouter = new Hono()
 
-// GET /api/mail - newest first, paged and capped, searchable over subject and body text.
+// GET /api/mail - newest first, paged and capped, searchable over subject, sender and body text.
 mailRouter.get('/mail', verifyAdminToken, async (c) => {
   const page = clampMailPage(c.req.query('page'))
   const limit = clampMailLimit(c.req.query('limit'))
-  const q = (c.req.query('q') ?? '').trim()
-
-  const filter: Filter<MailMessageDoc> = {}
-  if (q) {
-    const pattern = new RegExp(escapeRegex(q), 'i')
-    filter.$or = [{ subject: pattern }, { text: pattern }]
-  }
+  const filter = buildMailListFilter(c.req.query('q'))
 
   try {
     const env = validateEnv()
@@ -532,3 +569,115 @@ mailRouter.get('/mail/:id', verifyAdminToken, async (c) => {
     return c.json({ error: 'server_error' }, 500)
   }
 })
+
+// ---------- outbound: one reply through Brevo, filed beside the incoming mail ----------
+
+/** A reply is plain text; 64 KB of JSON is far above the 20,000-character body cap. */
+export const MAIL_SEND_MAX_BYTES = 64 * 1024
+
+/** `out:` keeps an outbound key from ever colliding with an inbound Message-ID + recipient key. */
+export function outboundMessageKey(messageId: string, to: string): string {
+  return `out:${messageId.trim().toLowerCase()}|${to.trim().toLowerCase()}`
+}
+
+/**
+ * The stored row for a message the panel sent. It carries the same fields the reader and the list
+ * need, so sent mail lists beside received mail without a second collection or projection.
+ */
+export function buildOutboundDoc(
+  input: MailSendInput,
+  sender: MailAddress,
+  messageId: string,
+  now: Date = new Date(),
+): MailMessageDoc {
+  const text = input.text.slice(0, MAIL_BODY_MAX)
+  return {
+    messageKey: outboundMessageKey(messageId, input.to),
+    messageId,
+    recipient: input.to,
+    from: sender,
+    to: [{ name: '', email: input.to }],
+    cc: [],
+    subject: input.subject,
+    text,
+    html: textToHtml(text),
+    snippet: snippetOf(text, ''),
+    truncated: input.text.length > MAIL_BODY_MAX,
+    headers: {},
+    attachments: [],
+    spam: { flagged: false, score: 0, reasons: [] },
+    source: 'brevo-outbound',
+    direction: 'out',
+    sentAt: now,
+    receivedAt: now,
+    createdAt: now,
+  }
+}
+
+/** Recording is best effort: a send that left Brevo must not read as a failure in the panel. */
+async function recordOutboundMail(doc: MailMessageDoc): Promise<boolean> {
+  try {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    await getDb().collection<MailMessageDoc>('mail_messages').insertOne(doc)
+    return true
+  } catch (error) {
+    apiLogger.warn('Outbound mail was sent but not recorded', {
+      messageKey: doc.messageKey,
+      error: error instanceof Error ? error.message : 'Unknown store error',
+    })
+    return false
+  }
+}
+
+// POST /api/mail/send - admin only. Plain text to one recipient through Brevo, then filed as an
+// `out` row. The API key is read here, passed to one fetch and never logged.
+mailRouter.post(
+  '/mail/send',
+  verifyAdminToken,
+  bodyLimit({
+    maxSize: MAIL_SEND_MAX_BYTES,
+    onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+  }),
+  async (c) => {
+    const apiKey = (process.env.BREVO_API_KEY ?? '').trim()
+    const senderEmail = (process.env.BREVO_SENDER_EMAIL ?? '').trim()
+    const senderName = (process.env.BREVO_SENDER_NAME ?? '').trim()
+
+    if (!apiKey || !isValidMailAddress(senderEmail)) {
+      apiLogger.warn('Outbound mail refused: Brevo is not configured')
+      return c.json({ error: 'mail_not_configured' }, 503)
+    }
+
+    const parsed = normalizeSendInput(await c.req.json().catch(() => null))
+    if (!parsed.ok) {
+      return c.json({ error: parsed.error }, 400)
+    }
+
+    const result = await sendBrevoEmail({
+      apiKey,
+      payload: buildBrevoPayload(parsed.value, {
+        email: senderEmail,
+        name: senderName || undefined,
+      }),
+    })
+
+    if (!result.ok) {
+      apiLogger.warn('Outbound mail failed at Brevo', {
+        status: result.status,
+        code: result.code,
+      })
+      return c.json(
+        { error: result.code, detail: result.message },
+        result.code === 'brevo_timeout' ? 504 : 502,
+      )
+    }
+
+    const messageId = result.messageId ?? `out-${crypto.randomUUID()}@whyknot.live`
+    const recorded = await recordOutboundMail(
+      buildOutboundDoc(parsed.value, { name: senderName, email: senderEmail }, messageId),
+    )
+    apiLogger.info('Outbound mail sent', { messageId, recorded })
+    return c.json({ ok: true, messageId: result.messageId, recorded })
+  },
+)
