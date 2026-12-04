@@ -1,0 +1,379 @@
+/* Client-side tools (/tools/og-card, /tools/inspector).
+   Two utilities that run entirely in the visitor's tab, so the page styles stay
+   thin: panels, a segmented control, labelled fields, check rows and one honest
+   limits block. Colors come from tokens.css only — a card drawn on a canvas is
+   the one place the pairs are repeated, and that pair lives in og-card.ts. */
+
+.tool-lead {
+    max-width: 64ch;
+    margin: 0 0 var(--space-6);
+    color: var(--color-text-muted);
+    font-size: var(--text-lead);
+    line-height: var(--leading-base);
+}
+
+/* ---- Layout ------------------------------------------------------------- */
+
+.tools-grid {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+    min-width: 0;
+}
+
+@media (min-width: 900px) {
+    .tools-grid {
+        grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    }
+}
+
+.tool-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+}
+
+.tool-panel[hidden] {
+    display: none;
+}
+
+.tool-panel-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-title-lg);
+    letter-spacing: 0.01em;
+    line-height: var(--leading-tight);
+}
+
+.tool-stack {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+/* ---- Fields and controls ------------------------------------------------ */
+
+.tool-field {
+    display: grid;
+    gap: var(--space-1-5);
+    min-width: 0;
+}
+
+.tool-label {
+    font-size: var(--text-ui);
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.tool-hint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.tool-hint code {
+    font-size: 0.9em;
+}
+
+.tool-code-input {
+    min-height: 12rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    tab-size: 2;
+}
+
+.tool-code-input--short {
+    min-height: 8rem;
+}
+
+.tool-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-alt);
+}
+
+.tool-seg button {
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--text-ui);
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.tool-seg button:hover {
+    color: var(--color-text);
+}
+
+.tool-seg button:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 1px;
+}
+
+.tool-seg button[aria-pressed='true'] {
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+}
+
+.tool-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.tool-status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.tool-status[data-state='error'] {
+    color: var(--color-danger);
+}
+
+/* ---- Card maker --------------------------------------------------------- */
+
+.tool-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-alt);
+}
+
+.tool-title-input {
+    min-height: 4.5rem;
+    resize: vertical;
+}
+
+/* ---- Inspector ---------------------------------------------------------- */
+
+.tool-result-title {
+    margin: var(--space-4) 0 var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--color-text);
+}
+
+.tool-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.tool-count::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-2);
+    border-radius: var(--radius-full);
+    background: currentColor;
+    vertical-align: 1px;
+}
+
+.tool-count[data-state='pass'] {
+    color: var(--color-success);
+}
+
+.tool-count[data-state='warn'] {
+    color: var(--color-warning);
+}
+
+.tool-count[data-state='fail'] {
+    color: var(--color-danger);
+}
+
+.tool-check-list {
+    display: grid;
+    gap: var(--space-1-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tool-check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-left-width: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+}
+
+.tool-check[data-state='pass'] {
+    border-left-color: var(--color-success);
+}
+
+.tool-check[data-state='warn'] {
+    border-left-color: var(--color-warning);
+}
+
+.tool-check[data-state='fail'] {
+    border-left-color: var(--color-danger);
+}
+
+.tool-check-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.tool-check-code {
+    padding: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+}
+
+.tool-check-label {
+    font-size: var(--text-ui);
+    font-weight: 600;
+}
+
+.tool-check-detail {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.tool-state {
+    align-self: start;
+    padding: 1px var(--space-2);
+    border: 1px solid;
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    font-weight: 700;
+}
+
+.tool-state[data-state='pass'] {
+    border-color: var(--color-success-border);
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.tool-state[data-state='warn'] {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+}
+
+.tool-state[data-state='fail'] {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+
+.tool-facts {
+    margin: 0;
+    border-collapse: collapse;
+}
+
+.tool-facts th {
+    width: 11rem;
+}
+
+.tool-facts td {
+    overflow-wrap: anywhere;
+}
+
+.tool-facts .tool-missing {
+    color: var(--color-text-muted);
+}
+
+/* ---- Limits and the closing ask ----------------------------------------- */
+
+.tool-limits ul {
+    max-width: 70ch;
+    margin: 0;
+    padding-left: var(--space-5);
+    color: var(--color-text-muted);
+    line-height: var(--leading-base);
+}
+
+.tool-limits li + li {
+    margin-top: var(--space-2);
+}
+
+.tool-cta {
+    margin-top: var(--space-10);
+    padding: var(--space-6);
+    border: 1px solid color-mix(in srgb, var(--color-accent-400) 36%, var(--color-border));
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-alt);
+}
+
+.tool-cta p {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--text-lead);
+}
+
+.tool-cta .tool-hint {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+}
+
+@media (max-width: 600px) {
+    .tool-panel {
+        padding: var(--space-4);
+    }
+
+    .tool-check {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tool-state {
+        justify-self: start;
+    }
+
+    .tool-facts th {
+        width: auto;
+    }
+
+    .tool-cta p {
+        display: block;
+    }
+
+    .tool-cta p .btn {
+        margin-top: var(--space-3);
+    }
+}
