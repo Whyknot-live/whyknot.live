@@ -76,6 +76,23 @@ describe('parsePublicLaunch', () => {
         const launch = parsePublicLaunch(row({ topics: ['maps', 7, null, ' games '] }))
         assert.deepStrictEqual(launch?.topics, ['maps', ' games '])
     })
+
+    // The board ranks on these, so a stored value we cannot add up must not reach it as NaN, a
+    // string or a negative. A source with no published weight is dropped, not carried.
+    it('reads counts, and refuses ones that are not counts', () => {
+        const counted = parsePublicLaunch(row({ votes: 7, comments: 2, votesBySource: { verified: 5, unverified: 2 } }))
+        assert.strictEqual(counted?.votes, 7)
+        assert.strictEqual(counted?.comments, 2)
+        assert.deepStrictEqual(counted?.votesBySource, { verified: 5, unverified: 2 })
+
+        const refused = parsePublicLaunch(
+            row({ votes: -3, comments: '12', votesBySource: { verified: -1, unverified: 4, anonymous: 9 } })
+        )
+        assert.strictEqual(refused?.votes, 0)
+        assert.strictEqual(refused?.comments, 0)
+        assert.deepStrictEqual(refused?.votesBySource, { verified: 0, unverified: 4 })
+        assert.strictEqual(parsePublicLaunch(row())?.votesBySource, null)
+    })
 })
 
 describe('launchFromPublic', () => {
@@ -122,15 +139,17 @@ describe('mergeLaunches', () => {
     it('lets the store replace a curated entry in place and keep its placement', () => {
         const merged = mergeLaunches(
             [staticLaunch({ slug: 'arcade-atlas', name: 'Old Wording', rank: 7, votes: 40, badge: "Editor's Pick" })],
-            [row({ name: 'Arcade Atlas', tagline: 'The new wording' })],
+            [row({ name: 'Arcade Atlas', tagline: 'The new wording', votes: 3, votesBySource: { verified: 2, unverified: 1 } })],
             now
         )
         assert.strictEqual(merged.length, 1)
         assert.strictEqual(merged[0].name, 'Arcade Atlas')
         assert.strictEqual(merged[0].tagline, 'The new wording')
         assert.strictEqual(merged[0].rank, 7)
-        assert.strictEqual(merged[0].votes, 40)
         assert.strictEqual(merged[0].badge, "Editor's Pick")
+        // The counts are the store's, not the curated seed: a vote nobody cast is not a vote.
+        assert.strictEqual(merged[0].votes, 3)
+        assert.deepStrictEqual(merged[0].votesBySource, { verified: 2, unverified: 1 })
     })
 
     // Negative control: the same slug twice from the store must never make two cards.

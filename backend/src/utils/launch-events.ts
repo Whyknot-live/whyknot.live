@@ -6,6 +6,8 @@
  * Keep both files in sync. No Astro, no DOM, no I/O.
  */
 
+import { VOTE_WEIGHTS } from './votes';
+
 export type DateLike = Date | string | number;
 
 export interface UpcomingInput {
@@ -18,6 +20,7 @@ export interface ScoredLaunchInput {
     publishedAt: DateLike;
     votes: number;
     comments: number;
+    votesBySource?: Partial<Record<keyof typeof VOTE_WEIGHTS, number>> | null;
 }
 
 export interface ReplyableComment {
@@ -88,14 +91,21 @@ export function weekKey(date: DateLike): string {
     return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Backing velocity: votes plus triple-weighted discussion, per day live.
- *  Mirrors `launchVelocity` in frontend lib/content.ts without Astro. */
+/** Backing velocity: weighted votes plus triple-weighted discussion, per day live.
+ *  The numbers are `utils/votes.ts`'s, which is the one place the backend publishes them, so an
+ *  admin winner and the public board cannot disagree. */
 export function launchEventVelocity(
-    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments'>,
+    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments' | 'votesBySource'>,
     now: DateLike,
 ): number {
     const days = Math.max(1, (toTime(now) - toTime(launch.publishedAt)) / DAY_MS);
-    return (launch.votes + launch.comments * 3) / days;
+    const bySource = launch.votesBySource;
+    // No tally means the stored count was never split, so it is taken at full weight - the same
+    // fallback the frontend makes, so an empty breakdown does not zero a launch's history.
+    const votes = bySource
+        ? (bySource.verified ?? 0) * VOTE_WEIGHTS.verified + (bySource.unverified ?? 0) * VOTE_WEIGHTS.unverified
+        : launch.votes;
+    return (votes + launch.comments * 3) / days;
 }
 
 /** Top-1 launch per ISO week by backing velocity. When `now` is omitted the
