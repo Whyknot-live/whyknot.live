@@ -357,16 +357,20 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .card-meta-row .meta-sep { opacity: 0.5; }
 .card-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    row-gap: var(--space-2);
     margin-top: auto;
     padding-top: var(--space-3);
     border-top: 1px solid var(--color-border);
 }
 .card-foot .perf-note { font-size: var(--text-sm); color: var(--color-text-muted); }
 .card-foot .perf-note strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
-/* The ring keeps its size in the foot; the note beside it gives up width first. */
+/* The ring keeps its size in the foot, and the note beside it gives up width first. A card this
+   narrow has no room for the ring's own label, which used to squeeze to one letter per line and
+   overflow the card edge; the ring's aria-label still names the score. */
 .card-foot .score-ring { flex-shrink: 0; }
 
 .launch-card-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
