@@ -92,41 +92,35 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
 }
 
 /**
- * The write for one grant. On a sequential grant a lower tier never replaces a higher one, so a pro
- * subscriber who buys the ₹999 verified badge stays pro. Payment references are only written when
- * the caller supplies them, so a badge purchase cannot erase a subscription id.
- *
- * The comparison is against the row as `applyEntitlementGrant` read it, and the update carries no
- * compare-and-set of its own: two grants for one email that read the same row at the same moment can
- * lose the higher tier. This is not a concurrency-safe fence — an atomic conditional write is a
- * separate unit (the money review control reproduces the race).
+ * The write for one grant. Each tier writes only its own dotted state, so two grants for one email
+ * compose in Mongo instead of replacing one another: a pro subscriber who buys the verified badge
+ * keeps `tiers.pro` active, and the reader chooses the highest active tier. Payment references are
+ * only written when the caller supplies them, so a badge purchase cannot erase a subscription id.
  */
-export function buildEntitlementGrant(
-    input: EntitlementGrantInput,
-    now = new Date(),
-    current: EntitlementDoc | null = null,
-): EntitlementWrite {
+export function buildEntitlementGrant(input: EntitlementGrantInput, now = new Date()): EntitlementWrite {
     const email = input.email.toLowerCase()
-    const held = selectEntitlement(current)?.tier
-    const tier = held && TIER_RANK[held] > TIER_RANK[input.tier] ? held : input.tier
-    const payments: Record<string, string> = {}
-    if (input.razorpayPaymentId) payments.razorpayPaymentId = input.razorpayPaymentId
-    if (input.razorpayOrderId) payments.razorpayOrderId = input.razorpayOrderId
-    if (input.razorpaySubscriptionId) payments.razorpaySubscriptionId = input.razorpaySubscriptionId
+    const tierPath = `tiers.${input.tier}`
+    const set: Record<string, unknown> = {
+        email,
+        [`${tierPath}.status`]: 'active',
+        [`${tierPath}.updatedAt`]: now,
+        updatedAt: now,
+    }
+    if (input.razorpayPaymentId) set[`${tierPath}.razorpayPaymentId`] = input.razorpayPaymentId
+    if (input.razorpayOrderId) set[`${tierPath}.razorpayOrderId`] = input.razorpayOrderId
+    if (input.razorpaySubscriptionId) set[`${tierPath}.razorpaySubscriptionId`] = input.razorpaySubscriptionId
     return {
         filter: { email },
         update: {
-            $set: {
-                email,
-                tier,
-                status: 'active',
-                ...payments,
-                updatedAt: now,
-            },
+            $set: set,
             $setOnInsert: { createdAt: now },
         },
         options: { upsert: true },
     }
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+    return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 11000)
 }
 
 /** Apply a grant to a collection. Split out so a test can drive it with an in-memory store. */
@@ -135,10 +129,15 @@ export async function applyEntitlementGrant(
     input: EntitlementGrantInput,
     now = new Date(),
 ): Promise<EntitlementWrite> {
-    const email = input.email.toLowerCase()
-    const current = await collection.findOne({ email })
-    const write = buildEntitlementGrant(input, now, current)
-    await collection.updateOne(write.filter, write.update, write.options)
+    const write = buildEntitlementGrant(input, now)
+    try {
+        await collection.updateOne(write.filter, write.update, write.options)
+    } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err
+        // Two first upserts can race the unique email insert. Once the other writer's row exists,
+        // the same dotted update applies to that row instead of inserting a duplicate.
+        await collection.updateOne(write.filter, write.update, write.options)
+    }
     return write
 }
 

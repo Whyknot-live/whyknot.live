@@ -10,6 +10,19 @@ import {
 } from '../utils/entitlements'
 
 /** The entitlement upsert applied to one document, the way Mongo would apply it. */
+function setDeep(doc: Record<string, unknown>, path: string, value: unknown) {
+    const parts = path.split('.')
+    let target = doc
+    for (const part of parts.slice(0, -1)) {
+        const next = target[part]
+        if (!next || typeof next !== 'object' || Array.isArray(next)) {
+            target[part] = {}
+        }
+        target = target[part] as Record<string, unknown>
+    }
+    target[parts[parts.length - 1]] = value
+}
+
 class MemoryEntitlements implements EntitlementsCollection {
     doc: EntitlementDoc | null = null
 
@@ -21,8 +34,14 @@ class MemoryEntitlements implements EntitlementsCollection {
         _filter: EntitlementWrite['filter'],
         update: EntitlementWrite['update'],
     ): Promise<unknown> {
-        this.doc = { ...(this.doc ?? {}), ...update.$setOnInsert, ...update.$set } as EntitlementDoc
-        return { matchedCount: this.doc ? 1 : 0 }
+        const inserting = this.doc === null
+        const next: Record<string, unknown> = { ...(this.doc ?? {}) }
+        if (inserting) {
+            for (const [path, value] of Object.entries(update.$setOnInsert)) setDeep(next, path, value)
+        }
+        for (const [path, value] of Object.entries(update.$set)) setDeep(next, path, value)
+        this.doc = next as EntitlementDoc
+        return { matchedCount: 1 }
     }
 }
 
@@ -39,22 +58,75 @@ describe('entitlement grants never lower a paid tier', () => {
             tier: 'verified',
             razorpayPaymentId: 'pay_verified',
         })
-        assert.strictEqual(store.doc?.tier, 'pro', 'the higher paid tier survives')
-        assert.strictEqual(store.doc?.razorpaySubscriptionId, 'sub_pro', 'the subscription id is not erased')
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro', 'the higher paid tier survives')
+        assert.strictEqual(store.doc?.tiers?.pro?.razorpaySubscriptionId, 'sub_pro', 'the subscription id is not erased')
     })
 
     it('reaches pro whichever order the two purchases arrive in', async () => {
         const store = new MemoryEntitlements()
         await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'verified' })
         await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'pro' })
-        assert.strictEqual(store.doc?.tier, 'pro', 'an upgrade still applies')
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro', 'an upgrade still applies')
     })
 
     it('still allows a team upgrade', async () => {
         const store = new MemoryEntitlements()
         await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'pro' })
         await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'team' })
-        assert.strictEqual(store.doc?.tier, 'team')
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'team')
+    })
+
+    it('keeps the higher tier when two first purchases race', async () => {
+        class RacingEntitlements extends MemoryEntitlements {
+            private reads = 0
+            private releaseReads!: () => void
+            private readonly bothReads = new Promise<void>((resolve) => {
+                this.releaseReads = resolve
+            })
+
+            override async findOne(): Promise<EntitlementDoc | null> {
+                this.reads += 1
+                if (this.reads === 2) this.releaseReads()
+                await this.bothReads
+                return this.doc
+            }
+        }
+
+        const store = new RacingEntitlements()
+        await Promise.all([
+            applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'pro', razorpaySubscriptionId: 'sub_pro' }),
+            applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'verified', razorpayPaymentId: 'pay_verified' }),
+        ])
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro', 'the concurrent lower-tier write must not replace pro')
+        assert.strictEqual(store.doc?.tiers?.verified?.razorpayPaymentId, 'pay_verified', 'the verified purchase is still recorded')
+    })
+
+    it('retries an upsert collision so neither first purchase is dropped', async () => {
+        class CollidingEntitlements extends MemoryEntitlements {
+            private collided = false
+
+            override async updateOne(
+                filter: EntitlementWrite['filter'],
+                update: EntitlementWrite['update'],
+            ): Promise<unknown> {
+                if (!this.collided) {
+                    this.collided = true
+                    this.doc = {
+                        email: filter.email,
+                        tiers: { verified: { status: 'active', razorpayPaymentId: 'pay_verified' } },
+                    }
+                    const err = new Error('duplicate key') as Error & { code: number }
+                    err.code = 11000
+                    throw err
+                }
+                return super.updateOne(filter, update)
+            }
+        }
+
+        const store = new CollidingEntitlements()
+        await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'pro', razorpaySubscriptionId: 'sub_pro' })
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro')
+        assert.strictEqual(store.doc?.tiers?.verified?.razorpayPaymentId, 'pay_verified', 'the winning concurrent purchase survives')
     })
 
     it('writes the requested tier when there is no higher row', () => {
@@ -63,8 +135,9 @@ describe('entitlement grants never lower a paid tier', () => {
             tier: 'verified',
             razorpayPaymentId: 'pay_1',
         })
-        assert.strictEqual(write.update.$set.tier, 'verified')
-        assert.strictEqual(write.update.$set.razorpayPaymentId, 'pay_1')
+        assert.strictEqual(write.update.$set['tiers.verified.status'], 'active')
+        assert.strictEqual(write.update.$set['tiers.verified.razorpayPaymentId'], 'pay_1')
+        assert.strictEqual(write.update.$set.tier, undefined, 'no unconditional flat tier write remains')
     })
 })
 
