@@ -4,6 +4,7 @@ import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
 import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
 import { makersFromClaims } from './maker-index';
+import { backingVelocity } from './ranking';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import { slugify } from './slug';
 import newsletterSeed from '../content/newsletter.json';
@@ -183,10 +184,14 @@ export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLa
     return launches.filter((launch) => launch.makerHandle === handle);
 }
 
-/** Backing velocity: votes plus triple-weighted discussion, per day live. */
+/**
+ * Backing velocity: weighted votes plus triple-weighted discussion, per day live.
+ *
+ * The formula and the weights live in `lib/ranking.ts` so the boards and
+ * `/legal/methodology` cannot disagree; this stays as the name the pages use.
+ */
 export function launchVelocity(launch: FlatLaunch, now: number): number {
-    const days = Math.max(1, (now - launch.publishedAt.valueOf()) / (24 * 60 * 60 * 1000));
-    return (launch.votes + launch.comments * 3) / days;
+    return backingVelocity(launch, now);
 }
 
 /** Single-value taxonomy facets present on a site. */
