@@ -6,13 +6,18 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, launchVelocity } from '../../lib/content';
+import { decayedVelocity } from '../../lib/ranking';
 
 const title = 'Rising launches | WhyKnot';
 const description = 'Launches gaining the fastest community backing, ranked by velocity.';
 
 const launches = await getFlatLaunches();
 const now = launches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
-const board = [...launches].sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));
+// Decayed velocity (Jay's pick Q23 = A): a launch's contribution halves every 14 days, so a
+// live launch outranks last month's bigger spike without anyone editing the board.
+const velocity = (launch: (typeof launches)[number]) =>
+    decayedVelocity(launchVelocity(launch, now), launch.publishedAt, now);
+const board = [...launches].sort((a, b) => velocity(b) - velocity(a));
 ---
 
 <Layout title={title} description={description} constrainContent>
