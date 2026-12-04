@@ -1238,11 +1238,10 @@ const showcaseCollections = (await getCollection('collections'))
                       <div class="card ds-col-center-gap">
                           <span class="field-hint">Optimistic Watcher Toggles</span>
                           <div class="cluster ds-gap-3">
-                              <WatchButton targetId="demo_site_1" initialCount={128} label="Watch Product" />
-                              <WatchButton targetId="demo_site_2" initialCount={42} initialWatching={true} label="Watching" />
+                              <WatchButton slug="demo_site_1" name="Demo site" />
                           </div>
                       </div>
-                      <AlertPrefs />
+                      <AlertPrefs slug="demo_site_1" name="Demo site" />
                   </div>
               </div>
 

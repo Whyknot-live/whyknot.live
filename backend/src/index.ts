@@ -21,6 +21,7 @@ import adminSitesRouter from './routes/admin-sites'
 import viewsRouter from './routes/views'
 import statsRouter from './routes/stats'
 import reviewsRouter from './routes/reviews'
+import watchesRouter from './routes/watches'
 import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
@@ -72,8 +73,10 @@ logger.info('CORS origins configured', { origins: corsOrigins });
 app.use('/api/*', cors({
     origin: corsOrigins,
     credentials: true,
-    allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
+    // X-Watch-Key is the device key a site watch travels in (routes/watches.ts). It is a
+    // preference holder, not a credential, and it never rides in a cookie or a URL.
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Watch-Key'],
     exposeHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
     maxAge: 86400
 }))
@@ -105,6 +108,7 @@ app.route('/api', adminSitesRouter)
 app.route('/api', viewsRouter)
 app.route('/api', statsRouter)
 app.route('/api', reviewsRouter)
+app.route('/api', watchesRouter)
 app.route('/api', mailRouter)
 
 // The Cloudflare Email Worker relays to /internal/mail, not under /api: it is a machine

@@ -203,7 +203,10 @@ const schema = {
  <h4>Preference Storage</h4>
  <p>
  Your theme choice and the notice's dismissal stay in this browser's local
- storage. Nothing is transmitted, so there is nothing to consent to.
+ storage and are never transmitted. Opening a site profile mints one random
+ device key, and this browser sends it so our server can count a watch on that
+ profile and remember the alert choices saved with it. The key holds no name,
+ address or other personal detail, and clearing your site data removes it.
  </p>
  </div>
  
