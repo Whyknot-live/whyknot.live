@@ -308,10 +308,12 @@ export function drawCard(
     })
 
     if (layout.subtitle) {
+        // Held in a local: the narrowing on `layout.subtitle` does not survive into the callback.
+        const subtitle = layout.subtitle
         ctx.fillStyle = palette.muted
-        ctx.font = `400 ${layout.subtitle.size}px ${sans}`
-        layout.subtitle.lines.forEach((line, index) => {
-            ctx.fillText(line, layout.subtitle.x, layout.subtitle.top + index * layout.subtitle.lineHeight)
+        ctx.font = `400 ${subtitle.size}px ${sans}`
+        subtitle.lines.forEach((line, index) => {
+            ctx.fillText(line, subtitle.x, subtitle.top + index * subtitle.lineHeight)
         })
     }
 
