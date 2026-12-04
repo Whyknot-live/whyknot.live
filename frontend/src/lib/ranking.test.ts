@@ -4,6 +4,7 @@ import {
     VELOCITY_HALF_LIFE_DAYS,
     VOTE_WEIGHTS,
     ageInDays,
+    backingVelocity,
     daysLive,
     decayedVelocity,
     weightedVotes,
@@ -115,5 +116,52 @@ describe('the published weights', () => {
 
     it('has exactly the two tiers Jay named, so no invented third weight can creep back in', () => {
         assert.deepStrictEqual(Object.keys(VOTE_WEIGHTS).sort(), ['unverified', 'verified'])
+    })
+})
+
+describe('backingVelocity (the number both boards sort on)', () => {
+    // The failure this replaces: `content.ts` computed `(votes + comments * 3) / days` on the raw
+    // count, so /legal/methodology published a weight nothing applied. Same raw total, different
+    // makeup, and the weighted row must win or the published rule is still a lie.
+    it('ranks two launches with the same raw total by the tally, not the total', () => {
+        const verified = backingVelocity(
+            { votes: 20, comments: 0, votesBySource: { verified: 20 }, publishedAt: daysAgo(4) },
+            NOW
+        )
+        const unverified = backingVelocity(
+            { votes: 20, comments: 0, votesBySource: { unverified: 20 }, publishedAt: daysAgo(4) },
+            NOW
+        )
+        assert.ok(verified > unverified, `verified ${verified} should beat unverified ${unverified}`)
+        assert.strictEqual(verified, 5)
+        assert.strictEqual(unverified, 1.25)
+    })
+
+    // Negative control: with no breakdown the stored integer is taken at full weight, so a store
+    // that has not written a tally yet still produces a usable board instead of zeros.
+    it('falls back to the stored count when there is no tally', () => {
+        const plain = backingVelocity({ votes: 10, comments: 0, publishedAt: daysAgo(2) }, NOW)
+        assert.strictEqual(plain, 5)
+        assert.strictEqual(
+            plain,
+            backingVelocity({ votes: 10, comments: 0, votesBySource: null, publishedAt: daysAgo(2) }, NOW)
+        )
+    })
+
+    it('still counts discussion at triple weight, per day live', () => {
+        const rate = backingVelocity({ votes: 0, comments: 4, publishedAt: daysAgo(2) }, NOW)
+        assert.strictEqual(rate, (4 * 3) / 2)
+        // A same-day launch divides by one day, never by zero.
+        assert.strictEqual(
+            backingVelocity({ votes: 0, comments: 3, publishedAt: new Date(NOW) }, NOW),
+            9
+        )
+    })
+
+    it('refuses a negative tally rather than ranking it', () => {
+        assert.throws(
+            () => backingVelocity({ votes: 0, comments: 0, votesBySource: { verified: -1 }, publishedAt: daysAgo(1) }, NOW),
+            RangeError
+        )
     })
 })

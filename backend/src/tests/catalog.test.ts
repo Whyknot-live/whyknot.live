@@ -42,6 +42,7 @@ describe('toPublicLaunch', () => {
         assert.ok(launch)
         const keys = Object.keys(launch)
         assert.deepStrictEqual(keys.sort(), [
+            'comments',
             'makerHandle',
             'name',
             'publishedAt',
@@ -50,8 +51,39 @@ describe('toPublicLaunch', () => {
             'tagline',
             'topics',
             'url',
+            'votes',
+            'votesBySource',
         ])
         assert.strictEqual((launch as unknown as Record<string, unknown>).reviewReason, undefined)
+    })
+
+    // The counts are the vote route's own record, so they travel with the launch; the board ranks
+    // on them. A submitter's copy is not a count, and neither is a negative one.
+    it('carries the recorded counts and the per-source tally', () => {
+        const launch = toPublicLaunch({
+            ...approved,
+            votes: 7,
+            comments: 2,
+            votesBySource: { verified: 5, unverified: 2 },
+        })
+        assert.ok(launch)
+        assert.strictEqual(launch.votes, 7)
+        assert.strictEqual(launch.comments, 2)
+        assert.deepStrictEqual(launch.votesBySource, { verified: 5, unverified: 2 })
+    })
+
+    it('reads no count from a row that has none, and drops a source it cannot price', () => {
+        const launch = toPublicLaunch({
+            ...approved,
+            votes: -3,
+            comments: '12',
+            votesBySource: { verified: -1, unverified: 4, anonymous: 9 },
+        })
+        assert.ok(launch)
+        assert.strictEqual(launch.votes, 0)
+        assert.strictEqual(launch.comments, 0)
+        assert.deepStrictEqual(launch.votesBySource, { verified: 0, unverified: 4 })
+        assert.deepStrictEqual(toPublicLaunch({ ...approved })?.votesBySource, null)
     })
 
     // Negative controls: every other review state stays off the public catalog.

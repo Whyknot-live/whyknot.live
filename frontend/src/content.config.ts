@@ -47,6 +47,15 @@ const launchSchema = z.object({
   siteSlug: z.string().optional(),
   url: z.string().url().regex(/^https?:\/\//i, 'url must be http or https').optional(),
   votes: z.number().int().nonnegative(),
+  // The per-source tally the vote route writes. Optional because every curated entry predates it,
+  // and two keys only: `ranking.ts` publishes a weight for exactly these (verified, unverified).
+  votesBySource: z
+    .object({
+      verified: z.number().int().nonnegative(),
+      unverified: z.number().int().nonnegative(),
+    })
+    .partial()
+    .optional(),
   comments: z.number().int().nonnegative(),
   rank: z.number().int().positive(),
   badge: z.enum(['New', 'Screened', 'Verified', "Editor's Pick"]),

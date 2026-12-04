@@ -94,9 +94,33 @@ export function daysLive(publishedAt: Date, now: number): number {
 /**
  * Velocity with decay: the undecayed per-day rate, multiplied by a half-life falloff.
  *
- * `rate` is passed in rather than recomputed so this stays the one place decay is defined (the
- * undecayed number lives in content.ts, and nothing that reads it should change by accident).
+ * `rate` is passed in rather than recomputed so this stays the one place decay is defined, and
+ * nothing that reads it should change by accident.
  */
 export function decayedVelocity(rate: number, publishedAt: Date, now: number): number {
     return rate * Math.pow(0.5, ageInDays(publishedAt, now) / VELOCITY_HALF_LIFE_DAYS)
+}
+
+/**
+ * The undecayed backing rate the boards sort on: weighted votes plus triple-weighted discussion,
+ * per day live.
+ *
+ * This lives here, beside the weights, because the published rule and the sum must be the same
+ * function. It used to live in `content.ts` reading raw `votes`, which meant `/legal/methodology`
+ * told a reader a verified vote counts double an unverified one while no page applied either
+ * number. `content.ts` and `launch-events.ts` now both delegate to this.
+ *
+ * Discussion is weighted three because a reply costs a person more than a click; it is an
+ * editorial multiplier, not a vote, so it is not in `VOTE_WEIGHTS`.
+ */
+export function backingVelocity(
+    launch: {
+        votes: number
+        comments: number
+        votesBySource?: VotesBySource | null
+        publishedAt: Date
+    },
+    now: number
+): number {
+    return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)
 }
