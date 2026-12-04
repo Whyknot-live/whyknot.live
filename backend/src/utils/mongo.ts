@@ -190,6 +190,12 @@ export async function connectMongo(uri: string, dbName: string) {
             { scannedAt: -1 },
             { background: true }
         )
+        // Watches: one row per (site profile, device key), the fence that stops a double click
+        // becoming two watchers (utils/watches.ts).
+        await db.collection('watches').createIndex(
+            { slug: 1, deviceKey: 1 },
+            { unique: true, background: true }
+        )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
         dbLogger.warn('Index creation warning', {

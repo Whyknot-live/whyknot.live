@@ -90,10 +90,12 @@ const lastUpdated = "December 4, 2026";
                   <h4>Preference Storage</h4>
                   <p>
                     Your theme choice and the notice's dismissal are kept in this browser's local
-                    storage, not in a cookie. They never leave your device and need no consent
-                    because nothing is transmitted.
+                    storage, not in a cookie, and are never transmitted. Saving a watch on a site
+                    profile also keeps one random device key, which this browser sends so our server
+                    can count the watch and remember your alert choices. It holds no personal
+                    detail, and clearing your site data removes it.
                   </p>
-                  <p class="cookie-status"><strong>Status:</strong> Local to your browser</p>
+                  <p class="cookie-status"><strong>Status:</strong> Local storage, one key sent to our server</p>
                 </div>
                 
                 <div class="cookie-type">
@@ -110,9 +112,8 @@ const lastUpdated = "December 4, 2026";
             <section id="specific-cookies" class="policy-section">
               <h2>3. Storage We Use</h2>
               <p>
-                We set no cookies. The only values we keep in your browser are two preferences in
-                local storage. They never leave your device, and clearing your site data removes
-                them:
+                We set no cookies. These are the values we keep in your browser's local storage.
+                Clearing your site data removes all of them:
               </p>
               
               <div class="cookie-table-wrapper">
@@ -136,6 +137,12 @@ const lastUpdated = "December 4, 2026";
                       <td><code>whyknot_storage_notice_dismissed</code></td>
                       <td>Local storage</td>
                       <td>Remembers that you dismissed the notice</td>
+                      <td>Until you clear site data</td>
+                    </tr>
+                    <tr>
+                      <td><code>whyknot_device_key</code></td>
+                      <td>Local storage, sent to our server</td>
+                      <td>A random id that counts a saved watch and remembers its alert choices</td>
                       <td>Until you clear site data</td>
                     </tr>
                   </tbody>
