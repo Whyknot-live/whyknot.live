@@ -11,14 +11,19 @@
  *      month's bigger spike without anyone editing the board.
  */
 
-/** What one vote from each kind of source is worth. The methodology page reads these values. */
+/**
+ * What one vote is worth, by whether the voter proved a domain.
+ *
+ * Jay's words, 4 Dec: "makers vote, a verified domain carries full weight", and his re-steer the
+ * same day: "verified full, unverified a quarter". Two tiers, not three - an earlier draft of this
+ * file invented a third tier at 0.1 for anonymous visitors, which was my number and not his. It is
+ * gone; a source he did not name does not get a weight he did not give.
+ */
 export const VOTE_WEIGHTS = {
-    /** A maker whose domain an editor approved. The only identity we can prove. */
-    verifiedMaker: 1,
-    /** A real maker account we cannot tie to a domain. Worth something, not equal. */
-    maker: 0.4,
-    /** Anyone else. Real signal, cheapest to fake, so nearly weightless rather than absent. */
-    anonymous: 0.1,
+    /** A maker whose domain an editor approved. The only identity we can prove, so the full vote. */
+    verified: 1,
+    /** A vote we cannot tie to a domain. Worth a quarter: present, and never equal. */
+    unverified: 0.25,
 } as const
 
 export type VoteSource = keyof typeof VOTE_WEIGHTS
@@ -54,7 +59,7 @@ export function weightedVotes(votes: number, bySource?: VotesBySource | null): n
         if (!Number.isFinite(votes) || votes < 0) {
             throw new RangeError(`weightedVotes: vote count must be a finite number >= 0, got ${votes}`)
         }
-        return votes * VOTE_WEIGHTS.verifiedMaker
+        return votes * VOTE_WEIGHTS.verified
     }
 
     let total = 0

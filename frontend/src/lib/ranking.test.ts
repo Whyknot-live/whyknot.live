@@ -15,18 +15,18 @@ const daysAgo = (n: number) => new Date(NOW - n * DAY)
 
 describe('weightedVotes', () => {
     it('treats a record with no breakdown as full weight per vote', () => {
-        assert.strictEqual(weightedVotes(12), 12 * VOTE_WEIGHTS.verifiedMaker)
+        assert.strictEqual(weightedVotes(12), 12 * VOTE_WEIGHTS.verified)
         assert.strictEqual(weightedVotes(0), 0)
     })
 
     it('sums a mixed set by weight', () => {
-        const total = weightedVotes(0, { verifiedMaker: 10, maker: 5, anonymous: 20 })
-        assert.strictEqual(total, 10 * 1 + 5 * 0.4 + 20 * 0.1)
+        const total = weightedVotes(0, { verified: 10, unverified: 20 })
+        assert.strictEqual(total, 10 * 1 + 20 * 0.25)
     })
 
     it('refuses a negative count instead of counting it as zero', () => {
         assert.throws(() => weightedVotes(-1), RangeError)
-        assert.throws(() => weightedVotes(0, { maker: -3 }), RangeError)
+        assert.throws(() => weightedVotes(0, { unverified: -3 }), RangeError)
     })
 
     it('refuses a source it does not know', () => {
@@ -34,7 +34,7 @@ describe('weightedVotes', () => {
     })
 
     it('skips an undefined source rather than treating it as zero-weighted votes', () => {
-        assert.strictEqual(weightedVotes(0, { maker: 5, anonymous: undefined }), 5 * 0.4)
+        assert.strictEqual(weightedVotes(0, { unverified: 5, verified: undefined }), 5 * 0.25)
     })
 })
 
@@ -107,8 +107,13 @@ describe('the published weights', () => {
         }
     })
 
-    it('ranks a verified maker above a plain maker above an anonymous vote', () => {
-        assert.ok(VOTE_WEIGHTS.verifiedMaker > VOTE_WEIGHTS.maker)
-        assert.ok(VOTE_WEIGHTS.maker > VOTE_WEIGHTS.anonymous)
+    it('gives a verified domain the full vote and an unverified one a quarter', () => {
+        assert.strictEqual(VOTE_WEIGHTS.verified, 1)
+        assert.strictEqual(VOTE_WEIGHTS.unverified, 0.25)
+        assert.ok(VOTE_WEIGHTS.verified > VOTE_WEIGHTS.unverified)
+    })
+
+    it('has exactly the two tiers Jay named, so no invented third weight can creep back in', () => {
+        assert.deepStrictEqual(Object.keys(VOTE_WEIGHTS).sort(), ['unverified', 'verified'])
     })
 })
