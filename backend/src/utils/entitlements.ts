@@ -63,6 +63,10 @@ function isTier(value: unknown): value is Tier {
  * A legacy document stores its paid tier in the top-level `tier`; a newer one keeps one state per
  * `tiers.<tier>`. Both must take part in the comparison, or a legacy Team holder who later buys
  * Verified reads back as Verified and loses the higher tier.
+ *
+ * Where a document carries both homes for the same tier, the per-tier record is newer and wins
+ * outright — including when it says refunded or cancelled. Otherwise a flat `status: 'active'` left
+ * behind by the old writer would outrank a refund forever and the buyer would keep a paid tier.
  */
 export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | null {
     if (!doc) return null
@@ -76,7 +80,8 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
         }
     }
     for (const tier of ['verified', 'pro', 'team'] as const) consider(tier, doc.tiers?.[tier])
-    consider(doc.tier, { status: doc.status, updatedAt: doc.updatedAt })
+    const legacyOwnState = isTier(doc.tier) ? doc.tiers?.[doc.tier] : undefined
+    consider(doc.tier, legacyOwnState ?? { status: doc.status, updatedAt: doc.updatedAt })
     if (bestTier !== null) {
         return {
             ...doc,
@@ -86,8 +91,10 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
         }
     }
     // No active state anywhere. A legacy row that never recorded a status is still readable, but a
-    // row whose status says refunded or cancelled is not a paid tier and must not read as one.
+    // row whose status says refunded or cancelled is not a paid tier and must not read as one — and
+    // a per-tier record that already says so settles its own tier whatever the flat field claims.
     if (!isTier(doc.tier)) return null
+    if (legacyOwnState?.status !== undefined) return null
     return doc.status === undefined || doc.status === 'active' ? doc : null
 }
 
