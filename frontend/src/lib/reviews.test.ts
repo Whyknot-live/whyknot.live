@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import {
     MAX_BODY,
     MIN_BODY,
+    averageLabel,
     readReviews,
     reviewFormProblem,
     reviewsUrl,
