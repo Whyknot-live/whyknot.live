@@ -1,0 +1,140 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+---
+<Layout title="Stats | WhyKnot" description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims." constrainContent>
+    <article class="section">
+        <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
+            description="Four figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
+
+        <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
+
+        <div class="stats-grid" id="stats-grid" hidden>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="launches">—</span>
+                <span class="stat-label">Launches live</span>
+                <span class="stat-note">Approved and published on the board.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="sites">—</span>
+                <span class="stat-label">Sites in the library</span>
+                <span class="stat-note">Screened and listed in the directory.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="votes">—</span>
+                <span class="stat-label">Maker votes cast</span>
+                <span class="stat-note">One vote per maker per launch.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="claims">—</span>
+                <span class="stat-label">Verified claims</span>
+                <span class="stat-note">Domains whose owner proved control.</span>
+            </div>
+        </div>
+
+        <p id="stats-empty" class="method-note" hidden>
+            Every figure here is zero because the library is still being filled. These are real
+            counts of an empty directory, not a loading failure.
+        </p>
+
+        <p id="stats-error" class="method-note" hidden>
+            The numbers could not be read just now, so this page will not show an old or partial
+            figure. Try again shortly.
+        </p>
+
+        <p class="method-note">
+            A verified claim records that someone proved control of a domain. It is not an
+            endorsement. Votes are weighted by the voter's own verification state; see
+            <a href="/about">how ranking works</a>.
+        </p>
+        <noscript><p>The numbers are read from our API in your browser. JavaScript is needed to show them.</p></noscript>
+    </article>
+</Layout>
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { formatCount, readAtLabel } from '../lib/stats-format';
+
+    const grid = document.getElementById('stats-grid');
+    const readAt = document.getElementById('stats-readat');
+    const empty = document.getElementById('stats-empty');
+    const error = document.getElementById('stats-error');
+
+    type Stats = { launches: number; sites: number; votes: number; claims: number };
+    type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
+
+    async function loadStats() {
+        try {
+            const response = await fetch(`${getApiBaseUrl()}/stats`, {
+                cache: 'no-store', signal: AbortSignal.timeout(10000),
+            });
+            const body = (await response.json()) as Payload;
+            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+
+            const stats = body.stats;
+            for (const key of ['launches', 'sites', 'votes', 'claims'] as const) {
+                const cell = document.querySelector(`[data-stat="${key}"]`);
+                if (cell) cell.textContent = formatCount(stats[key]);
+            }
+
+            if (grid instanceof HTMLElement) grid.hidden = false;
+            const allZero = stats.launches === 0 && stats.sites === 0 && stats.votes === 0 && stats.claims === 0;
+            if (empty instanceof HTMLElement) empty.hidden = !allZero;
+
+            if (readAt) readAt.textContent = readAtLabel(body.readAt);
+        } catch {
+            // Never fall back to zeros: zero is a real reading and would be a false statement here.
+            if (readAt) readAt.textContent = '';
+            if (error instanceof HTMLElement) error.hidden = false;
+        }
+    }
+
+    loadStats();
+</script>
+
+<style>
+    /* Four figures: a 2x2 on a phone, one row on a desktop. Every value is a token, so light and
+       dark come from the same block and no colour is invented here. */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        margin-block: var(--space-4);
+    }
+
+    @media (min-width: 720px) {
+        .stats-grid {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    .stat-cell {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+    }
+
+    /* Numbers are mono, and they are the one loud thing on the page (taste core rule 7). */
+    .stat-value {
+        font-family: var(--font-mono);
+        font-size: var(--text-2xl);
+        font-weight: 600;
+        line-height: 1;
+        color: var(--color-text);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .stat-label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--color-text);
+    }
+
+    .stat-note {
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+    }
+</style>

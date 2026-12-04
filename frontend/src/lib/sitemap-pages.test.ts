@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readdirSync, readFileSync } from 'node:fs'
 import { STATIC_PAGES, buildSitemapPages, type SitemapInput } from './sitemap-pages'
 
 const today = '2026-12-03'
@@ -97,5 +98,49 @@ describe('buildSitemapPages', () => {
         }
         assert.ok(list.includes('/launches/winners/2026-W49'), 'the launch week page is listed')
         assert.strictEqual(new Set(list).size, list.length, 'no URL is listed twice')
+    })
+})
+
+describe('the sitemap names every indexable page the build produces', () => {
+    // The promise at the top of sitemap-pages.ts, made checkable: a new top-level page cannot
+    // ship without a line, and a page deliberately kept out of search cannot be listed by mistake.
+    const pagesDir = new URL('../pages/', import.meta.url)
+
+    function topLevelPages(): string[] {
+        return readdirSync(pagesDir)
+            .filter((name) => name.endsWith('.astro'))
+            .sort()
+    }
+
+    function isNoindex(name: string): boolean {
+        return readFileSync(new URL(name, pagesDir), 'utf8').includes('noindex')
+    }
+
+    // A 404 is never invited into search, and /sitemap is only a redirect to /sitemap.xml.
+    const neverListed = new Set(['404.astro', 'sitemap.astro'])
+
+    it('gives every indexable top-level page a line', () => {
+        const listed = new Set(STATIC_PAGES.map((page) => page.url))
+        for (const name of topLevelPages()) {
+            if (neverListed.has(name) || isNoindex(name)) continue
+            const url = name === 'index.astro' ? '/' : `/${name.replace(/\.astro$/, '')}`
+            assert.ok(listed.has(url), `${name} builds ${url} but the sitemap has no line for it`)
+        }
+    })
+
+    it('does not list a page that is kept out of search', () => {
+        const listed = new Set(STATIC_PAGES.map((page) => page.url))
+        for (const name of topLevelPages()) {
+            if (!isNoindex(name)) continue
+            const url = `/${name.replace(/\.astro$/, '')}`
+            assert.strictEqual(listed.has(url), false, `${name} is noindex but the sitemap lists ${url}`)
+        }
+        for (const name of neverListed) {
+            assert.strictEqual(listed.has(`/${name.replace(/\.astro$/, '')}`), false)
+        }
+    })
+
+    it('lists /stats, the page this change adds', () => {
+        assert.ok(STATIC_PAGES.some((page) => page.url === '/stats'))
     })
 })
