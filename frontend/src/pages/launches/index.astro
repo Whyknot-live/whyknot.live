@@ -7,7 +7,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { getFlatLaunches, launchDayBounds, launchVelocity, liveOnly } from '../../lib/content';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
@@ -15,7 +15,12 @@ const description = 'What makers launched today: new tools and sites, backed by 
 // Scheduled entries never appear on the day boards (they belong on /launches/upcoming).
 const launches = liveOnly(await getFlatLaunches());
 const { today } = launchDayBounds(launches);
-const board = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
+const todays = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
+// The note under the board has said "ordered by backing velocity" since the page was written, and
+// the page never ordered anything: it rendered the store's own order. Either the sentence goes or
+// the sort arrives; the sort is the one a reader wants on a board called today's launches.
+const now = todays.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0) || Date.now();
+const board = [...todays].sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));
 ---
 
 <Layout title={title} description={description} constrainContent>
