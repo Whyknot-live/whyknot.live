@@ -104,6 +104,13 @@ describe('normalizePagePath', () => {
         assert.strictEqual(normalizePagePath('/#top'), '/')
     })
 
+    it('drops a query and a fragment rather than refusing the page under them', () => {
+        // A real URL carries these; the page is still the page, so it counts once.
+        assert.strictEqual(normalizePagePath('/launches/acme?utm_source=x#top'), '/launches/acme')
+        assert.strictEqual(normalizePagePath('/a?x=</script>'), '/a')
+        assert.strictEqual(normalizePagePath('/?q=1'), '/')
+    })
+
     it('refuses anything that is not a page path, storing nothing', () => {
         for (const bad of [
             'javascript:alert(1)',
@@ -111,7 +118,7 @@ describe('normalizePagePath', () => {
             'https://evil.example.com/',
             'sites',
             '/a b',
-            '/a?x=</script>',
+            '/%2e%2e',
             '/'.padEnd(PAGE_VIEW_MAX_PATH_LENGTH + 1, 'a'),
             '',
             null,
@@ -160,7 +167,7 @@ describe('POST /views', () => {
         const { db, rows } = fakeDb()
         const router = createViewsRouter({ db: async () => db })
 
-        for (const path of ['//evil', 'javascript:alert(1)', '/a?b=c', 'https://x/']) {
+        for (const path of ['//evil', 'javascript:alert(1)', '/a b', 'https://x/', '/%2e%2e']) {
             const response = await post(router, { path })
             assert.strictEqual(response.status, 400, `expected 400 for ${path}`)
         }

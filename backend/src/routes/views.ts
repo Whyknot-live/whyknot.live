@@ -51,8 +51,8 @@ export interface ViewsDeps {
     db: () => Promise<ViewsDb>
 }
 
-/** The most day rows one total will read. ~3 years of daily rows for a single page. */
-export const VIEW_SUM_MAX_DAYS = 1000
+/** The most day rows one total will read: 1,200 days, over three years of daily rows. */
+export const VIEW_SUM_MAX_DAYS = 1200
 
 export function createViewsRouter(deps: ViewsDeps): Hono {
     const router = new Hono()
