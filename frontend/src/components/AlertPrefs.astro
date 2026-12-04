@@ -100,7 +100,7 @@ const heading = name ? `${title} for ${name}` : title;
         return alerts;
     }
 
-    function paint(root: HTMLElement, switches: HTMLButtonElement[], state: WatchState): void {
+    function paint(switches: HTMLButtonElement[], state: WatchState): void {
         const byKey = new Map<string, boolean>();
         for (const option of ALERT_OPTIONS) byKey.set(option.key, state.alerts[option.key]);
         for (const toggle of switches) {
@@ -108,8 +108,6 @@ const heading = name ? `${title} for ${name}` : title;
             toggle.setAttribute('aria-checked', byKey.get(key) ? 'true' : 'false');
             toggle.disabled = !state.watching;
         }
-        root.dataset.watching = state.watching ? '1' : '0';
-        root.classList.toggle('is-disabled', !state.watching);
     }
 
     function say(note: HTMLElement | null, message: string): void {
@@ -145,7 +143,7 @@ const heading = name ? `${title} for ${name}` : title;
             return;
         }
         last = read.state;
-        paint(root, card.switches, last);
+        paint(card.switches, last);
         say(
             card.note,
             last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
@@ -159,7 +157,7 @@ const heading = name ? `${title} for ${name}` : title;
             const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
             if (!detail || detail.slug !== slug) return;
             last = detail.state;
-            paint(root, card.switches, last);
+            paint(card.switches, last);
             say(
                 card.note,
                 last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
@@ -170,7 +168,7 @@ const heading = name ? `${title} for ${name}` : title;
             const detail = (event as CustomEvent<{ id: string; checked: boolean }>).detail;
             if (!detail) return;
             if (!last.watching) {
-                paint(root, card.switches, last);
+                paint(card.switches, last);
                 say(card.note, 'Turn on Watch to save an alert choice.');
                 return;
             }
@@ -190,7 +188,7 @@ const heading = name ? `${title} for ${name}` : title;
             if (result.kind !== 'ok') {
                 // Put the switches back where the server last had them, so a failed save never
                 // leaves the page claiming a choice that was not stored.
-                paint(root, card.switches, last);
+                paint(card.switches, last);
                 say(
                     card.note,
                     result.kind === 'unavailable'
@@ -203,7 +201,7 @@ const heading = name ? `${title} for ${name}` : title;
             }
 
             last = result.state;
-            paint(root, card.switches, last);
+            paint(card.switches, last);
             say(card.note, 'Saved with your watch.');
         });
     }
