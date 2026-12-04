@@ -44,7 +44,8 @@ No migration script: the collection and its indexes are created on the existing 
   **413**; store failure → **503** so the Worker throws and Cloudflare retries. Idempotent: a
   retry answers `duplicate: true` and stores nothing. No body is ever logged.
 - `GET /api/mail?page=&limit=&q=` — admin token, newest first, `limit` capped at 50 (default 20),
-  `q` searches subject and body text with an escaped regex. The projection and `listRow` are
+  `q` searches subject, sender name and address, snippet and body text with an escaped,
+  length-bounded regex (see `mail-panel-plan.md`). The projection and `listRow` are
   whitelists: a list row carries a 160-character snippet and **never** `text`, `html` or `headers`.
 - `GET /api/mail/:id` — admin token, one message with its full body and headers.
 
