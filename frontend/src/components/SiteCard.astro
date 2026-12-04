@@ -49,7 +49,7 @@ const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().s
             </div>
         )}
         <div class="card-foot">
-            <ScoreRing score={site.score} label="WhyKnot score" size="sm" />
+            <ScoreRing score={site.score} size="sm" />
             <span class="perf-note">Perf <strong>{site.performance}</strong> · {date}</span>
         </div>
     </a>
