@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import {
     VELOCITY_HALF_LIFE_DAYS,
     VOTE_WEIGHTS,
+    ageInDays,
     daysLive,
     decayedVelocity,
     weightedVotes,
@@ -45,6 +46,13 @@ describe('daysLive', () => {
 
     it('counts real days once they exist', () => {
         assert.strictEqual(daysLive(daysAgo(7), NOW), 7)
+    })
+})
+
+describe('ageInDays', () => {
+    it('is zero for a launch published now and never negative for a future stamp', () => {
+        assert.strictEqual(ageInDays(daysAgo(0), NOW), 0)
+        assert.strictEqual(ageInDays(new Date(NOW + DAY), NOW), 0)
     })
 })
 
