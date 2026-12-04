@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 9, 2024";
+const lastUpdated = "December 4, 2026";
 ---
 
 <Layout 
@@ -35,7 +35,7 @@ const lastUpdated = "December 9, 2024";
             <ul class="toc-list">
               <li><a href="#what-are-cookies">What Are Cookies</a></li>
               <li><a href="#types-of-cookies">Types of Cookies We Use</a></li>
-              <li><a href="#specific-cookies">Specific Cookies We Use</a></li>
+              <li><a href="#specific-cookies">Storage We Use</a></li>
               <li><a href="#third-party-cookies">Third-Party Cookies</a></li>
               <li><a href="#managing-cookies">Managing Cookies</a></li>
               <li><a href="#contact-us">Contact Us</a></li>
@@ -78,106 +78,83 @@ const lastUpdated = "December 9, 2024";
                 <div class="cookie-type">
                   <h4>Analytics Cookies</h4>
                   <p>
-                    These cookies help us understand how visitors interact with our website by 
-                    collecting and reporting information anonymously. This helps us improve 
-                    website performance and user experience.
+                    We set no analytics cookies and run no third-party analytics. Page views are
+                    counted on our own server as an aggregate total — no cookie, no visitor
+                    identifier, and nothing sent to anyone else. There is no analytics category to
+                    accept or reject.
                   </p>
-                  <p class="cookie-status"><strong>Status:</strong> Requires Consent</p>
+                  <p class="cookie-status"><strong>Status:</strong> Not used</p>
                 </div>
                 
                 <div class="cookie-type">
-                  <h4>Preference Cookies</h4>
+                  <h4>Preference Storage</h4>
                   <p>
-                    These cookies remember your preferences and settings to provide a more 
-                    personalized experience, such as remembering your theme preference 
-                    (light/dark mode) or language settings.
+                    Your theme choice and the notice's dismissal are kept in this browser's local
+                    storage, not in a cookie. They never leave your device and need no consent
+                    because nothing is transmitted.
                   </p>
-                  <p class="cookie-status"><strong>Status:</strong> Requires Consent</p>
+                  <p class="cookie-status"><strong>Status:</strong> Local to your browser</p>
                 </div>
                 
                 <div class="cookie-type">
                   <h4>Marketing Cookies</h4>
                   <p>
-                    These cookies track your browsing habits to show you relevant advertisements 
-                    and measure the effectiveness of our marketing campaigns. They may be set 
-                    through our site by our advertising partners.
+                    We run no advertising and set no marketing cookies. This site has no advertising
+                    partners, and no cookie of ours is used to follow you to another website.
                   </p>
-                  <p class="cookie-status"><strong>Status:</strong> Requires Consent</p>
+                  <p class="cookie-status"><strong>Status:</strong> Not used</p>
                 </div>
               </div>
             </section>
 
             <section id="specific-cookies" class="policy-section">
-              <h2>3. Specific Cookies We Use</h2>
+              <h2>3. Storage We Use</h2>
               <p>
-                Below is a detailed list of the cookies we use on our website:
+                We set no cookies. The only values we keep in your browser are two preferences in
+                local storage. They never leave your device, and clearing your site data removes
+                them:
               </p>
               
               <div class="cookie-table-wrapper">
                 <table class="cookie-table">
                   <thead>
                     <tr>
-                      <th>Cookie Name</th>
-                      <th>Type</th>
+                      <th>Key</th>
+                      <th>Where</th>
                       <th>Purpose</th>
                       <th>Duration</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td><code>whyknot_cookie_consent</code></td>
-                      <td>Essential</td>
-                      <td>Stores your cookie consent preferences</td>
-                      <td>1 year</td>
-                    </tr>
-                    <tr>
                       <td><code>theme</code></td>
-                      <td>Preference</td>
-                      <td>Stores your theme preference (light/dark mode)</td>
-                      <td>1 year</td>
+                      <td>Local storage</td>
+                      <td>Remembers the light or dark theme you chose</td>
+                      <td>Until you clear site data</td>
                     </tr>
                     <tr>
-                      <td><code>_ga</code></td>
-                      <td>Analytics</td>
-                      <td>Google Analytics - Distinguishes unique users</td>
-                      <td>2 years</td>
-                    </tr>
-                    <tr>
-                      <td><code>_ga_*</code></td>
-                      <td>Analytics</td>
-                      <td>Google Analytics - Maintains session state</td>
-                      <td>2 years</td>
+                      <td><code>whyknot_storage_notice_dismissed</code></td>
+                      <td>Local storage</td>
+                      <td>Remembers that you dismissed the notice</td>
+                      <td>Until you clear site data</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+
+              <p>
+                Page views are counted by our own server, not by your browser: no key, cookie or
+                identifier is written, and no third party is involved.
+              </p>
             </section>
 
             <section id="third-party-cookies" class="policy-section">
               <h2>4. Third-Party Cookies</h2>
               <p>
-                In addition to our own cookies, we may also use various third-party cookies to 
-                report usage statistics of the website and deliver advertisements on and through 
-                the website:
+                We use no third-party cookies. There is no analytics script, no advertising network
+                and no social embed on this site that sets one. A link you follow to another website
+                is governed by that website's own policy, not this one.
               </p>
-              <ul>
-                <li>
-                  <strong>Google Analytics:</strong> We use Google Analytics to analyze how 
-                  visitors use our website. Google Analytics uses cookies to collect standard 
-                  internet log information and visitor behavior in an anonymous form. 
-                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
-                    Learn about Google's privacy policy
-                  </a>
-                </li>
-                <li>
-                  <strong>Google AdSense:</strong> We may display advertisements through Google 
-                  AdSense, which uses cookies to serve ads based on your prior visits to our 
-                  website or other websites.
-                  <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">
-                    Learn how Google uses data
-                  </a>
-                </li>
-              </ul>
             </section>
 
             <section id="managing-cookies" class="policy-section">
@@ -187,40 +164,32 @@ const lastUpdated = "December 9, 2024";
                 your cookie preferences in the following ways:
               </p>
               
-              <h3>Cookie Consent Banner</h3>
+              <h3>Our Notice</h3>
               <p>
-                When you first visit our website, you will see a cookie consent banner that allows 
-                you to accept or reject non-essential cookies. You can change your preferences at 
-                any time by clicking the button below:
+                Our notice says the same thing this policy does: there are no analytics or
+                advertising cookies to accept or reject. It only tells you that theme and notice
+                choices stay in this browser, and you can dismiss it. The button below resets those
+                local choices at any time:
               </p>
               <button 
                 type="button" 
                 class="btn btn-primary"
                 data-modal-open="cookie-settings"
               >
-                Manage Cookie Settings
+                Manage Storage Settings
               </button>
               
               <h3>Browser Settings</h3>
               <p>
-                Most web browsers allow you to control cookies through their settings preferences. 
-                However, if you limit the ability of websites to set cookies, you may worsen your 
-                overall user experience and some features may not function properly.
+                Most web browsers allow you to control cookies and site data through their settings. 
+                Clearing this site's data removes the two preferences above; nothing else about you 
+                is stored here to clear.
               </p>
               
               <h3>Opt-Out Links</h3>
-              <ul>
-                <li>
-                  <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">
-                    Google Analytics Opt-out Browser Add-on
-                  </a>
-                </li>
-                <li>
-                  <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">
-                    Google Ads Settings
-                  </a>
-                </li>
-              </ul>
+              <p>
+                Because we set no analytics or advertising cookies, there is nothing to opt out of.
+              </p>
             </section>
 
             <section id="contact-us" class="policy-section">
