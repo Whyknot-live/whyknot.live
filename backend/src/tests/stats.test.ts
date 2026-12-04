@@ -120,21 +120,27 @@ describe('the numbers on /stats are counts, not constants', () => {
     })
 
     it('reads the four public collections and nothing else', () => {
-        // Matched by the constant each call passes, so a rename in one file cannot smuggle a
-        // fifth read in without this failing.
+        // Matched by the constant each call passes, then resolved through the same constant the
+        // route uses, so the comparison is between collection names and an unknown constant is
+        // reported by its own name rather than quietly ignored.
+        const values: Record<string, string> = {
+            SUBMISSIONS_COLLECTION: SUBMISSIONS,
+            SITE_SCANS_COLLECTION,
+            LAUNCH_VOTES_COLLECTION,
+            CLAIMS_COLLECTION,
+        }
         const names = [...source.matchAll(/collection\(\s*([A-Z_]+|'[a-z_]+')\s*\)/g)].map((m) =>
             m[1].replace(/'/g, '')
         )
-        const resolved = [...new Set(names)].map((name) =>
-            name === 'SUBMISSIONS_COLLECTION' ? SUBMISSIONS : name
-        )
+        const resolved = [...new Set(names)].map((name) => values[name] ?? name)
         assert.deepStrictEqual(
             resolved.sort(),
             [SUBMISSIONS, SITE_SCANS_COLLECTION, LAUNCH_VOTES_COLLECTION, CLAIMS_COLLECTION].sort()
         )
-        // Nothing personal and nothing gated. Checked on the collection names rather than the
-        // whole file, so the comment that explains WHY these are excluded does not trip it.
-        for (const name of names) {
+        // Nothing personal and nothing gated. Checked on the resolved collection names rather
+        // than the whole file, so the comment that explains WHY these are excluded does not trip
+        // it and a constant cannot hide a forbidden collection behind a short alias.
+        for (const name of resolved) {
             for (const forbidden of ['waitlist', 'payment', 'subscription', 'newsletter', 'mail_']) {
                 assert.ok(!name.includes(forbidden), `stats reads ${name}`)
             }
