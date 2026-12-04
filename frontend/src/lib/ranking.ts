@@ -71,10 +71,19 @@ export function weightedVotes(votes: number, bySource?: VotesBySource | null): n
     return total
 }
 
+/**
+ * Real age in days, never negative.
+ *
+ * Decay uses this, not `daysLive`: a launch published this morning has no age to decay, and giving
+ * it a one-day floor would quietly shave ~5% off a brand-new launch's velocity.
+ */
+export function ageInDays(publishedAt: Date, now: number): number {
+    return Math.max(0, (now - publishedAt.valueOf()) / DAY_MS)
+}
+
 /** Days a launch has been live, never less than one, so a same-day launch cannot divide by zero. */
 export function daysLive(publishedAt: Date, now: number): number {
-    const elapsed = now - publishedAt.valueOf()
-    return Math.max(1, elapsed / DAY_MS)
+    return Math.max(1, ageInDays(publishedAt, now))
 }
 
 /**
@@ -84,6 +93,5 @@ export function daysLive(publishedAt: Date, now: number): number {
  * undecayed number lives in content.ts, and nothing that reads it should change by accident).
  */
 export function decayedVelocity(rate: number, publishedAt: Date, now: number): number {
-    const days = daysLive(publishedAt, now)
-    return rate * Math.pow(0.5, days / VELOCITY_HALF_LIFE_DAYS)
+    return rate * Math.pow(0.5, ageInDays(publishedAt, now) / VELOCITY_HALF_LIFE_DAYS)
 }
