@@ -6,6 +6,8 @@
  * coverage — frontend has no test runner).
  */
 
+import { backingVelocity, type VotesBySource } from './ranking';
+
 export type DateLike = Date | string | number;
 
 export interface UpcomingInput {
@@ -18,6 +20,7 @@ export interface ScoredLaunchInput {
     publishedAt: DateLike;
     votes: number;
     comments: number;
+    votesBySource?: VotesBySource | null;
 }
 
 export interface ReplyableComment {
@@ -128,14 +131,22 @@ export function weekKey(date: DateLike): string {
     return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Backing velocity: votes plus triple-weighted discussion, per day live.
- *  Mirrors `launchVelocity` in lib/content.ts without the Astro dependency. */
+/** Backing velocity: weighted votes plus triple-weighted discussion, per day live.
+ *  The weights and the formula live in `lib/ranking.ts`; this only coerces the clock, so a
+ *  winner here cannot disagree with the board it is drawn from. */
 export function launchEventVelocity(
-    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments'>,
+    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments' | 'votesBySource'>,
     now: DateLike,
 ): number {
-    const days = Math.max(1, (toTime(now) - toTime(launch.publishedAt)) / DAY_MS);
-    return (launch.votes + launch.comments * 3) / days;
+    return backingVelocity(
+        {
+            votes: launch.votes,
+            comments: launch.comments,
+            votesBySource: launch.votesBySource ?? null,
+            publishedAt: new Date(toTime(launch.publishedAt)),
+        },
+        toTime(now),
+    );
 }
 
 /** Top-1 launch per ISO week by backing velocity. When `now` is omitted the

@@ -11,12 +11,15 @@
  * - an API row with the same slug as a static entry replaces it in place (the store is the newer
  *   truth), and never appears twice;
  * - an API-only row is appended after the static list, so the curated order is untouched;
- * - numbers are only ever the real ones. A stored launch has no votes and no comments yet, so it
- *   reads 0, which is true, and `badge` is 'New', which claims recency and nothing else.
+ * - numbers are only ever the real ones. A stored launch's `votes` and `comments` are the counts the
+ *   vote route recorded, and 0 when the store has none; `badge` is 'New', which claims recency and
+ *   nothing else.
  *
  * Nothing here imports `astro:content` or makes a request: the caller supplies the static list and
  * the rows, so the rules can be tested on a machine that cannot build the site.
  */
+
+import type { VotesBySource } from './ranking'
 
 /** One row as `GET /api/launches` returns it, before validation. */
 export interface ApiLaunchRow {
@@ -29,6 +32,9 @@ export interface ApiLaunchRow {
     slotDate?: unknown
     publishedAt?: unknown
     status?: unknown
+    votes?: unknown
+    comments?: unknown
+    votesBySource?: unknown
 }
 
 /** A validated API row. */
@@ -41,6 +47,9 @@ export interface PublicLaunch {
     makerHandle: string | null
     slotDate: string | null
     publishedAt: string | null
+    votes: number
+    comments: number
+    votesBySource: VotesBySource | null
 }
 
 /** The shape the launch pages already read. Kept structural so this file does not import Astro. */
@@ -53,6 +62,7 @@ export interface LaunchLike {
     url?: string
     votes: number
     comments: number
+    votesBySource?: VotesBySource | null
     rank: number
     badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick"
     verified: boolean
@@ -71,6 +81,36 @@ function isoDay(value: unknown): string | null {
     if (!asText) return null
     // Store slot days as YYYY-MM-DD; refuse anything else rather than guess a timezone.
     return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null
+}
+
+/**
+ * A stored count, or 0.
+ *
+ * A row that says `-3` or `"12"` is not a count we can render, so it reads 0 rather than NaN or a
+ * string on a card. 0 is also the honest answer for a launch nobody has voted on.
+ */
+function count(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
+}
+
+/**
+ * The per-source tally, or null when the row carries none.
+ *
+ * Only the two sources `VOTE_WEIGHTS` publishes a number for are copied: a third key would name a
+ * kind of vote the methodology page does not describe, and `weightedVotes` refuses it at render
+ * time, so it is dropped here instead of breaking a page.
+ */
+function voteTally(value: unknown): VotesBySource | null {
+    if (!value || typeof value !== 'object') return null
+    const raw = value as Record<string, unknown>
+    const out: VotesBySource = {}
+    let seen = false
+    for (const source of ['verified', 'unverified'] as const) {
+        if (raw[source] === undefined) continue
+        out[source] = count(raw[source])
+        seen = true
+    }
+    return seen ? out : null
 }
 
 /**
@@ -103,6 +143,9 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
             const parsed = new Date(asText)
             return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString()
         })(),
+        votes: count(row.votes),
+        comments: count(row.comments),
+        votesBySource: voteTally(row.votesBySource),
     }
 }
 
@@ -110,8 +153,9 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
  * A validated launch as a board entry.
  *
  * `badge` is 'New' because that is the only badge that claims nothing about an audit: the store
- * records an approval, not a screening score. `votes` and `comments` are 0 because the store holds
- * no events for this launch yet (feature 05), and 0 is the true count, not a placeholder.
+ * records an approval, not a screening score. `votes`, `comments` and the per-source tally are the
+ * store's own counts, carried exactly as served and 0 when the store has none - the vote route is
+ * now the only writer, so there is nothing to invent.
  */
 export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date): LaunchLike {
     const day = launch.slotDate
@@ -128,8 +172,9 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
         maker: launch.makerHandle ?? 'Independent maker',
         makerHandle: launch.makerHandle ?? undefined,
         url: launch.url || undefined,
-        votes: 0,
-        comments: 0,
+        votes: launch.votes,
+        comments: launch.comments,
+        votesBySource: launch.votesBySource,
         rank,
         badge: 'New',
         verified: false,
@@ -166,11 +211,18 @@ export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: u
         const replacement = bySlug.get(entry.slug)
         if (!replacement) return entry
         bySlug.delete(entry.slug)
-        // Keep the curated placement (rank, badge, votes, story); take the store's public wording.
+        // Keep the curated placement (rank, badge, story); take the store's public wording.
+        //
+        // The counts are the exception: a vote is only real if the store recorded it, so the
+        // store's numbers replace a curated seed rather than adding to it - two numbers added
+        // would count votes nobody cast.
         return {
             ...entry,
             name: replacement.name,
             tagline: replacement.tagline,
+            votes: replacement.votes,
+            comments: replacement.comments,
+            votesBySource: replacement.votesBySource,
             ...(replacement.url ? { url: replacement.url } : {}),
             ...(replacement.makerHandle ? { makerHandle: replacement.makerHandle } : {}),
         }
