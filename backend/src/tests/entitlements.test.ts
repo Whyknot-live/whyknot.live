@@ -76,31 +76,22 @@ describe('entitlement grants never lower a paid tier', () => {
         assert.strictEqual(selectEntitlement(store.doc)?.tier, 'team')
     })
 
-    it('keeps the higher tier when two first purchases race', async () => {
-        class RacingEntitlements extends MemoryEntitlements {
-            private reads = 0
-            private releaseReads!: () => void
-            private readonly bothReads = new Promise<void>((resolve) => {
-                this.releaseReads = resolve
-            })
-
-            override async findOne(): Promise<EntitlementDoc | null> {
-                this.reads += 1
-                if (this.reads === 2) this.releaseReads()
-                await this.bothReads
-                return this.doc
-            }
+    it('composes two first purchases applied to one empty row, whichever order they land in', async () => {
+        for (const order of ['pro-first', 'verified-first'] as const) {
+            const store = new MemoryEntitlements()
+            const pro = { email: 'buyer@example.com', tier: 'pro' as const, razorpaySubscriptionId: 'sub_pro' }
+            const verified = { email: 'buyer@example.com', tier: 'verified' as const, razorpayPaymentId: 'pay_verified' }
+            const grants = order === 'pro-first' ? [pro, verified] : [verified, pro]
+            await applyEntitlementGrant(store, grants[0])
+            await applyEntitlementGrant(store, grants[1])
+            assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro', `${order}: the higher paid tier survives`)
+            assert.strictEqual(store.doc?.tiers?.verified?.razorpayPaymentId, 'pay_verified', `${order}: the badge is still recorded`)
         }
-
-        const store = new RacingEntitlements()
-        await Promise.all([
-            applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'pro', razorpaySubscriptionId: 'sub_pro' }),
-            applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'verified', razorpayPaymentId: 'pay_verified' }),
-        ])
-        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'pro', 'the concurrent lower-tier write must not replace pro')
-        assert.strictEqual(store.doc?.tiers?.verified?.razorpayPaymentId, 'pay_verified', 'the verified purchase is still recorded')
     })
 
+    // This is the real concurrent-first-purchase shape: the loser of the unique-email insert gets
+    // 11000 and must land on the winner's row instead of inserting a second document. A barrier
+    // across `findOne` would not test this — the grant no longer reads the row before writing.
     it('retries an upsert collision so neither first purchase is dropped', async () => {
         class CollidingEntitlements extends MemoryEntitlements {
             private collided = false
@@ -174,6 +165,52 @@ describe('selectEntitlement reads the legacy top-level tier', () => {
             tiers: { pro: { status: 'inactive' } },
         })
         assert.strictEqual(selected?.tier, 'verified')
+    })
+
+    // A row can carry both homes for one tier: the flat field written before the per-tier map, and
+    // the map record written since. The map is the newer truth, so a refund there must beat a stale
+    // flat 'active' — otherwise a refunded Team buyer keeps reading as paid forever.
+    it('lets the per-tier record beat a stale flat tier for the same tier', () => {
+        const refunded = selectEntitlement({
+            email: 'buyer@example.com',
+            tier: 'team',
+            status: 'active',
+            tiers: { team: { status: 'refunded' } },
+        })
+        assert.strictEqual(refunded, null, 'a refunded team row is not a paid tier')
+
+        const cancelled = selectEntitlement({
+            email: 'buyer@example.com',
+            tier: 'team',
+            status: 'active',
+            tiers: { team: { status: 'cancelled' } },
+        })
+        assert.strictEqual(cancelled, null, 'a cancelled team row is not a paid tier')
+    })
+
+    it('falls back to a lower active tier when the flat tier was refunded in its own record', () => {
+        const selected = selectEntitlement({
+            email: 'buyer@example.com',
+            tier: 'team',
+            status: 'active',
+            tiers: {
+                team: { status: 'refunded' },
+                verified: { status: 'active' },
+            },
+        })
+        assert.strictEqual(selected?.tier, 'verified', 'the refunded team slot does not outrank a live badge')
+    })
+
+    it('does not resurrect a refunded tier when a lower tier is granted afterwards', () => {
+        const doc: EntitlementDoc = {
+            email: 'buyer@example.com',
+            tier: 'team',
+            status: 'active',
+            tiers: { team: { status: 'refunded' } },
+        }
+        const verifiedGrant = buildEntitlementGrant({ email: 'buyer@example.com', tier: 'verified' })
+        for (const [path, value] of Object.entries(verifiedGrant.update.$set)) setDeep(doc as Record<string, unknown>, path, value)
+        assert.strictEqual(selectEntitlement(doc)?.tier, 'verified', 'the refunded team stays refunded')
     })
 
     // The branch this covers is the fallback: no active state anywhere. A legacy row that never
