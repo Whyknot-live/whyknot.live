@@ -127,7 +127,7 @@ describe('any maker session', () => {
 
     it('survives a storage that throws while listing keys', () => {
         const broken: SessionStorage = {
-            get length() {
+            get length(): number {
                 throw new Error('blocked')
             },
             key: () => {
