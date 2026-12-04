@@ -1285,28 +1285,24 @@ const showcaseCollections = (await getCollection('collections'))
 
               <!-- AlternativesGraph -->
               <div>
-                  <h3 class="ds-mb-3">04 · Architectural Alternatives Matrix</h3>
+                  <h3 class="ds-mb-3">04 · Alternatives</h3>
                   <AlternativesGraph
                       subjectName="Linear"
-                      alternatives={[
+                      rows={[
                           {
-                              name: "Linear",
-                              score: 98,
-                              tagline: "High-velocity issue tracking built for modern engineering teams.",
-                              tags: ["React", "TypeScript", "GraphQL", "WebSockets"],
-                              isSubject: true
+                              site: { slug: 'plane', name: 'Plane', score: 94 },
+                              shared: ['Next.js'],
+                              sameCategory: true
                           },
                           {
-                              name: "Plane",
-                              score: 94,
-                              tagline: "Open source extensible project tracking with modular views.",
-                              tags: ["Next.js", "Django", "PostgreSQL", "Docker"]
+                              site: { slug: 'height', name: 'Height', score: 89 },
+                              shared: [],
+                              sameCategory: true
                           },
                           {
-                              name: "Height",
-                              score: 89,
-                              tagline: "Autonomous issue tracker featuring AI triage and cross-functional boards.",
-                              tags: ["React", "Node.js", "Tailwind", "Python"]
+                              site: { slug: 'arcade-atlas', name: 'Arcade Atlas', score: 74 },
+                              shared: [],
+                              sameCategory: false
                           }
                       ]}
                   />

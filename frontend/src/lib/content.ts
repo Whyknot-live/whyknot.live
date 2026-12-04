@@ -222,24 +222,9 @@ export function sitesForFacet(sites: FlatSite[], key: SiteFacetKey, slug: string
     return sites.filter((site) => site[key] && slugify(site[key] as string) === slug);
 }
 
-export function stackTerms(sites: FlatSite[]): TaxonomyTerm[] {
-    const counts = new Map<string, { value: string; count: number }>();
-    for (const site of sites) {
-        for (const tech of site.stack) {
-            const slug = slugify(tech);
-            const current = counts.get(slug) ?? { value: tech, count: 0 };
-            current.count += 1;
-            counts.set(slug, current);
-        }
-    }
-    return [...counts.entries()]
-        .map(([slug, term]) => ({ ...term, slug }))
-        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-}
-
-export function sitesForStack(sites: FlatSite[], slug: string): FlatSite[] {
-    return sites.filter((site) => site.stack.some((tech) => slugify(tech) === slug));
-}
+// The stack taxonomy lives in an Astro-free module so the bidirectional-link test can load it;
+// this re-export keeps every page's import unchanged (row 13, alternatives graph).
+export { stackTerms, sitesForStack } from './stack-terms';
 
 /** Same-category first, then top-scored remainder. */
 export function similarSites(sites: FlatSite[], current: FlatSite, count = 3): FlatSite[] {

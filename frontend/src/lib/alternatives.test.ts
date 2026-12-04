@@ -1,0 +1,164 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import { alternativeSites, stackHref, type AlternativeCandidate } from './alternatives'
+import { slugify } from './slug'
+
+function peer(overrides: Partial<AlternativeCandidate> & { slug: string }): AlternativeCandidate {
+    return {
+        name: overrides.slug,
+        score: 50,
+        category: 'Productivity',
+        stack: [],
+        ...overrides,
+    }
+}
+
+const subject = peer({ slug: 'subject', score: 80, stack: ['Next.js', 'Vercel'] })
+
+describe('alternativeSites', () => {
+    it('never returns the subject itself', () => {
+        const library = [subject, peer({ slug: 'peer', stack: ['Next.js'] })]
+        assert.deepStrictEqual(alternativeSites(library, subject, 5).map((r) => r.site.slug), ['peer'])
+    })
+
+    it('ranks a site sharing two tools above one sharing one', () => {
+        const library = [
+            subject,
+            peer({ slug: 'one-shared', stack: ['Next.js', 'Sentry'] }),
+            peer({ slug: 'two-shared', stack: ['Next.js', 'Vercel'] }),
+        ]
+        assert.deepStrictEqual(alternativeSites(library, subject, 2).map((r) => r.site.slug), [
+            'two-shared',
+            'one-shared',
+        ])
+    })
+
+    it('prefers the same category when the overlap is equal', () => {
+        const library = [
+            subject,
+            peer({ slug: 'elsewhere', stack: ['Next.js'], category: 'Commerce' }),
+            peer({ slug: 'same-category', stack: ['Next.js'], category: 'Productivity' }),
+        ]
+        assert.deepStrictEqual(alternativeSites(library, subject, 2).map((r) => r.site.slug), [
+            'same-category',
+            'elsewhere',
+        ])
+    })
+
+    it('prefers the higher score when overlap and category are equal', () => {
+        const library = [
+            subject,
+            peer({ slug: 'lower', stack: ['Next.js'], score: 40 }),
+            peer({ slug: 'higher', stack: ['Next.js'], score: 90 }),
+        ]
+        assert.deepStrictEqual(alternativeSites(library, subject, 2).map((r) => r.site.slug), [
+            'higher',
+            'lower',
+        ])
+    })
+
+    it('breaks a complete tie by slug, so two renders cannot disagree', () => {
+        const library = [
+            subject,
+            peer({ slug: 'bbb', stack: ['Next.js'], score: 70 }),
+            peer({ slug: 'aaa', stack: ['Next.js'], score: 70 }),
+        ]
+        assert.deepStrictEqual(alternativeSites(library, subject, 2).map((r) => r.site.slug), ['aaa', 'bbb'])
+    })
+
+    it('still returns peers when nothing shares a tool, rather than an empty block', () => {
+        const library = [
+            subject,
+            peer({ slug: 'alpha', stack: ['Astro'], category: 'Commerce', score: 20 }),
+            peer({ slug: 'beta', stack: [], category: 'Productivity', score: 60 }),
+        ]
+        // Zero overlap everywhere: the same category leads, then the higher score.
+        assert.deepStrictEqual(alternativeSites(library, subject, 2).map((r) => r.site.slug), ['beta', 'alpha'])
+        // The fallback is visible in the row, not hidden behind a comparison label.
+        assert.deepStrictEqual(alternativeSites(library, subject, 1)[0].shared, [])
+    })
+
+    it('returns nothing when the library holds only the subject', () => {
+        assert.deepStrictEqual(alternativeSites([subject], subject, 3), [])
+    })
+
+    it('returns nothing when asked for nothing', () => {
+        assert.deepStrictEqual(alternativeSites([subject, peer({ slug: 'x' })], subject, 0), [])
+    })
+
+    it('never returns more than the count asked for', () => {
+        const library = [
+            subject,
+            ...Array.from({ length: 9 }, (_, i) => peer({ slug: `peer-${i}`, stack: ['Next.js'] })),
+        ]
+        assert.strictEqual(alternativeSites(library, subject, 3).length, 3)
+    })
+
+    it('matches tools case-insensitively, because detection output is not normalised', () => {
+        const library = [subject, peer({ slug: 'lowercase', stack: ['next.js', 'vercel'] })]
+        const [row] = alternativeSites(library, subject, 1)
+        assert.deepStrictEqual(row.site.slug, 'lowercase')
+        // The row keeps the subject's spelling, so the copy matches the rest of the page.
+        assert.deepStrictEqual(row.shared, ['Next.js', 'Vercel'])
+    })
+
+    it('reports sameCategory only when both sides name a category', () => {
+        const noCategory = peer({ slug: 'none', category: null, stack: ['Next.js'] })
+        const [row] = alternativeSites([peer({ slug: 'subject', category: null, stack: ['Next.js'] }), noCategory], peer({ slug: 'subject', category: null, stack: ['Next.js'] }), 1)
+        assert.strictEqual(row.sameCategory, false)
+    })
+
+    it('treats a missing stack as an empty one', () => {
+        const bare = { slug: 'bare', name: 'Bare', score: 10 } as AlternativeCandidate
+        assert.strictEqual(alternativeSites([bare, peer({ slug: 'other' })], bare, 1).length, 1)
+    })
+})
+
+describe('stack links agree in both directions', () => {
+    // The acceptance line in docs/roadmap/features/alternatives-graph.md: bidirectional links
+    // verified by test, no orphans. The profile emits stackHref(tech); the stack page's membership
+    // is `site.stack.some((t) => slugify(t) === slug)` (content.ts:240-242, sitesForStack). Both
+    // sides derive from slugify, so this walks the pair the way the two pages do.
+    const library = [
+        peer({ slug: 'alpha', stack: ['Next.js', 'Vercel'] }),
+        peer({ slug: 'beta', stack: ['Next.js', 'Sentry'] }),
+        peer({ slug: 'gamma', stack: ['Astro'] }),
+        peer({ slug: 'delta', stack: [] }),
+    ]
+
+    function stackMembers(slug: string): string[] {
+        return library
+            .filter((site) => (site.stack ?? []).some((tech) => slugify(tech) === slug))
+            .map((site) => site.slug)
+    }
+
+    it('every tool on a profile resolves to a stack page that lists that profile', () => {
+        for (const site of library) {
+            for (const tech of site.stack ?? []) {
+                const slug = stackHref(tech).replace('/stack/', '')
+                const members = stackMembers(slug)
+                assert.ok(
+                    members.includes(site.slug),
+                    `${site.slug} links ${stackHref(tech)} but that page lists ${members.join(', ') || 'nobody'}`,
+                )
+            }
+        }
+    })
+
+    it('every stack page has at least one site, so no tool page is an orphan', () => {
+        const terms = new Set<string>()
+        for (const site of library) for (const tech of site.stack ?? []) terms.add(slugify(tech))
+        for (const slug of terms) {
+            assert.ok(stackMembers(slug).length > 0, `/stack/${slug} exists with no sites`)
+        }
+        // Sites with no stack contribute no terms, so they can never create an empty page.
+        assert.strictEqual(terms.has(slugify('')), false)
+    })
+
+    it('slugifies the tech, so a hand-typed slug cannot drift from the page', () => {
+        // The negative control for this guard: a profile that wrote "/stack/Next.js" would 404.
+        assert.strictEqual(stackHref('Next.js'), '/stack/next-js')
+        assert.strictEqual(stackHref('  Next.js  '), '/stack/next-js')
+        assert.strictEqual(stackHref('Next.js'), `/stack/${slugify('Next.js')}`)
+    })
+})
