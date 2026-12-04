@@ -10,6 +10,7 @@ import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
 import { getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
+import { sitesForMaker } from '../../lib/maker-index';
 
 export async function getStaticPaths() {
     const makers = await getFlatMakers();
@@ -20,7 +21,12 @@ const { maker } = Astro.props;
 const [launches, sites] = await Promise.all([getFlatLaunches(), getFlatSites()]);
 const mine = launchesForMaker(launches, maker.slug);
 const siteSlugs = new Set(mine.map((launch) => launch.siteSlug).filter((slug) => slug !== undefined));
-const products = sites.filter((site) => siteSlugs.has(site.slug));
+// Two proven links, in the order that trusts the stronger proof first: the verified domain is the
+// claim's own record of what this maker owns; a launch's linked product is a second, editorial one.
+// Neither invents a listing, and a duplicate is one card.
+const byDomain = sitesForMaker(maker.domain, sites);
+const byLaunch = sites.filter((site) => siteSlugs.has(site.slug) && !byDomain.some((row) => row.slug === site.slug));
+const products = [...byDomain, ...byLaunch];
 
 const title = `${maker.name} (@${maker.slug}) | WhyKnot Maker`;
 const description = `${maker.name}: ${maker.bio}`;
@@ -46,6 +52,12 @@ const linkEntries = Object.entries(maker.links);
             </div>
         </div>
         <p class="profile-tagline" style="margin-top: var(--space-4)">{maker.bio}</p>
+        {maker.domain && (
+            <p class="method-note" style="margin-top: var(--space-2)">
+                Verified domain <strong>{maker.domain}</strong>
+                {maker.verifiedAt && <> &middot; approved <TimeStamp date={maker.verifiedAt} /></>}
+            </p>
+        )}
         {linkEntries.length > 0 && (
             <div class="cluster" style="margin-top: var(--space-3)">
                 {linkEntries.map(([network, href]) => (
