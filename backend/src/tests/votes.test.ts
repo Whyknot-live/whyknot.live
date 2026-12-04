@@ -396,7 +396,8 @@ describe('POST /api/launches/:slug/vote', () => {
                 createdAt: NOW,
             },
         ])
-        assert.strictEqual(body.bySource.unverified, undefined)
+        // No second source key: the vote was full weight and nothing else was written.
+        assert.deepStrictEqual(Object.keys(body.bySource), ['verified'])
         assert.strictEqual(
             JSON.stringify(body).toLowerCase().includes('jay'),
             false,
