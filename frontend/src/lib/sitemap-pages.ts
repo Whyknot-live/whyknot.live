@@ -68,6 +68,7 @@ export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
     { url: '/sites', changefreq: 'daily', priority: '0.9' },
     { url: '/careers', changefreq: 'monthly', priority: '0.4' },
     { url: '/status', changefreq: 'monthly', priority: '0.4' },
+    { url: '/stats', changefreq: 'daily', priority: '0.6' },
     { url: '/feedback', changefreq: 'monthly', priority: '0.4' },
     { url: '/cookie-policy', changefreq: 'yearly', priority: '0.3' },
     { url: '/legal/methodology', changefreq: 'monthly', priority: '0.6' },
