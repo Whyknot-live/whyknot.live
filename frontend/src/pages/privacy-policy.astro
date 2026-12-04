@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "September 15, 2025";
+const lastUpdated = "December 4, 2026";
 const schema = {
  "@context": "https://schema.org",
  "@type": "PrivacyPolicy",
@@ -81,22 +81,21 @@ const schema = {
  </ul>
 
  <h3>Information We Collect Automatically</h3>
- <p>When you visit our website, we automatically collect certain information:</p>
- <ul>
- <li>IP address and general location information</li>
- <li>Browser type and version</li>
- <li>Operating system</li>
- <li>Device information</li>
- <li>Pages visited and time spent on our site</li>
- <li>Referring website or source</li>
- <li>Date and time of your visit</li>
- </ul>
+ <p>
+ When you visit our website, we keep one number: how many times a page was opened, held on our
+ own server as an aggregate daily count. That count is a property of the page, not of you — it
+ contains no IP address, no browser or device detail, no cookie and no identifier, so two visitors
+ on the same day are indistinguishable in it. We do not store your IP address or derive a location
+ from it. Our web host and content delivery network process requests to serve the site and keep
+ their own logs under their policies.
+ </p>
 
  <h3>Analytics and Performance Data</h3>
  <p>
- We use analytics services to understand how our website is used and to improve 
- our service. This includes information about user behavior, popular content, 
- and website performance metrics.
+ We run no third-party analytics and no advertising measurement. There is no Google Analytics,
+ no analytics script and no tracking pixel on this site, and no consent banner to accept because
+ there is nothing optional being set. The page-view count described above is computed by our own
+ server from the page's address alone and cannot identify a person.
  </p>
  </section>
 
@@ -119,10 +118,9 @@ const schema = {
  <li>To notify you about changes to our services or policies</li>
  </ul>
 
- <h3>Improvement and Analytics</h3>
+ <h3>Improvement</h3>
  <ul>
- <li>To analyze website usage and improve our services</li>
- <li>To understand user preferences and behavior</li>
+ <li>To see which pages are read, as aggregate counts that identify nobody</li>
  <li>To develop new features and functionality</li>
  <li>To monitor and ensure the security of our services</li>
  </ul>
@@ -149,7 +147,6 @@ const schema = {
  <ul>
  <li>Website hosting and maintenance</li>
  <li>Email marketing and communication</li>
- <li>Analytics and performance monitoring</li>
  <li>Customer support services</li>
  </ul>
  <p>
@@ -197,26 +194,24 @@ const schema = {
  <div class="cookie-type">
  <h4>Analytics Cookies</h4>
  <p>
- These cookies help us understand how visitors use our website by 
- collecting anonymous information about pages visited, time spent, 
- and user interactions.
+ We set no analytics cookies and run no third-party analytics. Page views are
+ counted on our own server as an aggregate total, with no cookie and no identifier.
  </p>
  </div>
  
  <div class="cookie-type">
- <h4>Preference Cookies</h4>
+ <h4>Preference Storage</h4>
  <p>
- These cookies remember your preferences and settings to provide a 
- more personalized experience, such as your theme preference.
+ Your theme choice and the notice's dismissal stay in this browser's local
+ storage. Nothing is transmitted, so there is nothing to consent to.
  </p>
  </div>
  
  <div class="cookie-type">
  <h4>Marketing Cookies</h4>
  <p>
- These cookies track your browsing habits to show you relevant 
- advertisements and measure the effectiveness of our marketing campaigns. 
- These are optional and require your consent.
+ We run no advertising and set no marketing cookies, so there is no marketing
+ category to consent to.
  </p>
  </div>
  </div>
@@ -264,7 +259,7 @@ const schema = {
  <ul>
   <li><strong>Loop and Newsletter:</strong> Until you unsubscribe or request deletion</li>
  <li><strong>Contact Form Data:</strong> 3 years for customer service purposes</li>
- <li><strong>Analytics Data:</strong> 26 months (Google Analytics default)</li>
+ <li><strong>Page-View Counts:</strong> Aggregate totals only — they contain no personal data, so there is nothing to attach a retention clock to</li>
  <li><strong>Account Data:</strong> Until account deletion (when accounts are available)</li>
  </ul>
 
@@ -351,10 +346,12 @@ const schema = {
 
  <h3>Third-Party Services We Use</h3>
  <ul>
- <li><strong>Google Analytics:</strong> For website analytics and performance monitoring</li>
  <li><strong>Email Service Providers:</strong> For newsletter and communication services</li>
  <li><strong>Content Delivery Networks:</strong> For website performance and security</li>
  </ul>
+ <p>
+ We run no third-party analytics or advertising service, so none is listed here.
+ </p>
 
  <p>
  We recommend reviewing the privacy policies of any third-party services you interact with.
