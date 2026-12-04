@@ -2,7 +2,9 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
     applyEntitlementGrant,
+    applyEntitlementRevoke,
     buildEntitlementGrant,
+    buildEntitlementRevoke,
     selectEntitlement,
     type EntitlementDoc,
     type EntitlementsCollection,
@@ -33,7 +35,11 @@ class MemoryEntitlements implements EntitlementsCollection {
     async updateOne(
         _filter: EntitlementWrite['filter'],
         update: EntitlementWrite['update'],
+        options: EntitlementWrite['options'] = { upsert: true },
     ): Promise<unknown> {
+        // A revoke must never create a row: a refund for an address we never granted would
+        // otherwise write a phantom 'refunded' document. Mirror Mongo's upsert:false.
+        if (this.doc === null && !options.upsert) return { matchedCount: 0 }
         const inserting = this.doc === null
         const next: Record<string, unknown> = { ...(this.doc ?? {}) }
         if (inserting) {
@@ -226,5 +232,66 @@ describe('selectEntitlement reads the legacy top-level tier', () => {
         const selected = selectEntitlement({ email: 'buyer@example.com', tier: 'pro' })
         assert.strictEqual(selected?.tier, 'pro')
         assert.strictEqual(selected?.status, undefined)
+    })
+})
+
+// A refunded or cancelled payment must take its tier back. Before this writer existed the
+// document only ever moved towards 'active': a refund had nothing to record it, so a refunded
+// Team buyer read as paid forever and every later charge re-activated the tier.
+describe('a refund writes the tier back', () => {
+    it('records refunded on the tier the payment bought, and never upserts', () => {
+        const write = buildEntitlementRevoke(
+            {
+                email: 'Buyer@Example.com',
+                tier: 'team',
+                reason: 'refunded',
+                razorpayPaymentId: 'pay_TEAM1',
+                razorpayRefundId: 'rfnd_1',
+            },
+            new Date('2026-12-04T05:00:00Z'),
+        )
+        assert.strictEqual(write.filter.email, 'buyer@example.com')
+        assert.strictEqual(write.options.upsert, false, 'a refund must never create an entitlement row')
+        assert.strictEqual(write.update.$set['tiers.team.status'], 'refunded')
+        assert.strictEqual(write.update.$set['tiers.team.razorpayRefundId'], 'rfnd_1')
+        assert.strictEqual(write.update.$set['tiers.team.razorpayPaymentId'], 'pay_TEAM1')
+        assert.deepStrictEqual(write.update.$set['tiers.team.updatedAt'], new Date('2026-12-04T05:00:00Z'))
+        assert.deepStrictEqual(write.update.$setOnInsert, {}, 'a revoke prepares no insert fields')
+    })
+
+    it('takes the tier back: a refunded team row stops reading as paid', async () => {
+        const store = new MemoryEntitlements()
+        await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'team', razorpayPaymentId: 'pay_TEAM1' })
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'team')
+
+        await applyEntitlementRevoke(store, {
+            email: 'buyer@example.com',
+            tier: 'team',
+            reason: 'refunded',
+            razorpayPaymentId: 'pay_TEAM1',
+            razorpayRefundId: 'rfnd_1',
+        })
+        assert.strictEqual(selectEntitlement(store.doc), null, 'the refunded team is not a paid tier')
+    })
+
+    it('leaves a lower tier the same buyer still holds', async () => {
+        const store = new MemoryEntitlements()
+        await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'verified' })
+        await applyEntitlementGrant(store, { email: 'buyer@example.com', tier: 'team', razorpaySubscriptionId: 'sub_T1' })
+
+        await applyEntitlementRevoke(store, {
+            email: 'buyer@example.com',
+            tier: 'team',
+            reason: 'cancelled',
+            razorpaySubscriptionId: 'sub_T1',
+        })
+        assert.strictEqual(selectEntitlement(store.doc)?.tier, 'verified', 'the badge the buyer paid for separately survives')
+        assert.strictEqual(store.doc?.tiers?.team?.status, 'cancelled')
+    })
+
+    it('writes nothing for an address that never held the tier', async () => {
+        const store = new MemoryEntitlements()
+        await applyEntitlementRevoke(store, { email: 'nobody@example.com', tier: 'pro', reason: 'refunded' })
+        assert.strictEqual(store.doc, null, 'no phantom refunded row for an unknown payment')
     })
 })

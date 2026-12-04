@@ -1,3 +1,4 @@
+import type { Filter } from 'mongodb'
 import { getDb } from './mongo'
 
 // Entitlements are the source of truth for paid tiers.
@@ -18,6 +19,7 @@ export type EntitlementTierState = {
     razorpayPaymentId?: string | null
     razorpayOrderId?: string | null
     razorpaySubscriptionId?: string | null
+    razorpayRefundId?: string | null
     updatedAt?: Date
 }
 
@@ -37,9 +39,20 @@ export type EntitlementWrite = {
     filter: { email: string }
     update: {
         $set: Record<string, unknown>
-        $setOnInsert: { createdAt: Date }
+        /** Empty for a revoke: it must never create a row. */
+        $setOnInsert: { createdAt?: Date }
     }
-    options: { upsert: true }
+    options: { upsert: boolean }
+}
+
+/** A refund or a cancelled subscription taking back the tier that payment bought. */
+export type EntitlementRevokeInput = {
+    email: string
+    tier: Tier
+    reason: 'refunded' | 'cancelled'
+    razorpayPaymentId?: string
+    razorpayRefundId?: string
+    razorpaySubscriptionId?: string
 }
 
 export interface EntitlementsCollection {
@@ -151,6 +164,74 @@ export async function applyEntitlementGrant(
 export async function grantEntitlement(input: EntitlementGrantInput) {
     const db = getDb()
     await applyEntitlementGrant(db.collection('entitlements') as unknown as EntitlementsCollection, input)
+}
+
+/**
+ * The write that takes one tier back. It touches only that tier's own dotted state, so a lower tier
+ * the same buyer still holds survives, and it never upserts: a refund for an address we never
+ * granted must not create a phantom row. `status` carries the reason, so the reader already treats
+ * a refunded or cancelled tier as no longer paid (`selectEntitlement`), and a later successful
+ * charge writes `active` again through the ordinary grant.
+ */
+export function buildEntitlementRevoke(input: EntitlementRevokeInput, now = new Date()): EntitlementWrite {
+    const email = input.email.toLowerCase()
+    const tierPath = `tiers.${input.tier}`
+    const set: Record<string, unknown> = {
+        [`${tierPath}.status`]: input.reason,
+        [`${tierPath}.updatedAt`]: now,
+    }
+    if (input.razorpayPaymentId) set[`${tierPath}.razorpayPaymentId`] = input.razorpayPaymentId
+    if (input.razorpayRefundId) set[`${tierPath}.razorpayRefundId`] = input.razorpayRefundId
+    if (input.razorpaySubscriptionId) set[`${tierPath}.razorpaySubscriptionId`] = input.razorpaySubscriptionId
+    return {
+        filter: { email },
+        update: { $set: set, $setOnInsert: {} },
+        options: { upsert: false },
+    }
+}
+
+/** Apply a revoke. Split out so a test can drive it with an in-memory store. */
+export async function applyEntitlementRevoke(
+    collection: EntitlementsCollection,
+    input: EntitlementRevokeInput,
+    now = new Date(),
+): Promise<EntitlementWrite> {
+    const write = buildEntitlementRevoke(input, now)
+    await collection.updateOne(write.filter, write.update, write.options)
+    return write
+}
+
+export async function revokeEntitlement(input: EntitlementRevokeInput) {
+    const db = getDb()
+    await applyEntitlementRevoke(db.collection('entitlements') as unknown as EntitlementsCollection, input)
+}
+
+/**
+ * Which address and tier a Razorpay payment bought. Razorpay's refund payloads carry the payment id
+ * and none of our notes (`notes` live on the order, not the payment), so this per-tier field is the
+ * one trustworthy join. Returns null for a payment that bought nothing.
+ */
+export async function findEntitlementByPaymentId(
+    paymentId: string,
+): Promise<{ email: string; tier: Tier } | null> {
+    const db = getDb()
+    const filter = {
+        $or: [
+            { 'tiers.verified.razorpayPaymentId': paymentId },
+            { 'tiers.pro.razorpayPaymentId': paymentId },
+            { 'tiers.team.razorpayPaymentId': paymentId },
+            { razorpayPaymentId: paymentId },
+        ],
+    }
+    const doc = await db
+        .collection<EntitlementDoc>('entitlements')
+        .findOne(filter as unknown as Filter<EntitlementDoc>)
+    if (!doc || typeof doc.email !== 'string') return null
+    for (const tier of ['verified', 'pro', 'team'] as const) {
+        if (doc.tiers?.[tier]?.razorpayPaymentId === paymentId) return { email: doc.email, tier }
+    }
+    if (isTier(doc.tier) && doc.razorpayPaymentId === paymentId) return { email: doc.email, tier: doc.tier }
+    return null
 }
 
 export async function getEntitlement(email: string) {
