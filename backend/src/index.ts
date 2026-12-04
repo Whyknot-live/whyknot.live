@@ -15,6 +15,7 @@ import claimRouter from './routes/claim'
 import newsletterRouter from './routes/newsletter'
 import screenerRouter from './routes/screener'
 import catalogRouter from './routes/catalog'
+import votesRouter from './routes/votes'
 import sitesRouter from './routes/sites'
 import adminSitesRouter from './routes/admin-sites'
 import { mailRouter, internalMailRouter } from './routes/mail'
@@ -95,6 +96,7 @@ app.route('/api', claimRouter)
 app.route('/api', newsletterRouter)
 app.route('/api', screenerRouter)
 app.route('/api', catalogRouter)
+app.route('/api', votesRouter)
 app.route('/api', sitesRouter)
 app.route('/api', adminSitesRouter)
 app.route('/api', mailRouter)
