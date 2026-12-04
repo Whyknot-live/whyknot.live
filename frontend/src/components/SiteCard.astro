@@ -26,13 +26,22 @@ export interface Props {
 
 const { site } = Astro.props;
 const mono = site.name.trim().charAt(0).toUpperCase() || 'W';
+// The placeholder names the domain it stands in for, so it never invents a screen.
+const domain = (() => {
+    try {
+        return new URL(site.url).hostname.replace(/^www\./, '');
+    } catch {
+        return site.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    }
+})();
 const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
 ---
 
 <article class="card site-card spot-card">
     <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
-        <div class="site-shot" data-accent={site.accent} role="img" aria-label={`Preview placeholder for ${site.name}`}>
+        <div class="site-shot" data-accent={site.accent} role="img" aria-label={`No screenshot yet: ${site.name} (${domain})`}>
             <span class="shot-mono" aria-hidden="true">{mono}</span>
+            <span class="shot-domain" aria-hidden="true">{domain}</span>
         </div>
         <div class="card-meta-row">
             <span>{site.type}</span>

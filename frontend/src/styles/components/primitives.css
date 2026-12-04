@@ -310,27 +310,66 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     gap: var(--space-3);
 }
 .site-shot {
+    /* A designed placeholder, not a colour slab: accent-derived wash, a quiet
+       wireframe grid, the monogram set deliberately, the domain as a caption.
+       Every tone mixes from text/border tokens, so both themes are covered. */
+    --shot-rule: color-mix(in srgb, var(--color-text) 10%, transparent);
+    --shot-rule-strong: color-mix(in srgb, var(--color-text) 22%, transparent);
     border-radius: var(--radius-md);
     aspect-ratio: 16 / 9;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 2.4rem;
-    font-weight: 700;
-    color: var(--color-text-inverse);
+    color: var(--color-text);
+    border: 1px solid color-mix(in srgb, var(--color-border) 88%, var(--color-text));
     background:
-        radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.35), transparent 55%),
-        linear-gradient(135deg, var(--shot-a, var(--color-accent)), var(--shot-b, var(--color-blue-600)));
+        linear-gradient(158deg,
+            color-mix(in srgb, var(--shot-a, var(--color-accent)) 26%, transparent),
+            color-mix(in srgb, var(--shot-b, var(--color-blue-600)) 14%, transparent)),
+        var(--color-surface);
     overflow: hidden;
     position: relative;
+}
+.site-shot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        repeating-linear-gradient(0deg, var(--shot-rule) 0 1px, transparent 1px 24px),
+        repeating-linear-gradient(90deg, var(--shot-rule) 0 1px, transparent 1px 24px);
 }
 .site-shot[data-accent="coral"] { --shot-a: var(--shot-coral-start); --shot-b: var(--shot-coral-end); }
 .site-shot[data-accent="blue"] { --shot-a: var(--color-blue-300); --shot-b: var(--shot-blue-end); }
 .site-shot[data-accent="green"] { --shot-a: var(--color-accent); --shot-b: var(--shot-green-end); }
 .site-shot[data-accent="yellow"] { --shot-a: var(--shot-yellow-start); --shot-b: var(--shot-yellow-end); }
+/* Only the captioned placeholder reserves a bottom band; real captures do not. */
+.site-shot:has(.shot-domain) { padding-bottom: var(--space-8); }
 .site-shot .shot-mono {
-    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25);
-    letter-spacing: -0.02em;
+    position: relative;
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    padding: var(--space-2) var(--space-2-5);
+    border: 1px solid var(--shot-rule-strong);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--color-surface) 76%, transparent);
+}
+.site-shot .shot-domain {
+    position: absolute;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-2);
+    padding-top: var(--space-1-5);
+    border-top: 1px solid var(--shot-rule-strong);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.02em;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .site-card h3, .launch-card h3, .maker-card h3, .collection-card h3 {
     margin: 0;
@@ -778,6 +817,54 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 .leaderboard-main strong { display: block; }
 .leaderboard-main span { font-size: var(--text-sm); color: var(--color-text-muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- Ranked board: /trending is a ranking, so it ranks ---------- */
+.rank-board {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--color-border);
+}
+.rank-board > li { border-bottom: 1px solid var(--color-border); }
+.rank-row-link {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-4) var(--space-2);
+    color: var(--color-text);
+    transition: background-color var(--transition-fast);
+}
+.rank-board > li:hover .rank-row-link { background: var(--color-surface-alt); }
+.rank-pos {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+.rank-body { display: grid; gap: var(--space-1); min-width: 0; }
+.rank-row-link .rank-title { font-weight: 600; }
+.rank-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.rank-row-link .rank-tagline {
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rank-row-link .rank-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xl);
+    text-align: right;
+}
+
 /* ---------- Methodology / trust note ---------- */
 .method-note {
     font-size: var(--text-sm);
@@ -1038,6 +1125,46 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     scrollbar-width: thin;
 }
 .rail > * { scroll-snap-align: start; }
+/* Rank rail: a numbered top-six. It says what it is — a ranking — instead of
+   repeating the same card six times and calling that a feed. */
+.rail.rank-rail { display: flex; align-items: stretch; }
+.rank-list {
+    display: flex;
+    gap: var(--grid-gutter);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.rank-list > li { flex: none; width: min(72vw, 15rem); scroll-snap-align: start; }
+.rank-item {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    height: 100%;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+.rank-item:hover,
+.rank-item:focus-visible { border-color: var(--color-accent-400); color: var(--color-text); }
+.rank-num,
+.rank-score {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.rank-num { font-size: var(--text-sm); color: var(--color-text-muted); }
+.rank-item .rank-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rank-score { font-size: var(--text-md); }
+.rank-rail .rail-end { flex: none; min-width: 11rem; border-radius: var(--radius-md); }
 /* Bento spans */
 @media (min-width: 1024px) {
     .card-grid[data-cols="3"] > .span-2 { grid-column: span 2; }
@@ -1435,6 +1562,48 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 /* Editorial section opener: numbered eyebrow, knot tick, margin aside. */
 .section-header .eyebrow { display: flex; align-items: center; gap: 0.7ch; }
 .knot-tick { width: 1.1em; height: 1.1em; flex-shrink: 0; }
+
+/* ---------- Hand-drawn doodles: a stroke that draws itself, then rests ----
+   Two marks share one treatment: the knot tick that opens section eyebrows on
+   the home page, and the poster knot in the states. Both are drawn a stroke at
+   a time (once, 1.6-2.4s) and then hold still, apart from a 9s drift on the
+   larger poster — never a loop that pulls the eye off the headline.
+   The initial "undrawn" state lives inside the keyframes with fill: both, so a
+   browser that cannot animate still paints the finished line. */
+.knot-tick path {
+    animation: knot-tick-draw 1.6s cubic-bezier(0.33, 0.1, 0.25, 1) both;
+}
+@keyframes knot-tick-draw {
+    from { stroke-dasharray: 100; stroke-dashoffset: 100; }
+    to { stroke-dasharray: 100; stroke-dashoffset: 0; }
+}
+.knot-thread {
+    animation: knot-thread-draw 2.4s cubic-bezier(0.33, 0.1, 0.25, 1) both;
+}
+.knot-thread--shadow { animation-delay: 0.2s; }
+@keyframes knot-thread-draw {
+    from { stroke-dasharray: 100; stroke-dashoffset: 100; }
+    to { stroke-dasharray: 100; stroke-dashoffset: 0; }
+}
+.knot-end { animation: knot-end-set 0.5s ease-out 2.1s both; }
+@keyframes knot-end-set {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.knot-poster { animation: knot-rest 9s ease-in-out 2.4s infinite; }
+@keyframes knot-rest {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    50% { transform: rotate(-1.2deg) translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .knot-tick path,
+    .knot-thread,
+    .knot-end,
+    .knot-poster {
+        animation: none;
+    }
+}
 .section-index {
     font-family: var(--font-mono);
     font-size: 0.9em;
@@ -1464,18 +1633,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .state-card .hand-note { max-width: 34ch; text-align: center; }
 
-/* Discovery thumbs: keep the duotone, lose the flat-vector feel with a
-   film-grain pass and a hand-tied knot watermark. */
-.site-shot::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
-    background-size: 5px 5px;
-    opacity: 0.35;
-    mix-blend-mode: overlay;
-}
+/* Discovery thumbs: the shot placeholder is built from rules and a caption
+   (see .site-shot above); the old film-grain pass is gone with the flat slab. */
 
 /* 404: the knot front and center, humans on the copy. */
 .not-found { text-align: center; justify-items: center; }
