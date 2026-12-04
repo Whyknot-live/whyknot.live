@@ -1447,3 +1447,18 @@ describe('refund, cancellation and the grant that must not come back', () => {
         })
     })
 }
+
+// Jay's pricing pick, 4 Dec 2026: the one-time tier is "Claim your site" at Rs 2,999.
+// This is a canary, not a computation: if the amount or the name moves without his word,
+// this fails and a human reads it before a buyer is charged the wrong number.
+describe('the one-time claim price is Jay\'s Rs 2,999', () => {
+    it('charges 299900 paise and names the tier "Claim your site"', async () => {
+        const { PLANS } = (await import('../utils/razorpay')) as unknown as {
+            PLANS: { verified: { amountPaise: number; label: string; kind: string; currency: string } }
+        }
+        assert.strictEqual(PLANS.verified.amountPaise, 299900)
+        assert.strictEqual(PLANS.verified.label, 'Claim your site')
+        assert.strictEqual(PLANS.verified.currency, 'INR')
+        assert.strictEqual(PLANS.verified.kind, 'one_time')
+    })
+})
