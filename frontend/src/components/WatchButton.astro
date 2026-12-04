@@ -1,82 +1,204 @@
 ---
-/* WatchButton — Watch / Track toggle button for sites, launches, or topics.
-   Features optimistic client-side toggle, localStorage persistence, and count sync. */
+/* WatchButton — save a site profile to this browser, and show how many devices watch it.
+   There is no count prop: the only honest number is the server's count of distinct device keys, so
+   the island asks for it after load (`lib/watches.ts`) and every toggle is written to the server.
+   The previous version added one to a number the page was built with, which GOAL.md forbids. */
 interface Props {
-    targetId: string;
-    initialCount?: number;
-    initialWatching?: boolean;
-    label?: string;
+    /** The site profile slug: the subject of the watch. */
+    slug: string;
+    /** The site's name, for the button's screen-reader label. */
+    name?: string;
 }
 
-const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } = Astro.props;
+const { slug, name } = Astro.props;
+const subject = name ? ` for ${name}` : '';
 ---
 
-<button
-    type="button"
-    class={`watch-btn ${initialWatching ? 'is-watching' : ''}`}
-    data-watch-btn
-    data-target-id={targetId}
-    data-count={initialCount}
-    aria-pressed={initialWatching ? 'true' : 'false'}
-    aria-label={`${label} updates for this item`}
->
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-        <circle cx="12" cy="12" r="3"/>
-    </svg>
-    <span class="watch-label">{label}</span>
-    <span class="watch-count" data-watch-count>{initialCount}</span>
-</button>
+<div class="watch-wrap" data-watch-wrap data-slug={slug}>
+    <button
+        type="button"
+        class="watch-btn"
+        data-watch-btn
+        aria-pressed="false"
+        aria-label={`Watch updates${subject}`}
+    >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span class="watch-label">Watch</span>
+        <span class="watch-count" data-watch-count hidden></span>
+    </button>
+    <p class="watch-note" data-watch-note role="status" aria-live="polite"></p>
+</div>
+
+<style>
+    .watch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+    }
+    .watch-note {
+        margin: 0;
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+    }
+    .watch-note:empty {
+        display: none;
+    }
+</style>
 
 <script>
-    function initWatchButtons() {
-        document.querySelectorAll('[data-watch-btn]:not([data-watch-wired])').forEach((el) => {
-            el.setAttribute('data-watch-wired', 'true');
-            const btn = el as HTMLButtonElement;
-            const targetId = btn.dataset.targetId;
-            if (!targetId) return;
+    import {
+        DEFAULT_ALERTS,
+        ensureDeviceKey,
+        readWatch,
+        watchCountLabel,
+        writeWatch,
+        type WatchAlerts,
+        type WatchState,
+    } from '../lib/watches';
+    import { resolveApiBaseUrl } from '../lib/api-base';
 
-            const storageKey = `whyknot_watch_${targetId}`;
-            const countEl = btn.querySelector('[data-watch-count]');
-            let count = parseInt(btn.dataset.count || '0', 10);
+    const apiBase = resolveApiBaseUrl();
 
-            // Restore from localStorage if present
-            try {
-                if (localStorage.getItem(storageKey) === 'true') {
-                    btn.classList.add('is-watching');
-                    btn.setAttribute('aria-pressed', 'true');
-                }
-            } catch {
-                // storage disabled
+    type Parts = {
+        button: HTMLButtonElement;
+        label: HTMLElement | null;
+        count: HTMLElement | null;
+        note: HTMLElement | null;
+    };
+
+    function partsOf(wrap: HTMLElement): Parts | null {
+        const button = wrap.querySelector<HTMLButtonElement>('[data-watch-btn]');
+        if (!button) return null;
+        return {
+            button,
+            label: button.querySelector<HTMLElement>('.watch-label'),
+            count: button.querySelector<HTMLElement>('[data-watch-count]'),
+            note: wrap.querySelector<HTMLElement>('[data-watch-note]'),
+        };
+    }
+
+    function paint(parts: Parts, state: WatchState): void {
+        parts.button.classList.toggle('is-watching', state.watching);
+        parts.button.setAttribute('aria-pressed', state.watching ? 'true' : 'false');
+        if (parts.label) parts.label.textContent = state.watching ? 'Watching' : 'Watch';
+        if (parts.count) {
+            const text = watchCountLabel(state.count);
+            parts.count.textContent = text ?? '';
+            parts.count.hidden = text === null;
+        }
+    }
+
+    function say(parts: Parts, message: string): void {
+        if (parts.note) parts.note.textContent = message;
+    }
+
+    function currentAlerts(slug: string): WatchAlerts {
+        // The prefs card owns the alert switches; the button only needs to send something valid.
+        // The server replaces the whole set, so it must never be an empty object.
+        const card = document.querySelector<HTMLElement>(
+            `[data-alert-prefs][data-slug="${CSS.escape(slug)}"]`
+        );
+        if (!card) return { ...DEFAULT_ALERTS };
+        const alerts: WatchAlerts = { ...DEFAULT_ALERTS };
+        for (const toggle of Array.from(card.querySelectorAll<HTMLElement>('[data-switch][data-pref-id]'))) {
+            const key = toggle.dataset.prefId as keyof WatchAlerts | undefined;
+            if (!key) continue;
+            alerts[key] = toggle.getAttribute('aria-checked') === 'true';
+        }
+        return alerts;
+    }
+
+    async function init(wrap: HTMLElement): Promise<void> {
+        if (wrap.dataset.watchWired === '1') return;
+        wrap.dataset.watchWired = '1';
+
+        const parts = partsOf(wrap);
+        if (!parts) return;
+        const slug = wrap.dataset.slug ?? '';
+        if (!slug) return;
+
+        const deviceKey = ensureDeviceKey();
+        if (!deviceKey) {
+            parts.button.disabled = true;
+            say(parts, 'This browser cannot save a watch.');
+            return;
+        }
+
+        parts.button.disabled = true;
+        const read = await readWatch({ apiBase, slug, deviceKey });
+        if (read.kind !== 'ok') {
+            say(
+                parts,
+                read.kind === 'unavailable'
+                    ? 'Watchers could not be loaded just now. Reload the page to try again.'
+                    : 'Watchers could not be loaded.'
+            );
+            return;
+        }
+
+        paint(parts, read.state);
+        parts.button.disabled = false;
+        wrap.dispatchEvent(
+            new CustomEvent('wk-watch-state', {
+                bubbles: true,
+                detail: { slug, state: read.state },
+            })
+        );
+
+        parts.button.addEventListener('click', async () => {
+            if (parts.button.disabled) return;
+            const next = !parts.button.classList.contains('is-watching');
+            parts.button.disabled = true;
+            say(parts, '');
+
+            const result = await writeWatch({
+                apiBase,
+                slug,
+                deviceKey,
+                watching: next,
+                alerts: next ? currentAlerts(slug) : { ...DEFAULT_ALERTS },
+            });
+
+            parts.button.disabled = false;
+            if (result.kind !== 'ok') {
+                // The button was never painted optimistically, so there is nothing to revert; the
+                // visitor is told why the click did nothing.
+                say(
+                    parts,
+                    result.kind === 'unavailable'
+                        ? 'The watchlist is unavailable just now. Try again in a moment.'
+                        : result.kind === 'invalid'
+                            ? result.reason
+                            : 'That watch could not be saved.'
+                );
+                return;
             }
 
-            btn.addEventListener('click', () => {
-                const wasWatching = btn.classList.contains('is-watching');
-                const isNowWatching = !wasWatching;
-
-                btn.classList.toggle('is-watching', isNowWatching);
-                btn.setAttribute('aria-pressed', isNowWatching ? 'true' : 'false');
-
-                count = Math.max(0, count + (isNowWatching ? 1 : -1));
-                if (countEl) countEl.textContent = String(count);
-
-                try {
-                    if (isNowWatching) {
-                        localStorage.setItem(storageKey, 'true');
-                    } else {
-                        localStorage.removeItem(storageKey);
-                    }
-                } catch {
-                    // storage disabled
-                }
-            });
+            paint(parts, result.state);
+            wrap.dispatchEvent(
+                new CustomEvent('wk-watch-state', {
+                    bubbles: true,
+                    detail: { slug, state: result.state },
+                })
+            );
+            say(parts, result.state.watching ? 'Saved to your watchlist.' : 'Removed from your watchlist.');
         });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initWatchButtons);
-    } else {
-        initWatchButtons();
+    function boot(): void {
+        for (const wrap of Array.from(document.querySelectorAll<HTMLElement>('[data-watch-wrap]'))) {
+            void init(wrap);
+        }
     }
-    document.addEventListener('astro:page-load', initWatchButtons);
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+    document.addEventListener('astro:page-load', boot);
 </script>
