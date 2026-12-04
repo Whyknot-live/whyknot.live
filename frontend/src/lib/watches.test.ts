@@ -207,11 +207,13 @@ describe('talking to the server', () => {
             fetchImpl,
         })
         assert.deepStrictEqual(result, { kind: 'ok', state: STATE })
-        assert.strictEqual(calls[0].init?.method, 'PUT')
-        const body = JSON.parse(String(calls[0].init?.body)) as Record<string, unknown>
+        const [call] = calls
+        assert.ok(call.init, 'the writer must send a request')
+        assert.strictEqual(call.init.method, 'PUT')
+        const body = JSON.parse(String(call.init.body)) as Record<string, unknown>
         assert.strictEqual(body.watching, true)
         assert.deepStrictEqual(body.alerts, { ...DEFAULT_ALERTS, digest: true })
-        assert.strictEqual((calls[0].init?.headers as Record<string, string>)['X-Watch-Key'], 'b'.repeat(32))
+        assert.strictEqual((call.init.headers as Record<string, string>)['X-Watch-Key'], 'b'.repeat(32))
     })
 
     it('prints the server sentence for a refused write, and maps an outage and a throw', async () => {

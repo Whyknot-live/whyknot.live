@@ -90,10 +90,10 @@ const lastUpdated = "December 4, 2026";
                   <h4>Preference Storage</h4>
                   <p>
                     Your theme choice and the notice's dismissal are kept in this browser's local
-                    storage, not in a cookie, and are never transmitted. Saving a watch on a site
-                    profile also keeps one random device key, which this browser sends so our server
-                    can count the watch and remember your alert choices. It holds no personal
-                    detail, and clearing your site data removes it.
+                    storage, not in a cookie, and are never transmitted. Opening a site profile
+                    mints one random device key, which this browser sends so our server can count a
+                    watch and remember the alert choices saved with it. It holds no personal detail,
+                    and clearing your site data removes it.
                   </p>
                   <p class="cookie-status"><strong>Status:</strong> Local storage, one key sent to our server</p>
                 </div>
@@ -143,6 +143,12 @@ const lastUpdated = "December 4, 2026";
                       <td><code>whyknot_device_key</code></td>
                       <td>Local storage, sent to our server</td>
                       <td>A random id that counts a saved watch and remembers its alert choices</td>
+                      <td>Until you clear site data</td>
+                    </tr>
+                    <tr>
+                      <td><code>whyknot:maker-session:&lt;listing&gt;</code></td>
+                      <td>Local storage, sent to our server</td>
+                      <td>The session token that lets this browser edit the listing it submitted</td>
                       <td>Until you clear site data</td>
                     </tr>
                   </tbody>
