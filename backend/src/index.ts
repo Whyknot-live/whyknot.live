@@ -19,6 +19,8 @@ import votesRouter from './routes/votes'
 import sitesRouter from './routes/sites'
 import adminSitesRouter from './routes/admin-sites'
 import viewsRouter from './routes/views'
+import statsRouter from './routes/stats'
+import reviewsRouter from './routes/reviews'
 import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
@@ -101,6 +103,8 @@ app.route('/api', votesRouter)
 app.route('/api', sitesRouter)
 app.route('/api', adminSitesRouter)
 app.route('/api', viewsRouter)
+app.route('/api', statsRouter)
+app.route('/api', reviewsRouter)
 app.route('/api', mailRouter)
 
 // The Cloudflare Email Worker relays to /internal/mail, not under /api: it is a machine

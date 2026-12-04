@@ -2,7 +2,10 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 
 describe('API method handling', () => {
-    it('returns 405 for registered paths, 404 for unknown paths and preserves preflight', async () => {
+    // Importing the whole app module is the slow part, and on a loaded build box it has been seen
+    // to cross the five-second default. The assertion is about routing, not speed, so the budget
+    // is explicit rather than the box's luck.
+    it('returns 405 for registered paths, 404 for unknown paths and preserves preflight', { timeout: 30_000 }, async () => {
         const fixtures = {
             NODE_ENV: 'test',
             MONGODB_URI: 'mongodb://127.0.0.1:1',

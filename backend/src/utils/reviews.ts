@@ -1,0 +1,208 @@
+/**
+ * The review record: one row per (site profile slug, author handle), and the one place the backend
+ * decides what a review may contain and what its numbers mean.
+ *
+ * Why a site profile and not a launch: GOAL row 09 asks for reviews on the profile a reader is
+ * reading. A launch is a different subject, and this unit deliberately does not build both.
+ *
+ * Why the handle and not the token: the maker session rotates (a resubmit mints a new one), so a
+ * row keyed by the token would let the same person review the same site again after every rotation.
+ * The handle is what makes two sessions for one person, on one site, a single review.
+ *
+ * The average is never stored. It is computed from the rows on every read, so it cannot drift from
+ * the reviews on screen, and an empty set has no average at all (`null`), never `0.0` - a zero
+ * would be a rating somebody did not give.
+ */
+
+export const REVIEWS_COLLECTION = 'reviews'
+
+/** A review shorter than this is not a review, and longer than this is an essay. */
+export const MIN_BODY = 20
+export const MAX_BODY = 600
+
+/** How many a profile prints. The page shows the newest 20; the average counts every row. */
+export const MAX_REVIEWS = 20
+
+export type ReviewDocument = {
+    slug: string
+    authorHandle: string
+    rating: number
+    body: string
+    createdAt: Date
+    updatedAt: Date | null
+}
+
+/** What a card may print. Nothing else leaves the server. */
+export type PublicReview = {
+    author: string
+    handle: string
+    rating: number
+    date: string
+    body: string
+}
+
+export type ReviewSummary = {
+    /** One decimal, or null when nobody has reviewed the site yet. */
+    average: number | null
+    count: number
+}
+
+export type ReviewInput = { ok: true; rating: number; body: string } | { ok: false; reason: string }
+
+/**
+ * The author key: the session's maker handle, normalised. Not the token (tokens rotate) and not a
+ * hash of it (a hash changes on every rotation too). Keyed with the slug by the unique index, so a
+ * second session for the same person is the same author.
+ */
+export function reviewAuthorKey(makerHandle: string): string | null {
+    const handle = makerHandle.trim().toLowerCase().replace(/^@/, '')
+    return handle.length > 0 ? handle : null
+}
+
+/**
+ * A rating is a whole star, 1 to 5. A string of digits is refused, not coerced: the client sends
+ * JSON and an honest client sends a number, so a string means a caller we do not understand.
+ */
+export function normaliseRating(value: unknown): number | null {
+    if (typeof value !== 'number' || !Number.isInteger(value)) return null
+    return value >= 1 && value <= 5 ? value : null
+}
+
+/**
+ * True when the text carries a character no reader should ever receive. Newline and tab are the
+ * only control characters a review may hold; everything else (a terminal escape, a null) is
+ * refused. Written as a code-point walk rather than a character-class regex so the check has no
+ * invisible characters in its own source.
+ */
+function hasControlCharacters(text: string): boolean {
+    for (const char of text) {
+        const code = char.codePointAt(0) ?? 0
+        if (code === 0x0a || code === 0x09) continue
+        if (code < 0x20 || code === 0x7f) return true
+    }
+    return false
+}
+
+/** Trimmed, and with runs of blank lines collapsed: a review is prose, not a layout. */
+export function normaliseBody(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const body = value.replace(/\r\n/g, '\n').trim()
+    if (body.length < MIN_BODY || body.length > MAX_BODY) return null
+    if (hasControlCharacters(body)) return null
+    return body
+}
+
+/** The one answer a caller gets for a bad review, so the client can print the sentence as-is. */
+export function parseReviewInput(raw: unknown): ReviewInput {
+    const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const rating = normaliseRating(input.rating)
+    if (rating === null) {
+        return { ok: false, reason: 'A review needs a whole rating from 1 to 5.' }
+    }
+    const body = normaliseBody(input.body)
+    if (body === null) {
+        return {
+            ok: false,
+            reason: `A review needs between ${MIN_BODY} and ${MAX_BODY} characters.`,
+        }
+    }
+    return { ok: true, rating, body }
+}
+
+/** One decimal, or null for no ratings. `Math.round` on a tenth keeps 4.25 → 4.3, not 4.2. */
+export function averageOf(ratings: readonly number[]): number | null {
+    if (ratings.length === 0) return null
+    const total = ratings.reduce((sum, value) => sum + value, 0)
+    return Math.round((total / ratings.length) * 10) / 10
+}
+
+/**
+ * The summary a profile prints. A stored row whose rating is not a whole 1..5 is skipped and not
+ * counted: a broken row must not move the average, and it must not claim a review that no card can
+ * show either.
+ */
+export function summariseReviews(rows: readonly Record<string, unknown>[]): ReviewSummary {
+    const ratings: number[] = []
+    for (const row of rows) {
+        const rating = normaliseRating(row.rating)
+        if (rating !== null) ratings.push(rating)
+    }
+    return { average: averageOf(ratings), count: ratings.length }
+}
+
+/**
+ * A stored row as a card may print it, or null when it is not printable. The handle is shown as the
+ * maker typed it (read back from stored text), never invented from the key.
+ */
+export function toPublicReview(row: Record<string, unknown> | null | undefined): PublicReview | null {
+    if (!row) return null
+    const rating = normaliseRating(row.rating)
+    const body = normaliseBody(row.body)
+    if (rating === null || body === null) return null
+    const handle = typeof row.authorHandle === 'string' ? row.authorHandle.trim() : ''
+    const author = typeof row.authorName === 'string' && row.authorName.trim() ? row.authorName.trim() : handle
+    if (!handle) return null
+    const when = row.updatedAt instanceof Date ? row.updatedAt : row.createdAt
+    const date = when instanceof Date && !Number.isNaN(when.getTime()) ? when.toISOString() : ''
+    return { author, handle, rating, date, body }
+}
+
+/**
+ * One accepted review as stored. Built pure so the clock is the caller's, never `new Date()` here.
+ *
+ * `createdAt` is kept on an edit - the review was written then, and it is corrected now - so the
+ * card can print the original date while `updatedAt` records the correction.
+ */
+export function buildReviewDocument(input: {
+    slug: string
+    authorHandle: string
+    rating: number
+    body: string
+    now: Date
+    createdAt?: Date | null
+}): ReviewDocument | null {
+    const slug = input.slug.trim()
+    const authorHandle = reviewAuthorKey(input.authorHandle)
+    const rating = normaliseRating(input.rating)
+    const body = normaliseBody(input.body)
+    if (!slug || !authorHandle || rating === null || body === null) return null
+    return {
+        slug,
+        authorHandle,
+        rating,
+        body,
+        createdAt: input.createdAt ?? input.now,
+        updatedAt: input.createdAt ? input.now : null,
+    }
+}
+
+/** MongoDB's duplicate-key code: the fence's answer when two writes race for one (slug, handle). */
+export function isDuplicateReviewError(err: unknown): boolean {
+    return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 11000
+}
+
+/**
+ * The fence: a second row for the same (site, author) is refused by the store, not by a prior read,
+ * so two submits that race cannot become two reviews.
+ */
+export const REVIEW_UNIQUE_INDEX: Record<string, 1 | -1> = { slug: 1, authorHandle: 1 }
+
+export interface ReviewIndexCollection {
+    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+}
+
+/**
+ * Make sure the unique fence exists before a review is accepted. Returns false when the store
+ * refused the index, so the route can fail closed with a 503 rather than accept writes the fence
+ * cannot guard. A test fake has no `createIndex` and its rows are unique in memory, so it reports
+ * ready.
+ */
+export async function ensureReviewUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
+    if (typeof collection.createIndex !== 'function') return true
+    try {
+        await collection.createIndex(REVIEW_UNIQUE_INDEX, { unique: true, background: true })
+        return true
+    } catch {
+        return false
+    }
+}
