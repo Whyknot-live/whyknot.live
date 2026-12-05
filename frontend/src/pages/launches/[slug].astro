@@ -146,9 +146,18 @@ const facts = launchFacts(launch, site, formatDate);
                 </section>
             )}
 
-            <section aria-labelledby="launch-discussion" id="comments" style="margin-top: var(--space-8)">
+            <section
+                aria-labelledby="launch-discussion"
+                id="comments"
+                data-comment-section
+                data-launch={launch.slug}
+                style="margin-top: var(--space-8)"
+            >
                 <h2 id="launch-discussion">Discussion</h2>
-                <CommentThread comments={[]} />
+                {/* The page is static, so the thread is empty here and filled from
+                    GET /api/launches/:slug/comments by lib/comment-thread-client.ts. What is
+                    rendered at build time is true: no comments exist in this HTML. */}
+                <CommentThread comments={[]} slug={launch.slug} />
                 <div style="margin-top: var(--space-4)">
                     <CommentForm />
                 </div>
@@ -174,3 +183,19 @@ const facts = launchFacts(launch, site, formatDate);
         </article>
     </div>
 </Layout>
+
+<script>
+    import { mountCommentThread } from '../../lib/comment-thread-client';
+
+    const apiBase = (
+        (import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? ''
+    ).trim();
+
+    for (const section of Array.from(document.querySelectorAll<HTMLElement>('[data-comment-section]'))) {
+        if (section.dataset.commentWired === '1') continue;
+        section.dataset.commentWired = '1';
+        const slug = section.dataset.launch ?? '';
+        if (!slug) continue;
+        void mountCommentThread(section, { apiBase, slug });
+    }
+</script>
