@@ -74,10 +74,11 @@ describe('privacy policy: five true facts, not twelve promises', () => {
     })
 
     it('keeps the two facts a reader can check on this site', () => {
-        // Aggregate page views with no identifier, and the local-storage/device-key story, are
-        // the only two things this site actually does. Both must survive the cut.
+        // The count is the site's own, with no identifier on it, and preferences live in this
+        // browser's local storage. Assert the facts, not a preferred word for them.
+        assert.match(privacy, /own server/i, 'the count is ours, not a third party\u2019s')
         assert.match(privacy, /page[- ]view/i)
-        assert.match(privacy, /aggregate/i)
+        assert.match(privacy, /no identifier|nothing that identifies/i)
         assert.match(privacy, /local storage|localStorage/i)
     })
 
