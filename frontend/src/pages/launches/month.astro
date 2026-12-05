@@ -34,9 +34,11 @@ const board = launches
         </div>
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <div class="card-grid" data-cols="2">
-                    {board.map((launch) => <LaunchCard launch={launch} />)}
-                </div>
+                <ol class="launch-board">
+                    {board.map((launch, index) => (
+                        <li><LaunchCard launch={launch} rank={index + 1} layout="row" /></li>
+                    ))}
+                </ol>
             ) : (
                 <EmptyState
                     title="Quiet month"
