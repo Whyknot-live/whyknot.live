@@ -32,7 +32,7 @@ function declarations(css: string, selector: string, property: string): string[]
 
 /** The class tokens on the row element, whatever the quote style or the extra classes. */
 function rowClasses(component: string): string[] {
-    const li = /\<li\b[^>]*\bclass=(["'])([^"']*)\1/.exec(component);
+    const li = /<li\b[^>]*\bclass=(["'])([^"']*)\1/.exec(component);
     expect(li).not.toBeNull();
     return (li?.[2] ?? '').split(/\s+/).filter(Boolean);
 }
