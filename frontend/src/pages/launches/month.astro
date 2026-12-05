@@ -35,8 +35,8 @@ const board = launches
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <ol class="launch-rows">
-                    {board.map((launch, index) => (
-                        <LaunchRow launch={launch} rank={index + 1} />
+                    {board.map((launch) => (
+                        <LaunchRow launch={launch} />
                     ))}
                 </ol>
             ) : (
