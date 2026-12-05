@@ -1,11 +1,14 @@
 ---
 /* CommentThread — launch and profile discussion. One reply level keeps threads readable; deeper
    discussion belongs on the launch page.
-   The page is static, so `comments` is empty at build time and `lib/comment-thread-client.ts`
-   fills `[data-comment-thread]` from the comments API in the browser. What is rendered here is
-   always true: an empty thread says so, and nothing is invented to look busy. */
+   A launch page is static: it is built once, without a database, and `lib/comment-thread-client.ts`
+   fills `[data-comment-thread]` from the comments API in the browser. So this component claims
+   nothing about a thread a client is about to fill - `lib/comments.ts` `staticThreadState` decides
+   that, and the empty sentence only prints where an empty list is the whole truth (no client, as on
+   the design-system page). Nothing is invented to look busy. */
 import Avatar from './Avatar.astro';
 import TimeStamp from './TimeStamp.astro';
+import { EMPTY_THREAD_COPY, staticThreadState } from '../lib/comments';
 
 export interface ThreadComment {
     id: string;
@@ -23,10 +26,13 @@ export interface Props {
 }
 
 const { comments, slug = '' } = Astro.props;
+// A page that fills this thread in the browser cannot know what is stored, so its HTML says nothing
+// about the count; the client prints the truth, empty list included.
+const state = staticThreadState(comments.length, slug.length > 0);
 ---
 
 <div class="comment-thread" data-comment-thread data-comment-slug={slug}>
-    {comments.length > 0 ? (
+    {state === 'filled' ? (
         <ol class="comment-list">
             {comments.map((comment) => (
                 <li>
@@ -65,7 +71,7 @@ const { comments, slug = '' } = Astro.props;
                 </li>
             ))}
         </ol>
-    ) : (
-        <p class="card-tagline">No comments yet. Thoughtful questions get the best maker replies.</p>
-    )}
+    ) : state === 'empty' ? (
+        <p class="card-tagline">{EMPTY_THREAD_COPY}</p>
+    ) : null}
 </div>
