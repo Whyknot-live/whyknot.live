@@ -3,7 +3,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, launchDayBounds, liveOnly, weekKey } from '../../lib/content';
 
@@ -38,9 +38,9 @@ const range = formatDayRange(weekAgo, today);
         </div>
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <ol class="launch-board">
+                <ol class="launch-rows">
                     {board.map((launch, index) => (
-                        <li><LaunchCard launch={launch} rank={index + 1} layout="row" /></li>
+                        <LaunchRow launch={launch} rank={index + 1} />
                     ))}
                 </ol>
             ) : (

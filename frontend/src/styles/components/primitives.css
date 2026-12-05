@@ -463,81 +463,75 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-top: 1px solid var(--color-border);
     flex-wrap: wrap;
 }
-/* ---------- Ranked rows (launch boards; Jay's pick, 5 Dec 2026) ----------
-   The board reads as a ranked list, not a wall of tiles: the rank number is the
-   left anchor a reader scans, the listing surface keeps an 8px radius, and the
-   Boost control is the only pill on the row. One component, two shapes - the
-   content is identical to the card, so the badge and backing logic cannot drift. */
-.launch-board {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--space-2);
-}
-.launch-board > li { min-width: 0; }
-
-.launch-row {
-    display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-4) var(--space-5);
-    border-radius: 8px;
-}
-.launch-rank {
-    font-family: var(--font-mono);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-    text-align: right;
-    color: var(--color-text-muted);
-}
-.launch-row .launch-card-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "meta foot" "title foot" "tagline foot";
-    align-items: center;
-    gap: 2px var(--space-5);
-}
-.launch-row .card-meta-row { grid-area: meta; }
-.launch-row h3 { grid-area: title; }
-.launch-row .card-tagline { grid-area: tagline; }
-.launch-row .launch-foot {
-    grid-area: foot;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--space-1);
-    margin-top: 0;
-    padding-top: 0;
-}
-/* A badge on a row is a label, not a pill: only Boost keeps that shape. */
-.launch-row .badge { border-radius: var(--radius-sm); }
-
-@media (max-width: 640px) {
-    .launch-row {
-        grid-template-columns: 2rem minmax(0, 1fr);
-        gap: var(--space-3);
-        padding: var(--space-4);
-    }
-    .launch-rank { font-size: var(--text-lg); }
-    .launch-row .launch-card-body {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "meta" "title" "tagline" "foot";
-    }
-    .launch-row .launch-foot {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        padding-top: var(--space-2);
-    }
-}
 
 .launch-comments { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker strong { color: var(--color-text); font-weight: 600; }
+
+/* Ranked launch rows (Jay's pick, 5 Dec 2026): the order is the picture. The
+   rank is the left anchor, the surface is one row at 8px — never the large card
+   radius — and the hairline border carries separation without a shadow. */
+.launch-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.launch-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-row);
+    box-shadow: none;
+    transition: border-color var(--transition-base), background var(--transition-base);
+}
+.launch-row:hover,
+.launch-row:focus-within { border-color: var(--color-accent-400); }
+.launch-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+.launch-rank {
+    min-width: 2ch;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-title-sm);
+    line-height: 1;
+    color: var(--color-text-muted);
+}
+.launch-row:hover .launch-rank,
+.launch-row:focus-within .launch-rank { color: var(--color-text); }
+.launch-row-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}
+.launch-row h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: var(--leading-tight);
+}
+.launch-row h3 a { color: inherit; text-decoration: none; }
+.launch-row .card-tagline { margin: 0; }
+@media (max-width: 600px) {
+    .launch-row { grid-template-columns: auto minmax(0, 1fr); }
+    .launch-row-stats {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+}
 
 .maker-top { display: flex; gap: var(--space-3); align-items: center; }
 .maker-bio { margin: 0; color: var(--color-text-muted); font-size: var(--text-md); }

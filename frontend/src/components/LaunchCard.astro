@@ -1,60 +1,32 @@
 ---
 /* LaunchCard: launch feed unit in WhyKnot's own language.
-   Two shapes, one set of content:
-   - `card` (default): the tile used on home, profiles and related launches.
-   - `row`: the launch boards' ranked row (Jay's pick, 5 Dec 2026) - the rank
-     number sits at the left in mono, the surface keeps an 8px radius, and the
-     Boost control stays the only pill on the row.
+   The tile shape: used on home, profiles, winners, related launches and the
+   design system. The ranked boards render LaunchRow instead (Jay's pick,
+   5 Dec 2026), so this component is one tile, not a board row.
    Editorial badge + maker up top, community backing at the foot. Badge mapping
    keeps Sponsored neutral (never a merit color). A scheduled launch wears a
    Scheduled badge + its open date instead of the editorial badge, so it never
-   reads as live on any board. */
+   reads as live. */
 import BoostButton from './BoostButton.astro';
 import SponsoredTag from './SponsoredTag.astro';
 import TimeStamp from './TimeStamp.astro';
+import { badgeVariant, shownBadgeFor, type LaunchBadge, type LaunchCardData } from '../lib/launch-badge';
 
-export type LaunchBadge = 'New' | 'Screened' | 'Verified' | "Editor's Pick" | 'Sponsored';
-
-export interface LaunchCardData {
-    slug: string;
-    name: string;
-    tagline: string;
-    maker: string;
-    votes: number;
-    comments: number;
-    rank: number;
-    badge: LaunchBadge;
-    publishedAt: Date;
-    sponsored?: boolean;
-    status?: 'scheduled' | 'live' | 'archived';
-    scheduledAt?: Date | string;
-}
+export type { LaunchBadge, LaunchCardData };
 
 export interface Props {
     launch: LaunchCardData;
-    /** Board position, 1-based. Shown only in the row shape. */
-    rank?: number;
-    layout?: 'card' | 'row';
 }
 
-const { launch, rank, layout = 'card' } = Astro.props;
-const rankLabel = layout === 'row' && rank != null ? String(rank).padStart(2, '0') : null;
+const { launch } = Astro.props;
 
-function badgeVariant(badge: LaunchBadge): string {
-    if (badge === "Editor's Pick") return 'pick';
-    if (badge === 'Verified') return 'success';
-    if (badge === 'Screened') return 'info';
-    return '';
-}
-
-const shownBadge: LaunchBadge = launch.sponsored ? 'Sponsored' : launch.badge;
+const shownBadge: LaunchBadge = shownBadgeFor(launch);
 const variant = badgeVariant(shownBadge);
 const scheduled = launch.status === 'scheduled';
 const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
 ---
 
-<article class={`card launch-card spot-card${layout === 'row' ? ' launch-row' : ''}`}>
-    {rankLabel && <span class="launch-rank" aria-hidden="true">{rankLabel}</span>}
+<article class="card launch-card spot-card">
     <div class="launch-card-body">
         <div class="card-meta-row">
             {scheduled ? (
