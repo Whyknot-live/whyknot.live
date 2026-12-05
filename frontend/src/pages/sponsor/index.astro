@@ -9,6 +9,11 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
+import { isCheckoutOpen } from '../../lib/checkout';
+
+/* One switch with /pricing (`lib/checkout.ts`, Jay's pick 5 Dec 2026: build now, live at deploy).
+   Closed, the form is a disabled preview that says so; open, it books. */
+const checkoutOpen = isCheckoutOpen(import.meta.env);
 
 const title = 'Sponsor: Buy attention, never rank | WhyKnot';
 const description =
@@ -84,7 +89,9 @@ const TIERS = [
         </div>
 
         <h2 id="book" class="sponsor-booking-title">Booking status</h2>
-        <p class="method-note" id="sponsor-checkout-status">Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.</p>
+        {!checkoutOpen && (
+            <p class="method-note" id="sponsor-checkout-status">Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.</p>
+        )}
         <p><a class="btn btn-outline" href="/newsletter#subscribe">Follow launch updates</a></p>
         <p class="card-tagline">
             Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened).
@@ -92,9 +99,9 @@ const TIERS = [
             <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
         </p>
 
-        <form id="sponsor-form" class="card spot-card sponsor-booking" data-checkout-available="false" aria-describedby="sponsor-checkout-status">
-            <fieldset disabled class="sponsor-booking-fields">
-            <legend>Booking preview. Not available yet.</legend>
+        <form id="sponsor-form" class="card spot-card sponsor-booking" data-checkout-available={String(checkoutOpen)} aria-describedby={checkoutOpen ? undefined : 'sponsor-checkout-status'}>
+            <fieldset disabled={!checkoutOpen} class="sponsor-booking-fields">
+            <legend>{checkoutOpen ? 'Book a slot' : 'Booking preview. Not available yet.'}</legend>
             <div>
                 <label for="sponsor-email"><strong>Receipt email</strong></label>
                 <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
@@ -132,7 +139,7 @@ const TIERS = [
             </div>
             <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
             <div>
-                <button class="btn" id="sponsor-submit" type="submit">Checkout opens at launch</button>
+                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
             </div>
             <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
             </fieldset>

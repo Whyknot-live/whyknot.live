@@ -258,7 +258,14 @@ const { slug, siteName } = Astro.props;
             submit.disabled = false;
             if (result.kind === 'ok') {
                 paint(result.summary);
-                say(result.created ? 'Your review is live.' : 'Your review was updated.');
+                // An editor reads it first, so the page never claims a pending review is live.
+                say(
+                    result.state === 'pending'
+                        ? 'Your review was sent. An editor reads it before it appears.'
+                        : result.created
+                          ? 'Your review is live.'
+                          : 'Your review was updated.',
+                );
                 bodyField.value = '';
                 ratingField.value = '';
                 if (count) count.textContent = `0 / ${MAX_BODY}`;

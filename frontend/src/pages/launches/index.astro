@@ -47,9 +47,11 @@ const board = [...todays].sort((a, b) => launchVelocity(b, now) - launchVelocity
             <BoostSlot />
         </div>
         {board.length > 0 ? (
-            <div class="card-grid" data-cols="2">
-                {board.map((launch) => <LaunchCard launch={launch} />)}
-            </div>
+            <ol class="launch-board">
+                {board.map((launch, index) => (
+                    <li><LaunchCard launch={launch} rank={index + 1} layout="row" /></li>
+                ))}
+            </ol>
         ) : (
             <EmptyState
                 title="No launches today yet"

@@ -5,7 +5,7 @@ import SectionHeader from '../components/SectionHeader.astro';
 <Layout title="Stats | WhyKnot" description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims." constrainContent>
     <article class="section">
         <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
-            description="Four figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
+            description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
 
         <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
 
@@ -29,6 +29,11 @@ import SectionHeader from '../components/SectionHeader.astro';
                 <span class="stat-value" data-stat="claims">—</span>
                 <span class="stat-label">Verified claims</span>
                 <span class="stat-note">Domains whose owner proved control.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="views">—</span>
+                <span class="stat-label">Page views</span>
+                <span class="stat-note">Every page load our own counter recorded. No cookies, no third party.</span>
             </div>
         </div>
 
@@ -59,7 +64,7 @@ import SectionHeader from '../components/SectionHeader.astro';
     const empty = document.getElementById('stats-empty');
     const error = document.getElementById('stats-error');
 
-    type Stats = { launches: number; sites: number; votes: number; claims: number };
+    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number };
     type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
 
     async function loadStats() {
@@ -71,13 +76,18 @@ import SectionHeader from '../components/SectionHeader.astro';
             if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
 
             const stats = body.stats;
-            for (const key of ['launches', 'sites', 'votes', 'claims'] as const) {
+            for (const key of ['launches', 'sites', 'votes', 'claims', 'views'] as const) {
                 const cell = document.querySelector(`[data-stat="${key}"]`);
                 if (cell) cell.textContent = formatCount(stats[key]);
             }
 
             if (grid instanceof HTMLElement) grid.hidden = false;
-            const allZero = stats.launches === 0 && stats.sites === 0 && stats.votes === 0 && stats.claims === 0;
+            const allZero =
+                stats.launches === 0 &&
+                stats.sites === 0 &&
+                stats.votes === 0 &&
+                stats.claims === 0 &&
+                stats.views === 0;
             if (empty instanceof HTMLElement) empty.hidden = !allZero;
 
             if (readAt) readAt.textContent = readAtLabel(body.readAt);
@@ -92,8 +102,8 @@ import SectionHeader from '../components/SectionHeader.astro';
 </script>
 
 <style>
-    /* Four figures: a 2x2 on a phone, one row on a desktop. Every value is a token, so light and
-       dark come from the same block and no colour is invented here. */
+    /* Five figures: a 2-up grid on a phone, one row on a desktop. Every value is a token, so
+       light and dark come from the same block and no colour is invented here. */
     .stats-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -103,7 +113,9 @@ import SectionHeader from '../components/SectionHeader.astro';
 
     @media (min-width: 720px) {
         .stats-grid {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            /* Five cells, so the row does not divide evenly: the first cell keeps the extra width
+               and the view total reads as the newest figure, set apart by position, not colour. */
+            grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
         }
     }
 
