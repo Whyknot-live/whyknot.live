@@ -45,8 +45,10 @@ describe('the row shape', () => {
 
     it('leaves the badge as a label, so the Boost control is the only pill', () => {
         assert.match(css, /\.launch-row \.badge\s*\{\s*border-radius:\s*var\(--radius-sm\)/)
-        // And it does not touch badges anywhere else.
-        assert.doesNotMatch(css, /\.badge\s*\{[^}]*border-radius:\s*var\(--radius-sm\)/)
+        // And a bare `.badge` rule anywhere still keeps its pill. The anchor matters: without
+        // `^` this pattern also matches `.launch-row .badge { ... }` above and fails on the rule
+        // it is meant to allow - the mistake this guard made on its first real run.
+        assert.doesNotMatch(css, /^\.badge\s*\{[^}]*border-radius:\s*var\(--radius-sm\)/m)
     })
 
     it('puts the rank at the left of the same row', () => {
@@ -71,6 +73,12 @@ describe('the weekly header', () => {
         const src = page('../pages/launches/week.astro')
         // The description still feeds the page's own meta tags; it is just not rendered.
         assert.doesNotMatch(src, /<SectionHeader[^>]*description=\{description\}/)
-        assert.doesNotMatch(src, /Every launch in the week of/i)
+        // Read the markup, not the comments. The old sentence is quoted in the file's own
+        // explanatory comment, so an assertion over the raw source fails on the note that
+        // says it was removed - which is what happened on this guard's first real run.
+        const markup = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '')
+        assert.doesNotMatch(markup, /Every launch in the week of/i)
     })
 })
