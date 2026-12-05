@@ -7,23 +7,9 @@
 import BoostButton from './BoostButton.astro';
 import SponsoredTag from './SponsoredTag.astro';
 import TimeStamp from './TimeStamp.astro';
+import { badgeVariant, shownBadgeFor, type LaunchBadge, type LaunchCardData } from '../lib/launch-badge';
 
-export type LaunchBadge = 'New' | 'Screened' | 'Verified' | "Editor's Pick" | 'Sponsored';
-
-export interface LaunchCardData {
-    slug: string;
-    name: string;
-    tagline: string;
-    maker: string;
-    votes: number;
-    comments: number;
-    rank: number;
-    badge: LaunchBadge;
-    publishedAt: Date;
-    sponsored?: boolean;
-    status?: 'scheduled' | 'live' | 'archived';
-    scheduledAt?: Date | string;
-}
+export type { LaunchBadge, LaunchCardData };
 
 export interface Props {
     launch: LaunchCardData;
@@ -31,14 +17,7 @@ export interface Props {
 
 const { launch } = Astro.props;
 
-function badgeVariant(badge: LaunchBadge): string {
-    if (badge === "Editor's Pick") return 'pick';
-    if (badge === 'Verified') return 'success';
-    if (badge === 'Screened') return 'info';
-    return '';
-}
-
-const shownBadge: LaunchBadge = launch.sponsored ? 'Sponsored' : launch.badge;
+const shownBadge: LaunchBadge = shownBadgeFor(launch);
 const variant = badgeVariant(shownBadge);
 const scheduled = launch.status === 'scheduled';
 const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
