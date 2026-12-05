@@ -51,8 +51,15 @@ export interface ViewsDeps {
     db: () => Promise<ViewsDb>
 }
 
-/** The most day rows one total will read: 1,200 days, over three years of daily rows. */
-export const VIEW_SUM_MAX_DAYS = 1200
+/**
+ * The most day rows one total will read: 3,650 days - ten years of daily rows for one page.
+ *
+ * This is a guard on one read, not a retention policy. The read sums the newest rows for a page,
+ * so a cap a page could reach would publish a total that silently stopped counting: a number that
+ * is wrong, not just old. Ten years sits beyond any page's plausible life on this site, so the
+ * guard can only ever stop a runaway read. If it ever binds, the read is the thing to fix.
+ */
+export const VIEW_SUM_MAX_DAYS = 3650
 
 export function createViewsRouter(deps: ViewsDeps): Hono {
     const router = new Hono()

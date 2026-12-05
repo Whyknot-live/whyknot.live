@@ -32,7 +32,9 @@ const PATH_PATTERN = /^\/[A-Za-z0-9._~/-]*$/
  * Normalise a raw request path to the bucket we count in, or `null` when it must not be counted.
  *
  * - `/launches/` and `/launches` are the same page, so the trailing slash goes.
- * - `?utm=x` and `#top` are not part of the page, so both are cut.
+ * - A query or a fragment is **refused, not cut**. The beacon sends `location.pathname`, which
+ *   carries neither, so the only thing accepting one would add is a substring a caller chose -
+ *   and that is how `/a?x=</script>` becomes a key. A refused path stores nothing.
  * - Case is folded: `/Launches` and `/launches` are one page on this site.
  * - A protocol-relative `//host` is refused before the interior-slash collapse, or the collapse
  *   would quietly turn it into `/host` and count it.
@@ -48,13 +50,8 @@ export function normalizePagePath(raw: unknown): string | null {
     if (path.startsWith('//')) {
         return null
     }
-    const hashAt = path.indexOf('#')
-    if (hashAt !== -1) {
-        path = path.slice(0, hashAt)
-    }
-    const queryAt = path.indexOf('?')
-    if (queryAt !== -1) {
-        path = path.slice(0, queryAt)
+    if (path.includes('?') || path.includes('#')) {
+        return null
     }
     path = path.toLowerCase()
     // `/a//b` and `/a/b` are one page; collapse duplicate interior slashes.
