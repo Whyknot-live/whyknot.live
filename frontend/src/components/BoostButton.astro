@@ -35,22 +35,6 @@ const { boosts, slug, boosted = false } = Astro.props;
     <p class="boost-note" data-boost-note role="status" aria-live="polite" hidden></p>
 </div>
 
-<style>
-    .boost {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-        align-items: flex-start;
-    }
-    .boost-note {
-        margin: 0;
-        max-width: 34ch;
-        font-size: var(--text-xs);
-        line-height: 1.35;
-        color: var(--color-text-muted);
-    }
-</style>
-
 <script>
     import { boostLaunch } from '../lib/boost';
     import { clearMakerSession, readAnyMakerSession } from '../lib/maker-session';
@@ -71,14 +55,49 @@ const { boosts, slug, boosted = false } = Astro.props;
 
     function paint(button: HTMLElement, votes: number, boosted: boolean): void {
         const count = button.querySelector('[data-boost-count]');
-        if (count) count.textContent = votes.toLocaleString('en-US');
+        if (count) {
+            const changed = count.textContent !== votes.toLocaleString('en-US');
+            count.textContent = votes.toLocaleString('en-US');
+            // The number rolls in from below when it actually changed, so 30 -> 31 reads as a
+            // count being added rather than a digit being swapped.
+            if (changed) {
+                count.classList.remove('is-rolling');
+                void (count as HTMLElement).offsetWidth;
+                count.classList.add('is-rolling');
+            }
+        }
         button.setAttribute('data-boosted', String(boosted));
         button.setAttribute('aria-pressed', boosted ? 'true' : 'false');
+    }
+
+    /** The 5% overshoot after a press, restarted from scratch so a second press is not ignored. */
+    function settle(button: HTMLElement): void {
+        button.classList.remove('is-settling');
+        void button.offsetWidth;
+        button.classList.add('is-settling');
     }
 
     for (const button of Array.from(document.querySelectorAll<HTMLElement>('[data-boost]'))) {
         if (button.dataset.boostWired === '1') continue;
         button.dataset.boostWired = '1';
+
+        // Press down is CSS (:active squash). The settle - one 5% overshoot, back to rest - is a
+        // release event, so it is wired here. A pointer that slides away cancels, as Jay's law says.
+        button.addEventListener('pointerdown', () => {
+            button.dataset.pressed = '1';
+        });
+        button.addEventListener('pointerup', () => {
+            if (button.dataset.pressed !== '1') return;
+            delete button.dataset.pressed;
+            settle(button);
+        });
+        button.addEventListener('pointercancel', () => {
+            delete button.dataset.pressed;
+        });
+        // Sliding off the control cancels the press, as Jay's motion law says.
+        button.addEventListener('pointerleave', () => {
+            delete button.dataset.pressed;
+        });
 
         button.addEventListener('click', async () => {
             const slug = button.dataset.launch ?? '';
