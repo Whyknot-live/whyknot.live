@@ -463,6 +463,78 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-top: 1px solid var(--color-border);
     flex-wrap: wrap;
 }
+/* ---------- Ranked rows (launch boards; Jay's pick, 5 Dec 2026) ----------
+   The board reads as a ranked list, not a wall of tiles: the rank number is the
+   left anchor a reader scans, the listing surface keeps an 8px radius, and the
+   Boost control is the only pill on the row. One component, two shapes - the
+   content is identical to the card, so the badge and backing logic cannot drift. */
+.launch-board {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+}
+.launch-board > li { min-width: 0; }
+
+.launch-row {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    border-radius: 8px;
+}
+.launch-rank {
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: right;
+    color: var(--color-text-muted);
+}
+.launch-row .launch-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "meta foot" "title foot" "tagline foot";
+    align-items: center;
+    gap: 2px var(--space-5);
+}
+.launch-row .card-meta-row { grid-area: meta; }
+.launch-row h3 { grid-area: title; }
+.launch-row .card-tagline { grid-area: tagline; }
+.launch-row .launch-foot {
+    grid-area: foot;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-1);
+    margin-top: 0;
+    padding-top: 0;
+}
+/* A badge on a row is a label, not a pill: only Boost keeps that shape. */
+.launch-row .badge { border-radius: var(--radius-sm); }
+
+@media (max-width: 640px) {
+    .launch-row {
+        grid-template-columns: 2rem minmax(0, 1fr);
+        gap: var(--space-3);
+        padding: var(--space-4);
+    }
+    .launch-rank { font-size: var(--text-lg); }
+    .launch-row .launch-card-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "meta" "title" "tagline" "foot";
+    }
+    .launch-row .launch-foot {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding-top: var(--space-2);
+    }
+}
+
 .launch-comments { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker strong { color: var(--color-text); font-weight: 600; }
@@ -738,6 +810,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .breadcrumbs .crumb-sep { color: var(--color-text-muted); opacity: .45; }
 .breadcrumbs [aria-current="page"] { color: var(--color-text); font-weight: 700; }
 .breadcrumbs .knot-tick { width: .95rem; height: .95rem; }
+/* A breadcrumb sits directly above the section header's eyebrow and the two were
+   touching. One 16px step between them; the header keeps its own bottom margin. */
+.breadcrumbs + .section-header { margin-top: var(--space-4); }
 @media (max-width: 640px) {
     .breadcrumbs > :not(:nth-last-child(-n+3)) { display: none; }
     .breadcrumbs::before { content: "…"; color: var(--color-text-muted); }

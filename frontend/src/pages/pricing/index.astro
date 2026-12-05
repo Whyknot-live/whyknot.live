@@ -5,7 +5,15 @@
 import Layout from '../../layouts/Layout.astro';
 import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import CheckoutButton from '../../components/CheckoutButton.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import { SPONSOR_LINK, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
+
+/* Jay's pick, 5 Dec 2026: the plans point at checkout and link the sponsor page on deploy day,
+   built now behind the deploy. Closed, the page keeps saying so; open, the card offers the real
+   CheckoutButton and the sponsor page. One switch, `lib/checkout.ts`, shared with /sponsor. */
+const checkoutOpen = isCheckoutOpen(import.meta.env);
+const availability = checkoutNote(checkoutOpen);
 
 const title = 'Pricing | WhyKnot';
 const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
@@ -53,6 +61,11 @@ const TIERS = [
     },
 ];
 
+const CARDS = TIERS.map((tier) => ({
+    ...tier,
+    paid: 'plan' in tier && tier.plan ? planCta(tier.plan as PaidPlan, checkoutOpen) : null,
+}));
+
 const ENTITLEMENTS = [
     ['Discovery, profiles, public reports', 'Yes', 'Yes', 'Yes', 'Yes'],
     ['Claimed profile', 'No', 'Yes', 'Yes', 'Yes'],
@@ -80,9 +93,9 @@ const FAQS = [
             title="Free to explore. Fair to build on."
             aside="Free discovery forever. Paid tiers for makers."
         />
-        <p class="method-note" id="checkout-availability">Checkout opens at launch. Plans below describe the intended offering. Paid features are not available to purchase yet.</p>
+        {availability && <p class="method-note" id="checkout-availability">{availability}</p>}
         <div class="card-grid" data-cols="2">
-            {TIERS.map((tier) => (
+            {CARDS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
                     <div class="card-meta-row">
                         <h3 style="margin: 0">{tier.name}</h3>
@@ -94,8 +107,12 @@ const FAQS = [
                         {tier.features.map((feature) => <li>{feature}</li>)}
                     </ul>
                     <div class="card-foot">
-                        {'plan' in tier && tier.plan ? (
-                            <a class="btn btn-outline" href="/newsletter#subscribe" aria-describedby="checkout-availability">Follow launch updates</a>
+                        {tier.paid ? (
+                            tier.paid.kind === 'checkout' ? (
+                                <CheckoutButton plan={tier.paid.plan} label={tier.paid.label} />
+                            ) : (
+                                <a class="btn btn-outline" href={tier.paid.href} aria-describedby="checkout-availability">{tier.paid.label}</a>
+                            )
                         ) : (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         )}
@@ -103,6 +120,12 @@ const FAQS = [
                 </article>
             ))}
         </div>
+
+        {checkoutOpen && (
+            <p class="method-note">
+                Buying a launch slot rather than a plan? <a href={SPONSOR_LINK.href}>{SPONSOR_LINK.label}</a>.
+            </p>
+        )}
 
         <h2 style="margin-top: var(--space-10)">Compare everything</h2>
         <div class="table-scroll">

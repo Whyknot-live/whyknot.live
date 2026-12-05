@@ -13,8 +13,10 @@
  *   `routes/admin.ts:273`; publishing them is a business call.
  * - revenue, orders and refunds: money, and no public page has ever shown them.
  * - newsletter subscriber counts and address lists: the same call as the waitlist.
- * - page views: we count them (`routes/views.ts`), but publishing the site's own traffic is a
- *   different decision and the test at `tests/stats.test.ts` fails if this route grows that key.
+ * - page views were once in that list. Jay decided them on 5 Dec 2026: a **public total on
+ *   `/stats`**, and nothing per launch. So this route now publishes one aggregate - the sum of
+ *   every counter row - and still no per-page or per-launch number, which would turn a launch
+ *   into a traffic contest.
  *
  * A store outage is an answer, not a throw: `{ ok: false }` with a 503, the same rule as
  * `routes/sites.ts`. It must never fall back to zeros, because zeros are a real reading (a fresh
@@ -26,6 +28,7 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
 import { SITE_SCANS_COLLECTION } from '../utils/sites'
 import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes'
+import { PAGE_VIEWS_COLLECTION } from '../utils/page-views'
 import { apiLogger } from '../utils/logger'
 
 const SUBMISSIONS_COLLECTION = 'submissions'
@@ -33,6 +36,8 @@ const SUBMISSIONS_COLLECTION = 'submissions'
 /** The slice of the driver these reads need, so a test can pass a fake. */
 export interface StatsCollection {
     countDocuments(filter?: Record<string, unknown>): Promise<number>
+    /** Only the page-view total uses this; a fake that counts rows is enough for the other four. */
+    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>
 }
 
 export interface StatsDb {
@@ -52,22 +57,39 @@ const defaultDeps: StatsDeps = {
     },
 }
 
-/** The four figures, each with the filter that makes it mean what its label says. */
+/**
+ * The site's whole traffic, as the one number Jay chose to publish (5 Dec 2026).
+ *
+ * It is a `$group` sum over the counter rows, not a capped read: the counter stores one row per
+ * page per UTC day (`utils/page-views.ts`), so a capped read would publish a total that silently
+ * stopped counting. An empty or missing result is a real zero, which the page says out loud.
+ */
+async function readViewTotal(db: StatsDb): Promise<number> {
+    const rows = await db
+        .collection(PAGE_VIEWS_COLLECTION)
+        .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }])
+    const total = rows[0]?.total
+    return typeof total === 'number' && Number.isFinite(total) ? total : 0
+}
+
+/** The five figures, each with the filter that makes it mean what its label says. */
 export async function readStats(db: StatsDb): Promise<{
     launches: number
     sites: number
     votes: number
     claims: number
+    views: number
 }> {
     // One round trip each, in parallel: the page is a snapshot, so a partly-read set is worse
     // than a slightly older one.
-    const [launches, sites, votes, claims] = await Promise.all([
+    const [launches, sites, votes, claims, views] = await Promise.all([
         db.collection(SUBMISSIONS_COLLECTION).countDocuments({ status: PUBLIC_SUBMISSION_STATUS }),
         db.collection(SITE_SCANS_COLLECTION).countDocuments({}),
         db.collection(LAUNCH_VOTES_COLLECTION).countDocuments({}),
         db.collection(CLAIMS_COLLECTION).countDocuments({ status: 'approved' }),
+        readViewTotal(db),
     ])
-    return { launches, sites, votes, claims }
+    return { launches, sites, votes, claims, views }
 }
 
 export function createStatsRouter(deps: StatsDeps = defaultDeps): Hono {
