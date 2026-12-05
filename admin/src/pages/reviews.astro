@@ -1,0 +1,203 @@
+---
+/* Admin reviews queue (GOAL row 09).
+   Jay's pick, 5 Dec 2026: any signed-in account writes a review, an editor approves before it
+   shows. This page is the editor's half: the queue the public route cannot show, and the one
+   action that publishes a row. Backend: backend/src/routes/admin-reviews.ts.
+
+   Reuses the claims queue's pattern - status filter, table, per-row action - because a second
+   admin layout would be a second thing to keep in step. */
+import AdminLayout from '../layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="Reviews queue" description="WhyKnot review moderation">
+  <div class="admin-container">
+    <button id="logoutBtn" class="logout-btn">Logout</button>
+
+    <div class="admin-header">
+      <h1><span class="gradient-text">Reviews</span> queue</h1>
+      <p>Written by signed-in makers, published only when an editor approves</p>
+    </div>
+
+    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+      <div class="filter-group">
+        <label class="filter-label" for="statusFilter">Show</label>
+        <div class="filter-field">
+          <select id="statusFilter">
+            <option value="pending" selected>Waiting for an editor</option>
+            <option value="approved">Published</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
+      <span id="resultCount" class="result-count">&nbsp;</span>
+    </div>
+
+    <div id="loadingState" class="loading">Loading reviews…</div>
+
+    <div id="tableContainer" style="display: none;">
+      <div class="data-table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Author</th>
+              <th>Rating</th>
+              <th>Review</th>
+              <th>Written</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="emptyState" class="empty-state" style="display: none;">
+      <h3>Nothing here</h3>
+      <p id="emptyBody">No reviews are waiting for an editor.</p>
+    </div>
+  </div>
+
+  <script>
+    window.adminAPI.isAuthenticated().then((isAuth) => {
+      if (!isAuth) window.location.href = '/';
+    });
+
+    const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
+    const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+    const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
+    const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
+    const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
+    const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
+    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+
+    (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
+      void window.adminAPI.logout();
+    });
+
+    type QueueRow = {
+      id: string;
+      slug: string;
+      author: string;
+      handle: string;
+      rating: number | null;
+      body: string;
+      status: string;
+      createdAt: string;
+      updatedAt: string | null;
+    };
+
+    function formatDate(value: string): string {
+      if (!value) return '-';
+      const when = new Date(value);
+      if (Number.isNaN(when.valueOf())) return '-';
+      return when.toLocaleDateString('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    function cell(text: string): HTMLTableCellElement {
+      const td = document.createElement('td');
+      td.textContent = text;
+      return td;
+    }
+
+    function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.disabled = disabled;
+      button.addEventListener('click', onClick);
+      return button;
+    }
+
+    async function moderate(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
+      button.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch(`/admin/reviews/${id}/moderate`, {
+          method: 'POST',
+          body: JSON.stringify({ status }),
+        });
+        if (!response.ok) throw new Error(`status ${response.status}`);
+        await load();
+      } catch (error) {
+        console.error('Could not moderate the review', error);
+        button.disabled = false;
+        window.alert('That review was not saved. Nothing changed.');
+      }
+    }
+
+    function render(rows: QueueRow[]) {
+      tableBody.replaceChildren();
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+
+        const site = document.createElement('td');
+        const link = document.createElement('a');
+        link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = row.slug;
+        site.append(link);
+        tr.append(site);
+
+        tr.append(cell(row.author || row.handle || '-'));
+        tr.append(cell(row.rating === null ? '-' : `${row.rating} / 5`));
+        tr.append(cell(row.body));
+        tr.append(cell(formatDate(row.updatedAt ?? row.createdAt)));
+        tr.append(cell(row.status));
+
+        const actions = document.createElement('td');
+        if (row.status !== 'approved') {
+          const approve = actionButton('Approve', () => {});
+          approve.addEventListener('click', () => void moderate(row.id, 'approved', approve));
+          actions.append(approve);
+        }
+        if (row.status !== 'rejected') {
+          const reject = actionButton('Reject', () => {});
+          reject.addEventListener('click', () => void moderate(row.id, 'rejected', reject));
+          actions.append(reject);
+        }
+        tr.append(actions);
+
+        tableBody.append(tr);
+      }
+    }
+
+    async function load() {
+      const status = statusFilter.value;
+      loadingState.style.display = 'flex';
+      tableContainer.style.display = 'none';
+      emptyState.style.display = 'none';
+      try {
+        const response = await window.adminAPI.fetch(`/admin/reviews?status=${encodeURIComponent(status)}`);
+        const data = (await response.json()) as { ok?: boolean; count?: number; reviews?: QueueRow[] };
+        if (!data.ok || !Array.isArray(data.reviews)) throw new Error('bad answer');
+        const rows = data.reviews;
+        resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'review' : 'reviews'}`;
+        controlPanel.style.display = 'grid';
+        if (rows.length === 0) {
+          emptyBody.textContent =
+            status === 'pending'
+              ? 'No reviews are waiting for an editor.'
+              : `No ${status} reviews.`;
+          emptyState.style.display = 'block';
+          return;
+        }
+        render(rows);
+        tableContainer.style.display = 'block';
+      } catch (error) {
+        console.error('Could not load the review queue', error);
+        emptyBody.textContent = 'The queue could not be read just now. Nothing was changed.';
+        emptyState.style.display = 'block';
+      } finally {
+        loadingState.style.display = 'none';
+      }
+    }
+
+    statusFilter.addEventListener('change', () => void load());
+    void load();
+  </script>
+</AdminLayout>
