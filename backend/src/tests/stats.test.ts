@@ -34,6 +34,16 @@ function fakeDb(
                     counted.push(name)
                     return (rows[name] ?? []).filter((row) => matches(row, filter)).length
                 },
+                async aggregate() {
+                    if (options.fail) throw new Error('store down')
+                    counted.push(name)
+                    // The one pipeline this route uses is `$sum: '$count'` over the page-view rows.
+                    const total = (rows[name] ?? []).reduce(
+                        (sum, row) => sum + (typeof row.count === 'number' ? row.count : 0),
+                        0
+                    )
+                    return [{ _id: null, total }]
+                },
             }
         },
     }
@@ -61,6 +71,8 @@ describe('GET /stats', () => {
                     { status: 'approved' },
                     { status: 'pending' },
                 ],
+                // Page views are summed, not counted: two day-rows holding 7 and 5 views are 12.
+                [PAGE_VIEWS_COLLECTION]: [{ count: 7 }, { count: 5 }],
             },
         })
         const res = await get(createStatsRouter({ db: async () => db }))
@@ -73,11 +85,13 @@ describe('GET /stats', () => {
         assert.strictEqual(body.stats.sites, 3)
         assert.strictEqual(body.stats.votes, 5)
         assert.strictEqual(body.stats.claims, 2)
+        assert.strictEqual(body.stats.views, 12, 'the total is the sum of the counter rows')
 
-        // One read per figure, from exactly the four named collections.
+        // One read per figure, from exactly the five named collections.
         assert.deepStrictEqual(counted.sort(), [
             CLAIMS_COLLECTION,
             LAUNCH_VOTES_COLLECTION,
+            PAGE_VIEWS_COLLECTION,
             SITE_SCANS_COLLECTION,
             SUBMISSIONS,
         ].sort())
@@ -89,7 +103,7 @@ describe('GET /stats', () => {
         assert.strictEqual(res.status, 200)
         const body = (await res.json()) as { ok: boolean; stats: Record<string, number> }
         assert.strictEqual(body.ok, true)
-        assert.deepStrictEqual(body.stats, { launches: 0, sites: 0, votes: 0, claims: 0 })
+        assert.deepStrictEqual(body.stats, { launches: 0, sites: 0, votes: 0, claims: 0, views: 0 })
     })
 
     it('says so when the store is unreachable, and never reports zero as if it were data', async () => {
@@ -101,11 +115,21 @@ describe('GET /stats', () => {
         assert.strictEqual('stats' in body, false)
     })
 
-    it('never labels a page-view count on this route: that number is Jay\'s to publish or not', async () => {
-        const { db } = fakeDb({ rows: { [PAGE_VIEWS_COLLECTION]: [{}, {}] } })
+    it('publishes one page-view total, because Jay picked it (5 Dec 2026), and no per-page number', async () => {
+        const { db } = fakeDb({
+            rows: {
+                [PAGE_VIEWS_COLLECTION]: [
+                    { path: '/launches', day: '2026-12-04', count: 40 },
+                    { path: '/launches', day: '2026-12-05', count: 2 },
+                    { path: '/', day: '2026-12-05', count: 9 },
+                ],
+            },
+        })
         const res = await get(createStatsRouter({ db: async () => db }))
         const body = (await res.json()) as { stats: Record<string, number> }
-        assert.strictEqual('views' in body.stats, false)
+        assert.strictEqual(body.stats.views, 51)
+        // One aggregate. A per-page key would name a launch's traffic and turn it into a contest.
+        assert.deepStrictEqual(Object.keys(body.stats).sort(), ['claims', 'launches', 'sites', 'views', 'votes'])
     })
 })
 
@@ -119,7 +143,7 @@ describe('the numbers on /stats are counts, not constants', () => {
         assert.strictEqual(literal.test(source), false, 'a figure is assigned a numeric literal')
     })
 
-    it('reads the four public collections and nothing else', () => {
+    it('reads the five public collections and nothing else', () => {
         // Matched by the constant each call passes, then resolved through the same constant the
         // route uses, so the comparison is between collection names and an unknown constant is
         // reported by its own name rather than quietly ignored.
@@ -128,6 +152,7 @@ describe('the numbers on /stats are counts, not constants', () => {
             SITE_SCANS_COLLECTION,
             LAUNCH_VOTES_COLLECTION,
             CLAIMS_COLLECTION,
+            PAGE_VIEWS_COLLECTION,
         }
         const names = [...source.matchAll(/collection\(\s*([A-Z_]+|'[a-z_]+')\s*\)/g)].map((m) =>
             m[1].replace(/'/g, '')
@@ -135,7 +160,7 @@ describe('the numbers on /stats are counts, not constants', () => {
         const resolved = [...new Set(names)].map((name) => values[name] ?? name)
         assert.deepStrictEqual(
             resolved.sort(),
-            [SUBMISSIONS, SITE_SCANS_COLLECTION, LAUNCH_VOTES_COLLECTION, CLAIMS_COLLECTION].sort()
+            [SUBMISSIONS, SITE_SCANS_COLLECTION, LAUNCH_VOTES_COLLECTION, CLAIMS_COLLECTION, PAGE_VIEWS_COLLECTION].sort()
         )
         // Nothing personal and nothing gated. Checked on the resolved collection names rather
         // than the whole file, so the comment that explains WHY these are excluded does not trip
