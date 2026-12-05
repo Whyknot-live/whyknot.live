@@ -28,7 +28,23 @@ describe('the /stats page', () => {
         assert.match(src, /No cookies/)
     })
 
-    it('counts the view total when deciding whether the whole page is empty', () => {
+    /**
+     * This assertion used to demand `stats.views === 0` inside the whole-page empty condition.
+     * That condition can never be true: the beacon in the layout fires on every page, this one
+     * included, so the view figure is at least 1 for anyone who reached the page (review F2,
+     * 5 Dec 2026). The empty state is the four library figures; views gets its own zero case.
+     */
+    it('reads the empty state from the four library figures, never from page views', () => {
+        const block = /const allZero =([\s\S]*?);/.exec(src)?.[1]
+        assert.ok(block, 'stats.astro must compute allZero')
+        for (const key of ['launches', 'sites', 'votes', 'claims']) {
+            assert.match(block, new RegExp(`stats\\.${key} === 0`), `${key} belongs in the empty state`)
+        }
+        assert.doesNotMatch(block, /stats\.views/, 'a page anyone reached can never report zero views')
+    })
+
+    it('gives the view cell its own zero case, one figure at a time', () => {
+        assert.match(src, /data-stat-zero="views"/)
         assert.match(src, /stats\.views === 0/)
     })
 })
