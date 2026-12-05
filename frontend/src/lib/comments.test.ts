@@ -13,6 +13,13 @@ const json = (body: unknown, status = 200): Response =>
         headers: { 'Content-Type': 'application/json' },
     })
 
+/**
+ * A fetch that answers with one JSON body. The cast is on the function, not on its result: casting
+ * the response left the arrow typed as `Promise<typeof fetch>`, which is what the typecheck refused.
+ */
+const reply = (body: unknown, status = 200) =>
+    (async () => json(body, status)) as unknown as typeof fetch
+
 describe('commentsUrl', () => {
     it('builds one URL for both reading and writing', () => {
         assert.strictEqual(
@@ -37,7 +44,7 @@ describe('listComments', () => {
         const result = await listComments({
             apiBase: 'https://api.example.com',
             slug: 'quiet-mail',
-            fetchImpl: async () => json({ comments: sent }) as unknown as typeof fetch,
+            fetchImpl: reply({ comments: sent }),
         })
         assert.strictEqual(result.kind, 'ok')
         if (result.kind !== 'ok') return
@@ -48,7 +55,7 @@ describe('listComments', () => {
         const result = await listComments({
             apiBase: 'https://api.example.com',
             slug: 'quiet-mail',
-            fetchImpl: async () => json({ comments: [] }) as unknown as typeof fetch,
+            fetchImpl: reply({ comments: [] }),
         })
         assert.deepStrictEqual(result, { kind: 'ok', comments: [] })
     })
@@ -58,7 +65,7 @@ describe('listComments', () => {
         const result = await listComments({
             apiBase: 'https://api.example.com',
             slug: 'quiet-mail',
-            fetchImpl: async () => json({ comments: [{ id: 'c1' }] }) as unknown as typeof fetch,
+            fetchImpl: reply({ comments: [{ id: 'c1' }] }),
         })
         assert.strictEqual(result.kind, 'failed')
     })
@@ -67,7 +74,7 @@ describe('listComments', () => {
         const result = await listComments({
             apiBase: 'https://api.example.com',
             slug: 'quiet-mail',
-            fetchImpl: async () => json({ error: 'unavailable' }, 503) as unknown as typeof fetch,
+            fetchImpl: reply({ error: 'unavailable' }, 503),
         })
         assert.strictEqual(result.kind, 'unavailable')
     })
@@ -144,7 +151,7 @@ describe('postComment', () => {
             slug: 'quiet-mail',
             token: 'stale',
             body: 'Hello there',
-            fetchImpl: async () => json({ error: 'unauthorized' }, 401) as unknown as typeof fetch,
+            fetchImpl: reply({ error: 'unauthorized' }, 401),
         })
         assert.strictEqual(result.kind, 'unauthorized')
     })
@@ -176,7 +183,7 @@ describe('postComment', () => {
             slug: 'quiet-mail',
             token: '',
             body: 'Hello there',
-            fetchImpl: async () => json({ comment: {} }) as unknown as typeof fetch,
+            fetchImpl: reply({ comment: {} }),
         })
         assert.strictEqual(result.kind, 'unauthorized')
     })
@@ -187,7 +194,7 @@ describe('postComment', () => {
             slug: 'ghost',
             token: 't',
             body: 'Hello there',
-            fetchImpl: async () => json({ error: 'not_found' }, 404) as unknown as typeof fetch,
+            fetchImpl: reply({ error: 'not_found' }, 404),
         })
         assert.strictEqual(result.kind, 'not_found')
     })

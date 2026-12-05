@@ -26,6 +26,8 @@ function makeCollection(overrides: Partial<CommentsCollection> = {}): CommentsCo
     const collection: CommentsCollection = {
         findOne: unused,
         insertOne: unused,
+        deleteOne: unused,
+        updateOne: unused,
         find: findResult,
     }
     return Object.assign(collection, overrides)

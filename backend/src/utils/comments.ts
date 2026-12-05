@@ -59,11 +59,29 @@ export type ThreadComment = {
  * comment that pushes everything else off the page. Line breaks inside a paragraph survive as
  * single newlines so a reader's two-line question does not become one long line.
  */
+/**
+ * Drop the characters no reader should ever receive, keeping the newline and tab a comment box
+ * produces. Written as a code-point walk rather than a control-character class regex, the same
+ * shape as `utils/reviews.ts`, so this file holds no invisible character of its own - and so the
+ * project's lint rule against control-character regexes has nothing to refuse.
+ */
+function stripControlCharacters(text: string): string {
+    let out = ''
+    for (const char of text) {
+        const code = char.codePointAt(0) ?? 0
+        if (code === 0x0a || code === 0x09) {
+            out += char
+            continue
+        }
+        if (code < 0x20 || code === 0x7f) continue
+        out += char
+    }
+    return out
+}
+
 export function cleanBody(raw: unknown): string | null {
     if (typeof raw !== 'string') return null
-    const collapsed = raw
-        // Control characters, except the newline and tab a comment box produces.
-        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    const collapsed = stripControlCharacters(raw)
         .replace(/[ \t]+/g, ' ')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
