@@ -152,6 +152,8 @@
     --radius-xs: 2px;
     --radius-sm: 4px;
     --radius-md: 6px;
+    /* One launch row on the ranked board (Jay's pick, 5 Dec 2026: 8px, not a card). */
+    --radius-row: 8px;
     --radius-lg: 12px;
     --radius-xl: 16px;
     --radius-full: 999px;

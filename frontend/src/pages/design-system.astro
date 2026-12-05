@@ -7,6 +7,7 @@ import TechBadge from '../components/TechBadge.astro';
 import BoostButton from '../components/BoostButton.astro';
 import SiteCard from '../components/SiteCard.astro';
 import LaunchCard from '../components/LaunchCard.astro';
+import LaunchRow from '../components/LaunchRow.astro';
 import MakerCard from '../components/MakerCard.astro';
 import CollectionCard from '../components/CollectionCard.astro';
 import SectionHeader from '../components/SectionHeader.astro';
@@ -1050,6 +1051,10 @@ const showcaseCollections = (await getCollection('collections'))
  {showcaseLaunches.map((launch) => <LaunchCard launch={launch} />)}
  <div class="card"><BoostButton boosts={182} slug="context-canvas" /><p class="card-tagline">Standalone backing control (static in SSG, wires to the backing API with auth).</p></div>
  </div>
+ <h3 class="ds-mt-8">Launch rows (ranked board)</h3>
+ <ol class="launch-rows">
+ {showcaseLaunches.map((launch, index) => <LaunchRow launch={launch} rank={index + 1} />)}
+ </ol>
  <h3 class="ds-mt-8">Maker + collections</h3>
  <div class="card-grid" data-cols="3">
  <MakerCard handle="maya-chen" name="Maya Chen" bio="Design engineer exploring calm software." products={3} launches={2} verification="verified" />
