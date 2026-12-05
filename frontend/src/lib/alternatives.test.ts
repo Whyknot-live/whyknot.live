@@ -120,11 +120,13 @@ describe('stack links agree in both directions', () => {
     // verified by test, no orphans. The profile emits stackHref(tech); the stack page's membership
     // is `site.stack.some((t) => slugify(t) === slug)` (content.ts:240-242, sitesForStack). Both
     // sides derive from slugify, so this walks the pair the way the two pages do.
-    const library = [
-        peer({ slug: 'alpha', stack: ['Next.js', 'Vercel'] }),
-        peer({ slug: 'beta', stack: ['Next.js', 'Sentry'] }),
-        peer({ slug: 'gamma', stack: ['Astro'] }),
-        peer({ slug: 'delta', stack: [] }),
+    // Typed with a required `stack`, the way `FlatSite` reaches the pages: `stack-terms.ts` reads
+    // `site.stack` directly, so a fixture with an optional stack would not be the shape under test.
+    const library: Array<AlternativeCandidate & { stack: readonly string[] }> = [
+        { slug: 'alpha', name: 'Alpha', score: 50, category: 'Productivity', stack: ['Next.js', 'Vercel'] },
+        { slug: 'beta', name: 'Beta', score: 50, category: 'Productivity', stack: ['Next.js', 'Sentry'] },
+        { slug: 'gamma', name: 'Gamma', score: 50, category: 'Productivity', stack: ['Astro'] },
+        { slug: 'delta', name: 'Delta', score: 50, category: 'Productivity', stack: [] },
     ]
 
     // The real functions the pages call, not a copy of their rule: stack-terms.ts is Astro-free
