@@ -14,7 +14,8 @@
     "astro": "bun --bun ./node_modules/astro/bin/astro.mjs",
     "check": "bun run typecheck",
     "typecheck": "bun --bun ./node_modules/astro/bin/astro.mjs sync && tsc --noEmit",
-    "lint": "oxlint && bun scripts/sync-tokens.mjs --check",
+    "lint": "oxlint && bun scripts/sync-tokens.mjs --check && bun test",
+    "test": "bun test",
     "tokens:check": "bun scripts/sync-tokens.mjs --check",
     "tokens:sync": "bun scripts/sync-tokens.mjs --write",
     "lint:fix": "oxlint --fix"
