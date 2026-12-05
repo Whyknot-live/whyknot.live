@@ -35,8 +35,10 @@ export type StaticThreadState = 'filled' | 'awaiting-client' | 'empty'
  * truth.
  */
 export function staticThreadState(count: number, clientFills: boolean): StaticThreadState {
-    if (count > 0) return 'filled'
+    // The client comes first: when one is about to fill the thread, built HTML knows nothing about
+    // what is stored, so it says nothing - whatever array it was handed at build time.
     if (clientFills) return 'awaiting-client'
+    if (count > 0) return 'filled'
     return 'empty'
 }
 

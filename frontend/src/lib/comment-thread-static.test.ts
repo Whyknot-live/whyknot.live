@@ -14,11 +14,10 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { EMPTY_THREAD_COPY, staticThreadState } from './comments'
 
-const stripComments = (source: string) =>
-    source
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/\{[\s\S]*?\}/g, (block) => (block.includes('<') ? block : ''))
+// Only comments are removed, and nothing else: the earlier helper also dropped every `{...}`
+// expression, which deleted `{EMPTY_THREAD_COPY}` and made this file fail on correct code.
+const withoutComments = (source: string) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
 describe('what a built thread may say', () => {
     it('never says the thread is empty on a page a client will fill', () => {
@@ -50,7 +49,7 @@ describe('the thread takes its state from that decision', () => {
     })
 
     it('does not print the empty sentence in the client-filled path', () => {
-        const code = stripComments(thread)
+        const code = withoutComments(thread)
         // The sentence may only come from the shared constant, which only the 'empty' branch uses.
         assert.doesNotMatch(code, /No comments yet\./)
         assert.match(code, /state === 'empty'/)
