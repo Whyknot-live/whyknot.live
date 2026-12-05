@@ -8,7 +8,7 @@
  * up exactly when the page had least to back it. This reads the page from disk:
  * the things protected are wording and placement, which no browser check sees.
  */
-import { describe, it } from 'bun:test'
+import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
