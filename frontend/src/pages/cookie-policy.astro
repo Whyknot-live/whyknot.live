@@ -1,229 +1,111 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 4, 2026";
+const lastUpdated = "December 5, 2026";
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Cookie Policy - WhyKnot",
+  "description": "WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table.",
+  "url": "https://www.whyknot.live/cookie-policy"
+};
+
+const rows = [
+  {
+    name: "Essential",
+    what: "Sign-in, basket, security and load-balancing cookies",
+    status: "Not used. There is no account to sign in to and nothing to put in a basket.",
+  },
+  {
+    name: "Analytics",
+    what: "Third-party measurement of who visits and what they read",
+    status: "Not used. A page's views are added up on our own server as one number, with no cookie, no visitor key and nothing sent to anyone else.",
+  },
+  {
+    name: "Preference storage",
+    what: "Your light or dark choice, the dismissed notice, and one random device key for a profile you watch",
+    status: "Local storage, never sent — except that device key, which this browser sends so a watch is counted and its alert choices are remembered. It holds no name or address, and clearing this site's data removes it.",
+  },
+];
 ---
 
-<Layout 
+<Layout
   title="Cookie Policy - WhyKnot"
-  description="Learn about how WhyKnot uses cookies and how you can manage your cookie preferences."
-  keywords="cookie policy, cookies, privacy, GDPR, CCPA, tracking, WhyKnot"
+  description="WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table."
+  keywords="cookie policy, local storage, tracking, privacy, WhyKnot"
+  schema={schema}
 >
-  <article class="privacy-page">
-    <!-- Header Section -->
+  <article class="privacy-page cookie-page">
     <section class="privacy-header">
       <div class="section-container">
         <div class="header-content">
           <h1 class="page-title">Cookie Policy</h1>
           <p class="last-updated">Last updated: {lastUpdated}</p>
           <p class="intro-text">
-            This Cookie Policy explains how WhyKnot uses cookies and similar technologies 
-            to recognize you when you visit our website. It explains what these technologies 
-            are and why we use them, as well as your rights to control our use of them.
+            This site sets no tracking cookies. There are three things a browser can hold for
+            WhyKnot, and they are all in the table below.
           </p>
         </div>
       </div>
     </section>
 
-    <!-- Main Content -->
     <section class="privacy-content">
       <div class="section-container">
         <div class="content-wrapper">
-          <!-- Table of Contents -->
           <nav class="toc" aria-label="Table of contents">
-            <h2 class="toc-title">Contents</h2>
+            <h2 class="toc-title">On this page</h2>
             <ul class="toc-list">
-              <li><a href="#what-are-cookies">What Are Cookies</a></li>
-              <li><a href="#types-of-cookies">Types of Cookies We Use</a></li>
-              <li><a href="#specific-cookies">Storage We Use</a></li>
-              <li><a href="#third-party-cookies">Third-Party Cookies</a></li>
-              <li><a href="#managing-cookies">Managing Cookies</a></li>
-              <li><a href="#contact-us">Contact Us</a></li>
+              <li><a href="#what-we-keep">What we keep</a></li>
+              <li><a href="#removing-it">Removing it</a></li>
+              <li><a href="#the-policy">The full policy</a></li>
             </ul>
           </nav>
 
-          <!-- Cookie Policy Content -->
           <div class="policy-content">
-            
-            <section id="what-are-cookies" class="policy-section">
-              <h2>1. What Are Cookies</h2>
-              <p>
-                Cookies are small text files that are placed on your computer or mobile device when 
-                you visit a website. Cookies are widely used by website owners to make their websites 
-                work, or to work more efficiently, as well as to provide reporting information.
-              </p>
-              <p>
-                Cookies set by the website owner (in this case, WhyKnot) are called "first-party cookies." 
-                Cookies set by parties other than the website owner are called "third-party cookies." 
-                Third-party cookies enable third-party features or functionality to be provided on or 
-                through the website (e.g., advertising, interactive content, and analytics).
-              </p>
-            </section>
-
-            <section id="types-of-cookies" class="policy-section">
-              <h2>2. Types of Cookies We Use</h2>
-              
-              <div class="cookie-types">
-                <div class="cookie-type">
-                  <h4>Essential Cookies</h4>
-                  <p>
-                    These cookies are strictly necessary for the website to function properly. 
-                    They enable core functionality such as security, network management, and 
-                    accessibility. You cannot disable these cookies through our consent manager 
-                    as they are essential for the website to work.
-                  </p>
-                  <p class="cookie-status"><strong>Status:</strong> Always Active</p>
-                </div>
-                
-                <div class="cookie-type">
-                  <h4>Analytics Cookies</h4>
-                  <p>
-                    We set no analytics cookies and run no third-party analytics. Page views are
-                    counted on our own server as an aggregate total — no cookie, no visitor
-                    identifier, and nothing sent to anyone else. There is no analytics category to
-                    accept or reject.
-                  </p>
-                  <p class="cookie-status"><strong>Status:</strong> Not used</p>
-                </div>
-                
-                <div class="cookie-type">
-                  <h4>Preference Storage</h4>
-                  <p>
-                    Your theme choice and the notice's dismissal are kept in this browser's local
-                    storage, not in a cookie, and are never transmitted. Opening a site profile
-                    mints one random device key, which this browser sends so our server can count a
-                    watch and remember the alert choices saved with it. It holds no personal detail,
-                    and clearing your site data removes it.
-                  </p>
-                  <p class="cookie-status"><strong>Status:</strong> Local storage, one key sent to our server</p>
-                </div>
-                
-                <div class="cookie-type">
-                  <h4>Marketing Cookies</h4>
-                  <p>
-                    We run no advertising and set no marketing cookies. This site has no advertising
-                    partners, and no cookie of ours is used to follow you to another website.
-                  </p>
-                  <p class="cookie-status"><strong>Status:</strong> Not used</p>
-                </div>
-              </div>
-            </section>
-
-            <section id="specific-cookies" class="policy-section">
-              <h2>3. Storage We Use</h2>
-              <p>
-                We set no cookies. These are the values we keep in your browser's local storage.
-                Clearing your site data removes all of them:
-              </p>
-              
+            <section id="what-we-keep" class="policy-section">
+              <h2>What we keep</h2>
               <div class="cookie-table-wrapper">
                 <table class="cookie-table">
                   <thead>
                     <tr>
-                      <th>Key</th>
-                      <th>Where</th>
-                      <th>Purpose</th>
-                      <th>Duration</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">What it would be for</th>
+                      <th scope="col">On this site</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td><code>theme</code></td>
-                      <td>Local storage</td>
-                      <td>Remembers the light or dark theme you chose</td>
-                      <td>Until you clear site data</td>
-                    </tr>
-                    <tr>
-                      <td><code>whyknot_storage_notice_dismissed</code></td>
-                      <td>Local storage</td>
-                      <td>Remembers that you dismissed the notice</td>
-                      <td>Until you clear site data</td>
-                    </tr>
-                    <tr>
-                      <td><code>whyknot_device_key</code></td>
-                      <td>Local storage, sent to our server</td>
-                      <td>A random id that counts a saved watch and remembers its alert choices</td>
-                      <td>Until you clear site data</td>
-                    </tr>
-                    <tr>
-                      <td><code>whyknot:maker-session:&lt;listing&gt;</code></td>
-                      <td>Local storage, sent to our server</td>
-                      <td>The session token that lets this browser edit the listing it submitted</td>
-                      <td>Until you clear site data</td>
-                    </tr>
+                    {rows.map((row) => (
+                      <tr>
+                        <th scope="row">{row.name}</th>
+                        <td>{row.what}</td>
+                        <td>{row.status}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-
               <p>
-                Page views are counted by our own server, not by your browser: no key, cookie or
-                identifier is written, and no third party is involved.
+                No cookie on this site identifies a person. There is nothing to opt in to or out of,
+                which is why no banner asks.
               </p>
             </section>
 
-            <section id="third-party-cookies" class="policy-section">
-              <h2>4. Third-Party Cookies</h2>
+            <section id="removing-it" class="policy-section">
+              <h2>Removing it</h2>
               <p>
-                We use no third-party cookies. There is no analytics script, no advertising network
-                and no social embed on this site that sets one. A link you follow to another website
-                is governed by that website's own policy, not this one.
+                Clearing this site's data in your browser removes the light or dark choice, the
+                dismissed notice and the device key in one step. Nothing on our side needs telling;
+                a page's view total is a number with no one attached to it, so there is nothing to
+                undo there.
               </p>
             </section>
 
-            <section id="managing-cookies" class="policy-section">
-              <h2>5. Managing Cookies</h2>
+            <section id="the-policy" class="policy-section">
+              <h2>The full policy</h2>
               <p>
-                You have the right to decide whether to accept or reject cookies. You can manage 
-                your cookie preferences in the following ways:
-              </p>
-              
-              <h3>Our Notice</h3>
-              <p>
-                Our notice says the same thing this policy does: there are no analytics or
-                advertising cookies to accept or reject. It only tells you that theme and notice
-                choices stay in this browser, and you can dismiss it. The button below resets those
-                local choices at any time:
-              </p>
-              <button 
-                type="button" 
-                class="btn btn-primary"
-                data-modal-open="cookie-settings"
-              >
-                Manage Storage Settings
-              </button>
-              
-              <h3>Browser Settings</h3>
-              <p>
-                Most web browsers allow you to control cookies and site data through their settings. 
-                Clearing this site's data removes the two preferences above; nothing else about you 
-                is stored here to clear.
-              </p>
-              
-              <h3>Opt-Out Links</h3>
-              <p>
-                Because we set no analytics or advertising cookies, there is nothing to opt out of.
-              </p>
-            </section>
-
-            <section id="contact-us" class="policy-section">
-              <h2>6. Contact Us</h2>
-              <p>
-                If you have any questions about our use of cookies or this Cookie Policy, 
-                please contact us:
-              </p>
-              
-              <div class="contact-info">
-                <div class="contact-method">
-                  <strong>Email:</strong> privacy@whyknot.live
-                </div>
-                <div class="contact-method">
-                  <strong>General Contact:</strong> hello@whyknot.live
-                </div>
-              </div>
-
-              <p>
-                For more information about how we handle your personal data, please see our 
-                <a href="/privacy-policy">Privacy Policy</a>.
+                What we collect, how long we keep it and how to have it removed is in the
+                <a href="/privacy-policy#cookies">privacy policy</a>, in one section, rather than
+                written twice.
               </p>
             </section>
           </div>
@@ -232,33 +114,3 @@ const lastUpdated = "December 4, 2026";
     </section>
   </article>
 </Layout>
-
-
-<script>
-  // Smooth scrolling for table of contents
-  function initTOCScrolling() {
-    const tocLinks = document.querySelectorAll('.toc-list a');
-    
-    tocLinks.forEach(link => {
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
-        const targetId = link.getAttribute('href')?.substring(1);
-        const targetElement = document.getElementById(targetId || '');
-        
-        if (targetElement) {
-          const offset = 100;
-          const elementPosition = targetElement.offsetTop - offset;
-          
-          window.scrollTo({
-            top: elementPosition,
-            behavior: 'smooth'
-          });
-        }
-      });
-    });
-  }
-
-  // Initialize when DOM is loaded
-  document.addEventListener('DOMContentLoaded', initTOCScrolling);
-  document.addEventListener('astro:page-load', initTOCScrolling);
-</script>
