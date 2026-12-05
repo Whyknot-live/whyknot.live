@@ -221,6 +221,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     color: var(--color-text);
     line-height: 1;
     white-space: nowrap;
+    /* Rendered as <a> on a profile (it links to the tech's stack page) and as <span> elsewhere. */
+    text-decoration: none;
     transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 .tech-badge::before {
@@ -1945,6 +1947,24 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
+}
+/* A node is a link to that site's profile (row 13). Anchor chrome is reset so the card, not the
+   underline, is what a reader sees; focus-visible keeps the keyboard ring. */
+.alt-node-link {
+    color: inherit;
+    text-decoration: none;
+}
+.alt-node-link:hover {
+    border-color: var(--color-accent-400);
+}
+.alt-node-link:focus-visible {
+    outline: 2px solid var(--color-accent-400);
+    outline-offset: 2px;
+}
+.alt-node-why {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    margin: 0;
 }
 
 /* SectionEggs Three.js Canvas */
