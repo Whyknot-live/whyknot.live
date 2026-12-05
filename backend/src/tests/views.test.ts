@@ -230,6 +230,10 @@ describe('GET /views', () => {
         const router = createViewsRouter({ db: async () => db })
         const response = await request(router, '/views?path=javascript:alert(1)')
         assert.strictEqual(response.status, 400)
+
+        // A stored key never carries a query, so a read must not ask for one either.
+        const withQuery = await request(router, '/views?path=%2Fsites%3Fx%3D1')
+        assert.strictEqual(withQuery.status, 400)
     })
 
     it('answers a store outage as 503 { ok: false, count: 0 }', async () => {
