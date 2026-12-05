@@ -58,10 +58,10 @@ const board = [...todays].sort((a, b) => launchVelocity(b, now) - launchVelocity
                 body="The board resets daily. Makers can queue a launch for editorial review."
                 actionHref="/submit"
                 actionLabel="How launching works"
-                note="The board starts fresh each day."
                 punSeed="launches-empty"
             />
         )}
+        <p class="hand-note" style="margin-top: var(--space-4)">Only launches that have already gone live appear here.</p>
         <p class="method-note" style="margin-top: var(--space-8)">
             Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
             Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
