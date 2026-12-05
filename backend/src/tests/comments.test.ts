@@ -366,7 +366,9 @@ describe('the page and the store agree on the limits', () => {
         // The form's own maxlength is the number a person is actually held to; the store's limit
         // must not be smaller, or a comment the page accepted is silently truncated.
         const form = readFileSync(new URL('../../../frontend/src/components/CommentForm.astro', import.meta.url), 'utf8')
-        const maxlength = Number(/maxlength=\{?(\d+)\}?/.exec(form)?.[1] ?? 0)
+        // The attribute is written with quotes, which the first version of this pattern did not
+        // allow: it read 0 and failed on a form that was right.
+        const maxlength = Number(/maxlength=\{?['"]?(\d+)/.exec(form)?.[1] ?? 0)
         assert.strictEqual(maxlength, MAX_COMMENT_BODY, 'the form and the store must accept the same length')
     })
 })
