@@ -3,25 +3,31 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { formatDayRange, getFlatLaunches, launchDayBounds, liveOnly, weekKey } from '../../lib/content';
 
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from the last seven days, newest first.';
 
 // Scheduled entries never appear on the day/week boards (see /launches/upcoming).
 const launches = liveOnly(await getFlatLaunches());
-const { weekAgo } = launchDayBounds(launches);
+const { today, weekAgo } = launchDayBounds(launches);
 const board = launches
     .filter((launch) => launch.publishedAt.valueOf() >= weekAgo.valueOf())
     .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+
+// The header carries the two facts a weekly board is judged on: which ISO week
+// this is, and the exact days it covers. The sentence that used to repeat them
+// underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
+const week = weekKey(today);
+const range = formatDayRange(weekAgo, today);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
-        <SectionHeader level={1} eyebrow="Launch board" title="This week" description={description} />
+        <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${range}`} title="This week" />
         <div class="tabs" role="navigation" aria-label="Launch boards">
             <a class="tab" href="/launches">Today</a>
             <a class="tab" href="/launches/week" aria-current="page">This week</a>
@@ -32,9 +38,11 @@ const board = launches
         </div>
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <div class="card-grid" data-cols="2">
-                    {board.map((launch) => <LaunchCard launch={launch} />)}
-                </div>
+                <ol class="launch-rows">
+                    {board.map((launch, index) => (
+                        <LaunchRow launch={launch} rank={index + 1} />
+                    ))}
+                </ol>
             ) : (
                 <EmptyState
                     title="Quiet week"

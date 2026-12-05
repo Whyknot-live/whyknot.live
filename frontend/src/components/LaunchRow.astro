@@ -1,0 +1,48 @@
+---
+/* LaunchRow: one launch on the ranked Today board (Jay's pick, 5 Dec 2026).
+   The rank is the left anchor and the order is the picture; the row is a single
+   scannable unit at 8px radius, and the Boost control is the only pill. Reuses
+   LaunchCard's badge mapping so the two board languages cannot drift. */
+import BoostButton from './BoostButton.astro';
+import SponsoredTag from './SponsoredTag.astro';
+import TimeStamp from './TimeStamp.astro';
+import { badgeVariant, shownBadgeFor, type LaunchCardData } from '../lib/launch-badge';
+
+export interface Props {
+    launch: LaunchCardData;
+    rank: number;
+}
+
+const { launch, rank } = Astro.props;
+const shownBadge = shownBadgeFor(launch);
+const variant = badgeVariant(shownBadge);
+const scheduled = launch.status === 'scheduled';
+const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
+---
+
+<li class="launch-row spot-card" data-rank={rank}>
+    <span class="launch-rank" aria-label={`Rank ${rank}`}>{rank}</span>
+    <div class="launch-row-main">
+        <div class="card-meta-row">
+            {scheduled ? (
+                <span class="badge badge-info">Scheduled</span>
+            ) : shownBadge === 'Sponsored' ? (
+                <SponsoredTag />
+            ) : variant ? (
+                <span class={`badge badge-${variant}`}>{shownBadge}</span>
+            ) : (
+                <span class="badge">{shownBadge}</span>
+            )}
+            <span class="launch-maker">by <strong>{launch.maker}</strong></span>
+            {scheduled && <span class="launch-maker">opens <TimeStamp date={opensAt} /></span>}
+        </div>
+        <h3><a href={`/launches/${launch.slug}`}>{launch.name}</a></h3>
+        <p class="card-tagline">{launch.tagline}</p>
+    </div>
+    <div class="launch-row-stats">
+        <BoostButton boosts={launch.votes} slug={launch.slug} />
+        <a class="launch-comments" href={`/launches/${launch.slug}#comments`}>
+            {launch.comments} comment{launch.comments === 1 ? '' : 's'}
+        </a>
+    </div>
+</li>

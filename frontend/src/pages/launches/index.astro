@@ -1,13 +1,15 @@
 ---
 /* /launches — today's board. Points-weighted ranking ships with accounts;
-   until then the board orders by backing velocity, stated below. */
+   until then the board orders by backing velocity, stated below. Jay's pick
+   (5 Dec 2026): the board is ranked rows, not cards, and the rank is the picture. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, launchVelocity, liveOnly } from '../../lib/content';
+import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { rankedBoard } from '../../lib/ranking';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
@@ -16,11 +18,11 @@ const description = 'What makers launched today: new tools and sites, backed by 
 const launches = liveOnly(await getFlatLaunches());
 const { today } = launchDayBounds(launches);
 const todays = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
-// The note under the board has said "ordered by backing velocity" since the page was written, and
-// the page never ordered anything: it rendered the store's own order. Either the sentence goes or
-// the sort arrives; the sort is the one a reader wants on a board called today's launches.
+// The note under the board said "ordered by backing velocity" while the page rendered the
+// store's own order. rankedBoard applies the stated formula and numbers the rows in that
+// order, so the rank a reader sees can never disagree with the order the board holds.
 const now = todays.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0) || Date.now();
-const board = [...todays].sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));
+const board = rankedBoard(todays, now);
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -42,24 +44,24 @@ const board = [...todays].sort((a, b) => launchVelocity(b, now) - launchVelocity
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>
-        <!-- Paid inventory: Sponsored-labeled, outside the ranked grid, zero rank input (C3). -->
+        <!-- Paid inventory: Sponsored-labeled, outside the ranked list, zero rank input (C3). -->
         <div class="mb-4">
             <BoostSlot />
         </div>
         {board.length > 0 ? (
-            <div class="card-grid" data-cols="2">
-                {board.map((launch) => <LaunchCard launch={launch} />)}
-            </div>
+            <ol class="launch-rows" aria-label="Launches, ranked by backing velocity">
+                {board.map((row) => <LaunchRow launch={row.launch} rank={row.rank} />)}
+            </ol>
         ) : (
             <EmptyState
                 title="No launches today yet"
                 body="The board resets daily. Makers can queue a launch for editorial review."
                 actionHref="/submit"
                 actionLabel="How launching works"
-                note="the runway is clear: your move, makers."
                 punSeed="launches-empty"
             />
         )}
+        <p class="hand-note" style="margin-top: var(--space-4)">Only launches that have already gone live appear here.</p>
         <p class="method-note" style="margin-top: var(--space-8)">
             Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
             Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
