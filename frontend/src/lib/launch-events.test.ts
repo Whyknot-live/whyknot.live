@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import {
     countdownParts,
+    formatDayRange,
     isIn30dWindow,
     isScheduled,
     isUpcoming,
@@ -26,6 +27,23 @@ describe('weekKey', () => {
     it('keeps the seed week together and accepts Date input', () => {
         assert.strictEqual(weekKey('2026-09-07T00:00:00Z'), weekKey('2026-09-09T00:00:00Z'));
         assert.strictEqual(weekKey(new Date('2021-01-04T12:00:00Z')), '2021-W01');
+    });
+});
+
+describe('formatDayRange', () => {
+    it('names both ends of a trailing week in one line', () => {
+        assert.strictEqual(
+            formatDayRange('2026-11-29T12:00:00Z', '2026-12-05T12:00:00Z'),
+            '29 Nov \u2013 5 Dec',
+        );
+    });
+
+    it('keeps both ends in UTC, so a page rendered in any timezone shows the board it counted', () => {
+        // 23:30 UTC is already the next day in IST; the range must not slide.
+        assert.strictEqual(
+            formatDayRange('2026-12-01T23:30:00Z', '2026-12-02T23:30:00Z'),
+            '1 Dec \u2013 2 Dec',
+        );
     });
 });
 
