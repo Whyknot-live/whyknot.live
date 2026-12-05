@@ -13,6 +13,7 @@ import SiteCard from '../../components/SiteCard.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import AlternativesGraph from '../../components/AlternativesGraph.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
 import SiteReviews from '../../components/SiteReviews.astro';
 import WatchButton from '../../components/WatchButton.astro';
@@ -25,6 +26,7 @@ import {
     collectionsForSite,
     formatDate,
 } from '../../lib/content';
+import { alternativeSites, stackHref } from '../../lib/alternatives';
 import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
 import { categoryHref } from '../../lib/links';
 
@@ -68,6 +70,7 @@ const schema = siteSchemaGraph(site, origin);
 
 const allSites = await getFlatSites();
 const similar = similarSites(allSites, site, 3);
+const alternatives = alternativeSites(allSites, site, 3);
 const related = collectionsForSite(await getFlatCollections(), site.slug);
 ---
 
@@ -154,7 +157,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                                 <tr>
                                     <td>Technology</td>
                                     <td>
-                                        <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} />)}</span>
+                                        <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} href={stackHref(tech)} />)}</span>
                                     </td>
                                     <td><SourceLine source="detected" timestamp={published} confidence="med" /></td>
                                 </tr>
@@ -211,6 +214,13 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     punSeed="scans-empty"
                 />
             </section>
+
+            {alternatives.length > 0 && (
+                <section aria-labelledby="profile-alternatives" style="margin-top: var(--space-8)">
+                    <h2 id="profile-alternatives" class="sr-only">Alternatives</h2>
+                    <AlternativesGraph subjectName={site.name} rows={alternatives} />
+                </section>
+            )}
 
             {similar.length > 0 && (
                 <section aria-labelledby="profile-similar" style="margin-top: var(--space-8)">
