@@ -29,14 +29,16 @@ const { part = 'settings' } = Astro.props;
     </Modal>
 )}
 <script>
+    import { NOTICE_KEY, takeFirstNoticeShow } from '../lib/storage-notice';
+
     const notice = document.getElementById('cookie-consent-banner');
     const status = document.getElementById('cookie-settings-status');
-    const noticeKey = 'whyknot_storage_notice_dismissed';
-    try {
-        if (notice) notice.hidden = localStorage.getItem(noticeKey) === 'true';
-    } catch {
-        // The notice remains usable when browser storage is unavailable.
-    }
+    const noticeKey = NOTICE_KEY;
+    // Jay's pick, 5 Dec 2026: shown once, so a board opens on its headline.
+    // The first visit records itself; every visit after is quiet without a click.
+    let storage: Storage | null = null;
+    try { storage = localStorage; } catch { /* storage disabled */ }
+    if (notice) notice.hidden = !takeFirstNoticeShow(storage);
     document.querySelector('[data-cookie-dismiss]')?.addEventListener('click', () => {
         if (notice) notice.hidden = true;
         const main = document.getElementById('main-content');
