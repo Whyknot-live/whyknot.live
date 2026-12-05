@@ -161,6 +161,28 @@ describe('writing a review', () => {
         }
     })
 
+    it('reads a queued review as pending, and shows no card for it', async () => {
+        // Jay's pick, 5 Dec 2026: an editor approves before it shows. The answer carries `pending`
+        // and no card, so the page must not print one the profile does not have.
+        const { fetchImpl } = recorder(() =>
+            jsonResponse({ ok: true, created: true, status: 'pending', review: null, average: null, count: 0, reviews: [] })
+        )
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
+        assert.strictEqual(result.kind, 'ok')
+        if (result.kind !== 'ok') return
+        assert.strictEqual(result.state, 'pending')
+        assert.strictEqual(result.review, null)
+        assert.strictEqual(result.summary.count, 0)
+    })
+
+    it('treats a missing status as a published review, which is what an older server did', async () => {
+        const { fetchImpl } = recorder(() => jsonResponse(ANSWER))
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
+        assert.strictEqual(result.kind, 'ok')
+        if (result.kind !== 'ok') return
+        assert.strictEqual(result.state, 'approved')
+    })
+
     it('answers a network throw without a status code', async () => {
         const fetchImpl = (async () => {
             throw new Error('offline')

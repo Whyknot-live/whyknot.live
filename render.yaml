@@ -18,3 +18,9 @@ services:
       # store outage then degrades to the seed instead of breaking the reader's page.
       - key: PUBLIC_API_BASE_URL
         value: https://api.whyknot.live
+      # Whether money is for sale. Jay's pick, 5 Dec 2026: the plans point at checkout and link the
+      # sponsor page on deploy day, built now behind this switch. False here, so a build that forgets
+      # the variable sells nothing; the deploy that opens checkout changes this one value to "true".
+      # Read by frontend/src/lib/checkout.ts, shared by /pricing and /sponsor.
+      - key: PUBLIC_CHECKOUT_OPEN
+        value: "false"

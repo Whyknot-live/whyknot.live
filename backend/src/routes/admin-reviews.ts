@@ -1,0 +1,126 @@
+/**
+ * The editor queue for reviews.
+ *
+ * Jay's pick, 5 Dec 2026: reviews are an **editor-checked queue** - any signed-in account writes,
+ * an editor approves before it shows. The public route (`routes/reviews.ts`) publishes only
+ * `approved` rows, so this is the one place a pending review becomes visible to a reader.
+ *
+ * The moderation write touches `status` and `moderatedAt` and nothing else: the words are the
+ * author's, and an editor approving them is not editing them. A rejection hides the row without
+ * destroying it, so the same author correcting their text is an edit, not a new row.
+ *
+ * Rows written before the queue existed carry no `status`; `reviewStatusOf` in `utils/reviews.ts`
+ * reads those as approved, which is why the pending list filters in code rather than in the query.
+ */
+import { Hono } from 'hono'
+import { ObjectId } from 'mongodb'
+import { z } from 'zod'
+import { validateEnv } from '../utils/env'
+import { connectMongo, getDb } from '../utils/mongo'
+import { apiLogger } from '../utils/logger'
+import { REVIEWS_COLLECTION, reviewStatusOf, type ReviewStatus } from '../utils/reviews'
+import { verifyAdminToken } from './admin'
+
+type Row = Record<string, unknown>
+
+/** The slice of the driver this route needs, so a test can pass a fake. */
+export interface AdminReviewsCollection {
+    find(filter: Record<string, unknown>): {
+        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Row[]> }
+    }
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+}
+
+export interface AdminReviewsDb {
+    collection(name: string): AdminReviewsCollection
+}
+
+export interface AdminReviewsDeps {
+    db?: () => Promise<AdminReviewsDb>
+    now?: () => Date
+}
+
+async function defaultDb(): Promise<AdminReviewsDb> {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    return getDb() as unknown as AdminReviewsDb
+}
+
+const moderateSchema = z.object({ status: z.enum(['approved', 'rejected']) })
+
+/** One row as the queue prints it: enough to judge, and the id to act on. */
+function toQueueItem(row: Row) {
+    const created = row.createdAt instanceof Date ? row.createdAt.toISOString() : ''
+    const updated = row.updatedAt instanceof Date ? row.updatedAt.toISOString() : null
+    return {
+        id: row._id === undefined || row._id === null ? '' : String(row._id),
+        slug: typeof row.slug === 'string' ? row.slug : '',
+        author: typeof row.authorName === 'string' ? row.authorName : '',
+        handle: typeof row.authorHandle === 'string' ? row.authorHandle : '',
+        rating: typeof row.rating === 'number' ? row.rating : null,
+        body: typeof row.body === 'string' ? row.body : '',
+        status: reviewStatusOf(row),
+        createdAt: created,
+        updatedAt: updated,
+    }
+}
+
+export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
+    const router = new Hono()
+    const resolveDb = deps.db ?? defaultDb
+    const now = deps.now ?? (() => new Date())
+
+    router.get('/admin/reviews', verifyAdminToken, async (c) => {
+        const requested = (c.req.query('status') ?? 'pending').trim().toLowerCase()
+        const wanted: ReviewStatus[] = ['pending', 'approved', 'rejected']
+        if (!wanted.includes(requested as ReviewStatus)) {
+            return c.json({ error: 'invalid_status' }, 400)
+        }
+        try {
+            const db = await resolveDb()
+            const rows = await db.collection(REVIEWS_COLLECTION).find({}).sort({ createdAt: -1 }).toArray()
+            const reviews = rows
+                .filter((row) => reviewStatusOf(row) === requested)
+                .map(toQueueItem)
+            return c.json({ ok: true, status: requested, count: reviews.length, reviews })
+        } catch (err) {
+            apiLogger.error('Admin review list failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ error: 'server_error' }, 503)
+        }
+    })
+
+    router.post('/admin/reviews/:id/moderate', verifyAdminToken, async (c) => {
+        const id = (c.req.param('id') ?? '').trim()
+        if (!ObjectId.isValid(id)) return c.json({ error: 'invalid_id' }, 400)
+
+        const body = await c.req
+            .json()
+            .then((value) => moderateSchema.safeParse(value))
+            .catch(() => null)
+        if (!body || !body.success) return c.json({ error: 'invalid_request' }, 400)
+
+        try {
+            const db = await resolveDb()
+            const result = await db.collection(REVIEWS_COLLECTION).updateOne(
+                { _id: new ObjectId(id) },
+                { $set: { status: body.data.status, moderatedAt: now() } },
+            )
+            if (!result.matchedCount) return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: true, status: body.data.status })
+        } catch (err) {
+            apiLogger.error('Admin review moderation failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ error: 'server_error' }, 503)
+        }
+    })
+
+    return router
+}
+
+export default createAdminReviewsRouter()

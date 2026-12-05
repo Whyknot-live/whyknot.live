@@ -3,7 +3,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, launchVelocity } from '../../lib/content';
 import { decayedVelocity } from '../../lib/ranking';
@@ -33,9 +33,11 @@ const board = [...launches].sort((a, b) => velocity(b) - velocity(a));
             <a class="tab" href="/launches/winners">Winners</a>
         </div>
         {board.length > 0 ? (
-            <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
-                {board.map((launch) => <LaunchCard launch={launch} />)}
-            </div>
+            <ol class="launch-rows" style="margin-top: var(--space-5)">
+                {board.map((launch, index) => (
+                    <LaunchRow launch={launch} rank={index + 1} />
+                ))}
+            </ol>
         ) : (
             <EmptyState
                 title="Nothing rising yet"

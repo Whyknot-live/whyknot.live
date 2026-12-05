@@ -123,6 +123,15 @@ async function headersFor(session: { slug: string; makerHandle: string } | null)
     return headers
 }
 
+/**
+ * An editor approving a row, written straight into the fake store. The tests below that use it are
+ * about the arithmetic, the fence and the edit path - they are not about the queue, which has its
+ * own block at the end. A test that is about publication never calls this.
+ */
+function publishAll(rows: Row[]) {
+    for (const row of rows) row.status = 'approved'
+}
+
 async function write(
     router: ReturnType<typeof routerFor>,
     slug: string,
@@ -234,70 +243,98 @@ describe('POST /api/sites/:slug/reviews', () => {
         }
     })
 
-    it('accepts a first review and answers with the store average and count', async () => {
+    it('accepts a first review as pending, and publishes it only after an editor approves', async () => {
         const fake = fakeDb()
-        const response = await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
+        const router = routerFor(fake.db)
+        const response = await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
             rating: 5,
             body: GOOD_BODY,
         })
         assert.strictEqual(response.status, 200)
         const body = (await response.json()) as Row
         assert.strictEqual(body.created, true)
-        assert.strictEqual(body.average, 5)
-        assert.strictEqual(body.count, 1)
+        assert.strictEqual(body.status, 'pending')
         assert.strictEqual(fake.rows.length, 1)
         assert.strictEqual(fake.rows[0].authorHandle, 'jay')
+        assert.strictEqual(fake.rows[0].status, 'pending')
+
+        // Nothing a reader can see, and no number either: the count beside the cards must be the
+        // cards' own count.
+        const before = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(before.count, 0)
+        assert.strictEqual(before.average, null)
+        assert.deepStrictEqual(before.reviews, [])
+
+        publishAll(fake.rows)
+        const after = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(after.average, 5)
+        assert.strictEqual(after.count, 1)
+        assert.strictEqual((after.reviews as Row[]).length, 1)
     })
 
-    it('replaces the same handle second review instead of adding one', async () => {
+    it('replaces the same handle second review instead of adding one, and re-queues it', async () => {
         const fake = fakeDb()
+        const router = routerFor(fake.db)
         const session = { slug: 'acme', makerHandle: 'jay' }
-        await write(routerFor(fake.db), 'acme.test', session, { rating: 5, body: GOOD_BODY })
-        const second = await write(routerFor(fake.db), 'acme.test', session, {
+        await write(router, 'acme.test', session, { rating: 5, body: GOOD_BODY })
+        publishAll(fake.rows)
+        const second = await write(router, 'acme.test', session, {
             rating: 2,
             body: 'I was wrong about the audit: three pages were never crawled.',
         })
         const body = (await second.json()) as Row
         assert.strictEqual(body.created, false)
-        assert.strictEqual(body.count, 1)
-        assert.strictEqual(body.average, 2)
         assert.strictEqual(fake.rows.length, 1)
         assert.match(String(fake.rows[0].body), /three pages/)
+        // Approved words swapped for new ones are text nobody has checked, so the edit waits too.
+        assert.strictEqual(fake.rows[0].status, 'pending')
+        const hidden = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(hidden.count, 0)
+        publishAll(fake.rows)
+        const after = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(after.count, 1)
+        assert.strictEqual(after.average, 2)
     })
 
     it('claims the handle case-insensitively, so two sessions are one reviewer', async () => {
         const fake = fakeDb()
-        await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'Jay' }, {
+        const router = routerFor(fake.db)
+        await write(router, 'acme.test', { slug: 'acme', makerHandle: 'Jay' }, {
             rating: 4,
             body: GOOD_BODY,
         })
-        const second = await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
+        await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
             rating: 5,
             body: GOOD_BODY,
         })
-        assert.strictEqual(((await second.json()) as Row).count, 1)
         assert.strictEqual(fake.rows.length, 1)
+        publishAll(fake.rows)
+        assert.strictEqual(((await (await read(router, 'acme.test')).json()) as Row).count, 1)
     })
 
     it('counts two handles as two reviews', async () => {
         const fake = fakeDb()
-        await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
+        const router = routerFor(fake.db)
+        await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
             rating: 5,
             body: GOOD_BODY,
         })
-        const second = await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'sam' }, {
+        await write(router, 'acme.test', { slug: 'acme', makerHandle: 'sam' }, {
             rating: 3,
             body: GOOD_BODY,
         })
-        const body = (await second.json()) as Row
+        assert.strictEqual(fake.rows.length, 2)
+        publishAll(fake.rows)
+        const body = (await (await read(router, 'acme.test')).json()) as Row
         assert.strictEqual(body.count, 2)
         assert.strictEqual(body.average, 4)
-        assert.strictEqual(fake.rows.length, 2)
     })
 
-    it('turns a lost first-write race into an edit, never a second row', async () => {
+    it('turns a lost first-write race into an edit, never a second row, and re-queues it', async () => {
         const fake = fakeDb({
-            reviews: [{ slug: 'acme.test', authorHandle: 'jay', rating: 4, body: GOOD_BODY, createdAt: NOW }],
+            reviews: [
+                { slug: 'acme.test', authorHandle: 'jay', rating: 4, body: GOOD_BODY, createdAt: NOW, status: 'approved' },
+            ],
             raceOnInsert: true,
         })
         const response = await write(routerFor(fake.db), 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
@@ -307,9 +344,9 @@ describe('POST /api/sites/:slug/reviews', () => {
         const body = (await response.json()) as Row
         assert.strictEqual(response.status, 200)
         assert.strictEqual(body.created, false)
-        assert.strictEqual(body.count, 1)
         assert.strictEqual(fake.rows.length, 1)
         assert.strictEqual(fake.rows[0].rating, 1)
+        assert.strictEqual(fake.rows[0].status, 'pending')
     })
 
     it('fails closed with 503 when the unique fence cannot be built', async () => {
@@ -340,5 +377,64 @@ describe('POST /api/sites/:slug/reviews', () => {
         )
         assert.strictEqual(response.status, 503)
         assert.deepStrictEqual(await response.json(), { ok: false, error: 'server_error' })
+    })
+})
+
+describe('the editor queue (Jay, 5 Dec 2026: any signed-in account writes, an editor approves)', () => {
+    it('publishes an approved review', async () => {
+        const fake = fakeDb({
+            reviews: [
+                { slug: 'acme.test', authorHandle: 'jay', rating: 4, body: GOOD_BODY, createdAt: NOW, status: 'approved' },
+            ],
+        })
+        const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
+        assert.strictEqual(body.count, 1)
+        assert.strictEqual(body.average, 4)
+        assert.strictEqual((body.reviews as Row[]).length, 1)
+    })
+
+    it('keeps a pending row out of the page and out of the numbers', async () => {
+        const fake = fakeDb({
+            reviews: [
+                { slug: 'acme.test', authorHandle: 'jay', rating: 1, body: GOOD_BODY, createdAt: NOW, status: 'pending' },
+            ],
+        })
+        const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
+        assert.strictEqual(body.count, 0)
+        assert.strictEqual(body.average, null)
+        assert.deepStrictEqual(body.reviews, [])
+    })
+
+    it('keeps a rejected row out too, so a rejection is not a deletion and not a card', async () => {
+        const fake = fakeDb({
+            reviews: [
+                { slug: 'acme.test', authorHandle: 'jay', rating: 5, body: GOOD_BODY, createdAt: NOW, status: 'rejected' },
+            ],
+        })
+        const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
+        assert.strictEqual(body.count, 0)
+        assert.deepStrictEqual(body.reviews, [])
+        assert.strictEqual(fake.rows.length, 1, 'the row is hidden, not destroyed')
+    })
+
+    it('still publishes a review written before the queue existed', async () => {
+        const fake = fakeDb({
+            reviews: [{ slug: 'acme.test', authorHandle: 'jay', rating: 5, body: GOOD_BODY, createdAt: NOW }],
+        })
+        const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
+        assert.strictEqual(body.count, 1, 'a row with no status predates the queue and stays visible')
+        assert.strictEqual(body.average, 5)
+    })
+
+    it('averages only what a reader can see: a pending 1 star cannot pull down a published 5', async () => {
+        const fake = fakeDb({
+            reviews: [
+                { slug: 'acme.test', authorHandle: 'jay', rating: 5, body: GOOD_BODY, createdAt: NOW, status: 'approved' },
+                { slug: 'acme.test', authorHandle: 'sam', rating: 1, body: GOOD_BODY, createdAt: NOW, status: 'pending' },
+            ],
+        })
+        const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
+        assert.strictEqual(body.count, 1)
+        assert.strictEqual(body.average, 5)
     })
 })

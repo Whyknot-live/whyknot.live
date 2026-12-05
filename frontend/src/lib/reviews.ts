@@ -28,8 +28,15 @@ export type ReadResult =
     | { kind: 'unavailable' }
     | { kind: 'failed'; status: number }
 
+/**
+ * Where a just-written review sits. Jay's pick, 5 Dec 2026: an editor approves before it shows, so
+ * a write answers `pending`; `approved` is what a server without the queue answered, and keeping it
+ * means an old backend and a new page still tell the author the truth.
+ */
+export type PublishState = 'pending' | 'approved'
+
 export type WriteResult =
-    | { kind: 'ok'; created: boolean; summary: ReviewSummary; review: PublicReview | null }
+    | { kind: 'ok'; created: boolean; state: PublishState; summary: ReviewSummary; review: PublicReview | null }
     | { kind: 'unauthorized' }
     | { kind: 'invalid'; reason: string }
     | { kind: 'not_found' }
@@ -185,5 +192,13 @@ export async function writeReview(input: WriteInput): Promise<WriteResult> {
     }
     const summary = readReviews({ ...payload, reviews: payload.reviews ?? [] })
     if (summary === null) return { kind: 'failed', status: response.status }
-    return { kind: 'ok', created: payload.created === true, summary, review: isReview(payload.review) ? payload.review : null }
+    // A missing status is a server from before the queue, which published immediately.
+    const state: PublishState = payload.status === 'pending' ? 'pending' : 'approved'
+    return {
+        kind: 'ok',
+        created: payload.created === true,
+        state,
+        summary,
+        review: isReview(payload.review) ? payload.review : null,
+    }
 }

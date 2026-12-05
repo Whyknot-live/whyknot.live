@@ -45,16 +45,26 @@ describe('public repair contracts', () => {
         expect(read('src/layouts/Layout.astro')).toContain('data-modal-open="cookie-settings"');
     });
 
-    test('paid pricing does not offer a pretend checkout', () => {
-        expect(read('src/pages/pricing/index.astro')).not.toContain('<CheckoutButton');
-        expect(read('src/pages/pricing/index.astro')).toContain('Checkout opens at launch');
+    // Jay's pick, 5 Dec 2026: the plans point at checkout on deploy day, built now behind one
+    // switch. The guard that matters is that no build can sell without that switch, so it reads
+    // the switch and the repo default instead of forbidding the button outright.
+    test('paid pricing offers a checkout only behind the deploy switch', () => {
+        const pricing = read('src/pages/pricing/index.astro');
+        expect(pricing).toContain('CheckoutButton');
+        expect(pricing).toContain('isCheckoutOpen');
+        expect(pricing).toContain("from '../../lib/checkout'");
+        // The closed-state sentence now lives in the module, not the page, so the page must call it.
+        expect(pricing).toContain('checkoutNote(');
+        // The repo's own default is closed, so a deploy that forgets the variable sells nothing.
+        expect(read('../render.yaml')).toMatch(/- key: PUBLIC_CHECKOUT_OPEN\s*\n\s*value: "false"/);
     });
 
-    test('sponsor booking is unavailable before launch', () => {
+    test('sponsor booking stays closed until the switch opens', () => {
         const source = read('src/pages/sponsor/index.astro');
-        expect(source).toContain('data-checkout-available="false"');
+        expect(source).toContain('isCheckoutOpen');
+        expect(source).toContain('data-checkout-available={String(checkoutOpen)}');
+        expect(source).toContain('<fieldset disabled={!checkoutOpen}');
         expect(source).toContain('Checkout opens at launch');
-        expect(source).toContain('<fieldset disabled');
         expect(source).toContain("form?.getAttribute('data-checkout-available') === 'true'");
     });
 

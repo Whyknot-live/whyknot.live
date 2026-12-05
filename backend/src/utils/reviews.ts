@@ -30,6 +30,8 @@ export type ReviewDocument = {
     body: string
     createdAt: Date
     updatedAt: Date | null
+    /** Absent on rows written before the editor queue (5 Dec 2026); those publish as before. */
+    status?: ReviewStatus
 }
 
 /** What a card may print. Nothing else leaves the server. */
@@ -121,9 +123,38 @@ export function averageOf(ratings: readonly number[]): number | null {
  * counted: a broken row must not move the average, and it must not claim a review that no card can
  * show either.
  */
+/**
+ * Whether a review is visible to a reader.
+ *
+ * Jay's pick, 5 Dec 2026: reviews are an **editor-checked queue** - any signed-in account writes,
+ * an editor approves before it shows. So a new row is stored `pending` and only `approved` rows are
+ * published, counted or averaged.
+ *
+ * A row with no `status` predates the queue: every accepted review published immediately. Those
+ * stay published, because hiding them would empty profiles readers can see today, and the missing
+ * field is itself the record of when the row was written. Use `reviewStatusOf` rather than reading
+ * `row.status` directly, so the legacy rule lives in one place.
+ */
+export type ReviewStatus = 'pending' | 'approved' | 'rejected'
+
+/** The status of a stored row, with the legacy rule applied. */
+export function reviewStatusOf(row: Record<string, unknown> | null | undefined): ReviewStatus {
+    const raw = row?.status
+    if (raw === 'pending' || raw === 'approved' || raw === 'rejected') return raw
+    return 'approved'
+}
+
+/** True only for a row an editor has approved (or one written before the queue existed). */
+export function isPublishedReview(row: Record<string, unknown> | null | undefined): boolean {
+    return reviewStatusOf(row) === 'approved'
+}
+
 export function summariseReviews(rows: readonly Record<string, unknown>[]): ReviewSummary {
     const ratings: number[] = []
     for (const row of rows) {
+        // A pending or rejected review is not a rating a reader can see, so it must not move the
+        // average or the count either - the number beside the cards has to be the cards' number.
+        if (!isPublishedReview(row)) continue
         const rating = normaliseRating(row.rating)
         if (rating !== null) ratings.push(rating)
     }
@@ -136,6 +167,7 @@ export function summariseReviews(rows: readonly Record<string, unknown>[]): Revi
  */
 export function toPublicReview(row: Record<string, unknown> | null | undefined): PublicReview | null {
     if (!row) return null
+    if (!isPublishedReview(row)) return null
     const rating = normaliseRating(row.rating)
     const body = normaliseBody(row.body)
     if (rating === null || body === null) return null
@@ -173,6 +205,9 @@ export function buildReviewDocument(input: {
         body,
         createdAt: input.createdAt ?? input.now,
         updatedAt: input.createdAt ? input.now : null,
+        // Always pending: a first version and a correction both wait for an editor, because an
+        // approved review swapped for new words would be text nobody checked.
+        status: 'pending',
     }
 }
 
