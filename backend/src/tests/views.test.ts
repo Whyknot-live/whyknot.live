@@ -94,21 +94,20 @@ describe('normalizePagePath', () => {
         assert.strictEqual(normalizePagePath('/a//b'), '/a/b')
     })
 
-    it('drops the query and the fragment', () => {
-        assert.strictEqual(normalizePagePath('/launches/acme?utm_source=x#top'), '/launches/acme')
-        assert.strictEqual(normalizePagePath('/sites?page=2'), '/sites')
-    })
-
     it('keeps the root as one path', () => {
         assert.strictEqual(normalizePagePath('/'), '/')
-        assert.strictEqual(normalizePagePath('/#top'), '/')
     })
 
-    it('drops a query and a fragment rather than refusing the page under them', () => {
-        // A real URL carries these; the page is still the page, so it counts once.
-        assert.strictEqual(normalizePagePath('/launches/acme?utm_source=x#top'), '/launches/acme')
-        assert.strictEqual(normalizePagePath('/a?x=</script>'), '/a')
-        assert.strictEqual(normalizePagePath('/?q=1'), '/')
+    it('refuses a query or a fragment instead of cutting it', () => {
+        // `location.pathname` - the only thing the beacon sends - carries neither, so the only
+        // thing accepting one would add is a substring a caller chose. That is how
+        // `/a?x=</script>` became a key; a refused path stores nothing.
+        assert.strictEqual(normalizePagePath('/launches/acme?utm_source=x'), null)
+        assert.strictEqual(normalizePagePath('/launches/acme#top'), null)
+        assert.strictEqual(normalizePagePath('/sites?page=2'), null)
+        assert.strictEqual(normalizePagePath('/a?x=</script>'), null)
+        assert.strictEqual(normalizePagePath('/?q=1'), null)
+        assert.strictEqual(normalizePagePath('/#top'), null)
     })
 
     it('refuses anything that is not a page path, storing nothing', () => {
@@ -118,6 +117,7 @@ describe('normalizePagePath', () => {
             'https://evil.example.com/',
             'sites',
             '/a b',
+            '/a?x=</script>',
             '/%2e%2e',
             '/'.padEnd(PAGE_VIEW_MAX_PATH_LENGTH + 1, 'a'),
             '',
@@ -167,7 +167,7 @@ describe('POST /views', () => {
         const { db, rows } = fakeDb()
         const router = createViewsRouter({ db: async () => db })
 
-        for (const path of ['//evil', 'javascript:alert(1)', '/a b', 'https://x/', '/%2e%2e']) {
+        for (const path of ['//evil', 'javascript:alert(1)', '/a?b=c', '/a b', 'https://x/', '/%2e%2e']) {
             const response = await post(router, { path })
             assert.strictEqual(response.status, 400, `expected 400 for ${path}`)
         }
@@ -230,6 +230,10 @@ describe('GET /views', () => {
         const router = createViewsRouter({ db: async () => db })
         const response = await request(router, '/views?path=javascript:alert(1)')
         assert.strictEqual(response.status, 400)
+
+        // A stored key never carries a query, so a read must not ask for one either.
+        const withQuery = await request(router, '/views?path=%2Fsites%3Fx%3D1')
+        assert.strictEqual(withQuery.status, 400)
     })
 
     it('answers a store outage as 503 { ok: false, count: 0 }', async () => {
@@ -244,6 +248,17 @@ describe('GET /views', () => {
 describe('the read cap', () => {
     it('is generous enough for three years of daily rows on one page', () => {
         assert.ok(VIEW_SUM_MAX_DAYS >= 365 * 3)
+    })
+
+    it('is a read guard, not a retention policy', () => {
+        // The read sums the newest rows for a page, so a cap a page could reach would publish a
+        // total that silently stopped counting - wrong, not merely old. Ten years of daily rows
+        // is beyond any page's life here; lowering it means promising less, so change this line
+        // in the same commit that lowers it.
+        assert.ok(
+            VIEW_SUM_MAX_DAYS >= 365 * 10,
+            `${VIEW_SUM_MAX_DAYS} days would truncate a page older than ${Math.round(VIEW_SUM_MAX_DAYS / 365)} years`
+        )
     })
 })
 
