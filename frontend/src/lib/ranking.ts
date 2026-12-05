@@ -124,3 +124,25 @@ export function backingVelocity(
 ): number {
     return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)
 }
+
+/** One board row: the launch with the position it holds on the board. */
+export interface RankedLaunch<T> {
+    rank: number
+    launch: T
+}
+
+/**
+ * Order a board by velocity and number the rows.
+ *
+ * The rank a reader sees and the order the board holds must be one thing, so the
+ * number is derived from the sorted array rather than counted in the markup.
+ * Sorting a copy leaves the store's own order untouched.
+ */
+export function rankedBoard<T extends { votes: number; comments: number; votesBySource?: VotesBySource | null; publishedAt: Date }>(
+    launches: readonly T[],
+    now: number
+): RankedLaunch<T>[] {
+    return [...launches]
+        .sort((a, b) => backingVelocity(b, now) - backingVelocity(a, now))
+        .map((launch, index) => ({ rank: index + 1, launch }))
+}
