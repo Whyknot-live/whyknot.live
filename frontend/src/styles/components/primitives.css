@@ -1323,7 +1323,6 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     text-align: center;
     min-height: 100%;
     border: 1px solid var(--color-border);
-    border-radius: clamp(1.2rem, 3vw, 2.2rem);
     padding: var(--space-5);
     font-weight: 700;
     color: var(--color-text);
