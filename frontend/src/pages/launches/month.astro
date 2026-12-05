@@ -1,11 +1,11 @@
 ---
 /* /launches/month — the last thirty days of launches, newest first.
-   Mirrors week.astro: same tabs + card-grid + LaunchCard + EmptyState,
+   Mirrors week.astro: same tabs + ranked rows (LaunchRow) + EmptyState,
    window widened to the 30-day rolling board via isIn30dWindow(). */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, liveOnly } from '../../lib/content';
 import { isIn30dWindow } from '../../lib/launch-events';
@@ -34,9 +34,9 @@ const board = launches
         </div>
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <ol class="launch-board">
+                <ol class="launch-rows">
                     {board.map((launch, index) => (
-                        <li><LaunchCard launch={launch} rank={index + 1} layout="row" /></li>
+                        <LaunchRow launch={launch} rank={index + 1} />
                     ))}
                 </ol>
             ) : (
