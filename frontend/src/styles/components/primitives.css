@@ -493,6 +493,11 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 .launch-row:hover,
 .launch-row:focus-within { border-color: var(--color-accent-400); }
+/* A badge on a row is a label, not a pill: only Boost keeps that shape. */
+.launch-row .badge { border-radius: var(--radius-sm); }
+/* Week and Month sort by date, so their rows carry no rank numeral; without one the grid must
+   not leave an empty first column behind. */
+.launch-row:not([data-rank]) { grid-template-columns: minmax(0, 1fr) auto; }
 .launch-row-main {
     display: flex;
     flex-direction: column;
