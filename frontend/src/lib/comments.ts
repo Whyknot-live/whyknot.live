@@ -18,6 +18,30 @@
 export const MIN_BODY = 2
 export const MAX_BODY = 2000
 
+/** What a thread says when the list it was given is the whole truth and it is empty. */
+export const EMPTY_THREAD_COPY =
+    'No comments yet. Thoughtful questions get the best maker replies.'
+
+export type StaticThreadState = 'filled' | 'awaiting-client' | 'empty'
+
+/**
+ * What a thread may say in the HTML that was built for it.
+ *
+ * The launch page is built once, without a database, and `lib/comment-thread-client.ts` fills the
+ * thread from the comments API in the browser. So built HTML cannot know whether comments are
+ * stored: it must claim nothing and let the client say the truth - including `EMPTY_THREAD_COPY`
+ * when the server's answer really is an empty list. A thread with no client at all (no slug, as on
+ * the design-system page) may print the empty sentence, because there an empty list is the whole
+ * truth.
+ */
+export function staticThreadState(count: number, clientFills: boolean): StaticThreadState {
+    // The client comes first: when one is about to fill the thread, built HTML knows nothing about
+    // what is stored, so it says nothing - whatever array it was handed at build time.
+    if (clientFills) return 'awaiting-client'
+    if (count > 0) return 'filled'
+    return 'empty'
+}
+
 export type ThreadComment = {
     id: string
     author: string

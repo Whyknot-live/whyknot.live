@@ -39,9 +39,10 @@ describe('the thread and the form carry the hooks the client needs', () => {
         const thread = read('../components/CommentThread.astro')
         assert.match(thread, /data-comment-thread/)
         assert.match(thread, /data-comment-slug=\{slug\}/)
-        // The empty state stays honest: it says there are no comments, it does not imply a
-        // discussion that is merely loading.
-        assert.match(thread, /No comments yet\./)
+        // The built page must not claim the thread is empty: a launch with stored comments painted
+        // "No comments yet" until the client's fetch landed. The decision lives in lib/comments.ts
+        // and is guarded in comment-thread-static.test.ts.
+        assert.match(thread, /staticThreadState\(comments\.length, slug\.length > 0\)/)
     })
 
     it('the form has a status line and the store\u2019s own limits', () => {

@@ -14,7 +14,14 @@
  *    which is why there is no sanitiser anywhere in the feature.
  */
 
-import { MAX_BODY, MIN_BODY, listComments, postComment, type ThreadComment } from './comments'
+import {
+    EMPTY_THREAD_COPY,
+    MAX_BODY,
+    MIN_BODY,
+    listComments,
+    postComment,
+    type ThreadComment,
+} from './comments'
 import { readAnyMakerSession } from './maker-session'
 
 export interface MountOptions {
@@ -87,12 +94,7 @@ function render(thread: HTMLElement, comments: ThreadComment[]): void {
     thread.replaceChildren()
 
     if (comments.length === 0) {
-        const empty = el(
-            'p',
-            'card-tagline',
-            'No comments yet. Thoughtful questions get the best maker replies.'
-        )
-        thread.append(empty)
+        thread.append(el('p', 'card-tagline', EMPTY_THREAD_COPY))
         return
     }
 
