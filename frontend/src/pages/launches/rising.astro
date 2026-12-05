@@ -33,9 +33,11 @@ const board = [...launches].sort((a, b) => velocity(b) - velocity(a));
             <a class="tab" href="/launches/winners">Winners</a>
         </div>
         {board.length > 0 ? (
-            <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
-                {board.map((launch) => <LaunchCard launch={launch} />)}
-            </div>
+            <ol class="launch-board" style="margin-top: var(--space-5)">
+                {board.map((launch, index) => (
+                    <li><LaunchCard launch={launch} rank={index + 1} layout="row" /></li>
+                ))}
+            </ol>
         ) : (
             <EmptyState
                 title="Nothing rising yet"
