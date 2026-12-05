@@ -1,27 +1,35 @@
 ---
-/* CommentForm — posts to the community API once auth lands. Until then it
-   renders honestly disabled with a sign-in path instead of a dead form. */
+/* CommentForm — the launch discussion box.
+ *
+ * Rendered disabled, with the sign-in path beside it, because the page is static and the browser
+ * may hold no maker session. `lib/comment-thread-client.ts` enables the box after it has read the
+ * thread successfully and found a session, and the post goes through the comments API with the
+ * token in a header.
+ * The form has no working `action` on purpose: without JavaScript there is nothing to submit to,
+ * and a form that posts nowhere is worse than one that says so out loud.
+ */
 export interface Props {
-    postTo?: string;
     signInHref?: string;
 }
 
-const { postTo, signInHref = '/account/signin' } = Astro.props;
-const live = Boolean(postTo);
+const { signInHref = '/account/signin' } = Astro.props;
 ---
 
-{live ? (
-    <form class="comment-form" action={postTo} method="post" data-comment-form>
-        <label class="field-label" for="comment-body">Join the discussion</label>
-        <textarea class="comment-input" id="comment-body" name="body" required minlength={2} maxlength={2000} placeholder="Ask a question, share a use case, compare alternatives…"></textarea>
-        <div><button type="submit" class="btn">Post comment</button></div>
-    </form>
-) : (
-    <div class="comment-form" data-comment-form>
-        <label class="field-label" for="comment-body-disabled">Join the discussion</label>
-        <textarea class="comment-input" id="comment-body-disabled" disabled placeholder="Sign in to comment…"></textarea>
-        <div class="cluster">
-            <a class="btn" href={signInHref}>Sign in to comment</a>
-        </div>
+<form class="comment-form" data-comment-post novalidate>
+    <label class="field-label" for="comment-body">Join the discussion</label>
+    <textarea
+        class="comment-input"
+        id="comment-body"
+        name="body"
+        required
+        minlength="2"
+        maxlength="2000"
+        disabled
+        placeholder="Sign in to comment…"
+    ></textarea>
+    <p class="comment-status" data-comment-status role="status" aria-live="polite" hidden></p>
+    <div class="cluster">
+        <button type="submit" class="btn" disabled>Post comment</button>
+        <a class="btn btn-ghost" href={signInHref} data-comment-signin>Sign in to comment</a>
     </div>
-)}
+</form>
