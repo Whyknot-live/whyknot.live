@@ -1160,6 +1160,10 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .comment-replies { margin: var(--space-3) 0 0; padding-left: var(--space-4); border-left: 2px solid var(--color-border); display: grid; gap: var(--space-4); list-style: none; }
 .comment-form { display: grid; gap: var(--space-3); }
 .comment-form textarea { min-height: 6rem; }
+/* The form's own answer to a refused post. Sized like a hint, coloured by tone so a failure
+   reads as a failure and "Posted." does not. Never a colour alone: the words say it too. */
+.comment-status { margin: 0; font-size: var(--text-sm); line-height: var(--leading-base); color: var(--color-text-muted); }
+.comment-status[data-tone='error'] { color: var(--color-danger); }
 
 /* ---------- Screenshot viewer ---------- */
 .shot-viewer { display: grid; gap: var(--space-3); }
