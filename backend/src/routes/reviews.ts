@@ -10,9 +10,14 @@
  * it says nothing about which site may be reviewed, because a person reviewing a site they do not
  * own is the ordinary case.
  *
- * One review per (site, author). A second POST from the same handle EDITS the first - the product
- * has no moderation queue, so the only edit this unit offers is the author correcting their own
- * words. The unique index is the fence, not a prior read, so two racing submits cannot both insert.
+ * One review per (site, author). A second POST from the same handle EDITS the first, and the edit
+ * goes back to `pending` like a first version: reviews are an editor-checked queue (Jay's pick,
+ * 5 Dec 2026), so every set of words a reader can see has been approved. The unique index is the
+ * fence, not a prior read, so two racing submits cannot both insert.
+ *
+ * `GET` publishes only `approved` rows - the count and the average are computed from exactly the
+ * rows a reader can see - and rows written before the queue existed carry no `status` and publish
+ * as before (`reviewStatusOf` in `utils/reviews.ts`).
  *
  * The average and the count are computed from the rows on every answer. Neither is stored, so
  * neither can drift from the reviews a reader can see, and a site nobody reviewed answers with no
@@ -218,6 +223,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                             body: doc.body,
                             authorName: session.makerHandle,
                             updatedAt: doc.updatedAt ?? doc.createdAt,
+                            // An edit re-enters the queue: approved words swapped for new ones
+                            // would be text no editor has read (Jay's pick, 5 Dec 2026).
+                            status: 'pending',
                         },
                     }
                 )
@@ -230,6 +238,10 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             return c.json({
                 ok: true,
                 created,
+                // The author is told where their words are, so the page can say it: an editor
+                // reads it before it appears. It is not public until then, so `review` is null
+                // for a pending row rather than a card the profile does not show.
+                status: 'pending',
                 average: summary.average,
                 count: summary.count,
                 review: toPublicReview({ ...doc, authorName: session.makerHandle }),
