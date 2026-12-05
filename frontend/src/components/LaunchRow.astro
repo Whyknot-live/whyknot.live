@@ -1,8 +1,14 @@
 ---
-/* LaunchRow: one launch on the ranked Today board (Jay's pick, 5 Dec 2026).
+/* LaunchRow: one launch on a launch board (Jay's pick, 5 Dec 2026).
    The rank is the left anchor and the order is the picture; the row is a single
    scannable unit at 8px radius, and the Boost control is the only pill. Reuses
-   LaunchCard's badge mapping so the two board languages cannot drift. */
+   LaunchCard's badge mapping so the two board languages cannot drift.
+
+   `rank` is optional because only two boards hold a real ranking: Today numbers
+   its backing-velocity order and Rising numbers its decayed-velocity order. Week
+   and Month sort by date, newest first, so they pass no rank and the row shows no
+   numeral - a number there would be read out as "Rank 1" for a ranking those
+   boards never compute (review F1, 5 Dec 2026). */
 import BoostButton from './BoostButton.astro';
 import SponsoredTag from './SponsoredTag.astro';
 import TimeStamp from './TimeStamp.astro';
@@ -10,10 +16,12 @@ import { badgeVariant, shownBadgeFor, type LaunchCardData } from '../lib/launch-
 
 export interface Props {
     launch: LaunchCardData;
-    rank: number;
+    /** The position on a board that really ranks. Date-ordered boards pass none. */
+    rank?: number;
 }
 
 const { launch, rank } = Astro.props;
+const hasRank = typeof rank === 'number';
 const shownBadge = shownBadgeFor(launch);
 const variant = badgeVariant(shownBadge);
 const scheduled = launch.status === 'scheduled';
@@ -21,7 +29,7 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
 ---
 
 <li class="launch-row spot-card" data-rank={rank}>
-    <span class="launch-rank" aria-label={`Rank ${rank}`}>{rank}</span>
+    {hasRank && <span class="launch-rank" aria-label={`Rank ${rank}`}>{rank}</span>}
     <div class="launch-row-main">
         <div class="card-meta-row">
             {scheduled ? (

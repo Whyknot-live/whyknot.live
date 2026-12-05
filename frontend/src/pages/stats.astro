@@ -33,12 +33,13 @@ import SectionHeader from '../components/SectionHeader.astro';
             <div class="stat-cell">
                 <span class="stat-value" data-stat="views">—</span>
                 <span class="stat-label">Page views</span>
-                <span class="stat-note">Every page load our own counter recorded. No cookies, no third party.</span>
+                <span class="stat-note" data-stat-note="views">Every page load our own counter recorded. No cookies, no third party.</span>
+                <span class="stat-note" data-stat-zero="views" hidden>No page views recorded yet.</span>
             </div>
         </div>
 
         <p id="stats-empty" class="method-note" hidden>
-            Every figure here is zero because the library is still being filled. These are real
+            Every count of the library is zero because it is still being filled. These are real
             counts of an empty directory, not a loading failure.
         </p>
 
@@ -82,13 +83,20 @@ import SectionHeader from '../components/SectionHeader.astro';
             }
 
             if (grid instanceof HTMLElement) grid.hidden = false;
+            // Page views never decide emptiness: the beacon in the layout fires on every page,
+            // this one included, so views is at least 1 for anyone who reached the page and an
+            // empty state that included it could never fire (review F2, 5 Dec 2026).
             const allZero =
                 stats.launches === 0 &&
                 stats.sites === 0 &&
                 stats.votes === 0 &&
-                stats.claims === 0 &&
-                stats.views === 0;
+                stats.claims === 0;
             if (empty instanceof HTMLElement) empty.hidden = !allZero;
+
+            // The view figure gets its own zero case, one line about one figure.
+            const viewsZero = stats.views === 0;
+            const viewsNote = document.querySelector('[data-stat-zero="views"]');
+            if (viewsNote instanceof HTMLElement) viewsNote.hidden = !viewsZero;
 
             if (readAt) readAt.textContent = readAtLabel(body.readAt);
         } catch {
