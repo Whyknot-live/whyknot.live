@@ -115,6 +115,23 @@ export function countdownParts(scheduledAt: DateLike, now: DateLike): CountdownP
     return { days, hours, mins, secs };
 }
 
+/**
+ * The days a rolling board covers, in one line: `29 Nov - 5 Dec`.
+ *
+ * The week board is a trailing seven days, not a calendar week, so the honest
+ * header is the range itself (Jay's pick, 5 Dec 2026: the week key and the range
+ * live in the H1 area, and the sentence that repeated them underneath is gone).
+ * Both ends are read in UTC, so a page rendered in any timezone shows the board
+ * it actually counted.
+ */
+export function formatDayRange(from: DateLike, to: DateLike): string {
+    const day = (value: DateLike) =>
+        new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+            new Date(toTime(value)),
+        );
+    return `${day(from)} \u2013 ${day(to)}`;
+}
+
 /** ISO week key `YYYY-Www` (Monday-first, Thursday rule, UTC). */
 export function weekKey(date: DateLike): string {
     const time = toTime(date);
