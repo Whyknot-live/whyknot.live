@@ -5,6 +5,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
@@ -33,14 +34,7 @@ const board = rankedBoard(todays, now);
             title="Today's launches"
             description={description}
         />
-        <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches" aria-current="page">Today</a>
-            <a class="tab" href="/launches/week">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
-        </div>
+        <LaunchBoardTabs current="today" />
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>
