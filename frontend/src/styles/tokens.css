@@ -964,7 +964,7 @@ select {
     font-weight: 600;
     font-size: var(--input-font-size);
     padding: 0 1.25rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--btn-radius);
     cursor: pointer;
     position: relative;
     line-height: 1;
@@ -982,14 +982,12 @@ select {
     height: var(--input-height-sm);
     padding: 0 0.875rem;
     font-size: var(--input-font-size-sm);
-    border-radius: var(--radius-sm);
 }
 
 .btn-lg {
     height: var(--input-height-lg);
     padding: 0 1.5rem;
     font-size: var(--text-base);
-    border-radius: var(--radius-md);
 }
 
 .btn::before {
@@ -1052,6 +1050,7 @@ select {
     --btn-bg-hover: var(--btn-secondary-bg-hover);
     --btn-fg: var(--btn-secondary-fg);
     --btn-border: var(--btn-secondary-border);
+    border-radius: var(--radius-md);
 }
 
 .btn-ghost {
@@ -1059,6 +1058,7 @@ select {
     --btn-bg-hover: var(--btn-ghost-bg-hover);
     --btn-fg: var(--btn-ghost-fg);
     --btn-border: var(--btn-ghost-border);
+    border-radius: var(--radius-md);
 }
 
 .btn-outline {
@@ -1070,6 +1070,7 @@ select {
     border: 2px solid var(--btn-border);
     position: relative;
     overflow: hidden;
+    border-radius: var(--radius-md);
 }
 
 .btn-outline::before {
@@ -1664,7 +1665,6 @@ select {
 .callout-actions .btn {
     font-size: var(--text-ui);
     padding: 0.5rem 1rem;
-    border-radius: 0.5rem;
 }
 
 /* Callout Sizes */
@@ -2219,13 +2219,11 @@ select {
 .btn-lg {
     padding: 1rem 2rem;
     font-size: 1.1rem;
-    border-radius: 0.75rem;
 }
 
 .btn-xl {
     padding: 1.25rem 2.5rem;
     font-size: var(--text-title-sm);
-    border-radius: 1rem;
 }
 
 .hero-stats {
@@ -3310,7 +3308,6 @@ select {
 /* Make the submit button visually match the input height and sit centered */
 .form-group .btn {
     padding: 1rem 2rem;
-    border-radius: 1rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4900,13 +4897,11 @@ select {
 .btn-lg {
     padding: 1rem 2rem;
     font-size: 1.1rem;
-    border-radius: 0.75rem;
 }
 
 .btn-xl {
     padding: 1.25rem 2.5rem;
     font-size: var(--text-title-sm);
-    border-radius: 1rem;
 }
 
 .btn-sm {
