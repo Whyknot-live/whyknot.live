@@ -126,6 +126,7 @@ function renderAttributes(
     template: string,
     board: { key: string; label: string; href: string },
     current: string,
+    counts: Record<string, number> = {},
 ): Record<string, string> {
     const out: Record<string, string> = {}
     const body = template.slice(template.indexOf('<a') + 2, -1)
@@ -136,7 +137,7 @@ function renderAttributes(
         let value: unknown = double ?? single ?? true
         if (expression !== undefined) {
             // The component's own expression, run as written: an equivalent rewrite evaluates too.
-            value = new Function('board', 'current', `return (${expression})`)(board, current)
+            value = new Function('board', 'current', 'counts', `return (${expression})`)(board, current, counts)
         }
         // Astro drops an attribute whose value is undefined, null or false.
         if (value === undefined || value === null || value === false) continue
@@ -145,11 +146,17 @@ function renderAttributes(
     return out
 }
 
+/** A count per board, in the order the bar shows them, so a count can be traced to its label. */
+function countFixture(source: string = componentSource()): Record<string, number> {
+    return Object.fromEntries(componentRows(source).map((row, index) => [row.key, index + 1]))
+}
+
 /** What the component emits for each board when a page passes `current`. */
 function renderTabs(current: string, source: string = componentSource()): Array<{ href: string; isCurrent: boolean }> {
     const template = tabTemplate(source)
+    const counts = countFixture(source)
     return componentRows(source).map((board) => {
-        const attributes = renderAttributes(template, board, current)
+        const attributes = renderAttributes(template, board, current, counts)
         return { href: attributes.href ?? '', isCurrent: attributes['aria-current'] === 'page' }
     })
 }
@@ -220,7 +227,7 @@ const launchPages = (): Array<[file: string, source: string]> =>
 function renderedTabs(file: string): Array<[string, string]> {
     const own = inlineTabs(page(file))
     if (own.length > 0) return own
-    assert.match(page(file), /<LaunchBoardTabs current="[a-z]+" \/>/, `${file} renders the shared bar`)
+    assert.match(page(file), /<LaunchBoardTabs current="(?:today|week|month|rising|upcoming|winners)" counts=\{counts\} \/>/, `${file} renders the shared bar with its counts`)
     return componentTabs()
 }
 
@@ -230,6 +237,38 @@ describe('the launch-board tab bar', () => {
             componentTabs(),
             CANONICAL.map((board) => [board.label, board.href]),
         )
+    })
+
+    it('names the six real board keys, and no other', () => {
+        assert.deepStrictEqual(
+            componentRows().map((row) => row.key),
+            CANONICAL.map((row) => row.key),
+        )
+    })
+
+    it('carries each board count in its accessible name, exactly once', () => {
+        const source = componentSource()
+        const template = tabTemplate(source)
+        const counts = countFixture(source)
+        for (const board of componentRows(source)) {
+            const attributes = renderAttributes(template, board, board.key, counts)
+            assert.strictEqual(
+                attributes['aria-label'],
+                `${board.label}, ${counts[board.key]} launches`,
+                `${board.label} reads as a label and a count together`,
+            )
+        }
+        // The visible number is hidden from assistive tech: the link's name already carries it.
+        assert.match(source, /<span class="tab-count" aria-hidden="true">\{counts\[board\.key\]\}<\/span>/)
+        assert.match(source, /<span class="tab-label">\{board\.label\}<\/span>/)
+    })
+
+    it('styles the count as mono secondary ink, in its own scoped block', () => {
+        const source = componentSource()
+        assert.match(source, /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/)
+        assert.match(source, /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/)
+        assert.match(source, /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/)
+        assert.match(source, /\.tab\s*\{[^}]*white-space:\s*nowrap/, 'label and count never split across lines')
     })
 
     for (const [file, current] of BOARDS) {
@@ -242,7 +281,7 @@ describe('the launch-board tab bar', () => {
 
         it(`${file} marks only its own tab as current`, () => {
             const src = page(file)
-            assert.match(src, new RegExp(`<LaunchBoardTabs current="${current}" />`))
+            assert.match(src, new RegExp(`<LaunchBoardTabs current="${current}" counts=\\{counts\\} />`))
             // One key per board, and the marker is an equality: exactly one tab is current.
             const keys = componentRows().map((row) => row.key)
             assert.strictEqual(new Set(keys).size, keys.length, 'every board key is distinct')
