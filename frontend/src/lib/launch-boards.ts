@@ -1,0 +1,208 @@
+/**
+ * launch-boards — the six launch boards, their rows and their counts in one place.
+ *
+ * The tab bar now prints a count beside every label (Jay's pick, 6 Dec 2026: keep
+ * the six links and add a count to each). A count that is counted anywhere other
+ * than the rows it describes drifts the first time a board's filter changes, so
+ * this module owns each board's filter and derives the count from the rows it
+ * returns: `boardCounts` is `boardRows(key).length` for all six keys, by
+ * construction, and a page can only render a count that equals its own board.
+ *
+ * The pages used to hold private copies of these filters. They now pass the one
+ * raw `getFlatLaunches()` list in and render `boardRows(key, launches)`; every
+ * page therefore sees the same six counts, so a reader moving between boards
+ * never sees a count change under them.
+ *
+ * Current behaviour is reproduced exactly, including the asymmetry that makes it
+ * look wrong on purpose: scheduled (not-yet-live) entries appear on Rising,
+ * Upcoming and Winners but never on Today, This week or Month. `liveOnly` lives
+ * inside the three day/week/month builders, and the three clock anchors differ
+ * per board — see `CLOCKS`.
+ *
+ * Astro-free on purpose: the row builders and the counts are unit-tested, and a
+ * page cannot import `astro:content` here.
+ */
+
+import {
+    isIn30dWindow,
+    isUpcoming,
+    launchDayBounds,
+    liveOnly,
+    weeklyWinners,
+} from './launch-events';
+import {
+    backingVelocity,
+    decayedVelocity,
+    rankedBoard,
+    type RankedLaunch,
+    type VotesBySource,
+} from './ranking';
+
+/** The six boards, in the order the tab bar shows them. */
+export type LaunchBoardKey = 'today' | 'week' | 'month' | 'rising' | 'upcoming' | 'winners';
+
+/**
+ * The fields every board reads. `FlatLaunch` carries more; a board only ever
+ * needs these, which keeps the builders testable with plain fixtures.
+ */
+export interface BoardLaunch {
+    slug: string;
+    publishedAt: Date;
+    votes: number;
+    comments: number;
+    votesBySource?: VotesBySource | null;
+    status?: string | null;
+    scheduledAt?: Date | string | null;
+}
+
+/** One winning week: the ISO week key and the launch that won it. */
+export interface WinnerWeek<T> {
+    week: string;
+    winner: T;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
+
+/** Epoch ms of the newest launch in the list, whatever its status. */
+function newestTime(launches: BoardLaunch[]): number {
+    return launches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
+}
+
+/** Epoch ms of the newest LIVE launch; a scheduled slot never anchors a day board. */
+function newestLive(launches: BoardLaunch[]): number {
+    return newestTime(liveOnly(launches));
+}
+
+/**
+ * Each board's clock, in one table.
+ *
+ * These anchors are not interchangeable and are not "the newest launch" for every
+ * board: Today, This week and Month anchor on the newest LIVE launch (a scheduled
+ * slot must never move "today" and hide every real launch), Rising and Winners
+ * anchor on the newest launch of any status (they include scheduled entries), and
+ * Upcoming counts from the real clock. A later fix to one board's window is a
+ * one-line edit here, and the anchor tests in launch-boards.test.ts fail if a
+ * board is silently switched to another clock.
+ */
+const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
+    /** Today: the newest live launch; wall clock only when there is no live launch at all. */
+    today: (launches) => newestLive(launches) || Date.now(),
+    /** This week opens seven days before the newest live launch. */
+    week: (launches) => newestLive(launches) - WEEK_MS,
+    /** Month anchors on the newest live launch, with no wall-clock fallback. */
+    month: (launches) => newestLive(launches),
+    /** Rising includes every launch, so a scheduled slot still anchors it. */
+    rising: (launches) => newestTime(launches),
+    /** Upcoming is the only board that reads the real clock. */
+    upcoming: () => Date.now(),
+    /** Winners anchors on the newest launch of any status (weeklyWinners' own default). */
+    winners: (launches) => newestTime(launches),
+};
+
+/** Today's board: live launches published on the newest live launch's day, ranked. */
+function todayRows<T extends BoardLaunch>(launches: T[]): RankedLaunch<T>[] {
+    const live = liveOnly(launches);
+    const { today } = launchDayBounds(live);
+    const todays = live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
+    return rankedBoard(todays, CLOCKS.today(launches));
+}
+
+/** This week's board: live launches from the trailing seven days, newest first. */
+function weekRows<T extends BoardLaunch>(launches: T[]): T[] {
+    const weekAgo = CLOCKS.week(launches);
+    return liveOnly(launches)
+        .filter((launch) => launch.publishedAt.valueOf() >= weekAgo)
+        .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+}
+
+/** This month's board: live launches inside the trailing 30-day window, newest first. */
+function monthRows<T extends BoardLaunch>(launches: T[]): T[] {
+    const now = CLOCKS.month(launches);
+    return liveOnly(launches)
+        .filter((launch) => isIn30dWindow(launch.publishedAt, now))
+        .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+}
+
+/** Rising: every launch (scheduled included), ranked by decayed backing velocity. */
+function risingRows<T extends BoardLaunch>(launches: T[]): T[] {
+    const now = CLOCKS.rising(launches);
+    const velocity = (launch: T) =>
+        decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
+    return [...launches].sort((a, b) => velocity(b) - velocity(a));
+}
+
+/** Upcoming: every launch scheduled after the real clock, soonest first. */
+function upcomingRows<T extends BoardLaunch>(launches: T[]): T[] {
+    const now = CLOCKS.upcoming(launches);
+    return launches
+        .filter((launch) => isUpcoming(launch, now))
+        .sort((a, b) => a.publishedAt.valueOf() - b.publishedAt.valueOf());
+}
+
+/** Winners: one row per ISO week that has a winner, newest week first. */
+function winnersRows<T extends BoardLaunch>(launches: T[]): WinnerWeek<T>[] {
+    const winners = weeklyWinners(launches, CLOCKS.winners(launches));
+    return [...winners.keys()]
+        .sort()
+        .reverse()
+        .map((week) => ({ week, winner: winners.get(week)! }));
+}
+
+/**
+ * The exact rows a board renders, in the order it renders them.
+ *
+ * Today returns ranked rows (the board prints the rank); Winners returns one row
+ * per week; the rest return launches in board order.
+ */
+export function boardRows<T extends BoardLaunch>(key: 'today', launches: T[]): RankedLaunch<T>[];
+export function boardRows<T extends BoardLaunch>(key: 'winners', launches: T[]): WinnerWeek<T>[];
+export function boardRows<T extends BoardLaunch>(
+    key: 'week' | 'month' | 'rising' | 'upcoming',
+    launches: T[],
+): T[];
+export function boardRows<T extends BoardLaunch>(
+    key: LaunchBoardKey,
+    launches: T[],
+): RankedLaunch<T>[] | WinnerWeek<T>[] | T[] {
+    switch (key) {
+        case 'today':
+            return todayRows(launches);
+        case 'week':
+            return weekRows(launches);
+        case 'month':
+            return monthRows(launches);
+        case 'rising':
+            return risingRows(launches);
+        case 'upcoming':
+            return upcomingRows(launches);
+        case 'winners':
+            return winnersRows(launches);
+    }
+}
+
+/**
+ * One count per board, read off the rows that board renders.
+ *
+ * Computed as `boardRows(key, launches).length`, never counted separately, so a
+ * count cannot disagree with its board by construction.
+ */
+export function boardCounts<T extends BoardLaunch>(launches: T[]): Record<LaunchBoardKey, number> {
+    return {
+        today: boardRows('today', launches).length,
+        week: boardRows('week', launches).length,
+        month: boardRows('month', launches).length,
+        rising: boardRows('rising', launches).length,
+        upcoming: boardRows('upcoming', launches).length,
+        winners: boardRows('winners', launches).length,
+    };
+}
+
+/**
+ * The this-week board's header window: the newest live launch's day and the seven
+ * days before it. Exported so the page can print the ISO week and range without
+ * keeping a private copy of the board's clock.
+ */
+export function weekBounds<T extends BoardLaunch>(launches: T[]): { today: string; weekAgo: Date } {
+    return launchDayBounds(launches);
+}

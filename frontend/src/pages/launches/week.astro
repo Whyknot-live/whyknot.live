@@ -6,17 +6,18 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { formatDayRange, getFlatLaunches, launchDayBounds, liveOnly, weekKey } from '../../lib/content';
+import { formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
+import { boardCounts, boardRows, weekBounds } from '../../lib/launch-boards';
 
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from the last seven days, newest first.';
 
-// Scheduled entries never appear on the day/week boards (see /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const { today, weekAgo } = launchDayBounds(launches);
-const board = launches
-    .filter((launch) => launch.publishedAt.valueOf() >= weekAgo.valueOf())
-    .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+// The board's rows and count come from one module (launch-boards), so the count
+// beside the tab equals the rows below it. Scheduled entries are filtered there.
+const launches = await getFlatLaunches();
+const board = boardRows('week', launches);
+const counts = boardCounts(launches);
+const { today, weekAgo } = weekBounds(launches);
 
 // The header carries the two facts a weekly board is judged on: which ISO week
 // this is, and the exact days it covers. The sentence that used to repeat them
@@ -29,7 +30,7 @@ const range = formatDayRange(weekAgo, today);
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
         <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${range}`} title="This week" />
-        <LaunchBoardTabs current="week" />
+        <LaunchBoardTabs current="week" counts={counts} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <ol class="launch-rows">

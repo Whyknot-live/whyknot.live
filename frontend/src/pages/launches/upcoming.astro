@@ -11,16 +11,16 @@ import Countdown from '../../components/Countdown.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
 import { getFlatLaunches } from '../../lib/content';
-import { isUpcoming } from '../../lib/launch-events';
+import { boardCounts, boardRows } from '../../lib/launch-boards';
 
 const title = 'Upcoming launches | WhyKnot';
 const description = 'Scheduled launches with live countdowns. Follow along as the board opens on launch day.';
 
+// The board's filter (scheduled after the real clock, soonest first) and its
+// count live in one module, so the count beside the tab equals the rows below it.
 const launches = await getFlatLaunches();
-const now = new Date();
-const upcoming = launches
-    .filter((launch) => isUpcoming(launch, now))
-    .sort((a, b) => a.publishedAt.valueOf() - b.publishedAt.valueOf());
+const upcoming = boardRows('upcoming', launches);
+const counts = boardCounts(launches);
 
 function scheduledFor(launch: (typeof launches)[number]): Date {
     const withSchedule = launch as unknown as { scheduledAt?: Date | string };
@@ -37,7 +37,7 @@ function scheduledFor(launch: (typeof launches)[number]): Date {
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Upcoming' }]} />
         <SectionHeader level={1} eyebrow="Launch calendar" title="Upcoming" description={description} />
-        <LaunchBoardTabs current="upcoming" />
+        <LaunchBoardTabs current="upcoming" counts={counts} />
         <div style="margin-top: var(--space-5)">
             {upcoming.length > 0 ? (
                 <div class="card-grid" data-cols="2">
