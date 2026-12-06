@@ -8,26 +8,25 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, liveOnly } from '../../lib/content';
-import { isIn30dWindow } from '../../lib/launch-events';
+import { getFlatLaunches } from '../../lib/content';
+import { boardCounts, boardRows } from '../../lib/launch-boards';
 
 const title = "This month's launches | WhyKnot";
 const description = 'Every launch from the last thirty days, newest first. The rolling board, not a 24-hour sprint.';
 
-// Scheduled entries never appear here: they would both show as live and push
-// the rolling window's anchor into the future (see /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const now = launches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
-const board = launches
-    .filter((launch) => isIn30dWindow(launch.publishedAt, now))
-    .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+// The board's rows and count come from one module (launch-boards), so the count
+// beside the tab equals the rows below it. Scheduled entries are filtered there:
+// they would both show as live and push the rolling window's anchor into the future.
+const launches = await getFlatLaunches();
+const board = boardRows('month', launches);
+const counts = boardCounts(launches);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This month' }]} />
         <SectionHeader level={1} eyebrow="Launch board" title="This month" description={description} />
-        <LaunchBoardTabs current="month" />
+        <LaunchBoardTabs current="month" counts={counts} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <ol class="launch-rows">

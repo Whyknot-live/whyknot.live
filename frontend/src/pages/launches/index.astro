@@ -9,21 +9,18 @@ import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
-import { rankedBoard } from '../../lib/ranking';
+import { getFlatLaunches } from '../../lib/content';
+import { boardCounts, boardRows } from '../../lib/launch-boards';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
 
-// Scheduled entries never appear on the day boards (they belong on /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const { today } = launchDayBounds(launches);
-const todays = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
-// The note under the board said "ordered by backing velocity" while the page rendered the
-// store's own order. rankedBoard applies the stated formula and numbers the rows in that
-// order, so the rank a reader sees can never disagree with the order the board holds.
-const now = todays.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0) || Date.now();
-const board = rankedBoard(todays, now);
+// This board's filter, its ranked rows and its count live in one module
+// (launch-boards), so the count beside the tab can never disagree with the rows.
+// Scheduled entries still never appear here: the builder keeps liveOnly inside.
+const launches = await getFlatLaunches();
+const board = boardRows('today', launches);
+const counts = boardCounts(launches);
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -34,7 +31,7 @@ const board = rankedBoard(todays, now);
             title="Today's launches"
             description={description}
         />
-        <LaunchBoardTabs current="today" />
+        <LaunchBoardTabs current="today" counts={counts} />
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>

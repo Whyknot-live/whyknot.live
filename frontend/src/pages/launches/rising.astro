@@ -6,26 +6,24 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchVelocity } from '../../lib/content';
-import { decayedVelocity } from '../../lib/ranking';
+import { getFlatLaunches } from '../../lib/content';
+import { boardCounts, boardRows } from '../../lib/launch-boards';
 
 const title = 'Rising launches | WhyKnot';
 const description = 'Launches gaining the fastest community backing, ranked by velocity.';
 
+// The ranking (decayed velocity, Jay's pick Q23 = A) and the count live with the
+// board in one module, so the count beside the tab equals the rows below it.
 const launches = await getFlatLaunches();
-const now = launches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
-// Decayed velocity (Jay's pick Q23 = A): a launch's contribution halves every 14 days, so a
-// live launch outranks last month's bigger spike without anyone editing the board.
-const velocity = (launch: (typeof launches)[number]) =>
-    decayedVelocity(launchVelocity(launch, now), launch.publishedAt, now);
-const board = [...launches].sort((a, b) => velocity(b) - velocity(a));
+const board = boardRows('rising', launches);
+const counts = boardCounts(launches);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Rising' }]} />
         <SectionHeader level={1} eyebrow="Launch board" title="Rising" description={description} />
-        <LaunchBoardTabs current="rising" />
+        <LaunchBoardTabs current="rising" counts={counts} />
         {board.length > 0 ? (
             <ol class="launch-rows" style="margin-top: var(--space-5)">
                 {board.map((launch, index) => (
