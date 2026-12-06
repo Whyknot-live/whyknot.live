@@ -60,8 +60,9 @@ describe('a figure that is not a real count is a failed read', () => {
             false,
             'a payload with no views must not read as five honest figures',
         )
+        const withViewsZero: Record<string, unknown> = { ...withoutViews, views: 0 }
         assert.strictEqual(
-            keys.every((key) => isReadableCount({ ...withoutViews, views: 0 }[key])),
+            keys.every((key) => isReadableCount(withViewsZero[key])),
             true,
             'views: 0 is a real reading',
         )
