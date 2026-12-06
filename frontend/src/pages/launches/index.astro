@@ -10,16 +10,20 @@ import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches } from '../../lib/content';
-import { boardCounts, boardRows } from '../../lib/launch-boards';
+import { boardClock, boardCounts, todayLaunches } from '../../lib/launch-boards';
+import { rankedBoard } from '../../lib/ranking';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
 
-// This board's filter, its ranked rows and its count live in one module
-// (launch-boards), so the count beside the tab can never disagree with the rows.
-// Scheduled entries still never appear here: the builder keeps liveOnly inside.
+// This board's filter and count live in one module (launch-boards), so the count
+// beside the tab can never disagree with the rows. Scheduled entries still never
+// appear here: todayLaunches is liveOnly inside. The rank comes from rankedBoard,
+// the one function allowed to number a board (scripts/launch-row-guards.test.ts).
 const launches = await getFlatLaunches();
-const board = boardRows('today', launches);
+const todays = todayLaunches(launches);
+const now = boardClock('today', launches);
+const board = rankedBoard(todays, now);
 const counts = boardCounts(launches);
 ---
 
