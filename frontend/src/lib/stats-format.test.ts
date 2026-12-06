@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { formatCount, readAtLabel } from './stats-format'
+import { formatCount, isReadableCount, readAtLabel } from './stats-format'
 
 describe('formatCount', () => {
     it('groups a count the same way for every reader', () => {
@@ -25,6 +25,47 @@ describe('formatCount', () => {
 
     it('does not round a fractional value into a whole count silently', () => {
         assert.strictEqual(formatCount(3.9), '3')
+    })
+})
+
+describe('a figure that is not a real count is a failed read', () => {
+    it('accepts a real count, zero included', () => {
+        for (const good of [0, 1, 12, 1204]) {
+            assert.strictEqual(isReadableCount(good), true, `${good} is a real count`)
+        }
+    })
+
+    it('rejects a missing, non-finite or negative figure', () => {
+        // The payload from /stats can arrive without `views`, or with a NaN or an infinity. Each
+        // used to reach formatCount, draw a bare dash and fire no note at all (review F7).
+        const bad: unknown[] = [
+            undefined,
+            null,
+            Number.NaN,
+            Number.POSITIVE_INFINITY,
+            Number.NEGATIVE_INFINITY,
+            -1,
+            '12',
+        ]
+        for (const value of bad) {
+            assert.strictEqual(isReadableCount(value), false, `${String(value)} is not a real count`)
+        }
+    })
+
+    it('treats a payload missing views as a failed read, not a silent dash', () => {
+        const keys = ['launches', 'sites', 'votes', 'claims', 'views'] as const
+        const withoutViews: Record<string, unknown> = { launches: 0, sites: 0, votes: 0, claims: 0 }
+        assert.strictEqual(
+            keys.every((key) => isReadableCount(withoutViews[key])),
+            false,
+            'a payload with no views must not read as five honest figures',
+        )
+        const withViewsZero: Record<string, unknown> = { ...withoutViews, views: 0 }
+        assert.strictEqual(
+            keys.every((key) => isReadableCount(withViewsZero[key])),
+            true,
+            'views: 0 is a real reading',
+        )
     })
 })
 
@@ -63,5 +104,17 @@ describe('the page reads its numbers from the API, never from the build', () => 
         // on the behaviour and not on where the string happens to sit.
         assert.match(page, /id="stats-error"/)
         assert.match(catchBlock, /error\.hidden\s*=\s*false/)
+    })
+
+    it('fails the read on a missing or non-finite figure, instead of leaving a bare dash', () => {
+        // A payload without `views` (or with a NaN) used to render an em dash and stop there:
+        // allZero was false because undefined !== 0, so neither note fired (review F7, 5 Dec 2026).
+        assert.match(page, /isReadableCount/, 'the page must ask whether each figure is a count')
+        // Every figure is checked before any is drawn, so the error sentence shows rather than a
+        // partial grid. The guard must sit before the drawing loop.
+        const guard = page.indexOf('isReadableCount')
+        const draw = page.indexOf('cell.textContent = formatCount')
+        assert.ok(guard > 0 && draw > 0 && guard < draw, 'the guard must run before any figure is drawn')
+        assert.match(page, /throw new Error\('not a count'\)/)
     })
 })
