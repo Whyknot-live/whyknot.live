@@ -19,6 +19,18 @@ export function formatCount(value: number): string {
 }
 
 /**
+ * Is this figure a real count the page can honestly show?
+ *
+ * A missing figure, a `null`, a `NaN`, an infinity or a negative is not a count. `formatCount`
+ * draws each one as a bare em dash, which on its own tells the reader nothing: the stats page
+ * needs to treat it as a failed read and show its error sentence instead (review F7, 6 Dec 2026).
+ * Zero is a real reading, so it passes.
+ */
+export function isReadableCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+/**
  * The sentence a page shows above its figures. `readAt` comes from the API so a stale build is
  * visible as stale rather than passed off as current.
  */
