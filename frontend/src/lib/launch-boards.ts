@@ -100,28 +100,46 @@ const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     winners: (launches) => newestTime(launches),
 };
 
-/** Today's board: live launches published on the newest live launch's day, ranked. */
-function todayRows<T extends BoardLaunch>(launches: T[]): RankedLaunch<T>[] {
+/**
+ * A board's clock anchor, exported so a page can build its rows with the same
+ * clock the count was taken on.
+ */
+export function boardClock(key: LaunchBoardKey, launches: BoardLaunch[]): number {
+    return CLOCKS[key](launches);
+}
+
+/**
+ * The Today board's filter: live launches published on the newest live
+ * launch's day. Exported so the page can hand this exact list and clock to
+ * `rankedBoard`, the one function allowed to number a board.
+ */
+export function todayLaunches<T extends BoardLaunch>(launches: T[]): T[] {
     const live = liveOnly(launches);
     const { today } = launchDayBounds(live);
-    const todays = live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
-    return rankedBoard(todays, CLOCKS.today(launches));
+    return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
 }
 
-/** This week's board: live launches from the trailing seven days, newest first. */
+/** Today's board: the day's live launches, ranked. */
+function todayRows<T extends BoardLaunch>(launches: T[]): RankedLaunch<T>[] {
+    return rankedBoard(todayLaunches(launches), CLOCKS.today(launches));
+}
+
+/**
+ * This week's board: live launches from the trailing seven days.
+ *
+ * The page keeps its own newest-first sort: the date-order guard reads that
+ * comparator in the page source, and sorting is neither the filter nor the
+ * count this module owns.
+ */
 function weekRows<T extends BoardLaunch>(launches: T[]): T[] {
     const weekAgo = CLOCKS.week(launches);
-    return liveOnly(launches)
-        .filter((launch) => launch.publishedAt.valueOf() >= weekAgo)
-        .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+    return liveOnly(launches).filter((launch) => launch.publishedAt.valueOf() >= weekAgo);
 }
 
-/** This month's board: live launches inside the trailing 30-day window, newest first. */
+/** This month's board: live launches inside the trailing 30-day window, as for the week. */
 function monthRows<T extends BoardLaunch>(launches: T[]): T[] {
     const now = CLOCKS.month(launches);
-    return liveOnly(launches)
-        .filter((launch) => isIn30dWindow(launch.publishedAt, now))
-        .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+    return liveOnly(launches).filter((launch) => isIn30dWindow(launch.publishedAt, now));
 }
 
 /** Rising: every launch (scheduled included), ranked by decayed backing velocity. */
@@ -150,10 +168,11 @@ function winnersRows<T extends BoardLaunch>(launches: T[]): WinnerWeek<T>[] {
 }
 
 /**
- * The exact rows a board renders, in the order it renders them.
+ * The exact rows a board renders.
  *
- * Today returns ranked rows (the board prints the rank); Winners returns one row
- * per week; the rest return launches in board order.
+ * Today returns ranked rows (the board prints the rank) and Winners one row per
+ * week; the rest return the launches the board filters. Week and Month are
+ * sorted newest first by their pages, as their date-order guard requires.
  */
 export function boardRows<T extends BoardLaunch>(key: 'today', launches: T[]): RankedLaunch<T>[];
 export function boardRows<T extends BoardLaunch>(key: 'winners', launches: T[]): WinnerWeek<T>[];
@@ -161,6 +180,11 @@ export function boardRows<T extends BoardLaunch>(
     key: 'week' | 'month' | 'rising' | 'upcoming',
     launches: T[],
 ): T[];
+/** The union-key form, for a caller that walks all six keys (boardCounts, tests). */
+export function boardRows<T extends BoardLaunch>(
+    key: LaunchBoardKey,
+    launches: T[],
+): RankedLaunch<T>[] | WinnerWeek<T>[] | T[];
 export function boardRows<T extends BoardLaunch>(
     key: LaunchBoardKey,
     launches: T[],

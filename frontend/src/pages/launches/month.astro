@@ -17,8 +17,11 @@ const description = 'Every launch from the last thirty days, newest first. The r
 // The board's rows and count come from one module (launch-boards), so the count
 // beside the tab equals the rows below it. Scheduled entries are filtered there:
 // they would both show as live and push the rolling window's anchor into the future.
+// The newest-first sort stays here, where the date-order guard reads it.
 const launches = await getFlatLaunches();
-const board = boardRows('month', launches);
+const board = boardRows('month', launches).sort(
+    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
+);
 const counts = boardCounts(launches);
 ---
 
