@@ -90,6 +90,21 @@ describe('ranked launch board', () => {
         }
     });
 
+    test('the pill guard would see a later rule that grows the row badge back into a pill', () => {
+        // Negative control for the badge check above: the helper must see a later block, not only
+        // the first one. Model the drift the guard exists to stop - a later @media rule that re-sets
+        // the row badge to the full pill radius - on a copy of the real sheet, never the file itself.
+        const css = read('styles/components/primitives.css');
+        const drifted = `${css}\n@media (min-width: 768px) {\n    .launch-row .badge { border-radius: var(--radius-full); }\n}\n`;
+
+        const driftedBlocks = declarations(drifted, '.launch-row .badge', 'border-radius');
+        expect(driftedBlocks.some((block) => block.includes('var(--radius-full)'))).toBe(true);
+
+        // The real, unmutated sheet carries no such block, so this is a real before/after.
+        const realBlocks = declarations(css, '.launch-row .badge', 'border-radius');
+        expect(realBlocks.some((block) => block.includes('--radius-full'))).toBe(false);
+    });
+
     test('the row is a row: launch-row leads its classes and no card class re-skins it', () => {
         const classes = rowClasses(read('components/LaunchRow.astro'));
         expect(classes[0]).toBe('launch-row');
