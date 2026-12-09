@@ -69,10 +69,10 @@ interface OrderingSpan {
 
 const ORDERING_SPANS: OrderingSpan[] = [
     {
-        label: 'velocity ranking input (frontend/src/lib/ranking.ts:116-126)',
+        label: 'velocity ranking input (frontend/src/lib/ranking.ts:116-125)',
         file: './ranking.ts',
         from: 'export function backingVelocity(',
-        to: '): number {',
+        to: 'return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)',
     },
     {
         label: 'ranked board order (frontend/src/lib/ranking.ts:141-148)',
@@ -111,16 +111,16 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'const board = rankedBoard(todays, now);',
     },
     {
-        label: 'week board newest-first sort (frontend/src/pages/launches/week.astro:19-20)',
+        label: 'week board newest-first sort (frontend/src/pages/launches/week.astro:19-21)',
         file: '../pages/launches/week.astro',
         from: "const board = boardRows('week', launches).sort(",
-        to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
+        to: "(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()\n);",
     },
     {
-        label: 'month board newest-first sort (frontend/src/pages/launches/month.astro:22-23)',
+        label: 'month board newest-first sort (frontend/src/pages/launches/month.astro:22-24)',
         file: '../pages/launches/month.astro',
         from: "const board = boardRows('month', launches).sort(",
-        to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
+        to: "(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()\n);",
     },
     {
         label: 'upcoming board delegation (frontend/src/pages/launches/upcoming.astro:22-23)',
@@ -192,7 +192,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'sites index order (frontend/src/pages/sites/index.astro:17-19)',
         file: '../pages/sites/index.astro',
         from: 'const ordered = [...sites].sort(',
-        to: 'new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),',
+        to: "new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),\n);",
     },
     {
         label: 'discover board order (frontend/src/lib/discover.ts:25-28)',
@@ -237,10 +237,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'return day !== 0 ? day : a.name.localeCompare(b.name)',
     },
     {
-        label: 'backend velocity input (backend/src/utils/launch-events.ts:97-100)',
+        label: 'backend velocity input (backend/src/utils/launch-events.ts:97-108)',
         file: '../../../backend/src/utils/launch-events.ts',
         from: 'export function launchEventVelocity(',
-        to: '): number {',
+        to: 'return (votes + launch.comments * 3) / days;',
     },
     {
         label: 'backend week-winner tie-break (backend/src/utils/launch-events.ts:133-143)',
@@ -332,8 +332,8 @@ describe('C3: no sponsored field reaches a ranking input', () => {
         const week = ORDERING_SPANS.find((span) => span.file.endsWith('week.astro'))
         assert.ok(week, 'the week board is in the span table')
         const planted = withoutComments(read(week.file)).replace(
-            '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
-            '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf() || Number(b.sponsored) - Number(a.sponsored)',
+            "const board = boardRows('week', launches).sort(",
+            "const board = boardRows('week', launches).sort((a, b) => Number(b.sponsored) - Number(a.sponsored) || (",
         )
         assert.notStrictEqual(planted, withoutComments(read(week.file)), 'the fixture planted a leak')
         assert.throws(
