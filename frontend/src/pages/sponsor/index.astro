@@ -50,6 +50,7 @@ const TIERS = [
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sponsor' }]} />
         <SectionHeader
+            as="h1"
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."
             description="Paid placement is always labeled, always outside the ranked grid, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
@@ -64,7 +65,7 @@ const TIERS = [
             {TIERS.map((tier) => (
                 <article class="card spot-card">
                     <div class="card-meta-row">
-                        <h3 style="margin: 0">{tier.name}</h3>
+                        <h2 style="margin: 0; font-size: 1.15rem">{tier.name}</h2>
                         <SponsoredTag />
                     </div>
                     <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
@@ -76,7 +77,7 @@ const TIERS = [
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         ) : (
-                            <a class="btn" href={`#book-${tier.slot}`}>{tier.cta}</a>
+                            <a class="btn" href="#book" data-book-slot={tier.slot}>{tier.cta}</a>
                         )}
                     </div>
                 </article>
@@ -101,12 +102,11 @@ const TIERS = [
             </div>
             <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
                 <div>
-                    <label for="sponsor-slot-btn"><strong>Slot</strong></label>
                     <Select
                         id="sponsor-slot"
                         name="slot"
                         label="Slot"
-                        showLabel={false}
+                        showLabel={true}
                         value="launch-boost"
                         options={[
                             { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
@@ -115,12 +115,11 @@ const TIERS = [
                     />
                 </div>
                 <div>
-                    <label for="sponsor-date-btn"><strong>Date</strong></label>
                     <Select
                         id="sponsor-date"
                         name="date"
                         label="Date"
-                        showLabel={false}
+                        showLabel={true}
                         value=""
                         options={[{ value: '', label: 'Loading availability…' }]}
                     />
@@ -267,6 +266,26 @@ const TIERS = [
             setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
         }
     }
+
+    function selectSlot(slot) {
+        if (!slotSel || !slot) return;
+        const match = slotSel.querySelector(`[data-select-option][data-value="${slot}"]`);
+        if (!match) return;
+        const label = match.getAttribute('data-label') ?? match.textContent?.trim() ?? '';
+        chooseDateOption(slotSel, slot, label);
+        refreshAvailability(slot);
+    }
+
+    document.querySelectorAll('[data-book-slot]').forEach((link) => {
+        link.addEventListener('click', () => {
+            const slot = link.getAttribute('data-book-slot');
+            if (slot) selectSlot(slot);
+            const emailInput = document.getElementById('sponsor-email');
+            if (emailInput instanceof HTMLElement) {
+                emailInput.focus({ preventScroll: true });
+            }
+        });
+    });
 
     slotSel?.addEventListener('wk-select-change', (e) => {
         refreshAvailability(e?.detail?.value);

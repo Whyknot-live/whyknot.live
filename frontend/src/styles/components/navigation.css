@@ -1,6 +1,21 @@
 /* Navigation Component Styles */
 /* Extracted from Navigation.astro and centralized */
 
+/* Semantic banner wrapper for fixed navigation: neutralize legacy hero rules in tokens.css
+   and avoid creating a positioning or stacking context around .main-nav. */
+header.site-header {
+  background: none;
+  color: inherit;
+  text-align: initial;
+  padding: 0;
+  position: static;
+  overflow: visible;
+}
+
+header.site-header::after {
+  content: none;
+}
+
 /* Navigation Base Styles */
 .main-nav {
   position: fixed;

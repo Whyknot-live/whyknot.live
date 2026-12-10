@@ -15,13 +15,14 @@ export interface Props {
     id: string;
     label: string;
     showLabel?: boolean;
+    labelledBy?: string;
     name?: string;
     value?: string;
     options: SelectOption[];
     hint?: string;
 }
 
-const { id, label, showLabel = false, name = '', value = '', options, hint, ...rest } = Astro.props;
+const { id, label, showLabel = false, labelledBy, name = '', value = '', options, hint, ...rest } = Astro.props;
 const fallback = options.length > 0 ? options[0].value : '';
 const initialValue = options.some((option) => option.value === value) ? value : fallback;
 const initialLabel = options.find((option) => option.value === initialValue)?.label ?? '';
@@ -30,12 +31,15 @@ const labelId = `${id}-label`;
 const valueId = `${id}-value`;
 const listId = `${id}-list`;
 const hintId = `${id}-hint`;
+const effectiveLabelId = labelledBy || labelId;
 ---
 
 <div class="wk-select" id={id} data-select data-name={name} data-value={initialValue} {...rest}>
-    <label class={showLabel ? 'wk-select-label' : 'wk-select-label sr-only'} id={labelId} for={buttonId}>
-        {label}
-    </label>
+    {!labelledBy && (
+        <label class={showLabel ? 'wk-select-label' : 'wk-select-label sr-only'} id={labelId} for={buttonId}>
+            {label}
+        </label>
+    )}
     <button
         type="button"
         id={buttonId}
@@ -43,7 +47,7 @@ const hintId = `${id}-hint`;
         aria-haspopup="listbox"
         aria-expanded="false"
         aria-controls={listId}
-        aria-labelledby={`${labelId} ${valueId}`}
+        aria-labelledby={`${effectiveLabelId} ${valueId}`}
         aria-describedby={hint ? hintId : undefined}
         data-select-btn
     >

@@ -16,6 +16,7 @@ const handle = Astro.url.searchParams.get('handle') ?? '';
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Makers' }, { label: 'Claim a profile' }]} />
         <SectionHeader
+            as="h1"
             eyebrow="Ownership"
             title="Claim your maker profile"
             description="Three methods, one meaning: you control the domain. No third-party verification, ever: a human reviews every claim."

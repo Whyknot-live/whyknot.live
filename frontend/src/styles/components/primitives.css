@@ -490,9 +490,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     color: var(--color-accent-600);
 }
 :root[data-theme="dark"] .section-header .eyebrow { color: var(--color-accent-200); }
-.section-header h2 { margin: 0; font-size: var(--text-2xl); line-height: var(--leading-tight); }
-:root[data-theme="dark"] .section-header h2,
-:root:not([data-theme="light"]) .section-header h2 {
+.section-header .section-header-title { margin: 0; font-size: var(--text-2xl); line-height: var(--leading-tight); }
+:root[data-theme="dark"] .section-header .section-header-title,
+:root:not([data-theme="light"]) .section-header .section-header-title {
     color: var(--color-on-surface-emphasis, #ffffff);
 }
 

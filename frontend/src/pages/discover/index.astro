@@ -47,11 +47,12 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     </button>
                 ))}
             </div>
-            <label class="filter-label" for="discover-sort-btn">Sort</label>
+            <label class="filter-label" id="discover-sort-label" for="discover-sort-btn">Sort</label>
             <Select
                 id="discover-sort"
                 name="sort"
                 label="Sort discoveries"
+                labelledBy="discover-sort-label"
                 value="score"
                 data-sort
                 options={[
