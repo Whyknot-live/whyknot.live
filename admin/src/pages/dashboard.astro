@@ -340,7 +340,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             });
           } else {
             const noneSpan = document.createElement('span');
-            noneSpan.style.opacity = '0.5';
+            noneSpan.className = 'empty-value';
             noneSpan.textContent = 'None';
             interestsCell.appendChild(noneSpan);
           }
@@ -364,7 +364,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       } catch (error) {
         console.error('Failed to load waitlist:', error);
         loadingState.textContent = 'Failed to load waitlist. Please try again.';
-        loadingState.style.color = 'var(--color-danger)';
+        loadingState.style.color = 'var(--admin-status-danger)';
       }
     }
 
