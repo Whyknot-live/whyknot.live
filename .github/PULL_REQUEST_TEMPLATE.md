@@ -47,11 +47,11 @@ Please describe the tests that you ran to verify your changes. Provide instructi
 - [ ] I have performed a self-review of my code
 - [ ] I have commented my code, particularly in hard-to-understand areas
 - [ ] My changes generate no new warnings or errors
-- [ ] I have checked my code for TypeScript type errors (`npm run typecheck`)
+- [ ] I have checked my code for TypeScript type errors (`bun run typecheck`)
 
 ### Testing
 - [ ] I have added tests that prove my fix is effective or that my feature works
-- [ ] New and existing unit tests pass locally with my changes (`npm test`)
+- [ ] New and existing unit tests pass locally with my changes (`bun test`)
 - [ ] I have tested this on multiple browsers (if frontend change)
 - [ ] I have tested this on mobile devices (if UI change)
 

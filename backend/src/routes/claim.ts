@@ -7,6 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { sendClaimVerificationEmail } from '../utils/email'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -17,12 +18,6 @@ import {
   verificationFilePath,
   type ClaimMethod,
 } from '../utils/verify-checks'
-
-const router = new Hono()
-
-const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
-const CLAIM_ID_RE = /^[0-9a-f]{24}$/
-const EMAIL_MAX_LENGTH = 254
 
 export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'rejected'
 
@@ -39,6 +34,85 @@ export type ClaimDoc = {
   updatedAt: Date
   reviewedAt?: Date
 }
+
+/** The slice of the driver these routes need, so a test can hand over a fake. */
+export interface ClaimDb {
+  collection(name: string): any
+}
+
+export interface ClaimDeps {
+  /** Resolve the database per request; production connects lazily. */
+  db?: () => Promise<ClaimDb>
+  /** Injected so a test can watch the order of the store write and the provider call. */
+  sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
+}
+
+async function defaultClaimDb(): Promise<ClaimDb> {
+  const env = validateEnv()
+  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+  return getDb() as unknown as ClaimDb
+}
+
+/** Approved claims, newest first, capped: the archive is a list of hosts, not a table dump. */
+export const VERIFIED_CLAIMS_MAX = 500
+export const VERIFIED_CLAIMS_DEFAULT = 200
+
+/** One query value to a page size the read accepts; a missing or silly limit never widens it. */
+export function clampVerifiedClaimsLimit(raw: string | undefined): number {
+  const parsed = Number.parseInt(raw ?? '', 10)
+  if (Number.isNaN(parsed)) return VERIFIED_CLAIMS_DEFAULT
+  return Math.max(1, Math.min(parsed, VERIFIED_CLAIMS_MAX))
+}
+
+/**
+ * A full page may have cut off an approved claim, and a claim that is missing takes a live badge
+ * off a maker's profile. There is no paging scheme yet, so the read says so in one line instead of
+ * shipping the loss quietly. Null means the page was not full and nothing can have been dropped.
+ */
+export function verifiedClaimsTruncationWarning(rowCount: number, limit: number): string | null {
+  return rowCount >= limit
+    ? `verified claims page is full (${limit}); an older approved claim may be missing`
+    : null
+}
+
+/**
+ * The public shape of an approved claim: what a badge needs and nothing else.
+ *
+ * The collection also holds the owner's email, the verification token and the check log
+ * (`claim.ts:29-43`); none of the three leaves the server, and the projection is a whitelist so a
+ * field added to `ClaimDoc` later cannot leak by default.
+ */
+export type VerifiedClaimRow = {
+  makerHandle: string
+  domain: string
+  method: ClaimMethod
+  reviewedAt: Date
+}
+
+export function verifiedClaimRow(
+  claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt'>
+): VerifiedClaimRow | null {
+  if (!claim.reviewedAt) return null
+  return {
+    makerHandle: claim.makerHandle,
+    domain: claim.domain,
+    method: claim.method,
+    reviewedAt: claim.reviewedAt,
+  }
+}
+
+// One line per process: every build reads this endpoint, and a full page would otherwise print the
+// same warning on every request for as long as the store stays above the cap.
+let truncationAnnounced = false
+
+export function createClaimRouter(deps: ClaimDeps = {}): Hono {
+const router = new Hono()
+const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
+const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
+
+const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
+const CLAIM_ID_RE = /^[0-9a-f]{24}$/
+const EMAIL_MAX_LENGTH = 254
 
 const startSchema = z.object({
   makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
@@ -145,9 +219,7 @@ router.post('/claim/start', async (c) => {
   if (isBlockedHostname(domain)) {
     return c.json({ error: 'blocked_domain' }, 400)
   }
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
+  const db = await resolveDb()
 
   const claimId = crypto.randomBytes(12).toString('hex')
   const token = crypto.randomBytes(16).toString('hex')
@@ -166,7 +238,7 @@ router.post('/claim/start', async (c) => {
   }
 
   try {
-    await db.collection<ClaimDoc>('claims').insertOne(doc)
+    await db.collection('claims').insertOne(doc)
   } catch (err) {
     apiLogger.error('Claim start insert error', {
       error: err instanceof Error ? err.message : 'Unknown error',
@@ -181,15 +253,14 @@ router.post('/claim/start', async (c) => {
     method: doc.method,
   })
 
-  // TODO: send owner email with the token + instructions via
-  // sendClaimVerificationEmail(ownerEmail, { makerHandle, domain, method, token })
-  // once the email.ts hook lands (see integrator patch notes).
+  const emailResult = await sendEmail(doc.ownerEmail, doc)
 
   return c.json(
     {
       ok: true,
       claimId,
       token,
+      emailSent: emailResult.ok,
       method: doc.method,
       domain,
       status: 'pending' as ClaimStatus,
@@ -211,11 +282,9 @@ router.post('/claim/check', async (c) => {
     return c.json({ error: 'invalid_request' }, 400)
   }
 
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
+  const db = await resolveDb()
 
-  const claim = await db.collection<ClaimDoc>('claims').findOne({ claimId: parsed.data.claimId })
+  const claim = await db.collection('claims').findOne({ claimId: parsed.data.claimId })
   if (!claim) {
     return c.json({ error: 'claim_not_found' }, 404)
   }
@@ -227,7 +296,7 @@ router.post('/claim/check', async (c) => {
   const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
   const now = new Date()
 
-  await db.collection<ClaimDoc>('claims').updateOne(
+  await db.collection('claims').updateOne(
     { claimId: claim.claimId },
     {
       $set: { status: nextStatus, updatedAt: now },
@@ -252,12 +321,10 @@ router.get('/claim/status', async (c) => {
     return c.json({ error: 'invalid_handle' }, 400)
   }
 
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
+  const db = await resolveDb()
 
   const latest = await db
-    .collection<ClaimDoc>('claims')
+    .collection('claims')
     .find({ makerHandle })
     .sort({ createdAt: -1 })
     .limit(1)
@@ -282,4 +349,40 @@ router.get('/claim/status', async (c) => {
   })
 })
 
-export default router
+// GET /api/claims/verified - every approved claim, for the badge merge at build time.
+// Public on purpose: a verified badge is a public fact, and the site cannot read Mongo.
+router.get('/claims/verified', async (c) => {
+  const limit = clampVerifiedClaimsLimit(c.req.query('limit'))
+  try {
+    const db = await resolveDb()
+    // The projection is a whitelist passed to the driver, so the cursor keeps `ClaimDoc` typing and
+    // the private fields (`ownerEmail`, `token`, `checkLog`) are never read off the server at all.
+    const approved = await db
+      .collection('claims')
+      .find(
+        { status: 'approved' },
+        { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1 } }
+      )
+      .sort({ reviewedAt: -1 })
+      .limit(limit)
+      .toArray()
+    const truncation = verifiedClaimsTruncationWarning(approved.length, limit)
+    if (truncation && !truncationAnnounced) {
+      truncationAnnounced = true
+      apiLogger.warn(truncation, { limit, rows: approved.length })
+    }
+    const claims = approved
+      .map((claim: ClaimDoc) => verifiedClaimRow(claim))
+      .filter((claim: VerifiedClaimRow | null): claim is VerifiedClaimRow => claim !== null)
+    return c.json({ ok: true, claims })
+  } catch (err) {
+    // A build must never fail because the store is down; the caller falls back to content.
+    apiLogger.error('Verified claims read error', { error: err instanceof Error ? err.message : 'Unknown error' })
+    return c.json({ ok: false, claims: [] as VerifiedClaimRow[] }, 200)
+  }
+})
+
+  return router
+}
+
+export default createClaimRouter()

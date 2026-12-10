@@ -4,8 +4,49 @@ import { bodyLimit } from 'hono/body-limit'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
+import { connectMongo, getDb } from '../utils/mongo'
+import { validateEnv } from '../utils/env'
+import { SITE_SCANS_COLLECTION, persistSiteScan } from '../utils/sites'
 
 const router = new Hono()
+
+/** A scan is a 5-second answer; a store that hangs must not hold it longer than this. */
+const STORE_TIMEOUT_MS = 5000
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms)
+    })
+    return Promise.race([work, timeout]).finally(() => {
+        if (timer) clearTimeout(timer)
+    })
+}
+
+/**
+ * A completed scan becomes one stored listing (backend/src/utils/sites.ts).
+ *
+ * Failure is logged and swallowed on purpose: the visitor's audit is already real, and a
+ * database outage is not a reason to answer a scan with an error.
+ */
+async function storeCompletedScan(audit: ScreenerAuditResult): Promise<void> {
+    try {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        const stored = await withTimeout(
+            persistSiteScan(getDb().collection(SITE_SCANS_COLLECTION), audit, new Date()),
+            STORE_TIMEOUT_MS
+        )
+        if (!stored) {
+            apiLogger.warn('Screener scan not stored', { scanId: audit.scanId })
+        }
+    } catch (err: unknown) {
+        apiLogger.warn('Screener scan not stored', {
+            scanId: audit.scanId,
+            error: err instanceof Error ? err.message : 'unknown_error',
+        })
+    }
+}
 
 const scanSchema = z.object({
     url: z.string().trim().min(1).max(2048)
@@ -75,6 +116,8 @@ router.post('/screener/scan', async (c) => {
             const firstKey = scanCache.keys().next().value
             if (firstKey) scanCache.delete(firstKey)
         }
+
+        await storeCompletedScan(audit)
 
         apiLogger.info('Screener scan completed', {
             scanId: audit.scanId,

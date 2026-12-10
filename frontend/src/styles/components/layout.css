@@ -4,7 +4,7 @@
 /* Base Layout */
 .site-main {
   min-height: 100vh;
-  padding-top: 6rem; /* Account for fixed navigation */
+  padding-top: var(--site-nav-clearance, 6rem);
   flex: 1;
   width: 100%;
   max-width: none;
@@ -82,24 +82,11 @@
   padding-block: clamp(2rem, 6vw, 4rem);
 }
 
-.section-header {
-  text-align: center;
-  margin-bottom: 3rem;
-}
-
 .section-title {
   font-size: clamp(2rem, 4vw, 2.5rem);
   font-weight: 700;
   margin: 0 0 1rem;
   color: var(--color-on-surface);
-}
-
-.section-description {
-  font-size: var(--text-lead);
-  color: var(--color-text-muted);
-  margin: 0;
-  max-width: 600px;
-  margin-inline: auto;
 }
 
 /* Grid Layouts */
@@ -302,7 +289,7 @@
 /* Mobile Responsiveness */
 @media (max-width: 480px) {
   .site-main {
-    padding-top: 5rem;
+    padding-top: var(--site-nav-clearance, 5rem);
   }
   
   .page-header {

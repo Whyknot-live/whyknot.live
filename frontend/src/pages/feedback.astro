@@ -1,0 +1,15 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+---
+<Layout title="Feedback | WhyKnot" description="Report a broken page or suggest a change to WhyKnot." constrainContent>
+    <article class="section">
+        <SectionHeader level={1} eyebrow="Feedback" title="Tell us what gets in the way."
+            description="Broken pages, missing context and better ideas belong here." />
+        <h2>Make it reproducible</h2>
+        <p>Include the page address, the steps taken, what happened and what would have helped. A browser name and screen size are useful for display issues.</p>
+        <a class="btn" href="mailto:hello@whyknot.live?subject=WhyKnot%20feedback">Send feedback by email</a>
+        <p class="method-note">This opens an email app. Nothing is sent until the message is sent there. If no email app is configured, write to hello@whyknot.live.</p>
+        <p>Never include passwords, verification tokens or payment card details. For account or order questions, <a href="/contact">contact support</a>.</p>
+    </article>
+</Layout>

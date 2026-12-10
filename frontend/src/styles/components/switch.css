@@ -34,7 +34,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--color-on-accent, #ffffff);
+  background: var(--color-on-accent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   transition: transform 160ms ease, background-color 160ms ease;
 }

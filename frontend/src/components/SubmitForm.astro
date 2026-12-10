@@ -6,7 +6,7 @@
    3: slot picker (SlotPicker) + paid-skip upsell note linking /pricing,
       then POST /api/submit → permanent /launches/:slug URL.
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
-   fallback in dev, hard error otherwise. No <style> blocks: global CSS. */
+   fallback in dev, hard error otherwise. No style blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
 ---
 <form class="submit-form" id="submit-form" novalidate>
@@ -339,7 +339,9 @@ import SlotPicker from './SlotPicker.astro';
             const text = document.querySelector('[data-success-text]');
             const link = document.querySelector('[data-success-link]');
             const editLink = document.querySelector('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
+            // The page exists from day one (a permanent URL), but it is a status page until
+            // the listing is approved and the site rebuilds - never call it live here.
+            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is reserved at ${data.url}; it opens then, and it is in review until approval.`;
             if (link) link.setAttribute('href', data.url);
             // The edit token is the maker's own key for this listing. Keep it in
             // this browser so the maker can correct the listing before review.
