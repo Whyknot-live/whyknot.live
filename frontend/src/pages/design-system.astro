@@ -568,11 +568,12 @@ const showcaseCollections = (await getCollection('collections'))
 				</div>
 				
 				<div class="form-group">
-					<label for="demo-select-btn" class="form-label">Select Control</label>
+					<label for="demo-select-btn" id="demo-select-label" class="form-label">Select Control</label>
 					<Select
 						id="demo-select"
 						name="demo"
 						label="Select Control"
+						labelledBy="demo-select-label"
 						showLabel={false}
 						options={[
 							{ value: 'select-category', label: 'Select category...' },

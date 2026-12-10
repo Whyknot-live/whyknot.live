@@ -14,9 +14,12 @@ export interface Props {
     index?: string;
     knot?: boolean;
     aside?: string;
+    as?: 'h1' | 'h2' | 'h3';
+    headingId?: string;
 }
 
-const { title, eyebrow, description, href, linkLabel, index, knot = false, aside } = Astro.props;
+const { title, eyebrow, description, href, linkLabel, index, knot = false, aside, as = 'h2', headingId } = Astro.props;
+const Heading = as;
 ---
 
 <div class="section-header">
@@ -38,7 +41,7 @@ const { title, eyebrow, description, href, linkLabel, index, knot = false, aside
                 <span>{eyebrow}</span>
             </p>
         )}
-        <h2>{title}</h2>
+        <Heading id={headingId} class="section-header-title">{title}</Heading>
         {description && <p class="section-description">{description}</p>}
         {aside && <p class="hand-note section-aside">{aside}</p>}
     </div>

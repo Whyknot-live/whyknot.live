@@ -77,6 +77,7 @@ const FAQS = [
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing' }]} />
         <SectionHeader
+            as="h1"
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."
             aside="Free discovery forever. Paid tiers for makers."
@@ -85,7 +86,7 @@ const FAQS = [
             {TIERS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
                     <div class="card-meta-row">
-                        <h3 style="margin: 0">{tier.name}</h3>
+                        <h2 style="margin: 0; font-size: 1.15rem">{tier.name}</h2>
                         {tier.featured && <span class="badge badge-pick">Most chosen</span>}
                     </div>
                     <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>

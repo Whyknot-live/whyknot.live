@@ -19,14 +19,14 @@ export async function getStaticPaths() {
     <div class="screener-wrap">
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
 
-        <section class="report-shell" id="report-root" aria-labelledby="report-title">
-            <div class="report-loading" id="report-loading">
+        <section class="report-shell" id="report-root">
+            <div class="report-loading" id="report-loading" role="status" aria-atomic="true">
                 <span class="pulse-dot" aria-hidden="true"></span>
                 <p>Loading the audit report.</p>
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-title" class="report-empty-title">This report has expired</h1>
+                <h1 id="report-empty-title" class="report-empty-title">This report has expired</h1>
                 <p class="report-empty-desc">
                     Reports are kept for a short window after a scan. Run the audit again to see fresh results.
                 </p>
@@ -37,7 +37,7 @@ export async function getStaticPaths() {
                 <header class="report-header">
                     <div class="report-header-main">
                         <span class="screener-badge">WhyKnot Screener</span>
-                        <h1 id="report-title" class="report-title">
+                        <h1 id="report-body-title" class="report-title">
                             <span id="report-domain"></span>
                         </h1>
                         <p class="report-url" id="report-url"></p>
@@ -93,6 +93,7 @@ export async function getStaticPaths() {
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
+    const reportRootEl = document.getElementById('report-root');
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
     const bodyEl = document.getElementById('report-body');
@@ -134,15 +135,22 @@ export async function getStaticPaths() {
     }
 
     function showEmpty() {
-        if (loadingEl) loadingEl.hidden = true;
+        if (loadingEl) {
+            loadingEl.className = 'sr-only';
+            loadingEl.textContent = 'This report has expired.';
+        }
         if (bodyEl) bodyEl.hidden = true;
         if (emptyEl) emptyEl.hidden = false;
+        if (reportRootEl) reportRootEl.setAttribute('aria-labelledby', 'report-empty-title');
     }
 
     function render(audit: Audit) {
         if (!loadingEl || !bodyEl) return;
-        loadingEl.hidden = true;
+        loadingEl.className = 'sr-only';
+        loadingEl.textContent = `Audit report loaded for ${audit.domain}.`;
+        if (emptyEl) emptyEl.hidden = true;
         bodyEl.hidden = false;
+        if (reportRootEl) reportRootEl.setAttribute('aria-labelledby', 'report-body-title');
 
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
