@@ -2,12 +2,20 @@
 /* Base layout utilities and page-level styles */
 
 /* Base Layout */
+html {
+  scroll-padding-top: var(--nav-scroll-offset);
+}
+
 .site-main {
   min-height: 100vh;
   padding-top: 6rem; /* Account for fixed navigation */
   flex: 1;
   width: 100%;
   max-width: none;
+}
+
+#main-content:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .content-container {
