@@ -23,7 +23,7 @@ import sponsorRouter, {
     type SlotOrderDoc,
     type SlotOrderStore
 } from '../routes/sponsor'
-import { launchEventVelocity } from '../utils/launch-events'
+import { launchEventVelocity } from '../../../frontend/src/lib/launch-events.ts'
 
 describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
     it('prices launch-boost at Rs 2,500', () => {
@@ -372,9 +372,9 @@ describe('C3: sponsorship can never move rank or lose its label', () => {
         const publishedAt = '2026-10-01T00:00:00.000Z'
         const paidSlow = { slug: 'paid-slow', publishedAt, votes: 4, comments: 0, sponsored: true }
         const organicFast = { slug: 'organic-fast', publishedAt, votes: 90, comments: 10, sponsored: false }
-        // The comparator the launch board states (velocity desc; the frontend
-        // keeps an Astro-free copy of this formula, no test runner there):
-        // the paid entry stays behind no matter its flag.
+        // The comparator the launch board states (velocity desc; imported from
+        // frontend/src/lib/launch-events.ts): the paid entry stays behind no
+        // matter its flag.
         const board = [paidSlow, organicFast].sort(
             (a, b) => launchEventVelocity(b, now) - launchEventVelocity(a, now)
         )
