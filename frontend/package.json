@@ -19,6 +19,7 @@
     "lint": "oxlint && bun scripts/check-tokens.mjs",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",
+    "check:npm-peers": "npm install --dry-run --no-audit --no-fund --ignore-scripts",
     "analyze": "bun --bun astro build --verbose"
   },
   "dependencies": {

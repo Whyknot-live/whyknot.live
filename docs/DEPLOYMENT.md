@@ -50,8 +50,10 @@ Both of these have already broken a production build. Read them before adding a 
 1. **Render installs the public site with npm, not bun.** Bun ignores peer ranges; npm refuses
    them outright. `@astrojs/check` pinned a TypeScript 5 peer against the project's TypeScript 7
    and the whole static build died with `ERESOLVE`. Keep every peer range npm can install, or the
-   build fails before it starts. (The admin service installs with bun, because its build command
-   says so.)
+   build fails before it starts. CircleCI enforces this guardrail via the `frontend-npm-peer-check`
+   job (which runs `npm install --dry-run --no-audit --no-fund --ignore-scripts` and blocks
+   `frontend-build`); verify locally in `frontend/` with `bun run check:npm-peers`. (The admin
+   service installs with bun, because its build command says so.)
 2. **A dependency belongs in the package that imports it.** `astro-pagefind` was added to a root
    `package.json` while `frontend/astro.config.mjs` imports it, and the frontend installs on its
    own — so the import could never resolve. It now lives in `frontend/package.json`.
