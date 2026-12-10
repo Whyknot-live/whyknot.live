@@ -567,46 +567,6 @@
     gap: var(--space-3);
 }
 
-.report-bar-row {
-    display: grid;
-    grid-template-columns: 8rem 1fr 3rem;
-    align-items: center;
-    gap: var(--space-3);
-}
-
-@media (max-width: 40rem) {
-    .report-bar-row {
-        grid-template-columns: 6rem 1fr 2.5rem;
-    }
-}
-
-.report-bar-label {
-    font-family: var(--font-sans);
-    font-size: var(--text-sm);
-    color: var(--color-text);
-}
-
-.report-bar-track {
-    height: 8px;
-    background: var(--color-surface-container);
-    border-radius: var(--radius-full);
-    overflow: hidden;
-}
-
-.report-bar-fill {
-    height: 100%;
-    background: var(--color-accent);
-    border-radius: var(--radius-full);
-    transition: width 0.6s ease;
-}
-
-.report-bar-value {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    color: var(--color-text);
-    text-align: right;
-}
-
 .report-meta {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
