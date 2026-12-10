@@ -2,7 +2,7 @@
  * Submit-flow shared helpers (P1).
  *
  * Pure functions only — no DB, no network — so they stay unit-testable
- * with node:test and reusable across the scrape / submit / slots routes.
+ * with bun:test and reusable across the scrape / submit / slots routes.
  * Slug style intentionally mirrors frontend/src/lib/content.ts.
  */
 

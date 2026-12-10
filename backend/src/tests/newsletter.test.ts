@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test'
+import { describe, it } from 'bun:test'
 import assert from 'node:assert'
 import { isValidNewsletterEmail, createUnsubscribeToken, verifyUnsubscribeToken } from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
