@@ -2,52 +2,9 @@ import { createMiddleware } from 'hono/factory'
 import { rateLimitCheck, connectRedis } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { securityLogger } from '../utils/logger'
+import { LocalRateLimiter } from '../utils/local-rate-limiter'
 
-type LocalRateLimitEntry = {
-   count: number
-   expiresAt: number
-   limit: number
-}
-
-const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
 const MAX_LOCAL_RATE_KEYS = 2000
-
-function pruneLocalRateLimiter(now: number) {
-   for (const [key, entry] of localRateLimitMap) {
-      if (entry.expiresAt <= now) {
-         localRateLimitMap.delete(key)
-      }
-   }
-   if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-      return
-   }
-   const snapshot = Array.from(localRateLimitMap.entries())
-   snapshot.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-   for (const [key] of snapshot) {
-      localRateLimitMap.delete(key)
-      if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-         break
-      }
-   }
-}
-
-function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
-   const now = Date.now()
-   pruneLocalRateLimiter(now)
-   const entry = localRateLimitMap.get(key)
-   const windowMs = windowSeconds * 1000
-   if (!entry || entry.expiresAt <= now) {
-      const expiresAt = now + windowMs
-      localRateLimitMap.set(key, { count: 1, expiresAt, limit: maxRequests })
-      return { allowed: true, remaining: maxRequests - 1, resetAt: expiresAt }
-   }
-   entry.count += 1
-   return {
-      allowed: entry.count <= maxRequests,
-      remaining: Math.max(0, maxRequests - entry.count),
-      resetAt: entry.expiresAt
-   }
-}
 
 export const securityHeaders = createMiddleware(async (c, next) => {
    await next()
@@ -84,6 +41,12 @@ export function rateLimitMiddleware(options: {
       windowSeconds = 60,
       keyPrefix = 'global'
    } = options
+
+   const localLimiter = new LocalRateLimiter({
+      windowMs: windowSeconds * 1000,
+      maxRequests,
+      maxKeys: MAX_LOCAL_RATE_KEYS
+   })
 
    return createMiddleware(async (c, next) => {
       // Skip rate limiting for health checks
@@ -131,7 +94,7 @@ export function rateLimitMiddleware(options: {
       }
 
       if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds)
+         const fallback = localLimiter.check(rateLimitKey)
          c.header('X-RateLimit-Limit', String(maxRequests))
          c.header('X-RateLimit-Remaining', String(fallback.remaining))
          c.header('X-RateLimit-Reset', String(fallback.resetAt))

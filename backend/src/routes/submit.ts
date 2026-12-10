@@ -5,6 +5,7 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { LocalRateLimiter } from '../utils/local-rate-limiter'
 import {
     signMakerSession,
     verifyMakerSession,
@@ -90,49 +91,19 @@ export function authorizeSubmissionPatch(input: {
 }
 
 // Local in-memory rate limit state (mirrors waitlist.ts fallback)
-type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
 const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
 const MAX_TRACKED_IPS = 1000
+const localLimiter = new LocalRateLimiter({
+    windowMs: WINDOW,
+    maxRequests: MAX_PER_WINDOW,
+    maxKeys: MAX_TRACKED_IPS
+})
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-function pruneRecent(now: number) {
-    for (const [ip, entry] of recent) {
-        if (entry.expiresAt <= now) {
-            recent.delete(ip)
-        }
-    }
-    if (recent.size <= MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recent.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [ip] of entries) {
-        recent.delete(ip)
-        if (recent.size <= MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
-
 function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
-    const now = Date.now()
-    pruneRecent(now)
-    const entry = recent.get(ip)
-    let result: { allowed: boolean; remaining: number; resetAt: number }
-    if (!entry || entry.expiresAt <= now) {
-        result = { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: now + WINDOW }
-        recent.set(ip, { count: 1, expiresAt: now + WINDOW })
-    } else {
-        entry.count += 1
-        result = {
-            allowed: entry.count <= MAX_PER_WINDOW,
-            remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
-            resetAt: entry.expiresAt
-        }
-    }
+    const result = localLimiter.check(ip)
     c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
     c.header('X-RateLimit-Remaining', String(result.remaining))
     c.header('X-RateLimit-Reset', String(result.resetAt))
