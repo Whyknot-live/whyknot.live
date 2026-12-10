@@ -38,6 +38,12 @@ const emptyNote = knotPun('search-empty');
                 <NewsletterSubscribe variant="search-zero" />
             </div>
         </div>
+        <div class="search-error" data-search-error role="alert" hidden>
+            <p class="search-error-msg" data-search-error-msg>
+                Search could not complete. Check your connection and try again.
+            </p>
+            <button type="button" class="btn btn-primary search-retry" data-search-retry>Retry search</button>
+        </div>
         <div class="leaderboard" data-search-results></div>
         <div data-search-fallback hidden>
             <p class="method-note">
@@ -57,14 +63,24 @@ const emptyNote = knotPun('search-empty');
         const note = document.querySelector('[data-search-note]');
         const empty = document.querySelector('[data-search-empty]');
         const fallback = document.querySelector('[data-search-fallback]');
+        const errorBox = document.querySelector('[data-search-error]');
+        const errorMsg = document.querySelector('[data-search-error-msg]');
+        const retryBtn = document.querySelector('[data-search-retry]');
         if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+        if (form.dataset.searchBound === 'true') return;
+        form.dataset.searchBound = 'true';
 
-        const setEmpty = (visible) => {
+        const setEmpty = (visible: boolean) => {
             if (note instanceof HTMLElement) note.hidden = !visible;
             if (empty instanceof HTMLElement) empty.hidden = !visible;
         };
 
-        let pagefind = null;
+        const setError = (visible: boolean, message?: string) => {
+            if (errorBox instanceof HTMLElement) errorBox.hidden = !visible;
+            if (errorMsg instanceof HTMLElement && message) errorMsg.textContent = message;
+        };
+
+        let pagefind: { search: (q: string) => Promise<{ results: Array<{ data: () => Promise<{ url: string; meta?: { title?: string }; excerpt?: string }> }> }> } | null = null;
         try {
             // Index is generated into dist/ after Astro builds; Vite must not
             // resolve this at build time (hence the variable + @vite-ignore).
@@ -81,45 +97,78 @@ const emptyNote = knotPun('search-empty');
         if (preset) input.value = preset;
 
         let timer = 0;
+        let requestId = 0;
+
         const run = async () => {
+            const currentRequest = ++requestId;
             const query = input.value.trim();
+            setError(false);
+
             if (!query) {
                 results.innerHTML = '';
                 setEmpty(false);
                 if (status) status.textContent = 'Type to search across every page.';
                 return;
             }
-            const answer = await pagefind.search(query);
-            const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
-            results.innerHTML = '';
-            setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
-            for (const item of items) {
-                const row = document.createElement('a');
-                row.className = 'leaderboard-row';
-                row.href = item.url;
-                const main = document.createElement('span');
-                main.className = 'leaderboard-main';
-                const name = document.createElement('strong');
-                name.textContent = item.meta?.title ?? item.url;
-                const excerpt = document.createElement('span');
-                excerpt.textContent = item.excerpt ?? '';
-                main.appendChild(name);
-                main.appendChild(excerpt);
-                row.appendChild(main);
-                results.appendChild(row);
+
+            if (!pagefind) {
+                setError(true, 'Search index is unavailable. Reload the page and try again.');
+                return;
             }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
+
+            setEmpty(false);
+            if (status) status.textContent = 'Searching...';
+
+            try {
+                const answer = await pagefind.search(query);
+                if (currentRequest !== requestId) return;
+
+                const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
+                if (currentRequest !== requestId) return;
+
+                results.innerHTML = '';
+                setEmpty(items.length === 0);
+                if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+                for (const item of items) {
+                    const row = document.createElement('a');
+                    row.className = 'leaderboard-row';
+                    row.href = item.url;
+                    const main = document.createElement('span');
+                    main.className = 'leaderboard-main';
+                    const name = document.createElement('strong');
+                    name.textContent = item.meta?.title ?? item.url;
+                    const excerpt = document.createElement('span');
+                    excerpt.textContent = item.excerpt ?? '';
+                    main.appendChild(name);
+                    main.appendChild(excerpt);
+                    row.appendChild(main);
+                    results.appendChild(row);
+                }
+                if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words.`;
+            } catch {
+                if (currentRequest !== requestId) return;
+                results.innerHTML = '';
+                setEmpty(false);
+                if (status) status.textContent = '';
+                setError(true, 'Search could not complete. Check your connection and try again.');
+            }
         };
 
         form.addEventListener('submit', (event) => {
             event.preventDefault();
+            window.clearTimeout(timer);
             void run();
         });
         input.addEventListener('input', () => {
             window.clearTimeout(timer);
             timer = window.setTimeout(() => void run(), 220);
         });
+        if (retryBtn instanceof HTMLButtonElement) {
+            retryBtn.addEventListener('click', () => {
+                window.clearTimeout(timer);
+                void run();
+            });
+        }
         if (preset) void run();
     }
 
