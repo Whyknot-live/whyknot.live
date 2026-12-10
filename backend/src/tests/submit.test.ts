@@ -14,7 +14,10 @@ import {
     isPrivateIp,
     countWords,
     extractTitle,
-    extractMetaDescription
+    extractMetaDescription,
+    buildSuggestedTagline,
+    extractSuggestedTopics,
+    extractOgImage
 } from '../utils/submit'
 
 describe('slugify', () => {
@@ -104,6 +107,73 @@ describe('scrape helpers', () => {
             '<html><head><title>  My Tool </title><meta name="description" content="Does things fast."></head></html>'
         assert.strictEqual(extractTitle(html), 'My Tool')
         assert.strictEqual(extractMetaDescription(html), 'Does things fast.')
+    })
+
+    it('extracts property="og:description" and decodes entities', () => {
+        const html = `<html><head>
+            <meta property="og:description" content="Maker&#39;s fast &amp; local SQLite explorer">
+        </head></html>`
+        assert.strictEqual(extractMetaDescription(html), "Maker's fast & local SQLite explorer")
+    })
+
+    it('supports content before property and single-quoted attributes', () => {
+        const html = `<meta content='Ship in 60 seconds' property='og:description' />`
+        assert.strictEqual(extractMetaDescription(html), 'Ship in 60 seconds')
+    })
+
+    it('builds suggestedTagline trimmed cleanly to 60 characters', () => {
+        const short = 'Fast local SQLite explorer for desktop teams'
+        assert.strictEqual(buildSuggestedTagline(short), short)
+
+        const long =
+            'Fast local SQLite explorer for desktop teams that opens multi-gigabyte files instantly'
+        const suggested = buildSuggestedTagline(long)
+        assert.ok(suggested.length > 0 && suggested.length <= TAGLINE_MAX_LENGTH)
+        assert.strictEqual(suggested, 'Fast local SQLite explorer for desktop teams that opens')
+    })
+
+    it('extracts up to 5 normalized topics from meta keywords and stackHints', () => {
+        const html =
+            '<meta name="keywords" content="DevTools, SQLite, Desktop Apps, sqlite, React, Productivity">'
+        assert.deepStrictEqual(extractSuggestedTopics(html, ['react', 'tailwind', 'astro']), [
+            'devtools',
+            'sqlite',
+            'desktop-apps',
+            'react',
+            'productivity'
+        ])
+    })
+
+    it('falls back to stackHints when meta keywords are absent', () => {
+        const html = '<html><head><title>Kestrel</title></head></html>'
+        assert.deepStrictEqual(extractSuggestedTopics(html, ['astro', 'tailwind']), ['astro', 'tailwind'])
+    })
+
+    it('extracts and resolves valid public og:image URLs', () => {
+        const html = '<meta property="og:image" content="/assets/og-card.png">'
+        assert.strictEqual(
+            extractOgImage(html, 'https://kestrel.dev/launch'),
+            'https://kestrel.dev/assets/og-card.png'
+        )
+    })
+
+    it('rejects non-http, loopback, and private og:image URLs', () => {
+        assert.strictEqual(
+            extractOgImage('<meta property="og:image" content="javascript:alert(1)">', 'https://kestrel.dev'),
+            null
+        )
+        assert.strictEqual(
+            extractOgImage('<meta property="og:image" content="http://127.0.0.1/secret.png">', 'https://kestrel.dev'),
+            null
+        )
+        assert.strictEqual(
+            extractOgImage('<meta property="og:image" content="http://localhost:8080/a.png">', 'https://kestrel.dev'),
+            null
+        )
+        assert.strictEqual(
+            extractOgImage('<meta property="og:image" content="http://10.0.0.5/internal.png">', 'https://kestrel.dev'),
+            null
+        )
     })
 
     it('counts story words for the 80–150w guidance', () => {

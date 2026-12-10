@@ -149,29 +149,129 @@ export function isPrivateIp(ip: string): boolean {
 
 // --- Scrape parsing (title / meta description / stack hints) ---
 
+function decodeHtmlEntities(value: string): string {
+    return value
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&nbsp;/gi, ' ')
+}
+
+function extractMetaAttribute(tag: string, attr: string): string {
+    const doubleQuoted = new RegExp(`(?:^|\\s)${attr}\\s*=\\s*"([^"]*)"`, 'i').exec(tag)
+    if (doubleQuoted?.[1] !== undefined) {
+        return doubleQuoted[1]
+    }
+    const singleQuoted = new RegExp(`(?:^|\\s)${attr}\\s*=\\s*'([^']*)'`, 'i').exec(tag)
+    if (singleQuoted?.[1] !== undefined) {
+        return singleQuoted[1]
+    }
+    return ''
+}
+
+function extractMetaByKeys(html: string, keys: string[], maxLength = 500): string {
+    const tags = html.match(/<meta\b[^>]*>/gi) ?? []
+    for (const key of keys) {
+        const lowerKey = key.toLowerCase()
+        for (const tag of tags) {
+            const nameVal = extractMetaAttribute(tag, 'name').trim().toLowerCase()
+            const propVal = extractMetaAttribute(tag, 'property').trim().toLowerCase()
+            if (nameVal === lowerKey || propVal === lowerKey) {
+                const rawContent = extractMetaAttribute(tag, 'content')
+                const cleaned = decodeHtmlEntities(rawContent).replace(/\s+/g, ' ').trim()
+                if (cleaned) {
+                    return cleaned.slice(0, maxLength)
+                }
+            }
+        }
+    }
+    return ''
+}
+
 export function extractTitle(html: string): string {
     const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
     if (!match?.[1]) {
         return ''
     }
-    return match[1].replace(/\s+/g, ' ').trim().slice(0, 200)
+    return decodeHtmlEntities(match[1]).replace(/\s+/g, ' ').trim().slice(0, 200)
 }
 
 export function extractMetaDescription(html: string): string {
-    const tags = html.match(/<meta[^>]+>/gi) ?? []
-    const byName = (name: string): string => {
-        const pattern = new RegExp(`name=["']${name}["']`, 'i')
-        for (const tag of tags) {
-            if (pattern.test(tag)) {
-                const content = tag.match(/content=["']([\s\S]*?)["']/i)
-                if (content?.[1]?.trim()) {
-                    return content[1].trim().slice(0, 500)
-                }
-            }
-        }
+    return extractMetaByKeys(html, ['description', 'og:description', 'twitter:description'], 500)
+}
+
+/** Trim a scraped description down to the 60-character tagline limit. */
+export function buildSuggestedTagline(description: string): string {
+    const cleaned = description.replace(/\s+/g, ' ').trim()
+    if (!cleaned) {
         return ''
     }
-    return byName('description') || byName('og:description') || byName('twitter:description')
+    if (cleaned.length <= TAGLINE_MAX_LENGTH) {
+        return cleaned
+    }
+    const slice = cleaned.slice(0, TAGLINE_MAX_LENGTH)
+    const lastSpace = slice.lastIndexOf(' ')
+    const trimmed = lastSpace >= Math.floor(TAGLINE_MAX_LENGTH * 0.5) ? slice.slice(0, lastSpace) : slice
+    return trimmed.replace(/[\s,.;:!?-]+$/, '').trim()
+}
+
+const MAX_SUGGESTED_TOPICS = 5
+const MAX_SUGGESTED_TOPIC_LENGTH = 32
+
+function normalizeTopicTag(raw: string): string {
+    const cleaned = raw
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+    if (!cleaned || cleaned.length > MAX_SUGGESTED_TOPIC_LENGTH) {
+        return ''
+    }
+    return cleaned
+}
+
+/** Extract normalized tags from <meta name="keywords"> combined with stackHints (up to 5). */
+export function extractSuggestedTopics(html: string, stackHints: string[] = []): string[] {
+    const keywordsRaw = extractMetaByKeys(html, ['keywords'], 500)
+    const keywordParts = keywordsRaw ? keywordsRaw.split(',') : []
+    const combined = [...keywordParts, ...stackHints]
+    const seen = new Set<string>()
+    const topics: string[] = []
+    for (const raw of combined) {
+        const tag = normalizeTopicTag(raw)
+        if (!tag || seen.has(tag)) {
+            continue
+        }
+        seen.add(tag)
+        topics.push(tag)
+        if (topics.length >= MAX_SUGGESTED_TOPICS) {
+            break
+        }
+    }
+    return topics
+}
+
+/** Extract and validate a public http(s) Open Graph / Twitter image URL. */
+export function extractOgImage(html: string, pageUrl: string): string | null {
+    const raw = extractMetaByKeys(html, ['og:image', 'twitter:image'], 2048)
+    if (!raw) {
+        return null
+    }
+    let parsed: URL
+    try {
+        parsed = new URL(raw, pageUrl)
+    } catch {
+        return null
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return null
+    }
+    if (!parsed.hostname || isBlockedHostname(parsed.hostname) || isPrivateIp(parsed.hostname)) {
+        return null
+    }
+    return parsed.toString()
 }
 
 const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [

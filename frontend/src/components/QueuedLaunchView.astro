@@ -1,0 +1,252 @@
+---
+/* QueuedLaunchView: client-hydrated static fallback for newly submitted
+   /launches/<slug> routes before the next static Astro build runs.
+   Reads the slug from window.location.pathname, fetches public fields from
+   GET /api/submissions/:slug, and renders the scheduled launch view using
+   only the existing Scheduled badge state (C3/C4). */
+export interface Props {
+    fallbackTargetId?: string;
+}
+
+const { fallbackTargetId = '' } = Astro.props;
+---
+
+<div
+    class="queued-launch-shell"
+    data-queued-launch-root
+    data-fallback-target={fallbackTargetId || undefined}
+    data-pagefind-ignore
+    hidden={Boolean(fallbackTargetId)}
+>
+    <div class="queued-launch-state" data-queued-loading>
+        <p class="card-tagline">Loading scheduled launch details.</p>
+    </div>
+
+    <div class="queued-launch-state" data-queued-missing hidden>
+        <h1>Launch not found</h1>
+        <p class="card-tagline" data-queued-missing-text>
+            No scheduled or published launch matches this URL.
+        </p>
+        <div class="cluster">
+            <a class="btn btn-primary" href="/launches">Browse launches</a>
+            <a class="btn btn-ghost" href="/submit">Submit a launch</a>
+        </div>
+    </div>
+
+    <article class="queued-launch-article" data-queued-article hidden>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <a href="/">whyknot</a>
+            <span aria-hidden="true">/</span>
+            <a href="/launches">Launches</a>
+            <span aria-hidden="true">/</span>
+            <span data-queued-crumb>Scheduled launch</span>
+        </nav>
+
+        <div class="card-meta-row">
+            <span class="badge badge-info">Scheduled</span>
+            <span class="launch-maker">by <strong data-queued-handle>@maker</strong></span>
+            <span class="launch-maker" data-queued-slot-label></span>
+        </div>
+
+        <h1 data-queued-name></h1>
+        <p class="profile-tagline" data-queued-tagline></p>
+        <p class="card-tagline" data-queued-schedule-note></p>
+
+        <div class="queued-launch-topics" data-queued-topics hidden></div>
+
+        <div class="cluster queued-launch-actions">
+            <a
+                class="btn btn-primary"
+                data-queued-visit
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+            >
+                Visit website
+            </a>
+            <a class="btn btn-ghost" data-queued-edit href="/edit" hidden>Edit your listing</a>
+            <a class="btn btn-ghost" href="/launches">All launches</a>
+        </div>
+
+        <section class="queued-launch-section" aria-labelledby="queued-evidence-heading">
+            <h2 id="queued-evidence-heading">Audit evidence</h2>
+            <p class="card-tagline">
+                Evidence attaches during editorial review. This launch is still in the queue.
+            </p>
+        </section>
+    </article>
+</div>
+
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { readMakerSession } from '../lib/maker-session';
+
+    interface PublicSubmission {
+        slug: string;
+        name: string;
+        tagline: string;
+        topics: string[];
+        makerHandle: string;
+        slotDate: string;
+        status: string;
+        url: string;
+    }
+
+    const root = document.querySelector<HTMLElement>('[data-queued-launch-root]');
+
+    if (root) {
+        const fallbackTargetId = root.dataset.fallbackTarget || '';
+        const fallbackTarget = fallbackTargetId ? document.getElementById(fallbackTargetId) : null;
+        const loadingEl = root.querySelector<HTMLElement>('[data-queued-loading]');
+        const missingEl = root.querySelector<HTMLElement>('[data-queued-missing]');
+        const missingTextEl = root.querySelector<HTMLElement>('[data-queued-missing-text]');
+        const articleEl = root.querySelector<HTMLElement>('[data-queued-article]');
+
+        const crumbEl = root.querySelector<HTMLElement>('[data-queued-crumb]');
+        const handleEl = root.querySelector<HTMLElement>('[data-queued-handle]');
+        const slotLabelEl = root.querySelector<HTMLElement>('[data-queued-slot-label]');
+        const nameEl = root.querySelector<HTMLElement>('[data-queued-name]');
+        const taglineEl = root.querySelector<HTMLElement>('[data-queued-tagline]');
+        const scheduleNoteEl = root.querySelector<HTMLElement>('[data-queued-schedule-note]');
+        const topicsEl = root.querySelector<HTMLElement>('[data-queued-topics]');
+        const visitLink = root.querySelector<HTMLAnchorElement>('[data-queued-visit]');
+        const editLink = root.querySelector<HTMLAnchorElement>('[data-queued-edit]');
+
+        function extractLaunchSlug(pathname: string): string | null {
+            const match = /^\/launches\/([^/]+)\/?$/.exec(pathname);
+            if (!match?.[1]) return null;
+            const slug = decodeURIComponent(match[1]).trim();
+            if (!slug || slug === 'fallback' || slug === 'index.html') return null;
+            return slug;
+        }
+
+        function safeHttpUrl(raw: string): string | null {
+            try {
+                const parsed = new URL(raw);
+                if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                    return parsed.toString();
+                }
+                return null;
+            } catch {
+                return null;
+            }
+        }
+
+        function formatHandle(raw: string): string {
+            const trimmed = raw.trim();
+            if (!trimmed) return '@maker';
+            return trimmed.startsWith('@') ? trimmed : `@${trimmed}`;
+        }
+
+        function showMissing(message?: string) {
+            if (loadingEl) loadingEl.hidden = true;
+            if (articleEl) articleEl.hidden = true;
+            if (fallbackTarget) {
+                root.hidden = true;
+                fallbackTarget.hidden = false;
+                return;
+            }
+            if (missingTextEl && message) missingTextEl.textContent = message;
+            if (missingEl) missingEl.hidden = false;
+        }
+
+        function renderLaunch(data: PublicSubmission) {
+            if (loadingEl) loadingEl.hidden = true;
+            if (missingEl) missingEl.hidden = true;
+            if (fallbackTarget) fallbackTarget.hidden = true;
+            root.hidden = false;
+
+            const name = data.name || data.slug;
+            const tagline = data.tagline || '';
+            const handle = formatHandle(data.makerHandle || '');
+            const slotDate = data.slotDate || 'soon';
+
+            document.title = `${name}: ${tagline} | WhyKnot launches`;
+            if (crumbEl) crumbEl.textContent = name;
+            if (handleEl) handleEl.textContent = handle;
+            if (slotLabelEl) slotLabelEl.textContent = `Scheduled for ${slotDate}`;
+            if (nameEl) nameEl.textContent = name;
+            if (taglineEl) taglineEl.textContent = tagline;
+            if (scheduleNoteEl) {
+                scheduleNoteEl.textContent = `Opens ${slotDate}. Backing and discussion open on launch day.`;
+            }
+
+            if (topicsEl) {
+                topicsEl.textContent = '';
+                const topics = Array.isArray(data.topics) ? data.topics.filter(Boolean).slice(0, 5) : [];
+                if (topics.length > 0) {
+                    for (const topic of topics) {
+                        const chip = document.createElement('span');
+                        chip.className = 'submit-preview-topic';
+                        chip.textContent = topic;
+                        topicsEl.appendChild(chip);
+                    }
+                    topicsEl.hidden = false;
+                } else {
+                    topicsEl.hidden = true;
+                }
+            }
+
+            const validUrl = safeHttpUrl(data.url || '');
+            if (visitLink) {
+                if (validUrl) {
+                    visitLink.href = validUrl;
+                    visitLink.hidden = false;
+                } else {
+                    visitLink.hidden = true;
+                }
+            }
+
+            if (editLink && data.slug && readMakerSession(data.slug)) {
+                editLink.href = `/edit?slug=${encodeURIComponent(data.slug)}`;
+                editLink.hidden = false;
+            }
+
+            if (articleEl) articleEl.hidden = false;
+        }
+
+        async function hydrate() {
+            const slug = extractLaunchSlug(window.location.pathname);
+            if (!slug) {
+                showMissing();
+                return;
+            }
+
+            if (fallbackTarget) {
+                fallbackTarget.hidden = true;
+                root.hidden = false;
+            }
+
+            let apiBase = '';
+            try {
+                apiBase = getApiBaseUrl();
+            } catch {
+                showMissing('Launch details are temporarily unavailable. Please try again shortly.');
+                return;
+            }
+
+            try {
+                const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`);
+                if (res.status === 404) {
+                    showMissing('No scheduled or published launch matches this URL.');
+                    return;
+                }
+                if (!res.ok) {
+                    showMissing('Could not load this launch right now. Please try again shortly.');
+                    return;
+                }
+                const data = (await res.json()) as PublicSubmission;
+                if (!data || !data.slug) {
+                    showMissing('No scheduled or published launch matches this URL.');
+                    return;
+                }
+                renderLaunch(data);
+            } catch {
+                showMissing('Could not load this launch right now. Please try again shortly.');
+            }
+        }
+
+        hydrate();
+    }
+</script>

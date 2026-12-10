@@ -1,0 +1,16 @@
+---
+/* /launches/fallback — prerendered static fallback shell for newly submitted
+   /launches/<slug> URLs before the next Astro static build runs.
+   Rendered via _redirects rewrite (/launches/* -> /launches/fallback 200). */
+import Layout from '../../layouts/Layout.astro';
+import QueuedLaunchView from '../../components/QueuedLaunchView.astro';
+
+const title = 'Scheduled launch | WhyKnot';
+const description = 'Public launch preview for a scheduled WhyKnot submission.';
+---
+
+<Layout title={title} description={description} noindex constrainContent>
+    <div class="container section">
+        <QueuedLaunchView />
+    </div>
+</Layout>
