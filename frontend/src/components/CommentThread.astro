@@ -1,9 +1,14 @@
 ---
-/* CommentThread — launch and profile discussion. Static in SSG with data
-   hooks reserved for the community API (POST /api/comments). One reply level
-   keeps threads readable; deeper discussion belongs on the launch page. */
+/* CommentThread — launch and profile discussion. One reply level keeps threads readable; deeper
+   discussion belongs on the launch page.
+   A launch page is static: it is built once, without a database, and `lib/comment-thread-client.ts`
+   fills `[data-comment-thread]` from the comments API in the browser. So this component claims
+   nothing about a thread a client is about to fill - `lib/comments.ts` `staticThreadState` decides
+   that, and the empty sentence only prints where an empty list is the whole truth (no client, as on
+   the design-system page). Nothing is invented to look busy. */
 import Avatar from './Avatar.astro';
 import TimeStamp from './TimeStamp.astro';
+import { EMPTY_THREAD_COPY, staticThreadState } from '../lib/comments';
 
 export interface ThreadComment {
     id: string;
@@ -17,50 +22,56 @@ export interface ThreadComment {
 
 export interface Props {
     comments: ThreadComment[];
+    slug?: string;
 }
 
-const { comments } = Astro.props;
+const { comments, slug = '' } = Astro.props;
+// A page that fills this thread in the browser cannot know what is stored, so its HTML says nothing
+// about the count; the client prints the truth, empty list included.
+const state = staticThreadState(comments.length, slug.length > 0);
 ---
 
-{comments.length > 0 ? (
-    <ol class="comment-list">
-        {comments.map((comment) => (
-            <li>
-                <article class="comment" data-comment={comment.id}>
-                    <Avatar name={comment.author} size="sm" />
-                    <div class="comment-main">
-                        <div class="comment-meta">
-                            <strong>{comment.author}</strong>
-                            {comment.handle && <span>@{comment.handle}</span>}
-                            {comment.maker && <span class="maker-tag">Maker</span>}
-                            <TimeStamp date={comment.time} />
-                        </div>
-                        <p class="comment-body">{comment.body}</p>
-                        {comment.replies && comment.replies.length > 0 && (
-                            <ol class="comment-replies">
-                                {comment.replies.map((reply) => (
-                                    <li>
-                                        <article class="comment" data-comment={reply.id}>
-                                            <Avatar name={reply.author} size="sm" />
-                                            <div class="comment-main">
-                                                <div class="comment-meta">
-                                                    <strong>{reply.author}</strong>
-                                                    {reply.handle && <span>@{reply.handle}</span>}
-                                                    {reply.maker && <span class="maker-tag">Maker</span>}
-                                                    <TimeStamp date={reply.time} />
+<div class="comment-thread" data-comment-thread data-comment-slug={slug}>
+    {state === 'filled' ? (
+        <ol class="comment-list">
+            {comments.map((comment) => (
+                <li>
+                    <article class="comment" data-comment={comment.id}>
+                        <Avatar name={comment.author} size="sm" />
+                        <div class="comment-main">
+                            <div class="comment-meta">
+                                <strong>{comment.author}</strong>
+                                {comment.handle && <span>@{comment.handle}</span>}
+                                {comment.maker && <span class="maker-tag">Maker</span>}
+                                <TimeStamp date={comment.time} />
+                            </div>
+                            <p class="comment-body">{comment.body}</p>
+                            {comment.replies && comment.replies.length > 0 && (
+                                <ol class="comment-replies">
+                                    {comment.replies.map((reply) => (
+                                        <li>
+                                            <article class="comment" data-comment={reply.id}>
+                                                <Avatar name={reply.author} size="sm" />
+                                                <div class="comment-main">
+                                                    <div class="comment-meta">
+                                                        <strong>{reply.author}</strong>
+                                                        {reply.handle && <span>@{reply.handle}</span>}
+                                                        {reply.maker && <span class="maker-tag">Maker</span>}
+                                                        <TimeStamp date={reply.time} />
+                                                    </div>
+                                                    <p class="comment-body">{reply.body}</p>
                                                 </div>
-                                                <p class="comment-body">{reply.body}</p>
-                                            </div>
-                                        </article>
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </div>
-                </article>
-            </li>
-        ))}
-    </ol>
-) : (
-    <p class="card-tagline">No comments yet. Thoughtful questions get the best maker replies.</p>
-)}
+                                            </article>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
+                    </article>
+                </li>
+            ))}
+        </ol>
+    ) : state === 'empty' ? (
+        <p class="card-tagline">{EMPTY_THREAD_COPY}</p>
+    ) : null}
+</div>

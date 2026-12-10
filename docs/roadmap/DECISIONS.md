@@ -49,3 +49,122 @@
   minutes so two sponsors cannot pay for the same date; after that the date frees itself. The
   paid-only index is created before the legacy all-statuses index is dropped, so a failed
   migration keeps the stricter index instead of leaving no uniqueness at all (owner pick).
+- 2026-10-22: **the placeholder library comes down.** The six `.example` sites, three launches,
+  three collections, three makers and the seeded newsletter issue are removed rather than relabeled.
+  Verified badges are no longer a stored boolean: a site badge needs an approved `domainClaim` on
+  the exact host (dns, file or meta per C2), and a maker badge needs a claimed profile with a
+  recorded domain. Empty surfaces show honest empty states, and zero-filled proof metrics are hidden.
+- 2026-10-25: **planned surfaces are built, never removed.** A planned page, link, nav item or feed
+  is researched and built; deleting one needs an explicit owner decision. The seven dead footer
+  destinations (About, Contact, Blog, Careers, Status, Feedback, RSS) get real pages instead of
+  being deleted from the footer (owner pick, recorded in `AGENTS.md`).
+- 2026-10-25: **production gets one clean deploy after the P0 fixes land.** No partial deploy of
+  the empty-library build on its own (owner pick).
+- 2026-10-25: **Render builds the frontend with Bun.** Static service, build command
+  `bun install --frozen-lockfile && bun run build`, `SKIP_INSTALL_DEPS=true`, Bun version pinned,
+  and the lockfiles committed so the deploy installs what the box tested (owner instruction).
+- 2026-10-25: **dependency and design changes come with researched options first.** The Astro 7
+  bump broke the build through the `yaml` override; the next move is a researched version set with
+  cited sources, not another guess (owner instruction).
+- 2026-10-25: **the coordinated latest dependency set is the one to land** (owner pick, O-1 A):
+  astro 7.4.2, @astrojs/react 7.1.1, react and react-dom 19.3.1, astro-pagefind 2.0.1, Node
+  >=22.23.4, and overrides corrected so no package is forced onto an old major (yaml 2, diff 9,
+  picomatch 4, devalue 6, the global ajv pin dropped, and Astro/Vite-only overrides removed from
+  the backend that never imports them).
+- 2026-10-25: **consent becomes an in-flow banner with a preferences dialog** (owner pick, O-2 A).
+  Nothing is sticky over content, Accept and Reject are peers, and a permanent Cookie settings link
+  in the footer reopens the choice.
+- 2026-10-25: **empty states get one designed composition with a per-surface action** (owner pick,
+  O-3 A): what the library is, the three checks every entry passes, submit as the primary action,
+  newsletter as the low-friction alternative, and one handwritten note per surface.
+
+## Recovered owner answers (2026-10-25)
+
+The interrupted question round returned all five picks below. These are decisions, not proof
+of implementation. Reasons were not supplied separately; the option descriptions are context,
+not attributed owner explanations. Do not ask the same choices again.
+
+### D-01 Page drafts require owner review
+
+- Question: who writes Careers, Status, Feedback and RSS content?
+- Options: agent drafts for review; owner specifies each page first; scaffold now and copy later.
+- Recommendation: agent drafts for review.
+- Blocks: publication of those pages before copy approval, not research or drafting.
+- Pick: agent drafts working pages in WhyKnot's voice; owner reviews before deployment.
+- Reason: not separately supplied.
+- Verbatim: "I draft, you review (Recommended)".
+- Date: 2026-10-25.
+- Status: decided; drafts and owner review pending. Status must report measured information and
+  Feedback must have real behaviour, not a placeholder form.
+
+### D-02 Pricing stays visible with honest checkout availability
+
+- Question: what should pricing show while checkout is not configured?
+- Options: label checkout as opening at launch; configure live Razorpay keys now; hide pricing CTAs.
+- Recommendation: label pricing as opening at launch.
+- Blocks: pretending checkout can charge before it is configured. Does not authorize payment
+  configuration, live transactions, price changes or production writes.
+- Pick: keep plans visible, clearly explain checkout availability, and do not offer a working
+  charge action when checkout cannot charge.
+- Reason: not separately supplied.
+- Verbatim: "Label pricing as opening at launch (Recommended)".
+- Date: 2026-10-25.
+- Status: decided; implementation and copy review pending. No new launch date was supplied;
+  do not reuse an elapsed date or invent an opening date.
+
+### D-03 No analytics or advertising tracking before launch
+
+- Question: what tracking is planned before launch?
+- Options: nothing until launch; privacy-friendly aggregate analytics; Google Analytics and/or AdSense.
+- Recommendation: nothing until launch.
+- Blocks: loading optional analytics or advertising before launch. This is not approval to enable
+  tracking automatically at launch or to change legal or retention policy.
+- Pick: no analytics or ads until launch; preserve the already approved in-flow consent and
+  preferences direction without suggesting that inactive tracking is active.
+- Reason: not separately supplied.
+- Verbatim: "Nothing until launch (Recommended)".
+- Date: 2026-10-25.
+- Status: decided; script inventory, implementation and negative network checks pending.
+
+### D-04 Dedicated agent branch after verification
+
+- Question: where should verified changes be committed?
+- Options: dedicated agent branch; leave uncommitted; commit straight to main.
+- Recommendation: dedicated agent branch.
+- Blocks: commits before remote verification passes, and commits containing another session's work.
+- Pick: verified dependency and repair changes may be committed on a dedicated agent branch.
+- Reason: not separately supplied.
+- Verbatim: "Commit to a dedicated agent branch (Recommended)".
+- Date: 2026-10-25.
+- Status: authorized conditionally; no branch change or commit made in this decision-recording pass.
+  Follow the owner's lane-tool rule, stage explicit owned changes only, and do not push, merge,
+  commit to main or deploy under this authorization. This supersedes the earlier main-commit
+  instruction for this repair work, without rewriting the historical entry.
+
+### D-05 Desktop and mobile screenshots require owner sign-off
+
+- Question: should a screenshot set be reviewed before the P0 deployment?
+- Options: 1440 and 390 review set; changed pages only; skip visual review.
+- Recommendation: 1440 and 390 review set.
+- Blocks: deployment before visual approval; does not block implementation or remote checks.
+- Pick: capture home, sites, new, trending, collections, pricing and consent at 1440 and 390
+  in both themes after the build passes, then wait for owner approval.
+- Reason: not separately supplied.
+- Verbatim: "Yes, 1440 and 390 for review (Recommended)".
+- Date: 2026-10-25.
+- Status: decided; captures and approval pending. Verify the browser is actually rendering and
+  animations have settled; reduced-motion captures alone do not prove normal-motion behaviour.
+  Visual sign-off does not replace separate production authorization.
+
+Next: finish the existing compiler blocker and remote verification before preparing the approved
+page drafts, checkout state, tracking checks and screenshot review set.
+
+D-09 — Real visitor counters allowed (reverses the tracking half of the 2026-10-25 recovery decision;
+the "no advertising" half unchanged).
+- Blocks: nothing; feature 15 may show real visitor counts once a first-party counter exists.
+- Pick: in the picker of 2026-11-14, options were first-party events only / real visitor counts /
+  no stats frame; owner picked "Real visitor counts".
+- Verbatim: "Real visitor counts".
+- Scope: page-view and live-user counting uses first-party instrumentation only; nothing is sold
+  or handed to third parties before launch. Analytics feature parity stays parked until built.
+- Date: 2026-11-14. Status: decided; counting implementation not started.

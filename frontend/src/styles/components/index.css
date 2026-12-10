@@ -17,12 +17,14 @@
 @import './waitlist.css';
 @import './icons.css';
 @import './select.css';
+@import './confirm.css';
 @import './accordion.css';
 @import './switch.css';
 @import './dialog.css';
 @import './radiogroup.css';
 @import './badges.css';
 @import './screener.css';
+@import './tools.css';
 
 /* Note: This file is imported after tokens.css in the main layout
    to ensure design system tokens are available to all components */

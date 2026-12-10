@@ -61,21 +61,21 @@ await runCheck('Backend .env file exists', async () => {
 await runCheck('Backend dependencies installed', async () => {
   const nodeModulesPath = join(process.cwd(), 'backend', 'node_modules');
   if (!existsSync(nodeModulesPath)) {
-    throw new Error('Run: cd backend && npm install');
+    throw new Error('Run: cd backend && bun install');
   }
 });
 
 await runCheck('Frontend dependencies installed', async () => {
   const nodeModulesPath = join(process.cwd(), 'frontend', 'node_modules');
   if (!existsSync(nodeModulesPath)) {
-    throw new Error('Run: cd frontend && npm install');
+    throw new Error('Run: cd frontend && bun install');
   }
 });
 
 // Check if backend builds
 await runCheck('Backend TypeScript compiles', async () => {
   try {
-    await execAsync('cd backend && npm run typecheck');
+    await execAsync('cd backend && bun run typecheck');
   } catch (error) {
     throw new Error('TypeScript errors found');
   }
@@ -84,7 +84,7 @@ await runCheck('Backend TypeScript compiles', async () => {
 // Check if frontend builds
 await runCheck('Frontend TypeScript compiles', async () => {
   try {
-    await execAsync('cd frontend && npm run check');
+    await execAsync('cd frontend && bun run check');
   } catch (error) {
     throw new Error('Astro check failed');
   }
@@ -126,8 +126,8 @@ if (checks.warnings.length > 0) {
 console.log('\n✅ All critical checks passed!');
 console.log('\n📚 Next steps:');
 console.log('  1. Start MongoDB and Redis (if using locally)');
-console.log('  2. Run backend: cd backend && npm run dev');
-console.log('  3. Run frontend: cd frontend && npm run dev');
+console.log('  2. Run backend: cd backend && bun run dev');
+console.log('  3. Run frontend: cd frontend && bun run dev');
 console.log('  4. Test API: curl http://localhost:10000/health');
 console.log('  5. Open browser: http://localhost:4321');
 console.log('\n🚀 Ready to deploy? See docs/RENDER_DEPLOYMENT.md');

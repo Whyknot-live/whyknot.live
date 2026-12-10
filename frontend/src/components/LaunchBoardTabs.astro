@@ -1,0 +1,66 @@
+---
+/* LaunchBoardTabs — the one launch-board tab bar. Every board page renders this
+   component, so a destination cannot go missing from one board and stay on the
+   others: /launches/month listed four tabs and could not reach Upcoming or
+   Winners while the other boards listed six (review F9, 6 Dec 2026). The
+   order and the labels live here, and only here.
+
+   Each label now carries its board's count (Jay's pick, 6 Dec 2026: keep the six
+   links and add a count to each). The count arrives as one prop computed from the
+   rows the board renders, so it cannot disagree with the board. The number is
+   muted, mono and aria-hidden; the link's accessible name carries it once. */
+import type { LaunchBoardKey } from '../lib/launch-boards';
+export type { LaunchBoardKey };
+
+export interface Props {
+    /** The board this page is, marked aria-current="page". */
+    current: LaunchBoardKey;
+    /** Rows on each board, from boardCounts() — one count per key. */
+    counts: Record<LaunchBoardKey, number>;
+}
+
+const { current, counts } = Astro.props;
+
+const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
+    { key: 'today', label: 'Today', href: '/launches' },
+    { key: 'week', label: 'This week', href: '/launches/week' },
+    { key: 'month', label: 'Month', href: '/launches/month' },
+    { key: 'rising', label: 'Rising', href: '/launches/rising' },
+    { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming' },
+    { key: 'winners', label: 'Winners', href: '/launches/winners' },
+];
+---
+
+<div class="tabs" role="navigation" aria-label="Launch boards">
+    {boards.map((board) => (
+        <a
+            class="tab"
+            href={board.href}
+            aria-current={board.key === current ? 'page' : undefined}
+            aria-label={board.label + ', ' + counts[board.key] + ' launches'}
+        >
+            <span class="tab-label">{board.label}</span>
+            <span class="tab-count" aria-hidden="true">{counts[board.key]}</span>
+        </a>
+    ))}
+</div>
+
+<style>
+    /* Label and count travel as one unit: at phone widths the bar wraps, never a
+       lone count on its own line. */
+    .tab {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.35em;
+        white-space: nowrap;
+    }
+    /* Numbers are mono in this product; the count stays secondary ink even on the
+       current tab, so the label is still the reading. */
+    .tab-count {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 0.85em;
+        font-weight: 500;
+        color: var(--color-text-muted);
+    }
+</style>

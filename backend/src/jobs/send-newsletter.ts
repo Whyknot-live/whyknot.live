@@ -85,9 +85,20 @@ export interface NewsletterSendRun {
     attempts: NewsletterSendAttempt[]
     sent: number
     failed: number
+    /** Recipients a capped run left untouched; they are not failures and no mail was attempted. */
+    skipped: number
     /** True when the rendered issue carried a paid sponsor slot. */
     sponsor: boolean
 }
+
+/**
+ * The most provider calls one run may make.
+ *
+ * Resend's free plan allows 100 emails a day, and the send endpoint is synchronous, so an
+ * unbounded run either hits the provider ceiling partway through the list or stalls the request.
+ * One run therefore sends at most one day's allowance and reports the rows it left for a later run.
+ */
+export const MAX_NEWSLETTER_SENDS_PER_RUN = 100
 
 export async function sendIssueToSubscribers(args: {
     issue: NewsletterIssue
@@ -98,8 +109,17 @@ export async function sendIssueToSubscribers(args: {
     const base = args.siteBase ?? 'https://www.whyknot.live'
     const sponsor = Boolean(args.issue.sponsor?.sponsored)
     const attempts: NewsletterSendAttempt[] = []
+    const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN)
+    const skipped = args.recipients.length - recipients.length
 
-    for (const recipient of args.recipients) {
+    if (skipped > 0) {
+        logger.warn(`newsletter run capped at ${MAX_NEWSLETTER_SENDS_PER_RUN}; ${skipped} recipients left for a later run`, {
+            job: 'send-newsletter',
+            skipped,
+        })
+    }
+
+    for (const recipient of recipients) {
         const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
         const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
         const text = buildNewsletterText(args.issue, { unsubscribeUrl })
@@ -119,7 +139,36 @@ export async function sendIssueToSubscribers(args: {
         attempts,
         sent: attempts.filter((a) => a.ok).length,
         failed: attempts.filter((a) => !a.ok).length,
+        skipped,
         sponsor,
+    }
+}
+
+/**
+ * The archive document for a sent issue.
+ *
+ * The archive (`GET /api/newsletter/issues`) reads `newsletter_issues`, so the send path has to
+ * leave the issue there or no issue is ever published. Pure: the caller supplies the run and the
+ * clock, so the shape is testable without a database.
+ *
+ * `slug` is the unique key (`utils/mongo.ts:158-161`), so a retried send updates one row instead
+ * of adding a second archive card. Delivery counts ride along, but an issue archived after a
+ * failed send is still the issue - the archive is the public record, not a delivery receipt.
+ */
+export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<NewsletterSendRun, 'sent' | 'failed'>, at: Date): Record<string, unknown> {
+    return {
+        number: issue.number,
+        slug: issue.slug,
+        subject: issue.subject,
+        date: issue.date,
+        ...(issue.intro ? { intro: issue.intro } : {}),
+        rising: issue.rising,
+        deals: issue.deals,
+        underdog: issue.underdog,
+        ...(issue.sponsor ? { sponsor: issue.sponsor } : {}),
+        sent: run.sent,
+        failed: run.failed,
+        updatedAt: at,
     }
 }
 

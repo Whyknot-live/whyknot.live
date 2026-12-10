@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { z } from 'zod'
+import * as emailUtils from '../utils/email'
+import { createClaimRouter, verifiedClaimsTruncationWarning, type ClaimDb, type ClaimDoc } from '../routes/claim'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -16,6 +18,117 @@ import {
 } from '../utils/verify-checks'
 
 const TOKEN = '9f3c1a2b4d5e6f708192a3b4c5d6e7f8'
+
+describe('Claim verification email', () => {
+  it('sends method-specific instructions without treating email as ownership proof', async () => {
+    const savedEnable = process.env.ENABLE_EMAIL
+    const savedKey = process.env.RESEND_API_KEY
+    const originalFetch = globalThis.fetch
+    const messages: Array<{ to: string[]; html: string; text: string }> = []
+    try {
+      process.env.ENABLE_EMAIL = '1'
+      process.env.RESEND_API_KEY = 're_fixture_only'
+      globalThis.fetch = async () => new Response(JSON.stringify({ id: 'fixture-email' }))
+      const send = emailUtils.sendClaimVerificationEmail
+      assert.strictEqual(typeof send, 'function')
+      globalThis.fetch = async (_url, init) => {
+        messages.push(JSON.parse(String(init?.body)))
+        return new Response(JSON.stringify({ id: 'fixture-email' }))
+      }
+      for (const method of CLAIM_METHODS) {
+        const result = await send('owner@example.com', { makerHandle: '<maker>', domain: 'example.com', method, token: TOKEN })
+        assert.strictEqual(result.ok, true)
+      }
+      assert.strictEqual(messages.length, 3)
+      assert.deepStrictEqual(messages[0].to, ['owner@example.com'])
+      assert.ok(messages[0].text.includes('_whyknot.example.com'))
+      assert.ok(messages[0].text.includes(buildExpectedValue(TOKEN)))
+      assert.ok(messages[1].text.includes(verificationFilePath(TOKEN)))
+      assert.ok(messages[2].text.includes(`<meta name="whyknot-verify" content="${TOKEN}">`))
+      assert.ok(messages[0].html.includes('&lt;maker&gt;'))
+      assert.ok(!messages[0].html.includes('<maker>'))
+      assert.ok(messages[0].text.includes('does not verify ownership'))
+
+      globalThis.fetch = async () => new Response(JSON.stringify({ name: 'validation_error', message: 'Fixture rejection' }), { status: 422 })
+      assert.strictEqual((await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN })).ok, false)
+      globalThis.fetch = async () => { throw new Error('Fixture network failure') }
+      assert.strictEqual((await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN })).ok, false)
+
+      process.env.ENABLE_EMAIL = '0'
+      let requested = false
+      globalThis.fetch = async () => { requested = true; throw new Error('Disabled email must not make a request') }
+      assert.deepStrictEqual(await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN }), { ok: false, reason: 'disabled' })
+      assert.strictEqual(requested, false)
+      process.env.ENABLE_EMAIL = '1'
+      delete process.env.RESEND_API_KEY
+      assert.deepStrictEqual(await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN }), { ok: false, reason: 'no_key' })
+      assert.strictEqual(requested, false)
+    } finally {
+      globalThis.fetch = originalFetch
+      if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
+      else process.env.ENABLE_EMAIL = savedEnable
+      if (savedKey === undefined) delete process.env.RESEND_API_KEY
+      else process.env.RESEND_API_KEY = savedKey
+    }
+  })
+
+  it('stores the claim, then reports the provider result it parsed on the response', async () => {
+    const fixtures = {
+      MONGODB_URI: 'mongodb://127.0.0.1:1',
+      MONGODB_DB: 'whyknot_claim_fixture',
+      ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+      ADMIN_JWT_SECRET: 'fixture-only-secret-at-least-32-characters',
+    }
+    const saved = new Map(Object.keys(fixtures).map((key) => [key, process.env[key]]))
+    Object.assign(process.env, fixtures)
+    try {
+      const rows: ClaimDoc[] = []
+      const db: ClaimDb = {
+        collection: () => ({
+          insertOne: async (doc: ClaimDoc) => {
+            rows.push(doc)
+            return { acknowledged: true }
+          },
+          findOne: async () => null,
+          updateOne: async () => ({ matchedCount: 0 }),
+          find: () => ({
+            sort: () => ({
+              limit: () => ({ toArray: async () => [] }),
+            }),
+          }),
+        }),
+      }
+      let sentAfterInsert = false
+      const router = createClaimRouter({
+        db: async () => db,
+        sendEmail: async (to, doc) => {
+          sentAfterInsert = rows.length === 1 && rows[0].claimId === doc.claimId && to === doc.ownerEmail
+          return { ok: false, reason: 'disabled' }
+        },
+      })
+      const response = await router.request('/claim/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: 'maker',
+          domain: 'example.com',
+          method: 'dns',
+          ownerEmail: 'owner@example.com',
+        }),
+      })
+      assert.strictEqual(response.status, 201)
+      const body = (await response.json()) as { ok: boolean; emailSent: boolean; claimId: string }
+      assert.strictEqual(body.ok, true)
+      assert.strictEqual(sentAfterInsert, true, 'the mail is sent only after the claim is stored')
+      assert.strictEqual(body.emailSent, false, 'the response carries the provider result, not a constant')
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  })
+})
 
 describe('Claim token format', () => {
   it('accepts a 32-char lowercase hex token', () => {
@@ -134,5 +247,15 @@ describe('Claim meta matcher', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+})
+
+// A full page may have cut off an approved claim; a missing claim takes a live badge off a
+// maker's profile. The read must say so, and must stay quiet when nothing can have been dropped.
+describe('verified claims truncation warning', () => {
+  it('warns only when the page came back full', () => {
+    assert.match(String(verifiedClaimsTruncationWarning(500, 500)), /older approved claim may be missing/)
+    assert.strictEqual(verifiedClaimsTruncationWarning(499, 500), null)
+    assert.strictEqual(verifiedClaimsTruncationWarning(0, 500), null)
   })
 })

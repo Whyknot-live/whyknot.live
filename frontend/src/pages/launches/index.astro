@@ -1,60 +1,62 @@
 ---
 /* /launches — today's board. Points-weighted ranking ships with accounts;
-   until then the board orders by backing velocity, stated below. */
+   until then the board orders by backing velocity, stated below. Jay's pick
+   (5 Dec 2026): the board is ranked rows, not cards, and the rank is the picture. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { getFlatLaunches } from '../../lib/content';
+import { boardClock, boardCounts, todayLaunches } from '../../lib/launch-boards';
+import { rankedBoard } from '../../lib/ranking';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
 
-// Scheduled entries never appear on the day boards (they belong on /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const { today } = launchDayBounds(launches);
-const board = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
+// This board's filter and count live in one module (launch-boards), so the count
+// beside the tab can never disagree with the rows. Scheduled entries still never
+// appear here: todayLaunches is liveOnly inside. The rank comes from rankedBoard,
+// the one function allowed to number a board (scripts/launch-row-guards.test.ts).
+const launches = await getFlatLaunches();
+const todays = todayLaunches(launches);
+const now = boardClock('today', launches);
+const board = rankedBoard(todays, now);
+const counts = boardCounts(launches);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Launch board"
             title="Today's launches"
             description={description}
         />
-        <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches" aria-current="page">Today</a>
-            <a class="tab" href="/launches/week">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
-        </div>
+        <LaunchBoardTabs current="today" counts={counts} />
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>
-        <!-- Paid inventory: Sponsored-labeled, outside the ranked grid, zero rank input (C3). -->
+        <!-- Paid inventory: Sponsored-labeled, outside the ranked list, zero rank input (C3). -->
         <div class="mb-4">
             <BoostSlot />
         </div>
         {board.length > 0 ? (
-            <div class="card-grid" data-cols="2">
-                {board.map((launch) => <LaunchCard launch={launch} />)}
-            </div>
+            <ol class="launch-rows" aria-label="Launches, ranked by backing velocity">
+                {board.map((row) => <LaunchRow launch={row.launch} rank={row.rank} />)}
+            </ol>
         ) : (
             <EmptyState
                 title="No launches today yet"
                 body="The board resets daily. Makers can queue a launch for editorial review."
                 actionHref="/submit"
                 actionLabel="How launching works"
-                note="the runway is clear: your move, makers."
                 punSeed="launches-empty"
             />
         )}
+        <p class="hand-note" style="margin-top: var(--space-4)">Only launches that have already gone live appear here.</p>
         <p class="method-note" style="margin-top: var(--space-8)">
             Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
             Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>

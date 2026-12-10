@@ -2,6 +2,7 @@
 /* /sites/[slug] — the Verified Site Profile. Beauty (screenshot-led header),
    Function (audit-backed scores), Trust (verification + provenance on
    every fact). Unknown slugs 404 via static paths. */
+import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import ScoreRing from '../../components/ScoreRing.astro';
@@ -12,7 +13,11 @@ import SiteCard from '../../components/SiteCard.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import AlternativesGraph from '../../components/AlternativesGraph.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
+import SiteReviews from '../../components/SiteReviews.astro';
+import WatchButton from '../../components/WatchButton.astro';
+import AlertPrefs from '../../components/AlertPrefs.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import {
     getFlatSites,
@@ -21,16 +26,36 @@ import {
     collectionsForSite,
     formatDate,
 } from '../../lib/content';
+import { alternativeSites, stackHref } from '../../lib/alternatives';
+import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
+import { categoryHref } from '../../lib/links';
 
 export async function getStaticPaths() {
-    const sites = await getFlatSites();
-    return sites.map((site) => ({ params: { slug: site.slug }, props: { site } }));
+    const [sites, entries] = await Promise.all([getFlatSites(), getCollection('sites')]);
+    // The markdown report route is built from the checked-in collection only, so a scanned row has
+    // no report.md to link to. The page must not ship a link that is a guaranteed 404.
+    const withReport = new Set(entries.map((entry) => entry.id));
+    return sites.map((site) => ({
+        params: { slug: site.slug },
+        props: { site, hasReport: withReport.has(site.slug) },
+    }));
 }
 
-const { site } = Astro.props;
-const selfUrl = `https://www.whyknot.live/sites/${site.slug}`;
-const title = `${site.name}: ${site.tagline} | WhyKnot`;
-const description = `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot editors with performance ${site.performance}/100.`;
+const { site, hasReport } = Astro.props;
+const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
+// A checked-in entry (the same set that has a report.md) carries editorial copy, so its provenance
+// is "editor". A row that exists only in the store is a detected scan.
+const editorialSource = hasReport ? 'editor' : 'detected';
+// A store-only row is an automated scan of a page nobody at WhyKnot has read. It stays noindex and
+// out of the sitemap until an editor reviews it (backend/src/routes/admin-sites.ts), and the page
+// says so instead of presenting the scan as an endorsement.
+const unreviewedScan = site.origin === 'scan' && site.reviewed !== true;
+const title = site.tagline
+    ? `${site.name}: ${site.tagline} | WhyKnot`
+    : `${site.name} | WhyKnot`;
+const description = site.tagline
+    ? `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot with performance ${site.performance}/100.`
+    : `${site.name} in the WhyKnot library: scored ${site.score}/100 with performance ${site.performance}/100.`;
 const published = formatDate(site.publishedAt);
 
 const categoryScores = [
@@ -40,42 +65,21 @@ const categoryScores = [
     { name: 'Best practices', value: site.bestPractices ?? null },
 ];
 
-const schema = {
-    '@context': 'https://schema.org',
-    '@graph': [
-        {
-            '@type': 'WebApplication',
-            name: site.name,
-            url: site.url,
-            description: site.tagline,
-            applicationCategory: site.category,
-            operatingSystem: 'Web Browser',
-            datePublished: published,
-            mainEntityOfPage: selfUrl,
-            author: { '@type': 'Organization', name: 'WhyKnot', url: 'https://www.whyknot.live' },
-        },
-        {
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-                { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whyknot.live' },
-                { '@type': 'ListItem', position: 2, name: 'Discover', item: 'https://www.whyknot.live/discover' },
-                { '@type': 'ListItem', position: 3, name: site.name, item: selfUrl },
-            ],
-        },
-    ],
-};
+const faq = siteFaqPairs(site);
+const schema = siteSchemaGraph(site, origin);
 
 const allSites = await getFlatSites();
 const similar = similarSites(allSites, site, 3);
+const alternatives = alternativeSites(allSites, site, 3);
 const related = collectionsForSite(await getFlatCollections(), site.slug);
 ---
 
-<Layout title={title} description={description} schema={schema} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent noindex={unreviewedScan}>
     <div class="container section">
         <Breadcrumbs
             trail={[
                 { label: 'Discover', href: '/discover' },
-                { label: site.category, href: `/categories/${site.category.toLowerCase()}` },
+                { label: site.category, href: categoryHref(site.category) },
                 { label: site.name },
             ]}
         />
@@ -93,11 +97,12 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <h1>{site.name}</h1>
                     <p class="profile-tagline">{site.tagline}</p>
                     <div class="card-meta-row">
-                        <SourceLine source="editor" timestamp={published} confidence={site.confidence} />
+                        <SourceLine source={editorialSource} timestamp={published} confidence={site.confidence} />
                     </div>
                     <div class="cluster">
                         <a class="btn" href={site.url}>Visit website</a>
-                        <a class="btn btn-ghost" href="./report.md">Markdown report</a>
+                        {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
+                        <WatchButton slug={site.slug} name={site.name} />
                     </div>
                 </div>
             </div>
@@ -109,10 +114,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     <ScoreBars rows={categoryScores} />
                 </div>
                 <p class="method-note">
-                    Overall blends editorial judgment with verified performance.
+                    {unreviewedScan && 'This entry is an automated scan and is waiting for an editor to review it. '}
                     {site.scannedAt
-                        ? ` Last audited ${formatDate(site.scannedAt)}.`
-                        : ' Performance metrics evaluated upon library entry.'}
+                        ? `Every score on this page comes from our own audit of the live page, last run ${formatDate(site.scannedAt)}: performance, accessibility, best practice and SEO, with the overall a weighted blend of the four.`
+                        : 'This entry sits in the library but has not been audited yet, so the scores shown are an editorial estimate, not a measurement.'}
                     <a href="/legal/methodology">How ranking works</a>
                 </p>
             </section>
@@ -126,7 +131,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             <tr>
                                 <td>Website</td>
                                 <td><a href={site.url}>{site.url}</a></td>
-                                <td><SourceLine source="editor" timestamp={published} /></td>
+                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                             <tr>
                                 <td>Verification</td>
@@ -152,7 +157,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                                 <tr>
                                     <td>Technology</td>
                                     <td>
-                                        <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} />)}</span>
+                                        <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} href={stackHref(tech)} />)}</span>
                                     </td>
                                     <td><SourceLine source="detected" timestamp={published} confidence="med" /></td>
                                 </tr>
@@ -160,12 +165,23 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             <tr>
                                 <td>Added to library</td>
                                 <td><time datetime={published}>{published}</time></td>
-                                <td><SourceLine source="editor" timestamp={published} /></td>
+                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
             </section>
+
+            <section aria-labelledby="profile-follow" style="margin-top: var(--space-8)">
+                <h2 id="profile-follow">Follow updates</h2>
+                <p class="field-hint" style="margin-bottom: var(--space-3)">
+                    A watch is saved in this browser, and the count beside the button is the number of
+                    devices watching this profile.
+                </p>
+                <AlertPrefs slug={site.slug} name={site.name} />
+            </section>
+
+            <SiteReviews slug={site.slug} siteName={site.name} />
 
             {site.editorNote && (
                 <section aria-labelledby="profile-note" style="margin-top: var(--space-8)">
@@ -177,6 +193,18 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 </section>
             )}
 
+            <section aria-labelledby="profile-questions" style="margin-top: var(--space-8)">
+                <h2 id="profile-questions">Questions</h2>
+                <div class="faq-list">
+                    {faq.map((pair) => (
+                        <details class="faq-item">
+                            <summary class="faq-question">{pair.question}</summary>
+                            <p class="faq-answer">{pair.answer}</p>
+                        </details>
+                    ))}
+                </div>
+            </section>
+
             <section aria-labelledby="profile-history" style="margin-top: var(--space-8)">
                 <h2 id="profile-history">Audit history</h2>
                 <EmptyState
@@ -186,6 +214,13 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     punSeed="scans-empty"
                 />
             </section>
+
+            {alternatives.length > 0 && (
+                <section aria-labelledby="profile-alternatives" style="margin-top: var(--space-8)">
+                    <h2 id="profile-alternatives" class="sr-only">Alternatives</h2>
+                    <AlternativesGraph subjectName={site.name} rows={alternatives} />
+                </section>
+            )}
 
             {similar.length > 0 && (
                 <section aria-labelledby="profile-similar" style="margin-top: var(--space-8)">
@@ -215,7 +250,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             <section aria-labelledby="profile-machine" style="margin-top: var(--space-8)">
                 <h2 id="profile-machine">Machine-readable</h2>
                 <div class="cluster">
-                    <a class="btn btn-ghost" href="./report.md">Markdown report</a>
+                    {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
                     <a class="btn btn-ghost" href="/llms.txt">llms.txt</a>
                     <a class="btn btn-ghost" href="/llms-full.txt">llms-full.txt</a>
                 </div>

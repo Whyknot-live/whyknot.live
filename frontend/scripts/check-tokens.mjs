@@ -4,12 +4,11 @@
 // may consume tokens and define component-scoped custom properties, but must
 // never re-declare the brand foundation — that silently re-themes the product.
 //
-// WARN mode (prints, never fails; DESIGN.md section 11), added 2026-09-29:
+// Strict checks (every finding fails the lint gate):
 //   1. raw hex colors in stylesheets outside tokens.css
 //   2. backdrop-filter outside the overlay files (navigation, cookie banner, dialog)
 //   3. font-family values outside Bebas Neue / Outfit / Caveat / the system mono stack
-// Scope: every .css under src/ plus <style> blocks inside .astro files. Flip a check to failing by
-// raising WARN_ONLY to false once its warning count reaches zero.
+// Scope: every .css under src/ plus style blocks inside .astro files.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,9 +61,9 @@ for (const file of collectCss(STYLES_DIR)) {
 }
 
 // ---------------------------------------------------------------------------
-// WARN-mode checks
+// Strict token checks
 // ---------------------------------------------------------------------------
-const WARN_ONLY = true;
+
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 // Only these stylesheets may carry a backdrop-filter (overlays where blur aids legibility).
 const BLUR_ALLOWED = new Set(['navigation.css', 'cookie-consent.css', 'dialog.css']);
@@ -105,14 +104,14 @@ function cssChunks() {
     return chunks;
 }
 
-function warnSummary(title, hits) {
+function reportSummary(title, hits) {
     if (hits.length === 0) {
-        console.info(`token-warn: ${title}: none`);
+        console.info(`token-check: ${title}: none`);
         return;
     }
     const byFile = new Map();
     for (const h of hits) byFile.set(h.file, (byFile.get(h.file) ?? 0) + 1);
-    console.warn(`token-warn: ${title}: ${hits.length} in ${byFile.size} file(s)`);
+    console.warn(`token-check: ${title}: ${hits.length} in ${byFile.size} file(s)`);
     const top = [...byFile.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
     for (const [file, n] of top) console.warn(`  ${String(n).padStart(4)}  ${relative(process.cwd(), file)}`);
     if (byFile.size > top.length) console.warn(`        ... and ${byFile.size - top.length} more file(s)`);
@@ -138,13 +137,13 @@ for (const { file, text } of cssChunks()) {
         if (bad.length > 0) fontHits.push({ file, value: bad.join(', ') });
     }
 }
-warnSummary('raw hex colors outside tokens.css', hexHits);
-warnSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
-warnSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
-if (!WARN_ONLY && hexHits.length + blurHits.length + fontHits.length > 0) failures += 1;
+reportSummary('raw hex colors outside tokens.css', hexHits);
+reportSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
+reportSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
+failures += hexHits.length + blurHits.length + fontHits.length;
 
 if (failures > 0) {
-    console.error(`\ntoken-guard: ${failures} forbidden token redefinition(s). Move brand values into ${OWNER}.`);
+    console.error(`\ntoken-guard: ${failures} design-token violation(s). Move brand values into ${OWNER}.`);
     process.exit(1);
 }
 console.info('token-guard: OK — brand tokens owned solely by tokens.css');

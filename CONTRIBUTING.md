@@ -428,15 +428,15 @@ _(See detailed branching strategy above)_
 ```bash
 # Run all checks locally before pushing
 cd backend
-npm run lint
-npm run typecheck
-npm test
-npm run build
+bun run lint
+bun run typecheck
+bun test
+bun run build
 
 cd../frontend
-npm run lint
-npm run check
-npm run build
+bun run lint
+bun run check
+bun run build
 ```
 
 **Write tests for:**
