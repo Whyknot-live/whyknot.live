@@ -1,48 +1,43 @@
 ---
-/* Admin claims review queue (P1 maker-claim).
-   Copies the dashboard.astro filter/table pattern: method + status filters,
-   search by handle, paginated table, approve/reject actions.
-   NOTE (integrator patch): the backend endpoints below do not exist yet:
-   add GET /api/admin/claims (list w/ method/status/search/page/limit +
-   medianReviewTimeMs in stats) and POST /api/admin/claims/:id
-   {decision: 'approved' | 'rejected'} behind verifyAdminToken in admin.ts. */
+/* Admin claims review queue (P1 maker-claim). */
 import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminSelect from '../components/AdminSelect.astro';
 ---
 
 <AdminLayout title="Claims review queue" description="WhyKnot maker-claim manual review">
-  <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-
-    <button id="logoutBtn" class="logout-btn">Logout</button>
-
+  <main class="admin-container">
     <div class="admin-header">
-      <h1><span class="gradient-text">Claims</span> review queue</h1>
+      <h1>Claims review queue</h1>
       <p>Maker-claim manual review · SLA 48 hours</p>
     </div>
 
-    <div id="statsContainer" class="stats-grid" style="display: none;">
-      <div class="stat-card">
-        <div class="stat-label">Pending review</div>
-        <div class="stat-value" id="statPending">-</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Median review time</div>
-        <div class="stat-value" id="statMedian">-</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Approved</div>
-        <div class="stat-value" id="statApproved">-</div>
-      </div>
+    <div id="statsError" class="inline-alert" role="alert" style="display: none;">
+      <span id="statsErrorText">Could not load claim statistics.</span>
+      <button id="retryStatsBtn" class="control-button" type="button">Retry</button>
     </div>
 
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+    <section aria-label="Claims summary" id="statsContainer" class="stats-grid" style="display: none;">
+      <div class="stat-card">
+        <div class="stat-card-body">
+          <div class="stat-label">Pending review</div>
+          <div class="stat-value" id="statPending">-</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-body">
+          <div class="stat-label">Median review time</div>
+          <div class="stat-value" id="statMedian">-</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-body">
+          <div class="stat-label">Approved</div>
+          <div class="stat-value" id="statApproved">-</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Filter claims" id="controlPanel" class="dashboard-controls" style="display: none;">
       <div class="filter-group">
         <label class="filter-label" for="searchInput">Search handle</label>
         <div class="filter-field">
@@ -51,51 +46,66 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="filter-group">
-        <label class="filter-label" for="methodFilter">Filter by method</label>
-        <div class="filter-field">
-          <select id="methodFilter">
-            <option value="">All methods</option>
-            <option value="dns">DNS</option>
-            <option value="file">File</option>
-            <option value="meta">Meta</option>
-          </select>
-        </div>
+        <AdminSelect
+          id="methodFilter"
+          label="Filter by method"
+          showLabel={true}
+          name="method"
+          value=""
+          options={[
+            { value: '', label: 'All methods' },
+            { value: 'dns', label: 'DNS' },
+            { value: 'file', label: 'File' },
+            { value: 'meta', label: 'Meta' },
+          ]}
+        />
       </div>
 
       <div class="filter-group">
-        <label class="filter-label" for="statusFilter">Filter by status</label>
-        <div class="filter-field">
-          <select id="statusFilter">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="verified">Verified (token OK)</option>
-            <option value="failed">Failed</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </select>
-        </div>
+        <AdminSelect
+          id="statusFilter"
+          label="Filter by status"
+          showLabel={true}
+          name="status"
+          value="pending"
+          options={[
+            { value: '', label: 'All statuses' },
+            { value: 'pending', label: 'Pending' },
+            { value: 'verified', label: 'Verified (token OK)' },
+            { value: 'failed', label: 'Failed' },
+            { value: 'approved', label: 'Approved' },
+            { value: 'rejected', label: 'Rejected' },
+          ]}
+        />
       </div>
 
       <div class="control-actions">
         <span id="resultCount" class="result-count">&nbsp;</span>
+        <button id="refreshBtn" class="control-button" type="button">Refresh</button>
       </div>
-    </div>
+    </section>
 
     <div id="loadingState" class="loading">Loading claims…</div>
 
-    <div id="tableContainer" style="display: none;">
+    <div id="errorState" class="empty-state empty-state--error" role="alert" style="display: none;">
+      <h3>Could not load claims</h3>
+      <p id="errorDetail">The claims queue failed to load. Check the API and retry.</p>
+      <button id="retryBtn" class="control-button" type="button">Retry</button>
+    </div>
+
+    <section aria-label="Claims table" id="tableContainer" style="display: none;">
       <div class="data-table-container">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Handle</th>
-              <th>Domain</th>
-              <th>Method</th>
-              <th>Owner email</th>
-              <th>Status</th>
-              <th>Checks</th>
-              <th>Created</th>
-              <th>Actions</th>
+              <th scope="col">Handle</th>
+              <th scope="col">Domain</th>
+              <th scope="col">Method</th>
+              <th scope="col">Owner email</th>
+              <th scope="col">Status</th>
+              <th scope="col">Checks</th>
+              <th scope="col">Created</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -103,22 +113,40 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="pagination" id="pagination">
-        <button id="prevBtn" disabled>Previous</button>
+        <button id="prevBtn" type="button" disabled>Previous</button>
         <span class="pagination-info" id="pageInfo">Page 1</span>
-        <button id="nextBtn">Next</button>
+        <button id="nextBtn" type="button">Next</button>
       </div>
-    </div>
+    </section>
 
     <div id="emptyState" class="empty-state" style="display: none;">
-      <h3>No claims yet</h3>
-      <p>When makers start claims, they will appear here for manual review.</p>
+      <h3 id="emptyTitle">No claims yet</h3>
+      <p id="emptyText">When makers start claims, they appear here for manual review.</p>
+      <button id="clearFiltersBtn" class="control-button" type="button" style="display: none;">Clear filters</button>
     </div>
-  </div>
+  </main>
 
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
+      if (!isAuth) {
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/?next=${next}`;
+      }
+      return isAuth;
     });
+
+    type ClaimRow = {
+      claimId?: string;
+      _id?: string;
+      makerHandle?: string;
+      domain?: string;
+      method?: string;
+      ownerEmail?: string;
+      status?: string;
+      checkLog?: unknown[];
+      checks?: number;
+      createdAt?: string;
+    };
 
     let currentPage = 1;
     const limit = 50;
@@ -128,28 +156,37 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let currentStatus = 'pending';
     let searchTimeout: number | undefined;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
-    const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
-    const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
+    const statsError = document.getElementById('statsError') as HTMLDivElement;
+    const statsErrorText = document.getElementById('statsErrorText') as HTMLSpanElement;
+    const retryStatsBtn = document.getElementById('retryStatsBtn') as HTMLButtonElement;
+    const statsContainer = document.getElementById('statsContainer') as HTMLElement;
+    const tableContainer = document.getElementById('tableContainer') as HTMLElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+    const emptyTitle = document.getElementById('emptyTitle') as HTMLHeadingElement;
+    const emptyText = document.getElementById('emptyText') as HTMLParagraphElement;
+    const clearFiltersBtn = document.getElementById('clearFiltersBtn') as HTMLButtonElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
     const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
-    const methodFilter = document.getElementById('methodFilter') as HTMLSelectElement;
-    const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
+    const methodFilter = document.getElementById('methodFilter') as HTMLDivElement;
+    const statusFilter = document.getElementById('statusFilter') as HTMLDivElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
-
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
-    });
+    const controlPanel = document.getElementById('controlPanel') as HTMLElement;
+    const refreshBtn = document.getElementById('refreshBtn') as HTMLButtonElement;
 
     function formatDate(dateString: string): string {
       return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
       });
     }
 
@@ -162,31 +199,50 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     function updateResultCount(total: number, currentRows: number) {
-      if (total === 0 || currentRows === 0) { resultCount.textContent = '0 results'; return; }
+      if (total === 0 || currentRows === 0) {
+        resultCount.textContent = '0 results';
+        return;
+      }
       const start = (currentPage - 1) * limit + 1;
       resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
+    function setEmptyState() {
+      const hasFilters = Boolean(currentSearch || currentMethod || currentStatus);
+      if (hasFilters) {
+        emptyTitle.textContent = 'No matching claims';
+        emptyText.textContent = 'No maker claims match the active handle, method, or status filters.';
+        clearFiltersBtn.style.display = 'inline-flex';
+      } else {
+        emptyTitle.textContent = 'No claims yet';
+        emptyText.textContent = 'When makers start claims, they appear here for manual review.';
+        clearFiltersBtn.style.display = 'none';
+      }
+    }
+
     async function loadStats() {
       try {
-        // Integrator patch: GET /api/admin/claims?stats=1 returns
-        // { ok, stats: { pending, approved, medianReviewTimeMs } }
         const response = await window.adminAPI.fetch('/admin/claims?stats=1');
         const data = await response.json();
-        if (data.ok && data.stats) {
-          document.getElementById('statPending')!.textContent = Number(data.stats.pending ?? 0).toLocaleString();
-          document.getElementById('statMedian')!.textContent = formatDuration(data.stats.medianReviewTimeMs);
-          document.getElementById('statApproved')!.textContent = Number(data.stats.approved ?? 0).toLocaleString();
-          statsContainer.style.display = 'grid';
-          controlPanel.style.display = 'grid';
+        if (!response.ok || !data.ok || !data.stats) {
+          throw new Error('stats_failed');
         }
+        statsError.style.display = 'none';
+        document.getElementById('statPending')!.textContent = Number(data.stats.pending ?? 0).toLocaleString();
+        document.getElementById('statMedian')!.textContent = formatDuration(data.stats.medianReviewTimeMs);
+        document.getElementById('statApproved')!.textContent = Number(data.stats.approved ?? 0).toLocaleString();
+        statsContainer.style.display = 'grid';
+        controlPanel.style.display = 'grid';
       } catch (error) {
         console.error('Failed to load claim stats:', error);
+        statsErrorText.textContent = 'Could not load claim statistics. Check the API and retry.';
+        statsError.style.display = 'flex';
       }
     }
 
     async function loadClaims(page = 1) {
       try {
+        errorState.style.display = 'none';
         loadingState.style.display = 'flex';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
@@ -196,10 +252,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         if (currentMethod) params.set('method', currentMethod);
         if (currentStatus) params.set('status', currentStatus);
 
-        // Integrator patch: GET /api/admin/claims list endpoint.
         const response = await window.adminAPI.fetch(`/admin/claims?${params.toString()}`);
         const data = await response.json();
-        if (!data.ok) throw new Error('Failed to load claims');
+        if (!response.ok || !data.ok) throw new Error('Failed to load claims');
 
         currentPage = data.pagination.page;
         totalPages = data.pagination.pages;
@@ -209,15 +264,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tableBody.innerHTML = '';
         controlPanel.style.display = 'grid';
 
-        if (!Array.isArray(data.data) || data.data.length === 0) {
+        const rows: ClaimRow[] = Array.isArray(data.data) ? data.data : [];
+        if (rows.length === 0) {
           loadingState.style.display = 'none';
+          setEmptyState();
           emptyState.style.display = 'block';
           updateResultCount(0, 0);
           return;
         }
 
-        data.data.forEach((claim: any) => {
+        rows.forEach((claim) => {
           const row = document.createElement('tr');
+          const id = claim.claimId ?? claim._id ?? '';
 
           const handleCell = document.createElement('td');
           const handleStrong = document.createElement('strong');
@@ -230,7 +288,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const methodCell = document.createElement('td');
           const methodBadge = document.createElement('span');
           methodBadge.className = 'interest-badge';
-          methodBadge.textContent = claim.method ?? '';
+          methodBadge.textContent = (claim.method ?? '').toUpperCase();
           methodCell.appendChild(methodBadge);
 
           const emailCell = document.createElement('td');
@@ -246,40 +304,62 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');
+          const group = document.createElement('div');
+          group.style.display = 'inline-flex';
+          group.style.gap = '0.375rem';
+          group.style.whiteSpace = 'nowrap';
+
           const approveBtn = document.createElement('button');
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';
           approveBtn.textContent = 'Approve';
           approveBtn.disabled = claim.status === 'approved';
-          approveBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'approved', approveBtn); });
+          approveBtn.addEventListener('click', () => {
+            void decideClaim(id, 'approved', approveBtn, group);
+          });
+
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
           rejectBtn.className = 'control-button';
           rejectBtn.textContent = 'Reject';
           rejectBtn.disabled = claim.status === 'rejected';
-          rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
-          actionsCell.appendChild(approveBtn);
-          actionsCell.appendChild(rejectBtn);
+          rejectBtn.addEventListener('click', () => {
+            void decideClaim(id, 'rejected', rejectBtn, group);
+          });
+
+          group.append(approveBtn, rejectBtn);
+          actionsCell.appendChild(group);
 
           row.append(handleCell, domainCell, methodCell, emailCell, statusCell, checksCell, dateCell, actionsCell);
           tableBody.appendChild(row);
         });
 
-        updateResultCount(data.pagination.total ?? 0, data.data.length);
+        updateResultCount(data.pagination.total ?? 0, rows.length);
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
       } catch (error) {
         console.error('Failed to load claims:', error);
-        loadingState.textContent = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+        loadingState.style.display = 'none';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+        errorDetail.textContent = 'Failed to load claims. Check the API and retry.';
+        errorState.style.display = 'block';
       }
     }
 
-    async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
-      btn.disabled = true;
+    async function decideClaim(
+      id: string,
+      decision: 'approved' | 'rejected',
+      btn: HTMLButtonElement,
+      group: HTMLElement,
+    ) {
+      const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
+      const priorDisabled = buttons.map((b) => b.disabled);
+      buttons.forEach((b) => { b.disabled = true; });
       const original = btn.textContent;
       btn.textContent = 'Saving…';
+
       try {
-        // Integrator patch: POST /api/admin/claims/:id { decision }
         const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}`, {
           method: 'POST',
           body: JSON.stringify({ decision }),
@@ -289,23 +369,61 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         await Promise.all([loadStats(), loadClaims(currentPage)]);
       } catch (error) {
         console.error('Claim decision failed:', error);
-        alert('Unable to save the decision. Please try again.');
-        btn.disabled = false;
+        statsErrorText.textContent = 'Unable to save the decision. Please try again.';
+        statsError.style.display = 'flex';
+        buttons.forEach((b, idx) => { b.disabled = priorDisabled[idx]; });
         btn.textContent = original;
       }
     }
 
-    prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
-    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });
+    prevBtn.addEventListener('click', () => {
+      if (currentPage > 1) void loadClaims(currentPage - 1);
+    });
+    nextBtn.addEventListener('click', () => {
+      if (currentPage < totalPages) void loadClaims(currentPage + 1);
+    });
 
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
       if (searchTimeout) window.clearTimeout(searchTimeout);
-      searchTimeout = window.setTimeout(() => { loadClaims(1); }, 300);
+      searchTimeout = window.setTimeout(() => {
+        void loadClaims(1);
+      }, 300);
     });
-    methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
-    statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
-    statusFilter.value = 'pending';
+
+    methodFilter.addEventListener('wk-select-change', (event) => {
+      const detail = (event as CustomEvent<{ value: string }>).detail;
+      currentMethod = detail?.value ?? '';
+      void loadClaims(1);
+    });
+
+    statusFilter.addEventListener('wk-select-change', (event) => {
+      const detail = (event as CustomEvent<{ value: string }>).detail;
+      currentStatus = detail?.value ?? '';
+      void loadClaims(1);
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      void Promise.all([loadStats(), loadClaims(currentPage)]);
+    });
+
+    retryBtn.addEventListener('click', () => {
+      void Promise.all([loadStats(), loadClaims(currentPage)]);
+    });
+
+    retryStatsBtn.addEventListener('click', () => {
+      void Promise.all([loadStats(), loadClaims(currentPage)]);
+    });
+
+    clearFiltersBtn.addEventListener('click', () => {
+      currentSearch = '';
+      currentMethod = '';
+      currentStatus = '';
+      searchInput.value = '';
+      window.adminSelect?.setValue('methodFilter', '', false);
+      window.adminSelect?.setValue('statusFilter', '', false);
+      void loadClaims(1);
+    });
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {
       console.error('Claims initialization error:', error);

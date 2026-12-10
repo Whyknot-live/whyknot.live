@@ -10,4 +10,9 @@ interface Window {
     fetch(endpoint: string, options?: RequestInit): Promise<Response>;
     logout(): Promise<void>;
   };
+  adminSelect?: {
+    getValue(id: string): string;
+    setValue(id: string, value: string, emit?: boolean): void;
+    setOptions(id: string, options: Array<{ value: string; label: string }>, selectedValue?: string): string;
+  };
 }

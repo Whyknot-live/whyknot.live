@@ -1,0 +1,353 @@
+---
+/* AdminSelect — custom WhyKnot listbox replacing native <select> controls.
+   Matches frontend/src/components/Select.astro: button + role="listbox" +
+   role="option" + aria-selected, visible chevron, keyboard navigation,
+   click-outside/Escape close, and wk-select-change CustomEvent. */
+export interface AdminSelectOption {
+  value: string;
+  label: string;
+}
+
+export interface Props {
+  id: string;
+  label: string;
+  showLabel?: boolean;
+  name?: string;
+  value?: string;
+  options: AdminSelectOption[];
+}
+
+const { id, label, showLabel = false, name = '', value = '', options } = Astro.props;
+const fallback = options.length > 0 ? options[0].value : '';
+const initialValue = options.some((option) => option.value === value) ? value : fallback;
+const initialLabel = options.find((option) => option.value === initialValue)?.label ?? '';
+const buttonId = `${id}-btn`;
+const labelId = `${id}-label`;
+const valueId = `${id}-value`;
+const listId = `${id}-list`;
+---
+
+<div class="wk-select" id={id} data-select data-name={name} data-value={initialValue}>
+  <label class={showLabel ? 'wk-select-label' : 'wk-select-label sr-only'} id={labelId} for={buttonId}>
+    {label}
+  </label>
+  <button
+    type="button"
+    id={buttonId}
+    class="wk-select-btn"
+    aria-haspopup="listbox"
+    aria-expanded="false"
+    aria-controls={listId}
+    aria-labelledby={`${labelId} ${valueId}`}
+    data-select-btn
+  >
+    <span class="wk-select-value" id={valueId} data-select-value>{initialLabel}</span>
+    <svg
+      class="wk-select-chevron"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M5 9.5 12 16.5 19 9.5"></path>
+    </svg>
+  </button>
+  <ul class="wk-select-list" id={listId} role="listbox" aria-label={label} hidden data-select-list>
+    {options.map((option, idx) => (
+      <li
+        role="option"
+        id={`${id}-opt-${idx}`}
+        class="wk-select-option"
+        data-select-option
+        data-value={option.value}
+        data-label={option.label}
+        aria-selected={String(option.value === initialValue)}
+        tabindex="-1"
+      >
+        <span class="wk-select-option-label">{option.label}</span>
+        <svg
+          class="wk-select-option-check"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4.5 12.5 10 18 19.5 6.5"></path>
+        </svg>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<script>
+  function initAdminSelects() {
+    const setOpen = (root: Element, willOpen: boolean) => {
+      const button = root.querySelector('[data-select-btn]');
+      const list = root.querySelector('[data-select-list]');
+      if (!(button instanceof HTMLElement) || !(list instanceof HTMLElement)) return;
+      const htmlRoot = root as HTMLElement;
+      const pending = Number(htmlRoot.dataset.wkTimer || 0);
+      if (pending) {
+        window.clearTimeout(pending);
+        htmlRoot.dataset.wkTimer = '';
+      }
+      if (willOpen) {
+        document.querySelectorAll('[data-select].open').forEach((open) => {
+          if (open !== root) setOpen(open, false);
+        });
+        list.removeAttribute('hidden');
+        window.requestAnimationFrame(() => {
+          root.classList.add('open');
+        });
+        button.setAttribute('aria-expanded', 'true');
+      } else {
+        root.classList.remove('open');
+        button.setAttribute('aria-expanded', 'false');
+        const hide = () => {
+          if (!root.classList.contains('open')) list.setAttribute('hidden', '');
+        };
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          hide();
+        } else {
+          htmlRoot.dataset.wkTimer = String(window.setTimeout(hide, 140));
+        }
+      }
+    };
+
+    const isDisabled = (option: Element) => option.getAttribute('aria-disabled') === 'true';
+
+    const optionsOf = (root: Element, includeDisabled = false) => {
+      const all = Array.from(root.querySelectorAll('[data-select-option]'));
+      return includeDisabled ? all : all.filter((option) => !isDisabled(option));
+    };
+
+    const focusOption = (root: Element, index: number) => {
+      const options = optionsOf(root);
+      if (options.length === 0) return;
+      const target = options[(index + options.length) % options.length];
+      if (target instanceof HTMLElement) target.focus();
+    };
+
+    const selectedIndex = (root: Element) => {
+      const options = optionsOf(root);
+      const current = root.getAttribute('data-value');
+      const found = options.findIndex((option) => option.getAttribute('data-value') === current);
+      return found >= 0 ? found : 0;
+    };
+
+    let typeBuffer = '';
+    let typeTimer = 0;
+    const typeAhead = (root: Element, char: string) => {
+      typeBuffer = (typeBuffer + char.toLowerCase()).slice(-24);
+      if (typeTimer) window.clearTimeout(typeTimer);
+      typeTimer = window.setTimeout(() => {
+        typeBuffer = '';
+        typeTimer = 0;
+      }, 500);
+      const options = optionsOf(root);
+      const match = options.findIndex((option) =>
+        (option.getAttribute('data-label') ?? option.textContent ?? '').toLowerCase().startsWith(typeBuffer),
+      );
+      if (match >= 0) {
+        if (!root.classList.contains('open')) setOpen(root, true);
+        focusOption(root, match);
+      }
+    };
+
+    const applySelection = (root: Element, option: Element, emit: boolean) => {
+      const nextValue = option.getAttribute('data-value') ?? '';
+      const nextLabel = option.getAttribute('data-label') ?? option.textContent?.trim() ?? '';
+      root.setAttribute('data-value', nextValue);
+      optionsOf(root, true).forEach((other) => {
+        other.setAttribute('aria-selected', String(other === option));
+      });
+      const valueSlot = root.querySelector('[data-select-value]');
+      if (valueSlot) valueSlot.textContent = nextLabel;
+      if (emit) {
+        const controlName = root.getAttribute('data-name') ?? '';
+        root.dispatchEvent(
+          new CustomEvent('wk-select-change', {
+            bubbles: true,
+            detail: { name: controlName, value: nextValue },
+          }),
+        );
+      }
+    };
+
+    const choose = (root: Element, option: Element) => {
+      if (isDisabled(option)) return;
+      applySelection(root, option, true);
+      setOpen(root, false);
+      const button = root.querySelector('[data-select-btn]');
+      if (button instanceof HTMLElement) button.focus();
+    };
+
+    const createOptionElement = (rootId: string, option: { value: string; label: string }, idx: number, selected: boolean) => {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.id = `${rootId}-opt-${idx}`;
+      li.className = 'wk-select-option';
+      li.setAttribute('data-select-option', '');
+      li.setAttribute('data-value', option.value);
+      li.setAttribute('data-label', option.label);
+      li.setAttribute('aria-selected', String(selected));
+      li.tabIndex = -1;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'wk-select-option-label';
+      labelSpan.textContent = option.label;
+
+      const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      checkSvg.setAttribute('class', 'wk-select-option-check');
+      checkSvg.setAttribute('width', '14');
+      checkSvg.setAttribute('height', '14');
+      checkSvg.setAttribute('viewBox', '0 0 24 24');
+      checkSvg.setAttribute('fill', 'none');
+      checkSvg.setAttribute('stroke', 'currentColor');
+      checkSvg.setAttribute('stroke-width', '2.2');
+      checkSvg.setAttribute('stroke-linecap', 'round');
+      checkSvg.setAttribute('stroke-linejoin', 'round');
+      checkSvg.setAttribute('aria-hidden', 'true');
+      checkSvg.setAttribute('focusable', 'false');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M4.5 12.5 10 18 19.5 6.5');
+      checkSvg.appendChild(path);
+
+      li.append(labelSpan, checkSvg);
+      return li;
+    };
+
+    window.adminSelect = {
+      getValue(id: string): string {
+        const root = document.getElementById(id);
+        return root?.getAttribute('data-value') ?? '';
+      },
+      setValue(id: string, value: string, emit = false): void {
+        const root = document.getElementById(id);
+        if (!root) return;
+        const options = optionsOf(root, true);
+        const match = options.find((opt) => opt.getAttribute('data-value') === value) ?? options[0];
+        if (match) applySelection(root, match, emit);
+      },
+      setOptions(id: string, options: Array<{ value: string; label: string }>, selectedValue?: string): string {
+        const root = document.getElementById(id);
+        if (!root) return '';
+        const list = root.querySelector('[data-select-list]');
+        if (!(list instanceof HTMLElement)) return '';
+        const current = selectedValue ?? root.getAttribute('data-value') ?? '';
+        const valid = options.some((opt) => opt.value === current) ? current : (options[0]?.value ?? '');
+        list.innerHTML = '';
+        options.forEach((opt, idx) => {
+          list.appendChild(createOptionElement(id, opt, idx, opt.value === valid));
+        });
+        root.setAttribute('data-value', valid);
+        const valueSlot = root.querySelector('[data-select-value]');
+        const active = options.find((opt) => opt.value === valid);
+        if (valueSlot) valueSlot.textContent = active?.label ?? '';
+        return valid;
+      },
+    };
+
+    document.querySelectorAll('[data-select]:not([data-wired])').forEach((root) => {
+      root.setAttribute('data-wired', 'true');
+      const button = root.querySelector('[data-select-btn]');
+      if (!(button instanceof HTMLButtonElement)) return;
+
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = !root.classList.contains('open');
+        setOpen(root, willOpen);
+        if (willOpen) focusOption(root, selectedIndex(root));
+      });
+
+      button.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (!root.classList.contains('open')) {
+            setOpen(root, true);
+            focusOption(root, selectedIndex(root));
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            focusOption(root, selectedIndex(root) + (event.key === 'ArrowDown' ? 1 : -1));
+          }
+        } else if (event.key === 'Escape' && root.classList.contains('open')) {
+          event.preventDefault();
+          setOpen(root, false);
+        } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          typeAhead(root, event.key);
+        }
+      });
+
+      root.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target.closest('[data-select-option]') : null;
+        if (target instanceof HTMLElement && root.contains(target)) {
+          event.stopPropagation();
+          choose(root, target);
+        }
+      });
+
+      root.addEventListener('keydown', (event) => {
+        if (!(event instanceof KeyboardEvent)) return;
+        const target = event.target instanceof Element ? event.target.closest('[data-select-option]') : null;
+        if (!(target instanceof HTMLElement) || !root.contains(target)) return;
+        const options = optionsOf(root);
+        const index = options.indexOf(target);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          focusOption(root, (index >= 0 ? index : selectedIndex(root)) + 1);
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          focusOption(root, (index >= 0 ? index : selectedIndex(root)) - 1);
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          focusOption(root, 0);
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          focusOption(root, options.length - 1);
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose(root, target);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(root, false);
+          button.focus();
+        } else if (event.key === 'Tab') {
+          setOpen(root, false);
+        } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          typeAhead(root, event.key);
+        }
+      });
+    });
+
+    if (!document.documentElement.hasAttribute('data-wk-select-doc')) {
+      document.documentElement.setAttribute('data-wk-select-doc', 'true');
+      document.addEventListener('click', (event) => {
+        document.querySelectorAll('[data-select].open').forEach((open) => {
+          if (event.target instanceof Node && !open.contains(event.target)) setOpen(open, false);
+        });
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        document.querySelectorAll('[data-select].open').forEach((open) => setOpen(open, false));
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAdminSelects);
+  } else {
+    initAdminSelects();
+  }
+</script>

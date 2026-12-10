@@ -2,27 +2,68 @@
 import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
-<AdminLayout title="Login">
-  <div class="login-container">
-    <!-- Floating Orbs Background -->
-    <div class="floating-orbs" aria-hidden="true">
-      <div class="orb orb-1"></div>
-      <div class="orb orb-2"></div>
-      <div class="orb orb-3"></div>
+<AdminLayout title="Login" description="Sign in to WhyKnot Admin">
+  <main class="login-container">
+    <div class="login-theme-bar">
+      <button
+        type="button"
+        class="admin-theme-toggle"
+        data-theme-toggle
+        aria-label="Toggle color theme"
+        aria-pressed="false"
+      >
+        <span class="admin-theme-icon admin-theme-icon--sun" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <circle cx="12" cy="12" r="4.2"></circle>
+            <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"></path>
+          </svg>
+        </span>
+        <span class="admin-theme-icon admin-theme-icon--moon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"></path>
+            <circle cx="17.4" cy="5.6" r="1.2" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+      </button>
     </div>
 
     <div class="login-card">
-      <!-- Logo/Brand -->
       <div class="login-logo">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
+        <svg
+          width="36"
+          height="36"
+          viewBox="0 0 32 32"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="WhyKnot"
+        >
+          <title>WhyKnot</title>
+          <path
+            d="M9 23 C 5 17 6 9 13 8 C 20 7 25 11 24 16 C 23 20 17 21 15 19 C 13 16 15 13 17 13 C 21 13 24 16 25 20"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          ></path>
+          <path
+            d="M13 10 C 10 12 8 16 10 19 C 12 22 17 22 20 18"
+            stroke="var(--color-accent-400, #20c5b5)"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            opacity="0.9"
+          ></path>
         </svg>
       </div>
-      
-      <h1><span class="gradient-text">Admin</span> Login</h1>
-      <p>Enter your admin password to access the dashboard</p>
 
-      <div id="error" class="error-message" style="display: none;"></div>
+      <h1>WhyKnot Admin</h1>
+      <p class="login-subtitle">Enter your admin password to continue.</p>
+
+      <div id="sessionNotice" class="session-notice" role="status" hidden>
+        Your session expired. Sign in to continue.
+      </div>
+
+      <div id="error" class="error-message" role="alert" style="display: none;"></div>
 
       <form id="loginForm">
         <div class="form-group">
@@ -39,31 +80,75 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </div>
 
         <button type="submit" class="btn-primary" id="submitBtn">
-          <span class="btn-text">Sign In</span>
+          <span class="btn-text">Sign in</span>
           <span class="btn-loader" style="display: none;">
-            <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"></circle>
+              <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
             </svg>
           </span>
         </button>
       </form>
     </div>
-  </div>
+  </main>
 
   <script>
+    const ALLOWED_NEXT_PATHS = ['/dashboard', '/claims', '/submissions'];
+
+    function resolveNextPath(): string {
+      const params = new URLSearchParams(window.location.search);
+      const raw = (params.get('next') ?? '').trim();
+      if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) {
+        return '/dashboard';
+      }
+      try {
+        const parsed = new URL(raw, window.location.origin);
+        if (parsed.origin !== window.location.origin) {
+          return '/dashboard';
+        }
+        const normalized = parsed.pathname.replace(/\/$/, '');
+        if (!ALLOWED_NEXT_PATHS.includes(normalized)) {
+          return '/dashboard';
+        }
+        return `${normalized}${parsed.search}`;
+      } catch {
+        return '/dashboard';
+      }
+    }
+
+    function formatWaitTime(seconds: number): string {
+      if (!Number.isFinite(seconds) || seconds <= 0) {
+        return 'a few minutes';
+      }
+      if (seconds < 60) {
+        const s = Math.ceil(seconds);
+        return `${s} ${s === 1 ? 'second' : 'seconds'}`;
+      }
+      const mins = Math.ceil(seconds / 60);
+      return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+    }
+
     const form = document.getElementById('loginForm') as HTMLFormElement;
     const errorDiv = document.getElementById('error') as HTMLDivElement;
+    const sessionNotice = document.getElementById('sessionNotice') as HTMLDivElement;
     const submitBtn = document.getElementById('submitBtn') as HTMLButtonElement;
     const btnText = submitBtn.querySelector('.btn-text') as HTMLSpanElement;
     const btnLoader = submitBtn.querySelector('.btn-loader') as HTMLSpanElement;
     const passwordInput = document.getElementById('password') as HTMLInputElement;
 
-    // Check if already logged in
+    const queryParams = new URLSearchParams(window.location.search);
+    if (queryParams.get('expired') === '1') {
+      sessionNotice.hidden = false;
+    }
+
+    const nextPath = resolveNextPath();
+
+    // Redirect immediately if an active session already exists
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (isAuth) {
-        window.location.href = '/dashboard';
+        window.location.href = nextPath;
       }
+      return isAuth;
     });
 
     function showError(message: string) {
@@ -73,6 +158,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     function hideError() {
       errorDiv.style.display = 'none';
+      errorDiv.textContent = '';
     }
 
     function setLoading(loading: boolean) {
@@ -84,11 +170,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideError();
+      sessionNotice.hidden = true;
 
       const password = passwordInput.value;
-
       if (!password) {
-        showError('Please enter a password');
+        showError('Enter your password to continue.');
+        passwordInput.focus();
         return;
       }
 
@@ -100,30 +187,49 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           headers: {
             'Content-Type': 'application/json',
           },
-          credentials: 'include', // Include cookies
+          credentials: 'include',
           body: JSON.stringify({ password }),
         });
 
-        const data = await response.json();
+        let data: { error?: string; message?: string; retryAfter?: number } | null = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
+
+        if (response.status === 429) {
+          const headerRetry = Number(response.headers.get('Retry-After'));
+          const retrySeconds = typeof data?.retryAfter === 'number'
+            ? data.retryAfter
+            : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : 0;
+          const waitText = formatWaitTime(retrySeconds);
+          showError(`Too many login attempts. Try again in ${waitText}.`);
+          setLoading(false);
+          passwordInput.value = '';
+          passwordInput.focus();
+          return;
+        }
 
         if (!response.ok) {
-          throw new Error(data.error || 'Login failed');
+          if (data?.error === 'invalid_credentials' || response.status === 401) {
+            showError('Invalid password. Please try again.');
+          } else if (data?.message) {
+            showError(data.message);
+          } else {
+            showError(`Login failed (HTTP ${response.status}). Please try again.`);
+          }
+          setLoading(false);
+          passwordInput.value = '';
+          passwordInput.focus();
+          return;
         }
 
-        // Cookie is set automatically by browser
-        // Redirect to dashboard
-        window.location.href = '/dashboard';
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === 'invalid_credentials') {
-            showError('Invalid password. Please try again.');
-          } else {
-            showError('Login failed. Please try again.');
-          }
-        } else {
-          showError('An unexpected error occurred.');
-        }
-        
+        window.location.href = nextPath;
+      } catch {
+        showError('Unable to reach the admin API. Check your connection and try again.');
         setLoading(false);
         passwordInput.value = '';
         passwordInput.focus();

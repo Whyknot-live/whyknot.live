@@ -1,58 +1,122 @@
-/* Submissions review queue additions (admin/src/pages/submissions.astro).
-   Everything not defined here reuses admin.css: stats-grid, dashboard-controls,
-   data-table, pagination, loading, empty-state, interest-badge, control-button.
-   New pieces: status filter pills, status badges, inline reason form, row
-   action buttons, and the aria-live notice for success/error outcomes.
-   Colors come from tokens.css so light and dark themes both apply. */
+/* Submissions review queue styles (admin/src/pages/submissions.astro).
+   Solid surfaces, zero backdrop-filter, 4.5:1+ contrast in light and dark. */
 
-/* Outcome notice (aria-live region above the stats) */
+/* Outcome notice (aria-live region above stats) */
 .review-notice {
-  position: relative;
-  z-index: 1;
-  margin-bottom: 1.5rem;
-  padding: 0.875rem 1.25rem;
-  border-radius: 0.75rem;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   font-weight: 600;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .review-notice--success {
-  background: color-mix(in srgb, var(--color-success) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
-  color: var(--color-success);
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-accent-700);
+}
+
+:root[data-theme='dark'] .review-notice--success {
+  color: var(--color-accent-200);
 }
 
 .review-notice--error {
-  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
-  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-on-error-container);
 }
 
-/* Status filter pills (custom control — no native select in this repo) */
+/* Unified filter toolbar (search + status pills + count + refresh) */
+.submissions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.submissions-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 260px;
+}
+
+.search-input-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 18rem;
+}
+
+.search-input-icon {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.search-input-wrap .search-input {
+  width: 100%;
+  height: var(--input-height);
+  padding: 0 var(--space-3) 0 2.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--input-font-size);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.search-input-wrap .search-input:hover {
+  border-color: var(--input-border-hover);
+}
+
+.search-input-wrap .search-input:focus {
+  border-color: var(--input-focus-border);
+  box-shadow: var(--input-focus-ring);
+  background: var(--color-surface);
+}
+
+.search-input-wrap .search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Status filter pills */
 .status-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--space-1-5);
 }
 
 .status-filter {
-  padding: 0.5rem 1rem;
+  padding: var(--space-1-5) var(--space-3);
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--color-text-muted);
-  font-size: 0.85rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .status-filter:hover {
   color: var(--color-text);
-  border-color: var(--color-accent-400);
+  background: var(--color-surface-alt);
 }
 
 .status-filter[aria-pressed='true'] {
@@ -61,120 +125,203 @@
   color: #ffffff;
 }
 
-/* Status badge per submission state */
+:root[data-theme='dark'] .status-filter[aria-pressed='true'] {
+  background: var(--color-accent-300);
+  border-color: var(--color-accent-200);
+  color: #042726;
+}
+
+/* Status badge per submission state (4.5:1+ contrast in both themes) */
 .status-badge {
   display: inline-block;
-  padding: 0.25rem 0.625rem;
+  padding: var(--space-0-5) var(--space-2-5);
   border-radius: var(--radius-full);
   border: 1px solid transparent;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .status-badge.is-queued {
-  color: var(--color-text);
-  background: color-mix(in srgb, var(--color-blue-400) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-blue-400) 45%, transparent);
+  background: var(--color-info-bg);
+  border-color: var(--color-info-border);
+  color: var(--color-blue-700);
+}
+
+:root[data-theme='dark'] .status-badge.is-queued {
+  color: var(--color-blue-100);
 }
 
 .status-badge.is-approved {
-  color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-accent-700);
+}
+
+:root[data-theme='dark'] .status-badge.is-approved {
+  color: var(--color-accent-200);
 }
 
 .status-badge.is-changes {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: color-mix(in srgb, var(--color-warning) 50%, var(--color-text));
+}
+
+:root[data-theme='dark'] .status-badge.is-changes {
   color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
 }
 
 .status-badge.is-rejected {
-  color: var(--color-danger);
-  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-on-error-container);
 }
 
-/* Row action buttons (compact, one per review decision) */
+/* Row action buttons */
+.col-actions {
+  text-align: right;
+}
+
 .action-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  white-space: nowrap;
 }
 
 .action-btn {
-  padding: 0.5rem 0.9rem;
+  padding: var(--space-1-5) var(--space-2-5);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+  background: var(--color-surface);
   color: var(--color-text);
-  font-size: 0.85rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
 .action-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: var(--color-accent-400);
+  border-color: var(--color-accent-600);
+  background: var(--color-surface-alt);
 }
 
 .action-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  transform: none;
 }
 
 .action-btn--approve {
-  color: var(--color-success);
-  border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
+  color: var(--color-accent-700);
+}
+
+:root[data-theme='dark'] .action-btn--approve {
+  color: var(--color-accent-200);
 }
 
 .action-btn--approve:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  border-color: var(--color-accent-600);
+  background: var(--color-success-bg);
 }
 
 .action-btn--changes {
-  color: var(--color-warning);
-  border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
+  color: var(--color-text);
 }
 
-.action-btn--changes:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+.action-btn--changes[aria-expanded='true'] {
+  border-color: var(--color-accent-600);
+  background: var(--color-surface-alt);
+  color: var(--color-accent-700);
+}
+
+:root[data-theme='dark'] .action-btn--changes[aria-expanded='true'] {
+  border-color: var(--color-accent-300);
+  color: var(--color-accent-200);
 }
 
 .action-btn--reject {
-  color: var(--color-danger);
-  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  color: var(--color-on-error-container);
 }
 
 .action-btn--reject:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
 }
 
-/* Inline reason form row (opens under the reviewed submission's row) */
+/* Primary confirm button inside inline reason row */
+.action-btn--confirm {
+  padding: var(--space-1-5) var(--space-4);
+  background: var(--color-accent-600);
+  border-color: var(--color-accent-700);
+  color: #ffffff;
+  font-size: var(--text-sm);
+}
+
+.action-btn--confirm:hover:not(:disabled) {
+  background: var(--color-accent-700);
+  border-color: var(--color-accent-800);
+}
+
+:root[data-theme='dark'] .action-btn--confirm {
+  background: var(--color-accent-300);
+  border-color: var(--color-accent-200);
+  color: #042726;
+}
+
+:root[data-theme='dark'] .action-btn--confirm:hover:not(:disabled) {
+  background: var(--color-accent-200);
+}
+
+.action-btn--cancel {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.action-btn--cancel:hover:not(:disabled) {
+  color: var(--color-text);
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Inline multi-line reason form row */
 .reason-row td {
-  background: color-mix(in srgb, var(--color-accent-300) 7%, transparent);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--color-surface-alt);
+  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-6);
 }
 
 .reason-form {
+  max-width: 48rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-2-5);
+}
+
+.reason-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .reason-input {
   width: 100%;
-  padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
+  min-height: 4.5rem;
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  background: var(--color-surface);
   color: var(--color-text);
-  font-size: 0.95rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  font-family: var(--font-sans);
+  font-size: var(--input-font-size);
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .reason-input::placeholder {
@@ -182,39 +329,55 @@
 }
 
 .reason-input:focus {
-  outline: none;
-  border-color: rgba(32, 197, 181, 0.45);
-  box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
+  border-color: var(--input-focus-border);
+  box-shadow: var(--input-focus-ring);
 }
 
 .reason-error {
-  color: var(--color-danger);
-  font-size: 0.8rem;
+  color: var(--color-on-error-container);
+  font-size: var(--text-xs);
   font-weight: 600;
+}
+
+.reason-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .reason-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-/* Small helper text inside table cells (tagline, review reason) */
-.cell-sub {
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
+.reason-hint {
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
-  max-width: 26ch;
+}
+
+/* Small helper text inside table cells */
+.cell-sub {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  max-width: 28ch;
   overflow-wrap: anywhere;
 }
 
 .sub-url {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--color-link);
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
+  font-size: var(--text-ui);
+  white-space: nowrap;
 }
 
-/* Retry control inside the load-error state */
-.empty-state .control-button {
-  margin-top: 1rem;
+.sub-url:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
 }
