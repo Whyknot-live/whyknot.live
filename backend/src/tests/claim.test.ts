@@ -81,17 +81,30 @@ describe('Claim SSRF guard', () => {
     assert.strictEqual(isBlockedHostname('172.16.4.2'), true)
     assert.strictEqual(isPrivateIpv4('172.31.255.255'), true)
     assert.strictEqual(isPrivateIpv4('172.32.0.1'), false)
+    assert.strictEqual(isPrivateIpv4('100.64.0.1'), true)
   })
 
-  it('blocks loopback IPv6', () => {
+  it('blocks loopback, link-local, NAT64, and IPv4-mapped IPv6', () => {
     assert.strictEqual(isPrivateIp('::1'), true)
     assert.strictEqual(isBlockedHostname('::1'), true)
+    for (const ip of [
+      '::ffff:7f00:1',
+      '::ffff:a9fe:a9fe',
+      '0:0:0:0:0:0:0:1',
+      'fe81::1',
+      '::127.0.0.1',
+      '64:ff9b::7f00:1',
+    ]) {
+      assert.strictEqual(isPrivateIp(ip), true, `Expected isPrivateIp(${ip}) to be true`)
+      assert.strictEqual(isBlockedHostname(ip), true, `Expected isBlockedHostname(${ip}) to be true`)
+    }
   })
 
-  it('allows public domains', () => {
+  it('allows public domains and public IPs', () => {
     assert.strictEqual(isBlockedHostname('example.com'), false)
     assert.strictEqual(isBlockedHostname('app.example.co.uk'), false)
     assert.strictEqual(isPrivateIp('93.184.216.34'), false)
+    assert.strictEqual(isPrivateIp('2606:2800:220:1:248:1893:25c8:1946'), false)
   })
 })
 

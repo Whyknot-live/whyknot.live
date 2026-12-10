@@ -1,13 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
-import { lookup } from 'node:dns/promises'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { SsrfError, safeFetch } from '../utils/ssrf'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     detectStackHints,
     extractTitle,
     extractMetaDescription,
@@ -64,44 +62,6 @@ function applyLocalRateLimit(ip: string, now: number) {
     }
 }
 
-/** Read a response body with a hard byte cap (C2: never buffer unbounded HTML). */
-async function readCappedText(res: Response, maxBytes: number): Promise<string> {
-    if (!res.body) {
-        return ''
-    }
-    const reader = res.body.getReader()
-    const chunks: Uint8Array[] = []
-    let total = 0
-    try {
-        for (;;) {
-            const { done, value } = await reader.read()
-            if (done) {
-                break
-            }
-            if (value) {
-                total += value.byteLength
-                if (total > maxBytes) {
-                    break
-                }
-                chunks.push(value)
-            }
-        }
-    } finally {
-        try {
-            await reader.cancel()
-        } catch {
-            // Reader already closed — nothing to do.
-        }
-    }
-    const merged = new Uint8Array(chunks.reduce((sum, c) => sum + c.byteLength, 0))
-    let offset = 0
-    for (const chunk of chunks) {
-        merged.set(chunk, offset)
-        offset += chunk.byteLength
-    }
-    return new TextDecoder('utf-8', { fatal: false }).decode(merged)
-}
-
 router.post('/scrape-preview', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = schema.safeParse(body)
@@ -129,40 +89,16 @@ router.post('/scrape-preview', async (c) => {
 
     const hostname = new URL(normalized).hostname
 
-    // SSRF guard: refuse loopback / internal / metadata hosts before any fetch.
-    if (isBlockedHostname(hostname)) {
-        apiLogger.debug('Scrape blocked hostname', { hostname })
-        return c.json({ error: 'blocked_host' }, 400)
-    }
-
-    // C2 self check: DNS must resolve, and no resolved IP may be private.
     try {
-        const records = await lookup(hostname, { all: true })
-        if (!records.length || records.some((r) => isPrivateIp(r.address))) {
-            apiLogger.debug('Scrape blocked private IP', { hostname })
-            return c.json({ error: 'blocked_host' }, 400)
-        }
-    } catch {
-        apiLogger.debug('Scrape DNS unreachable', { hostname })
-        return c.json({ error: 'unreachable' }, 400)
-    }
-
-    try {
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS)
-        let res: Response
-        try {
-            res = await fetch(normalized, {
-                signal: controller.signal,
-                redirect: 'follow',
-                headers: {
-                    'User-Agent': 'WhyKnotBot/1.0 (+https://whyknot.live)',
-                    Accept: 'text/html,application/xhtml+xml'
-                }
-            })
-        } finally {
-            clearTimeout(timer)
-        }
+        const res = await safeFetch(normalized, {
+            timeoutMs: SCRAPE_TIMEOUT_MS,
+            maxBytes: MAX_SCRAPE_BYTES,
+            followRedirects: true,
+            headers: {
+                'User-Agent': 'WhyKnotBot/1.0 (+https://whyknot.live)',
+                Accept: 'text/html,application/xhtml+xml'
+            }
+        })
         if (!res.ok) {
             return c.json({ error: 'unreachable' }, 400)
         }
@@ -170,7 +106,7 @@ router.post('/scrape-preview', async (c) => {
         if (!contentType.includes('text/html')) {
             return c.json({ error: 'not_html' }, 400)
         }
-        const html = await readCappedText(res, MAX_SCRAPE_BYTES)
+        const html = res.body
         return c.json({
             title: extractTitle(html),
             description: extractMetaDescription(html),
@@ -178,7 +114,15 @@ router.post('/scrape-preview', async (c) => {
             screenshotStatus: 'placeholder'
         })
     } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
+        if (err instanceof SsrfError) {
+            if (err.code === 'blocked_host') {
+                apiLogger.debug('Scrape blocked target', { hostname })
+                return c.json({ error: 'blocked_host' }, 400)
+            }
+            if (err.code === 'invalid_url') {
+                return c.json({ error: 'invalid_url' }, 400)
+            }
+            apiLogger.debug('Scrape target unreachable', { hostname, reason: err.code })
             return c.json({ error: 'unreachable' }, 400)
         }
         apiLogger.error('scrape-preview failed', {
