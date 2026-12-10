@@ -161,3 +161,35 @@ export function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): vo
         }
     })()
 }
+
+/**
+ * Send the maker-claim verification email with the token and exact setup steps.
+ * Never throws — returns a structured result so POST /api/claim/start can report
+ * `emailSent` accurately to the client.
+ */
+export async function sendClaimVerificationEmail(
+    to: string,
+    input: {
+        makerHandle: string
+        domain: string
+        method: 'dns' | 'file' | 'meta'
+        token: string
+        expected: string
+        filePath: string
+    }
+): Promise<NewsletterEmailResult> {
+    const { buildClaimVerificationEmailHtml, buildClaimVerificationEmailText } = await import(
+        '../templates/claim-verification'
+    )
+    const claimUrl = `${getSiteBase()}/maker/claim?handle=${encodeURIComponent(input.makerHandle)}`
+    return sendNewsletterEmail({
+        to,
+        subject: `Verify your WhyKnot claim for ${input.makerHandle}`,
+        html: buildClaimVerificationEmailHtml({ ...input, claimUrl }),
+        text: buildClaimVerificationEmailText({ ...input, claimUrl }),
+        tags: [
+            { name: 'category', value: 'claim' },
+            { name: 'type', value: 'verification' },
+        ],
+    })
+}
