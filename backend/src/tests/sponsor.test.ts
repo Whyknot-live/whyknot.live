@@ -20,6 +20,7 @@ import sponsorRouter, {
     isValidSlotDate,
     markSponsorOrderPaid,
     parseSlotEvent,
+    parseSponsorOrder,
     type SlotOrderDoc,
     type SlotOrderStore
 } from '../routes/sponsor'
@@ -308,6 +309,26 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
         })
     })
 
+    it('returns custom campaign title and tagline when persisted on the paid order', async () => {
+        const read = await getActiveBoostCampaign(
+            fakeStore(
+                makeOrder({
+                    title: 'Signal Desk',
+                    tagline: 'Real-time release telemetry for small engineering teams.'
+                })
+            ),
+            '2026-10-08'
+        )
+        assert.deepStrictEqual(read, {
+            slot: 'launch-boost',
+            campaign: {
+                title: 'Signal Desk',
+                tagline: 'Real-time release telemetry for small engineering teams.',
+                url: 'https://www.example.com/launch'
+            }
+        })
+    })
+
     it('returns campaign null when nothing was paid (empty response)', async () => {
         const read = await getActiveBoostCampaign(fakeStore(null), '2026-10-08')
         assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null })
@@ -592,5 +613,35 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(guardAt > -1, 'the legacy drop must be guarded')
         assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
+    })
+})
+
+describe('sponsor order schema validates campaign title and tagline', () => {
+    const validBase = {
+        email: 'maker@acme.dev',
+        slot: 'launch-boost',
+        date: '2026-12-14',
+        url: 'https://whyknot.live/launches/signal-desk',
+        title: 'Signal Desk',
+        tagline: 'Real-time release telemetry for small engineering teams.'
+    }
+
+    it('accepts a valid order payload with trimmed title and tagline', () => {
+        const parsed = parseSponsorOrder({
+            ...validBase,
+            title: '  Signal Desk  ',
+            tagline: '  Real-time release telemetry for small engineering teams.  '
+        })
+        assert.ok(parsed)
+        assert.strictEqual(parsed.title, 'Signal Desk')
+        assert.strictEqual(parsed.tagline, 'Real-time release telemetry for small engineering teams.')
+    })
+
+    it('rejects missing or out-of-bounds title and tagline', () => {
+        assert.strictEqual(parseSponsorOrder({ ...validBase, title: 'A' }), null)
+        assert.strictEqual(parseSponsorOrder({ ...validBase, title: 'x'.repeat(61) }), null)
+        assert.strictEqual(parseSponsorOrder({ ...validBase, tagline: 'Too short' }), null)
+        assert.strictEqual(parseSponsorOrder({ ...validBase, tagline: 'x'.repeat(141) }), null)
+        assert.strictEqual(parseSponsorOrder({ email: validBase.email, slot: validBase.slot, date: validBase.date, url: validBase.url }), null)
     })
 })

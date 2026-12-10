@@ -8,6 +8,7 @@ import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
+import SponsorCalendar from '../../components/SponsorCalendar.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
 
 const title = 'Sponsor: Buy attention, never rank | WhyKnot';
@@ -76,62 +77,136 @@ const TIERS = [
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         ) : (
-                            <a class="btn" href={`#book-${tier.slot}`}>{tier.cta}</a>
+                            <a class="btn" href="#book" data-book-slot={tier.slot}>{tier.cta}</a>
                         )}
                     </div>
                 </article>
             ))}
         </div>
 
-        <h2 id="book" style="margin-top: var(--space-10)">Book a slot</h2>
-        <p class="card-tagline">
-            Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened).
-            Sponsorship cannot change a score, a rank, or a badge.
-            <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
-        </p>
+        <section class="sponsor-booking-card" aria-labelledby="book">
+            <form id="sponsor-form" class="sponsor-booking-grid" novalidate>
+                <div>
+                    <h2 id="book" class="sponsor-booking-heading">Book a slot</h2>
+                    <p class="sponsor-booking-sub">
+                        Listed and screened launches only. Sponsorship never affects rank.
+                        <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
+                    </p>
 
-        <form id="sponsor-form" class="card spot-card" style="margin-top: var(--space-4); display: grid; gap: var(--space-3);">
-            <div>
-                <label for="sponsor-email"><strong>Receipt email</strong></label>
-                <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
-            </div>
-            <div>
-                <label for="sponsor-url"><strong>Launch URL</strong></label>
-                <input id="sponsor-url" name="url" type="url" required placeholder="https://your-launch.whyknot.live/launches/yours" class="form-input" />
-            </div>
-            <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
-                <div>
-                    <label for="sponsor-slot-btn"><strong>Slot</strong></label>
-                    <Select
-                        id="sponsor-slot"
-                        name="slot"
-                        label="Slot"
-                        showLabel={false}
-                        value="launch-boost"
-                        options={[
-                            { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
-                            { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
-                        ]}
-                    />
+                    <div class="sponsor-form-fields">
+                        <div class="sponsor-field">
+                            <label class="sponsor-field-label" for="sponsor-email">Receipt email</label>
+                            <input
+                                id="sponsor-email"
+                                name="email"
+                                type="email"
+                                required
+                                autocomplete="email"
+                                placeholder="maker@acme.dev"
+                                class="form-input"
+                            />
+                        </div>
+
+                        <div class="sponsor-field">
+                            <label class="sponsor-field-label" for="sponsor-url">Launch URL</label>
+                            <input
+                                id="sponsor-url"
+                                name="url"
+                                type="url"
+                                required
+                                placeholder="https://whyknot.live/launches/signal-desk"
+                                class="form-input"
+                            />
+                        </div>
+
+                        <div class="sponsor-field-row">
+                            <div class="sponsor-field">
+                                <label class="sponsor-field-label" for="sponsor-title">
+                                    <span>Campaign title</span>
+                                    <span class="sponsor-field-count" id="sponsor-title-count">0/60</span>
+                                </label>
+                                <input
+                                    id="sponsor-title"
+                                    name="title"
+                                    type="text"
+                                    required
+                                    minlength="2"
+                                    maxlength="60"
+                                    placeholder="Signal Desk"
+                                    class="form-input"
+                                />
+                            </div>
+                            <div class="sponsor-field">
+                                <label class="sponsor-field-label" for="sponsor-slot-btn">Slot</label>
+                                <Select
+                                    id="sponsor-slot"
+                                    name="slot"
+                                    label="Slot"
+                                    showLabel={false}
+                                    value="launch-boost"
+                                    options={[
+                                        { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
+                                        { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
+                                    ]}
+                                />
+                            </div>
+                        </div>
+
+                        <div class="sponsor-field">
+                            <label class="sponsor-field-label" for="sponsor-tagline">
+                                <span>Campaign tagline</span>
+                                <span class="sponsor-field-count" id="sponsor-tagline-count">0/140</span>
+                            </label>
+                            <input
+                                id="sponsor-tagline"
+                                name="tagline"
+                                type="text"
+                                required
+                                minlength="10"
+                                maxlength="140"
+                                placeholder="Real-time release telemetry for small engineering teams."
+                                class="form-input"
+                            />
+                        </div>
+
+                        <SponsorCalendar id="sponsor-calendar" slot="launch-boost" />
+                    </div>
                 </div>
-                <div>
-                    <label for="sponsor-date-btn"><strong>Date</strong></label>
-                    <Select
-                        id="sponsor-date"
-                        name="date"
-                        label="Date"
-                        showLabel={false}
-                        value=""
-                        options={[{ value: '', label: 'Loading availability…' }]}
-                    />
+
+                <div class="sponsor-booking-aside">
+                    <div class="sponsor-preview-wrap">
+                        <p class="sponsor-preview-eyebrow">Live board preview</p>
+                        <aside class="sponsor-preview-card" aria-label="Live preview of sponsored placement">
+                            <div class="sponsor-preview-meta">
+                                <SponsoredTag showWhy />
+                            </div>
+                            <div class="sponsor-preview-body">
+                                <h3 class="sponsor-preview-title">
+                                    <a id="sponsor-preview-title" href="#book" target="_blank" rel="noopener noreferrer">
+                                        Signal Desk
+                                    </a>
+                                </h3>
+                                <p class="sponsor-preview-tagline" id="sponsor-preview-tagline">
+                                    Real-time release telemetry for small engineering teams.
+                                </p>
+                            </div>
+                            <p class="sponsor-preview-foot">Paid placement. Outside the ranked grid.</p>
+                        </aside>
+                    </div>
+
+                    <div class="sponsor-summary-box">
+                        <div class="sponsor-summary-row">
+                            <span class="sponsor-summary-label">Selected slot</span>
+                            <span class="sponsor-summary-value" id="sponsor-summary">Boost · Loading dates…</span>
+                        </div>
+                        <button class="btn sponsor-submit-btn" id="sponsor-submit" type="submit">
+                            Continue to Razorpay
+                        </button>
+                        <p class="sponsor-error-msg" id="sponsor-error" role="alert" hidden></p>
+                    </div>
                 </div>
-            </div>
-            <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
-            <div>
-                <button class="btn" id="sponsor-submit" type="submit">Continue to Razorpay</button>
-            </div>
-            <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
-        </form>
+            </form>
+        </section>
 
         <h2 style="margin-top: var(--space-8)">The money rules</h2>
         <AccordionItem title="Does paying improve my score or rank?" open={true} id="sponsor-money-score">
@@ -152,26 +227,30 @@ const TIERS = [
 </Layout>
 
 <script>
-    // Minimal sponsor checkout: the CheckoutButton pattern, inline:
-    // backend creates the Razorpay order, frontend only receives keyId + orderId.
-    const form = document.getElementById('sponsor-form');
-    const slotSel = document.getElementById('sponsor-slot');
-    const dateSel = document.getElementById('sponsor-date');
-    const submitBtn = document.getElementById('sponsor-submit');
-    const errEl = document.getElementById('sponsor-error');
+    import { getApiBaseUrl } from '../../lib/api-base';
 
-    function resolveApiBase() {
-        const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
-        if (fromEnv) return fromEnv;
-        if (window.location.hostname === 'localhost' || window.location.hostname.startsWith('127.')) {
-            return 'http://localhost:10000';
-        }
-        return window.location.origin;
-    }
+    type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
+    type WindowWithRazorpay = Window & { Razorpay?: RazorpayCtor };
 
-    function loadRazorpay() {
+    const SLOT_META: Record<string, { shortName: string; priceLabel: string; description: string }> = {
+        'launch-boost': {
+            shortName: 'Boost',
+            priceLabel: '₹2,500 INR',
+            description: 'Launch Boost slot',
+        },
+        newsletter: {
+            shortName: 'Newsletter',
+            priceLabel: '₹15,000 INR',
+            description: 'Newsletter slot',
+        },
+    };
+
+    const DEFAULT_TITLE = 'Signal Desk';
+    const DEFAULT_TAGLINE = 'Real-time release telemetry for small engineering teams.';
+
+    function loadRazorpay(): Promise<boolean> {
         return new Promise((resolve, reject) => {
-            if (window.Razorpay) return resolve(true);
+            if ((window as WindowWithRazorpay).Razorpay) return resolve(true);
             const s = document.createElement('script');
             s.src = 'https://checkout.razorpay.com/v1/checkout.js';
             s.onload = () => resolve(true);
@@ -180,156 +259,248 @@ const TIERS = [
         });
     }
 
-    function showError(msg) {
-        if (!errEl) return;
-        errEl.hidden = false;
-        errEl.textContent = msg;
-    }
-
-    function getSelectValue(el, fallback) {
-        const fromData = el?.getAttribute?.('data-value');
-        if (fromData != null) return fromData;
-        return el?.value ?? fallback;
-    }
-
-    function getSlotValue() {
-        return getSelectValue(slotSel, 'launch-boost');
-    }
-
-    function getDateValue() {
-        return getSelectValue(dateSel, '');
-    }
-
-    function chooseDateOption(root, value, label) {
-        root.setAttribute('data-value', value);
-        root.querySelectorAll('[data-select-option]').forEach((other) => {
-            other.setAttribute('aria-selected', String(other.getAttribute('data-value') === value));
-        });
-        const valueSlot = root.querySelector('[data-select-value]');
-        if (valueSlot) valueSlot.textContent = label;
-    }
-
-    function setDateOptions(items) {
-        if (!dateSel) return;
-        const list = dateSel.querySelector('[data-select-list]');
-        if (!list) {
-            dateSel.textContent = '';
-            for (const item of items) {
-                const opt = document.createElement('option');
-                opt.value = item.value;
-                opt.textContent = item.label;
-                opt.disabled = !!item.disabled;
-                dateSel.appendChild(opt);
-            }
-            return;
-        }
-        list.textContent = '';
-        items.forEach((item, index) => {
-            const li = document.createElement('li');
-            li.setAttribute('role', 'option');
-            li.id = `sponsor-date-opt-${item.value || 'empty'}-${index}`;
-            li.className = 'wk-select-option';
-            li.setAttribute('data-select-option', '');
-            li.setAttribute('data-value', item.value);
-            li.setAttribute('data-label', item.label);
-            li.setAttribute('aria-selected', 'false');
-            li.tabIndex = -1;
-            if (item.disabled) li.setAttribute('aria-disabled', 'true');
-            const labelSpan = document.createElement('span');
-            labelSpan.className = 'wk-select-option-label';
-            labelSpan.textContent = item.label;
-            li.appendChild(labelSpan);
-            list.appendChild(li);
-        });
-        const firstAvailable = items.find((item) => !item.disabled) ?? items[0];
-        if (firstAvailable) chooseDateOption(dateSel, firstAvailable.value, firstAvailable.label);
-    }
-
-    async function refreshAvailability(slotOverride) {
+    function hostFallback(urlValue: string): string {
         try {
-            const apiBase = resolveApiBase();
-            const res = await fetch(`${apiBase}/api/sponsor/availability`);
-            if (!res.ok) throw new Error('availability_failed');
-            const data = await res.json();
-            const slot = slotOverride ?? getSlotValue();
-            if (!dateSel) return;
-            const items = (data.days ?? []).map((day) => {
-                const info = day.slots?.[slot];
-                const available = !!info?.available;
-                return { value: day.date, label: available ? day.date : `${day.date} (taken)`, disabled: !available };
-            });
-            if (items.length === 0) {
-                setDateOptions([{ value: '', label: 'No dates available', disabled: false }]);
-            } else {
-                setDateOptions(items);
-            }
+            return new URL(urlValue).hostname.replace(/^www\./, '');
         } catch {
-            setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
+            return '';
         }
     }
 
-    slotSel?.addEventListener('wk-select-change', (e) => {
-        refreshAvailability(e?.detail?.value);
-    });
-    refreshAvailability();
-
-    form?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (errEl) errEl.hidden = true;
-        const btn = submitBtn;
-        const orig = btn?.textContent ?? '';
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Starting checkout…';
-        }
+    function safePreviewHref(urlValue: string): string {
         try {
-            const email = (document.getElementById('sponsor-email')?.value ?? '').trim();
-            const url = (document.getElementById('sponsor-url')?.value ?? '').trim();
-            const slot = getSlotValue();
-            const date = getDateValue();
-            if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-                throw new Error('A valid email is needed for the receipt.');
-            }
-            if (!url) throw new Error('A launch URL is required.');
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-                throw new Error('Pick an available date first.');
-            }
-            const apiBase = resolveApiBase();
-            const res = await fetch(`${apiBase}/api/sponsor/order`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, slot, date, url })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                if (data.error === 'slot_taken') throw new Error('That date just sold. Pick another day.');
-                if (data.error === 'slot_pending') throw new Error('That date is being booked right now. Try again in a few minutes.');
-                if (data.error === 'invalid_date') throw new Error('That date is outside the 30-day window.');
-                if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
-                throw new Error(data.error ?? 'Order failed');
-            }
-            await loadRazorpay();
-            const rzp = new window.Razorpay({
-                key: data.keyId,
-                amount: data.amount,
-                currency: data.currency,
-                order_id: data.orderId,
-                name: 'WhyKnot',
-                description: slot === 'newsletter' ? 'Newsletter slot' : 'Launch Boost slot',
-                prefill: { email },
-                theme: { color: '#1a1a1a' },
-                handler: () => {
-                    window.location.href = '/payment/success?plan=sponsor';
-                },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
-            });
-            rzp.open();
-        } catch (err) {
-            showError(err instanceof Error ? err.message : 'Checkout failed');
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = orig;
-            }
+            const parsed = new URL(urlValue);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
+        } catch {
+            // fallback
         }
-    });
+        return '#book';
+    }
+
+    function initSponsorBooking() {
+        const form = document.getElementById('sponsor-form') as HTMLFormElement | null;
+        if (!form || form.dataset.sponsorWired === 'true') return;
+        form.dataset.sponsorWired = 'true';
+
+        const emailInput = document.getElementById('sponsor-email') as HTMLInputElement | null;
+        const urlInput = document.getElementById('sponsor-url') as HTMLInputElement | null;
+        const titleInput = document.getElementById('sponsor-title') as HTMLInputElement | null;
+        const taglineInput = document.getElementById('sponsor-tagline') as HTMLInputElement | null;
+        const titleCountEl = document.getElementById('sponsor-title-count');
+        const taglineCountEl = document.getElementById('sponsor-tagline-count');
+        const slotSel = document.getElementById('sponsor-slot');
+        const calendarEl = document.getElementById('sponsor-calendar');
+        const previewTitle = document.getElementById('sponsor-preview-title') as HTMLAnchorElement | null;
+        const previewTagline = document.getElementById('sponsor-preview-tagline');
+        const summaryEl = document.getElementById('sponsor-summary');
+        const submitBtn = document.getElementById('sponsor-submit') as HTMLButtonElement | null;
+        const errEl = document.getElementById('sponsor-error');
+
+        let selectedDate = calendarEl?.getAttribute('data-value') ?? '';
+        let selectedDateLabel = '';
+
+        const showError = (msg: string) => {
+            if (!errEl) return;
+            errEl.hidden = false;
+            errEl.textContent = msg;
+        };
+
+        const clearError = () => {
+            if (!errEl) return;
+            errEl.hidden = true;
+            errEl.textContent = '';
+        };
+
+        const getSlotValue = (): string => slotSel?.getAttribute('data-value') || 'launch-boost';
+
+        const getDateValue = (): string => calendarEl?.getAttribute('data-value') || selectedDate || '';
+
+        const updateSummary = () => {
+            if (!summaryEl) return;
+            const meta = SLOT_META[getSlotValue()] ?? SLOT_META['launch-boost'];
+            if (selectedDate && selectedDateLabel) {
+                summaryEl.textContent = `${meta.shortName} · ${selectedDateLabel} · ${meta.priceLabel}`;
+            } else {
+                summaryEl.textContent = `${meta.shortName} · Pick an open date · ${meta.priceLabel}`;
+            }
+        };
+
+        const updatePreview = () => {
+            const rawTitle = (titleInput?.value ?? '').trim();
+            const rawTagline = (taglineInput?.value ?? '').trim();
+            const rawUrl = (urlInput?.value ?? '').trim();
+
+            if (titleCountEl) titleCountEl.textContent = `${rawTitle.length}/60`;
+            if (taglineCountEl) taglineCountEl.textContent = `${rawTagline.length}/140`;
+
+            if (previewTitle) {
+                previewTitle.textContent = rawTitle || hostFallback(rawUrl) || DEFAULT_TITLE;
+                previewTitle.href = safePreviewHref(rawUrl);
+            }
+            if (previewTagline) {
+                previewTagline.textContent = rawTagline || DEFAULT_TAGLINE;
+            }
+        };
+
+        const selectSlotProgrammatically = (slotValue: string) => {
+            if (!slotSel) return;
+            const option = slotSel.querySelector<HTMLElement>(`[data-select-option][data-value="${slotValue}"]`);
+            if (!option) return;
+            const label = option.getAttribute('data-label') ?? option.textContent?.trim() ?? '';
+            slotSel.setAttribute('data-value', slotValue);
+            slotSel.querySelectorAll<HTMLElement>('[data-select-option]').forEach((other) => {
+                other.setAttribute('aria-selected', String(other === option));
+            });
+            const valueSlot = slotSel.querySelector('[data-select-value]');
+            if (valueSlot) valueSlot.textContent = label;
+            calendarEl?.dispatchEvent(new CustomEvent('wk-calendar-set-slot', { detail: { slot: slotValue } }));
+            updateSummary();
+        };
+
+        document.querySelectorAll<HTMLAnchorElement>('[data-book-slot]').forEach((cta) => {
+            cta.addEventListener('click', (event) => {
+                const slotValue = cta.dataset.bookSlot;
+                if (!slotValue) return;
+                event.preventDefault();
+                selectSlotProgrammatically(slotValue);
+                const bookEl = document.getElementById('book');
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                bookEl?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+                if (window.location.hash !== '#book') {
+                    window.history.replaceState(null, '', '#book');
+                }
+            });
+        });
+
+        slotSel?.addEventListener('wk-select-change', (event) => {
+            const nextSlot = (event as CustomEvent<{ value?: string }>).detail?.value || getSlotValue();
+            calendarEl?.dispatchEvent(new CustomEvent('wk-calendar-set-slot', { detail: { slot: nextSlot } }));
+            updateSummary();
+        });
+
+        calendarEl?.addEventListener('wk-calendar-change', (event) => {
+            const detail = (event as CustomEvent<{ date?: string; label?: string }>).detail;
+            selectedDate = detail?.date ?? '';
+            selectedDateLabel = detail?.label ?? '';
+            updateSummary();
+        });
+
+        titleInput?.addEventListener('input', updatePreview);
+        taglineInput?.addEventListener('input', updatePreview);
+        urlInput?.addEventListener('input', updatePreview);
+
+        updatePreview();
+        updateSummary();
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            clearError();
+
+            const orig = submitBtn?.textContent ?? 'Continue to Razorpay';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Starting checkout…';
+            }
+
+            try {
+                const email = (emailInput?.value ?? '').trim();
+                const url = (urlInput?.value ?? '').trim();
+                const title = (titleInput?.value ?? '').trim();
+                const tagline = (taglineInput?.value ?? '').trim();
+                const slot = getSlotValue();
+                const date = getDateValue();
+
+                if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+                    throw new Error('A valid email is needed for the receipt.');
+                }
+                if (!url) {
+                    throw new Error('A launch URL is required.');
+                }
+                if (title.length < 2 || title.length > 60) {
+                    throw new Error('Campaign title must be between 2 and 60 characters.');
+                }
+                if (tagline.length < 10 || tagline.length > 140) {
+                    throw new Error('Campaign tagline must be between 10 and 140 characters.');
+                }
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                    throw new Error('Pick an available date first.');
+                }
+
+                const res = await fetch(`${getApiBaseUrl()}/api/sponsor/order`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, slot, date, url, title, tagline }),
+                });
+                const data = (await res.json().catch(() => ({}))) as {
+                    error?: string;
+                    keyId?: string;
+                    amount?: number;
+                    currency?: string;
+                    orderId?: string;
+                };
+
+                if (!res.ok) {
+                    if (res.status === 409 && (data.error === 'slot_taken' || data.error === 'slot_pending')) {
+                        calendarEl?.dispatchEvent(
+                            new CustomEvent('wk-calendar-refresh', { detail: { slot, force: true } })
+                        );
+                    }
+                    if (data.error === 'slot_taken') {
+                        throw new Error('That date just sold. Calendar updated — pick another open day.');
+                    }
+                    if (data.error === 'slot_pending') {
+                        throw new Error('That date is held by another checkout. Calendar updated — pick another day.');
+                    }
+                    if (data.error === 'invalid_date') {
+                        throw new Error('That date is outside the 30-day window.');
+                    }
+                    if (data.error === 'payments_not_configured') {
+                        throw new Error('Checkout opens soon. Join the loop and we will notify you.');
+                    }
+                    throw new Error(data.error ?? 'Order failed');
+                }
+
+                await loadRazorpay();
+                const Razorpay = (window as WindowWithRazorpay).Razorpay;
+                if (!Razorpay) throw new Error('Razorpay failed to initialize.');
+
+                const meta = SLOT_META[slot] ?? SLOT_META['launch-boost'];
+                const rzp = new Razorpay({
+                    key: data.keyId,
+                    amount: data.amount,
+                    currency: data.currency,
+                    order_id: data.orderId,
+                    name: 'WhyKnot',
+                    description: meta.description,
+                    prefill: { email },
+                    theme: { color: '#1a1a1a' },
+                    handler: () => {
+                        window.location.href = '/payment/success?plan=sponsor';
+                    },
+                    modal: {
+                        ondismiss: () => {
+                            if (submitBtn) {
+                                submitBtn.disabled = false;
+                                submitBtn.textContent = orig;
+                            }
+                        },
+                    },
+                });
+                rzp.open();
+            } catch (err) {
+                showError(err instanceof Error ? err.message : 'Checkout failed');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = orig;
+                }
+            }
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSponsorBooking);
+    } else {
+        initSponsorBooking();
+    }
+    document.addEventListener('astro:page-load', initSponsorBooking);
 </script>

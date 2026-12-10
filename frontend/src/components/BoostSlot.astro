@@ -52,7 +52,7 @@ const showHeader = Boolean(heading ?? body);
     const BOOST_PATH = '/api/sponsor/boost';
 
     type SlotKind = 'impression' | 'click';
-    type BoostCampaign = { title: string; url: string };
+    type BoostCampaign = { title: string; tagline?: string; url: string };
 
     // One campaign read per page view, shared by every slot. Any failure
     // resolves to null — fail-safe means "open slot, zero beacons".
@@ -67,7 +67,10 @@ const showHeader = Boolean(heading ?? body);
                 .then((data: unknown): BoostCampaign | null => {
                     const campaign = (data as { campaign?: Partial<BoostCampaign> } | null)?.campaign;
                     if (campaign && typeof campaign.title === 'string' && typeof campaign.url === 'string') {
-                        return { title: campaign.title, url: campaign.url };
+                        const tagline = typeof campaign.tagline === 'string' ? campaign.tagline.trim() : '';
+                        return tagline
+                            ? { title: campaign.title, tagline, url: campaign.url }
+                            : { title: campaign.title, url: campaign.url };
                     }
                     return null;
                 })
@@ -135,13 +138,23 @@ const showHeader = Boolean(heading ?? body);
             // stays and ZERO beacons arm — the house "Sponsor this board" link
             // must never count toward a sponsor's impressions or clicks.
             if (!campaign) continue;
-            // Paid campaign: swap the open-slot heading/link for the sponsor's,
-            // then arm beacons. Props-rendered slots keep their given content.
+            // Paid campaign: swap the open-slot heading/link and body copy for the sponsor's,
+            // removing house placeholder text, then arm beacons. Props-rendered slots keep their given content.
             if (slot.dataset.boostRender === 'open') {
                 const link = slot.querySelector<HTMLAnchorElement>('.boost-slot-body h3 a[href]');
                 if (link) {
                     link.href = campaign.url;
                     link.textContent = campaign.title;
+                }
+                const taglineEl = slot.querySelector<HTMLElement>('.boost-slot-body .card-tagline');
+                if (taglineEl) {
+                    if (campaign.tagline) {
+                        taglineEl.textContent = campaign.tagline;
+                        taglineEl.hidden = false;
+                    } else {
+                        taglineEl.textContent = '';
+                        taglineEl.hidden = true;
+                    }
                 }
             }
             armBeacons(slot, name);

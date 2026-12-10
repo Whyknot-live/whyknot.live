@@ -99,6 +99,8 @@ export type SlotOrderDoc = {
     slot: SponsoredSlot
     date: string
     url: string
+    title?: string
+    tagline?: string
     amount: number
     currency: string
     // 'created' = checkout started, 'paid' = the slot is sold, 'conflict' =
@@ -196,9 +198,28 @@ router.get('/sponsor/availability', async (c) => {
                     { status: 'created', createdAt: { $gte: holdCutoff } }
                 ]
             })
-            .project({ slot: 1, date: 1 })
+            .project({ slot: 1, date: 1, status: 1 })
             .toArray()
-        const takenSet = new Set(orders.map((t) => `${t.slot}|${t.date}`))
+        const paidSet = new Set<string>()
+        const heldSet = new Set<string>()
+        for (const order of orders) {
+            const key = `${order.slot}|${order.date}`
+            if (order.status === 'paid') {
+                paidSet.add(key)
+            } else {
+                heldSet.add(key)
+            }
+        }
+        const slotState = (slot: SponsoredSlot, date: string) => {
+            const key = `${slot}|${date}`
+            if (paidSet.has(key)) {
+                return { available: false, status: 'taken' as const, capacity: SLOT_CAPACITY_PER_DAY }
+            }
+            if (heldSet.has(key)) {
+                return { available: false, status: 'held' as const, capacity: SLOT_CAPACITY_PER_DAY }
+            }
+            return { available: true, status: 'available' as const, capacity: SLOT_CAPACITY_PER_DAY }
+        }
         return c.json({
             currency: SLOT_CURRENCY,
             capacityPerDay: SLOT_CAPACITY_PER_DAY,
@@ -207,8 +228,8 @@ router.get('/sponsor/availability', async (c) => {
             days: dates.map((date) => ({
                 date,
                 slots: {
-                    'launch-boost': { available: !takenSet.has(`launch-boost|${date}`), capacity: SLOT_CAPACITY_PER_DAY },
-                    newsletter: { available: !takenSet.has(`newsletter|${date}`), capacity: SLOT_CAPACITY_PER_DAY }
+                    'launch-boost': slotState('launch-boost', date),
+                    newsletter: slotState('newsletter', date)
                 }
             }))
         })
@@ -235,11 +256,11 @@ const boostQuerySchema = z.object({
 
 export type BoostCampaignRead = {
     slot: 'launch-boost'
-    campaign: { title: string; url: string } | null
+    campaign: { title: string; tagline?: string; url: string } | null
 }
 
-// The order form collects only email/slot/date/url, so the destination host is
-// the honest campaign title (no invented copy). Leading "www." dropped.
+// Fallback for legacy paid orders created before title/tagline were collected.
+// Leading "www." dropped.
 export function campaignTitleFromUrl(url: string): string {
     try {
         return new URL(url).hostname.replace(/^www\./, '')
@@ -258,7 +279,12 @@ export async function getActiveBoostCampaign(
     if (!doc || typeof doc.url !== 'string' || !doc.url) {
         return { slot: 'launch-boost', campaign: null }
     }
-    return { slot: 'launch-boost', campaign: { title: campaignTitleFromUrl(doc.url), url: doc.url } }
+    const title = typeof doc.title === 'string' && doc.title.trim() ? doc.title.trim() : campaignTitleFromUrl(doc.url)
+    const tagline = typeof doc.tagline === 'string' && doc.tagline.trim() ? doc.tagline.trim() : undefined
+    return {
+        slot: 'launch-boost',
+        campaign: tagline ? { title, tagline, url: doc.url } : { title, url: doc.url }
+    }
 }
 
 router.get('/sponsor/boost', async (c) => {
@@ -281,12 +307,20 @@ router.get('/sponsor/boost', async (c) => {
     }
 })
 
-const orderSchema = z.object({
+export const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.string().url().max(2048),
+    title: z.string().trim().min(2).max(60),
+    tagline: z.string().trim().min(10).max(140)
 })
+export type SponsorOrderInput = z.infer<typeof orderSchema>
+
+export function parseSponsorOrder(body: unknown): SponsorOrderInput | null {
+    const parsed = orderSchema.safeParse(body)
+    return parsed.success ? parsed.data : null
+}
 
 router.post('/sponsor/order', async (c) => {
     if (!isPaymentsConfigured()) {
@@ -347,6 +381,8 @@ router.post('/sponsor/order', async (c) => {
             slot: parsed.data.slot,
             date: parsed.data.date,
             url: parsed.data.url,
+            title: parsed.data.title,
+            tagline: parsed.data.tagline,
             amount: order.amount,
             currency: order.currency,
             status: 'created',

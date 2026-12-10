@@ -5,21 +5,60 @@ import { getDb } from './mongo'
 
 export type Tier = 'verified' | 'pro' | 'team'
 
-export async function grantEntitlement(input: {
-    email: string
-    tier: Tier
-    razorpayPaymentId?: string
-    razorpayOrderId?: string
-    razorpaySubscriptionId?: string
-}) {
-    const db = getDb()
+export const TIER_PRECEDENCE: Record<Tier, number> = {
+    verified: 1,
+    pro: 2,
+    team: 3
+}
+
+export interface EntitlementStore {
+    findOne(filter: Record<string, unknown>): Promise<{ tier?: string; status?: string } | null>
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options?: { upsert?: boolean }
+    ): Promise<unknown>
+}
+
+export function resolveEffectiveTier(
+    existing: { tier?: string; status?: string } | null | undefined,
+    incoming: Tier
+): Tier {
+    if (
+        existing &&
+        existing.status === 'active' &&
+        (existing.tier === 'verified' || existing.tier === 'pro' || existing.tier === 'team')
+    ) {
+        if (TIER_PRECEDENCE[existing.tier] > TIER_PRECEDENCE[incoming]) {
+            return existing.tier
+        }
+    }
+    return incoming
+}
+
+export async function grantEntitlementWithStore(
+    store: EntitlementStore,
+    input: {
+        email: string
+        tier: Tier
+        razorpayPaymentId?: string
+        razorpayOrderId?: string
+        razorpaySubscriptionId?: string
+    }
+): Promise<{ tier: Tier; downgradedPrevented: boolean }> {
+    const email = input.email.toLowerCase()
+    const existing = await store.findOne({ email })
+    const effectiveTier = resolveEffectiveTier(existing, input.tier)
+    if (effectiveTier !== input.tier) {
+        return { tier: effectiveTier, downgradedPrevented: true }
+    }
     const now = new Date()
-    await db.collection('entitlements').updateOne(
-        { email: input.email.toLowerCase() },
+    await store.updateOne(
+        { email },
         {
             $set: {
-                email: input.email.toLowerCase(),
-                tier: input.tier,
+                email,
+                tier: effectiveTier,
                 status: 'active',
                 razorpayPaymentId: input.razorpayPaymentId ?? null,
                 razorpayOrderId: input.razorpayOrderId ?? null,
@@ -30,6 +69,18 @@ export async function grantEntitlement(input: {
         },
         { upsert: true }
     )
+    return { tier: effectiveTier, downgradedPrevented: false }
+}
+
+export async function grantEntitlement(input: {
+    email: string
+    tier: Tier
+    razorpayPaymentId?: string
+    razorpayOrderId?: string
+    razorpaySubscriptionId?: string
+}) {
+    const db = getDb()
+    return grantEntitlementWithStore(db.collection('entitlements'), input)
 }
 
 export async function getEntitlement(email: string) {
