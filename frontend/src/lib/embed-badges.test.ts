@@ -6,6 +6,8 @@ import {
     buildScoreBadgeHtml,
     buildVerifiedBadgeHtml,
     embedProfileUrl,
+    resolveBadgeSelection,
+    type BadgeCatalog,
 } from './embed-badges'
 
 describe('embedProfileUrl', () => {
@@ -75,5 +77,70 @@ describe('rank badge snippet', () => {
         const html = buildRankBadgeHtml({ slug: 'nova-pad', name: 'Nova Pad', rank: 4 })
         assert.ok(html.includes('#4'))
         assert.ok(html.includes(embedProfileUrl('launches', 'nova-pad').replace(/&/g, '&amp;')))
+    })
+})
+
+describe('resolveBadgeSelection', () => {
+    const catalog: BadgeCatalog = {
+        sites: [
+            { slug: 'arcade-atlas', name: 'Arcade Atlas', score: 96, verified: false },
+            { slug: 'verified-studio', name: 'Verified Studio', score: 92, verified: true },
+        ],
+        launches: [
+            { slug: 'nova-pad', name: 'Nova Pad', rank: 1, badge: "Editor's Pick" },
+            { slug: 'plain-launch', name: 'Plain Launch', rank: 5 },
+        ],
+    }
+
+    it('resolves a matching site slug and emits valid slug snippets without undefined', () => {
+        const state = resolveBadgeSelection(catalog, '?slug=arcade-atlas')
+        assert.strictEqual(state.usingExample, false)
+        assert.strictEqual(state.contextName, 'Arcade Atlas')
+        assert.strictEqual(state.missingSiteSlug, undefined)
+        assert.deepStrictEqual(state.cards.map((c) => c.id), ['score'])
+        const snippet = state.cards[0].snippets['auto-md']
+        assert.ok(snippet.includes('wk-embed-score-arcade-atlas'))
+        assert.ok(snippet.includes('/sites/arcade-atlas?'))
+        assert.ok(!snippet.includes('undefined'))
+    })
+
+    it('includes the verified badge card for verified sites', () => {
+        const state = resolveBadgeSelection(catalog, '?slug=verified-studio')
+        assert.strictEqual(state.usingExample, false)
+        assert.deepStrictEqual(state.cards.map((c) => c.id), ['score', 'verified'])
+        assert.ok(state.cards[1].snippets['auto-md'].includes('wk-embed-verified-verified-studio'))
+    })
+
+    it('resolves a matching launch slug with and without Editor\'s Pick', () => {
+        const pick = resolveBadgeSelection(catalog, '?launch=nova-pad')
+        assert.strictEqual(pick.usingExample, false)
+        assert.strictEqual(pick.contextName, 'Nova Pad')
+        assert.deepStrictEqual(pick.cards.map((c) => c.id), ['editors-pick', 'rank'])
+        assert.ok(pick.cards[0].snippets['auto-md'].includes('/launches/nova-pad?'))
+        assert.ok(pick.cards[1].snippets['auto-md'].includes('#1'))
+
+        const plain = resolveBadgeSelection(catalog, '?launch=plain-launch')
+        assert.strictEqual(plain.usingExample, false)
+        assert.deepStrictEqual(plain.cards.map((c) => c.id), ['rank'])
+    })
+
+    it('flags missing slugs and falls back to the example gallery with valid slugs', () => {
+        const state = resolveBadgeSelection(catalog, '?slug=does-not-exist&launch=missing-launch')
+        assert.strictEqual(state.usingExample, true)
+        assert.strictEqual(state.missingSiteSlug, 'does-not-exist')
+        assert.strictEqual(state.missingLaunchSlug, 'missing-launch')
+        assert.deepStrictEqual(state.cards.map((c) => c.id), ['score', 'editors-pick', 'rank'])
+        for (const card of state.cards) {
+            assert.ok(!card.snippets['auto-md'].includes('undefined'))
+        }
+    })
+
+    it('falls back cleanly to example cards when no query params are provided', () => {
+        const state = resolveBadgeSelection(catalog, '')
+        assert.strictEqual(state.usingExample, true)
+        assert.strictEqual(state.missingSiteSlug, undefined)
+        assert.strictEqual(state.missingLaunchSlug, undefined)
+        assert.ok(state.cards.length >= 2)
+        assert.ok(state.cards[0].snippets['auto-md'].includes('arcade-atlas'))
     })
 })

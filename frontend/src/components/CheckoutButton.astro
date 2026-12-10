@@ -254,7 +254,13 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                                 })
                             });
                             if (v.ok) window.location.href = '/payment/success?plan=verified';
-                            else window.location.href = '/payment/failure?reason=verify';
+                            else {
+                                const failureParams = new URLSearchParams({ reason: 'verify' });
+                                if (resp.razorpay_payment_id) {
+                                    failureParams.set('payment_id', resp.razorpay_payment_id);
+                                }
+                                window.location.href = `/payment/failure?${failureParams.toString()}`;
+                            }
                         },
                         modal: {
                             ondismiss: () => {
