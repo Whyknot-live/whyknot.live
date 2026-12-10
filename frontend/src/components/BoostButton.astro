@@ -6,10 +6,21 @@
 export interface Props {
     boosts: number;
     slug: string;
+    name?: string;
     boosted?: boolean;
+    interactive?: boolean;
 }
 
-const { boosts, slug, boosted = false } = Astro.props;
+function humanizeSlug(slug: string): string {
+    return slug
+        .split(/[-_]+/)
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+}
+
+const { boosts, slug, name, boosted = false, interactive = false } = Astro.props;
+const displayName = name?.trim() || humanizeSlug(slug);
 ---
 
 <button
@@ -17,15 +28,64 @@ const { boosts, slug, boosted = false } = Astro.props;
     class="boost-button"
     data-boost
     data-launch={slug}
+    data-launch-name={displayName}
     data-boosted={String(boosted)}
-    aria-pressed={boosted ? 'true' : 'false'}
-    aria-label={`Boost ${slug}: sign in to boost`}
-    title="Sign in to boost this launch"
+    data-interactive={String(interactive)}
+    aria-pressed={interactive ? (boosted ? 'true' : 'false') : undefined}
+    aria-disabled={interactive ? undefined : 'true'}
+    title={interactive ? undefined : `Sign in to boost ${displayName}`}
 >
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
         <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
         <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
     </svg>
     <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
-    <span>Boost</span>
+    <span>Boost</span><span class="sr-only"> for {displayName}</span>
 </button>
+
+<script>
+    function getBoostStatusRegion(): HTMLElement {
+        let region = document.getElementById('boost-status-region');
+        if (!region) {
+            region = document.createElement('div');
+            region.id = 'boost-status-region';
+            region.className = 'sr-only';
+            region.setAttribute('role', 'status');
+            region.setAttribute('aria-live', 'polite');
+            region.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(region);
+        }
+        return region;
+    }
+
+    function initBoostButtons() {
+        document.querySelectorAll('[data-boost]:not([data-boost-wired])').forEach((el) => {
+            el.setAttribute('data-boost-wired', 'true');
+            const btn = el as HTMLButtonElement;
+            if (btn.dataset.interactive === 'true') return;
+
+            btn.addEventListener('click', (event) => {
+                if (btn.getAttribute('aria-disabled') !== 'true') return;
+                event.preventDefault();
+                const launchName = btn.dataset.launchName || 'this launch';
+                const message = `Sign in to boost ${launchName}`;
+                const region = getBoostStatusRegion();
+                if (region.textContent === message) {
+                    region.textContent = '';
+                    requestAnimationFrame(() => {
+                        region.textContent = message;
+                    });
+                } else {
+                    region.textContent = message;
+                }
+            });
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBoostButtons);
+    } else {
+        initBoostButtons();
+    }
+    document.addEventListener('astro:page-load', initBoostButtons);
+</script>
