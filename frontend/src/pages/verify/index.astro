@@ -14,7 +14,7 @@ const description = 'Prove you control a domain with DNS, file upload, or meta t
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Verify' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Trust"
             title="Verify domain ownership"
             description="Three methods, one meaning: the profile owner controls the domain. Verification never implies revenue, quality, or endorsement."
@@ -68,9 +68,9 @@ const description = 'Prove you control a domain with DNS, file upload, or meta t
         <h2 style="margin-top: var(--space-8)">States you'll see</h2>
         <div class="cluster">
             <VerifyBadge state="pending" />
-            <VerifyBadge state="verified" date="2026-09-01" />
-            <VerifyBadge state="stale" date="2026-04-12" />
-            <VerifyBadge state="expired" date="2026-06-01" />
+            <VerifyBadge state="verified" />
+            <VerifyBadge state="stale" />
+            <VerifyBadge state="expired" />
             <VerifyBadge state="failed" />
             <VerifyBadge state="unverified" />
         </div>

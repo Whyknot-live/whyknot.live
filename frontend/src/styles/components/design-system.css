@@ -140,8 +140,8 @@
   margin-top: 0;
 }
 
-.section-description {
-  font-size: 1.1rem;
+.design-system-page .section-description {
+  font-size: var(--text-lead);
   line-height: 1.6;
   color: var(--color-text-muted);
   margin: 0 0 3rem 0;
@@ -557,7 +557,7 @@
 .text-on-secondary { color: var(--color-on-secondary); }
 .text-on-tertiary { color: var(--color-on-tertiary); }
 .text-on-surface { color: var(--color-on-surface); }
-.text-white { color: #fff; }
+.text-white { color: var(--color-text-inverse); }
 .circle { border-radius: 999rem; }
 .rounded { border-radius: var(--radius-md); }
 
@@ -571,7 +571,6 @@
 }
 .tab {
   background: transparent;
-  border: 0;
   padding: .75rem 1rem;
   color: var(--color-text-muted);
   font-weight: 600;

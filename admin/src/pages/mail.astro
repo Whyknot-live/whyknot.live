@@ -1,0 +1,648 @@
+---
+/* Admin mail panel: inbound mail filed by the Cloudflare relay, plus replies sent from here.
+   Endpoints (backend/src/routes/mail.ts):
+     GET  /api/mail?page&limit&q   -> { ok, messages, page, limit, total, totalPages }
+     GET  /api/mail/:id            -> { ok, message }
+     POST /api/mail/send           -> { ok, messageId, recorded }
+   All three sit behind verifyAdminToken; window.adminAPI adds the admin cookie.
+   Hand-built controls only, no native select or date chrome, no icon library. */
+import AdminLayout from '../layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="Mail" description="WhyKnot mail panel">
+  <style is:global>
+    @import "../styles/mail.css";
+  </style>
+  <div class="admin-container">
+    <div class="mail-page">
+      <button id="logoutBtn" class="logout-btn">Logout</button>
+
+      <div class="mail-head">
+        <h1>Mail</h1>
+        <p>Every message the relay files, and replies sent from this page.</p>
+      </div>
+
+      <div id="notice" class="mail-notice" role="status" aria-live="polite" hidden></div>
+
+      <div class="mail-toolbar">
+        <form id="searchForm" class="mail-search" role="search">
+          <label class="sr-only" for="searchInput">Search mail</label>
+          <input
+            id="searchInput"
+            type="text"
+            name="q"
+            placeholder="Search sender, subject or text"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="120"
+          />
+          <button type="submit" class="mail-btn">Search</button>
+        </form>
+        <span id="resultCount" class="mail-count" aria-live="polite"></span>
+      </div>
+
+      <div class="mail-layout">
+        <!-- list -->
+        <section class="mail-panel" aria-label="Mail list">
+          <div id="loadingState" class="mail-state">Loading mail…</div>
+
+          <div id="errorState" class="mail-state" role="alert" hidden>
+            <h2>Could not load mail</h2>
+            <p id="errorDetail">The mailbox failed to load.</p>
+            <button id="retryBtn" class="mail-btn" type="button">Retry</button>
+          </div>
+
+          <div id="emptyState" class="mail-state" hidden>
+            <h2 id="emptyTitle">No mail yet</h2>
+            <p id="emptyText">When a message arrives at one of the contact addresses, it lands here.</p>
+          </div>
+
+          <ul id="rows" class="mail-rows" hidden></ul>
+
+          <div id="pager" class="mail-pager" hidden>
+            <button id="prevBtn" class="mail-btn" type="button" disabled>Previous</button>
+            <span id="pageInfo" class="mail-page-info"></span>
+            <button id="nextBtn" class="mail-btn" type="button" disabled>Next</button>
+          </div>
+        </section>
+
+        <!-- reader -->
+        <section class="mail-panel" aria-label="Message">
+          <div id="readerEmpty" class="mail-state">
+            <h2>Nothing selected</h2>
+            <p>Choose a message from the list to read it, or reply to it.</p>
+          </div>
+
+          <div id="reader" class="mail-reader" hidden>
+            <h2 id="readerSubject" class="mail-subject"></h2>
+
+            <dl class="mail-meta">
+              <dt>From</dt>
+              <dd id="metaFrom"></dd>
+              <dt>To</dt>
+              <dd id="metaTo"></dd>
+              <dt>Received</dt>
+              <dd id="metaReceived"></dd>
+            </dl>
+
+            <p id="spamNote" class="mail-spam-note" hidden></p>
+
+            <div class="mail-body">
+              <pre id="readerText" class="mail-text"></pre>
+              <p id="noText" class="mail-none" hidden>This message has no plain-text part. The HTML version is not rendered here.</p>
+            </div>
+
+            <div id="attachmentsSection" class="mail-section" hidden>
+              <h3>Attachments</h3>
+              <ul id="attachmentList" class="mail-attachments"></ul>
+            </div>
+
+            <div id="headersSection" class="mail-section">
+              <button
+                id="headersToggle"
+                class="mail-btn mail-header-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="headersList"
+              >
+                Message headers
+              </button>
+              <dl id="headersList" class="mail-header-list" hidden></dl>
+            </div>
+
+            <form id="replyForm" class="mail-reply" hidden>
+              <h3 class="mail-none">Reply</h3>
+
+              <div class="mail-field">
+                <label for="replyRecipient">To</label>
+                <input id="replyRecipient" name="to" type="email" autocomplete="off" required />
+              </div>
+
+              <div class="mail-field">
+                <label for="replySubject">Subject</label>
+                <input id="replySubject" name="subject" type="text" maxlength="200" required />
+              </div>
+
+              <div class="mail-field">
+                <label for="replyBody">Message</label>
+                <textarea id="replyBody" name="text" rows="7" maxlength="20000" required></textarea>
+              </div>
+
+              <div class="mail-field">
+                <label for="replyTo">Your reply-to address (optional)</label>
+                <input id="replyTo" name="replyTo" type="email" autocomplete="email" placeholder="hello@whyknot.live" />
+              </div>
+
+              <div class="mail-reply-actions">
+                <button id="sendBtn" class="mail-btn" type="submit" data-primary="true">Send reply</button>
+                <span id="replyStatus" class="mail-reply-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    type MailAddress = { name: string; email: string };
+
+    type MailListRow = {
+      id: string;
+      messageId: string;
+      from: MailAddress;
+      to: MailAddress[];
+      subject: string;
+      snippet: string;
+      receivedAt: string;
+      spam: { flagged: boolean };
+      attachmentCount: number;
+      direction: 'in' | 'out';
+    };
+
+    type MailAttachmentRef = { filename: string; mimeType: string; size: number };
+
+    type MailMessage = {
+      id: string;
+      messageId: string;
+      from: MailAddress;
+      to: MailAddress[];
+      cc: MailAddress[];
+      subject: string;
+      text: string;
+      truncated: boolean;
+      headers: Record<string, unknown>;
+      attachments: MailAttachmentRef[];
+      spam: { flagged: boolean; score: number; reasons: string[] };
+      receivedAt: string;
+      direction: 'in' | 'out';
+    };
+
+    const LIMIT = 25;
+
+    let page = 1;
+    let totalPages = 1;
+    let query = '';
+    let selectedId: string | null = null;
+
+    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
+    const notice = document.getElementById('notice') as HTMLDivElement;
+    const searchForm = document.getElementById('searchForm') as HTMLFormElement;
+    const searchInput = document.getElementById('searchInput') as HTMLInputElement;
+    const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
+
+    const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
+    const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+    const emptyTitle = document.getElementById('emptyTitle') as HTMLHeadingElement;
+    const emptyText = document.getElementById('emptyText') as HTMLParagraphElement;
+
+    const rowsEl = document.getElementById('rows') as HTMLUListElement;
+    const pager = document.getElementById('pager') as HTMLDivElement;
+    const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
+    const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
+    const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
+
+    const readerEmpty = document.getElementById('readerEmpty') as HTMLDivElement;
+    const reader = document.getElementById('reader') as HTMLDivElement;
+    const readerSubject = document.getElementById('readerSubject') as HTMLHeadingElement;
+    const metaFrom = document.getElementById('metaFrom') as HTMLElement;
+    const metaTo = document.getElementById('metaTo') as HTMLElement;
+    const metaReceived = document.getElementById('metaReceived') as HTMLElement;
+    const spamNote = document.getElementById('spamNote') as HTMLParagraphElement;
+    const readerText = document.getElementById('readerText') as HTMLPreElement;
+    const noText = document.getElementById('noText') as HTMLParagraphElement;
+
+    const attachmentsSection = document.getElementById('attachmentsSection') as HTMLDivElement;
+    const attachmentList = document.getElementById('attachmentList') as HTMLUListElement;
+    const headersSection = document.getElementById('headersSection') as HTMLDivElement;
+    const headersToggle = document.getElementById('headersToggle') as HTMLButtonElement;
+    const headersList = document.getElementById('headersList') as HTMLDListElement;
+
+    const replyForm = document.getElementById('replyForm') as HTMLFormElement;
+    const replyRecipient = document.getElementById('replyRecipient') as HTMLInputElement;
+    const replySubject = document.getElementById('replySubject') as HTMLInputElement;
+    const replyBody = document.getElementById('replyBody') as HTMLTextAreaElement;
+    const replyStatus = document.getElementById('replyStatus') as HTMLSpanElement;
+    const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement;
+
+    logoutBtn.addEventListener('click', () => {
+      void window.adminAPI.logout();
+    });
+
+    function showNotice(message: string, kind: 'success' | 'error') {
+      notice.textContent = message;
+      notice.dataset.kind = kind;
+      notice.hidden = false;
+    }
+
+    function clearNotice() {
+      notice.hidden = true;
+      notice.textContent = '';
+      delete notice.dataset.kind;
+    }
+
+    function displayAddress(address: MailAddress | undefined): string {
+      if (!address) return '-';
+      const name = (address.name || '').trim();
+      if (name && address.email) return `${name} <${address.email}>`;
+      return address.email || name || '-';
+    }
+
+    function formatTime(value: string): string {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '-';
+      return date.toLocaleString('en-GB', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function formatSize(bytes: number): string {
+      if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function setVisible(element: HTMLElement, visible: boolean) {
+      element.hidden = !visible;
+    }
+
+    function renderRow(row: MailListRow): HTMLLIElement {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mail-row';
+      button.dataset.id = row.id;
+      if (row.id === selectedId) button.setAttribute('aria-current', 'true');
+
+      const top = document.createElement('div');
+      top.className = 'mail-row-top';
+
+      const from = document.createElement('span');
+      from.className = 'mail-row-from';
+      const sender = row.direction === 'out'
+        ? displayAddress(row.to[0])
+        : displayAddress(row.from);
+      from.textContent = row.direction === 'out' ? `To ${sender}` : sender;
+      from.title = sender;
+
+      const time = document.createElement('time');
+      time.className = 'mail-row-time';
+      time.dateTime = row.receivedAt;
+      time.textContent = formatTime(row.receivedAt);
+
+      top.append(from, time);
+
+      const subject = document.createElement('span');
+      subject.className = 'mail-row-subject';
+      subject.textContent = row.subject || '(no subject)';
+      subject.title = row.subject || '(no subject)';
+
+      const snippet = document.createElement('span');
+      snippet.className = 'mail-row-snippet';
+      snippet.textContent = row.snippet || '';
+
+      const flags = document.createElement('div');
+      flags.className = 'mail-row-flags';
+      if (row.spam.flagged) flags.appendChild(flag('Spam', 'spam'));
+      if (row.direction === 'out') flags.appendChild(flag('Sent', 'out'));
+      if (row.attachmentCount > 0) {
+        const count = document.createElement('span');
+        count.className = 'mail-attach-count';
+        count.textContent = `${row.attachmentCount} attached`;
+        flags.appendChild(count);
+      }
+
+      button.append(top, subject, snippet);
+      if (flags.childElementCount > 0) button.appendChild(flags);
+      button.addEventListener('click', () => {
+        void openMessage(row.id);
+      });
+
+      item.appendChild(button);
+      return item;
+    }
+
+    function flag(label: string, tone: string): HTMLSpanElement {
+      const badge = document.createElement('span');
+      badge.className = 'mail-flag';
+      badge.dataset.tone = tone;
+      badge.textContent = label;
+      return badge;
+    }
+
+    function renderHeaderRow(term: string, value: string) {
+      const dt = document.createElement('dt');
+      dt.textContent = term;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      headersList.append(dt, dd);
+    }
+
+    function renderMessage(message: MailMessage) {
+      readerEmpty.hidden = true;
+      reader.hidden = false;
+
+      readerSubject.textContent = message.subject || '(no subject)';
+      metaFrom.textContent = displayAddress(message.from);
+      metaTo.textContent = message.to.length
+        ? message.to.map(displayAddress).join(', ')
+        : '-';
+      metaReceived.textContent = formatTime(message.receivedAt);
+
+      if (message.spam.flagged) {
+        const reasons = message.spam.reasons.slice(0, 3).join('; ');
+        spamNote.textContent = reasons
+          ? `Flagged as spam (score ${message.spam.score}): ${reasons}`
+          : `Flagged as spam (score ${message.spam.score}).`;
+        spamNote.hidden = false;
+      } else {
+        spamNote.hidden = true;
+        spamNote.textContent = '';
+      }
+
+      const body = message.text || '';
+      const hasText = body.trim().length > 0;
+      readerText.textContent = body;
+      readerText.hidden = !hasText;
+
+      // No text part, or a body the store cut: say which, never show an empty reader.
+      if (message.truncated) {
+        noText.textContent = 'This message was longer than the store keeps and was truncated.';
+        setVisible(noText, true);
+      } else if (!hasText) {
+        noText.textContent = 'This message has no plain-text part. The HTML version is not rendered here.';
+        setVisible(noText, true);
+      } else {
+        setVisible(noText, false);
+      }
+
+      headersList.replaceChildren();
+      const entries = Object.entries(message.headers || {});
+      for (const [term, raw] of entries) {
+        const value = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '');
+        if (value) renderHeaderRow(term, value);
+      }
+      headersToggle.setAttribute('aria-expanded', 'false');
+      headersList.hidden = true;
+      setVisible(headersSection, entries.length > 0);
+
+      attachmentList.replaceChildren();
+      message.attachments.forEach((attachment) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = attachment.filename || 'unnamed';
+        const meta = document.createElement('span');
+        meta.textContent = `${attachment.mimeType || 'unknown type'} · ${formatSize(attachment.size)}`;
+        li.append(name, meta);
+        attachmentList.appendChild(li);
+      });
+      setVisible(attachmentsSection, message.attachments.length > 0);
+
+      // Reply prefills: the reader's address, and a Re: subject unless one is already there.
+      replyRecipient.value = message.from.email || '';
+      const subject = message.subject || '';
+      replySubject.value = /^re:/i.test(subject) ? subject : `Re: ${subject}`;
+      replyBody.value = '';
+      replyStatus.textContent = '';
+      delete replyStatus.dataset.kind;
+      replyForm.hidden = message.direction === 'out';
+    }
+
+    function clearReader() {
+      reader.hidden = true;
+      readerEmpty.hidden = false;
+    }
+
+    async function openMessage(id: string) {
+      selectedId = id;
+      for (const button of Array.from(rowsEl.querySelectorAll<HTMLButtonElement>('.mail-row'))) {
+        if (button.dataset.id === id) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      }
+
+      try {
+        const response = await window.adminAPI.fetch(`/mail/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(`status ${response.status}`);
+        const data = await response.json();
+        if (!data.ok) throw new Error(data.error || 'read_failed');
+        renderMessage(data.message as MailMessage);
+      } catch {
+        showNotice('That message could not be opened. Try again.', 'error');
+      }
+    }
+
+    async function loadList() {
+      setVisible(loadingState, true);
+      setVisible(errorState, false);
+      setVisible(emptyState, false);
+      setVisible(rowsEl, false);
+      setVisible(pager, false);
+
+      const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (query) params.set('q', query);
+
+      try {
+        const response = await window.adminAPI.fetch(`/mail?${params.toString()}`);
+        if (!response.ok) throw new Error(`status ${response.status}`);
+        const data = await response.json();
+        if (!data.ok) throw new Error(data.error || 'list_failed');
+
+        const messages = (data.messages ?? []) as MailListRow[];
+        totalPages = Math.max(1, Number(data.totalPages ?? 1));
+
+        rowsEl.replaceChildren();
+        messages.forEach((row) => rowsEl.appendChild(renderRow(row)));
+
+        const total = Number(data.total ?? messages.length);
+        const start = total === 0 ? 0 : (page - 1) * LIMIT + 1;
+        const end = total === 0 ? 0 : start + messages.length - 1;
+        resultCount.textContent = total === 0
+          ? '0 messages'
+          : `${start}–${end} of ${total}`;
+
+        pageInfo.textContent = `Page ${page} of ${totalPages}`;
+        prevBtn.disabled = page <= 1;
+        nextBtn.disabled = page >= totalPages;
+
+        setVisible(loadingState, false);
+        const hasRows = messages.length > 0;
+        setVisible(rowsEl, hasRows);
+        setVisible(pager, hasRows && totalPages > 1);
+
+        if (!hasRows) {
+          if (query) {
+            emptyTitle.textContent = 'No matching mail';
+            emptyText.textContent = `Nothing matched “${query}”. Try a shorter word or the sender's address.`;
+          } else {
+            emptyTitle.textContent = 'No mail yet';
+            emptyText.textContent = 'When a message arrives at one of the contact addresses, it lands here.';
+          }
+          setVisible(emptyState, true);
+          clearReader();
+          return;
+        }
+
+        const stillPresent = selectedId && messages.some((row) => row.id === selectedId);
+        if (stillPresent && selectedId) {
+          await openMessage(selectedId);
+        } else {
+          await openMessage(messages[0].id);
+        }
+      } catch (error) {
+        setVisible(loadingState, false);
+        setVisible(rowsEl, false);
+        setVisible(pager, false);
+        errorDetail.textContent = error instanceof Error
+          ? `The mailbox failed to load (${error.message}).`
+          : 'The mailbox failed to load.';
+        setVisible(errorState, true);
+      }
+    }
+
+    searchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearNotice();
+      query = searchInput.value.trim();
+      page = 1;
+      selectedId = null;
+      void loadList();
+    });
+
+    // Clearing the box restores the full mailbox without a second click.
+    searchInput.addEventListener('input', () => {
+      if (searchInput.value.trim() === '' && query !== '') {
+        query = '';
+        page = 1;
+        selectedId = null;
+        void loadList();
+      }
+    });
+
+    retryBtn.addEventListener('click', () => {
+      void loadList();
+    });
+
+    prevBtn.addEventListener('click', () => {
+      if (page <= 1) return;
+      page -= 1;
+      void loadList();
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (page >= totalPages) return;
+      page += 1;
+      void loadList();
+    });
+
+    headersToggle.addEventListener('click', () => {
+      const open = headersToggle.getAttribute('aria-expanded') === 'true';
+      headersToggle.setAttribute('aria-expanded', String(!open));
+      headersList.hidden = open;
+    });
+
+    replyForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+
+      const body = {
+        to: replyRecipient.value.trim(),
+        subject: replySubject.value.trim(),
+        text: replyBody.value.trim(),
+      } as { to: string; subject: string; text: string; replyTo?: string };
+
+      const replyTo = (document.getElementById('replyTo') as HTMLInputElement).value.trim();
+      if (replyTo) body.replyTo = replyTo;
+
+      if (!body.to || !body.subject || !body.text) {
+        replyStatus.textContent = 'A recipient, a subject and a message are needed.';
+        replyStatus.dataset.kind = 'error';
+        return;
+      }
+
+      sendBtn.disabled = true;
+      replyStatus.textContent = 'Sending…';
+      delete replyStatus.dataset.kind;
+
+      try {
+        const response = await window.adminAPI.fetch('/mail/send', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || !data.ok) {
+          const detail = typeof data.detail === 'string' && data.detail
+            ? data.detail
+            : replyFailure(data.error, response.status);
+          replyStatus.textContent = detail;
+          replyStatus.dataset.kind = 'error';
+          return;
+        }
+
+        replyStatus.textContent = data.recorded === false
+          ? 'Sent through Brevo. It could not be filed in the list, so it may not appear below.'
+          : 'Sent. The reply is filed in the list.';
+        replyStatus.dataset.kind = 'success';
+        replyBody.value = '';
+        showNotice('Reply sent.', 'success');
+        await loadList();
+      } catch {
+        replyStatus.textContent = 'The send request did not reach the server. Try again.';
+        replyStatus.dataset.kind = 'error';
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    function replyFailure(code: unknown, status: number): string {
+      switch (code) {
+        case 'mail_not_configured':
+          return 'Sending is not configured yet: the Brevo key or sender address is missing on the server.';
+        case 'invalid_recipient':
+          return 'That recipient address is not valid.';
+        case 'invalid_reply_to':
+          return 'That reply-to address is not valid.';
+        case 'missing_subject':
+          return 'A subject is needed.';
+        case 'subject_too_long':
+          return 'The subject is too long.';
+        case 'missing_body':
+          return 'A message is needed.';
+        case 'body_too_long':
+          return 'The message is too long.';
+        case 'brevo_credits_exhausted':
+          return 'Brevo has no sending credits left today.';
+        case 'brevo_auth_failed':
+          return 'Brevo refused the key, or the sender address is not verified there.';
+        case 'brevo_rate_limited':
+          return 'Brevo is rate limiting sends. Try again in a minute.';
+        case 'brevo_timeout':
+          return 'Brevo did not answer in time. The message may still have been sent, so check before sending again.';
+        case 'brevo_unavailable':
+          return 'Brevo could not take the message. Try again later.';
+        case 'brevo_unreachable':
+          return 'The server could not reach Brevo.';
+        case 'payload_too_large':
+          return 'The message is too large to send.';
+        default:
+          return `The reply was not sent (status ${status}). Try again.`;
+      }
+    }
+
+    window.adminAPI.isAuthenticated().then((isAuth) => {
+      if (!isAuth) {
+        window.location.href = '/';
+        return;
+      }
+      void loadList();
+    });
+  </script>
+</AdminLayout>

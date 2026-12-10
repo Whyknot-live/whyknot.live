@@ -9,20 +9,20 @@ This project uses CircleCI for continuous integration and deployment.
 **Backend**:
 ```bash
 cd backend
-npm run lint        # Check code style
-npm run lint:fix    # Auto-fix issues
-npm run typecheck   # Type checking
-npm test            # Run tests
-npm run build       # Build project
+bun run lint        # Check code style
+bun run lint:fix    # Auto-fix issues
+bun run typecheck   # Type checking
+bun test            # Run tests
+bun run build       # Build project
 ```
 
 **Frontend**:
 ```bash
 cd frontend
-npm run lint        # Check code style
-npm run lint:fix    # Auto-fix issues
-npm run check       # Astro type check
-npm run build       # Build project
+bun run lint        # Check code style
+bun run lint:fix    # Auto-fix issues
+bun run check       # Astro type check
+bun run build       # Build project
 ```
 
 ## Workflows
@@ -46,13 +46,13 @@ npm run build       # Build project
 
  Job  Purpose  Command 
 -----------------------
- `backend-lint`  Code style check  `npm run lint` 
- `backend-typecheck`  TypeScript validation  `npm run typecheck` 
- `backend-test`  Unit tests  `npm test` 
- `backend-build`  Compile TypeScript  `npm run build` 
- `frontend-lint`  Code style check  `npm run lint` 
- `frontend-typecheck`  Astro validation  `npm run check` 
- `frontend-build`  Build static site  `npm run build` 
+ `backend-lint`  Code style check  `bun run lint` 
+ `backend-typecheck`  TypeScript validation  `bun run typecheck` 
+ `backend-test`  Unit tests  `bun test` 
+ `backend-build`  Compile TypeScript  `bun run build` 
+ `frontend-lint`  Code style check  `bun run lint` 
+ `frontend-typecheck`  Astro validation  `bun run check` 
+ `frontend-build`  Build static site  `bun run build` 
  `hold-for-release`  Manual approval gate  _(UI action)_ 
  `prepare-release`  Release preparation  _(automated)_ 
 
@@ -60,8 +60,7 @@ npm run build       # Build project
 
 1. **Install dependencies**:
    ```bash
-   cd backend && npm install
-   cd ../frontend && npm install
+   cd backend && bun add cd ../frontend && bun install
    ```
 
 2. **Connect to CircleCI**:
@@ -74,10 +73,10 @@ npm run build       # Build project
 ## Common Issues
 
 ### "No linter configured"
-→ Run `npm install` in both `backend/` and `frontend/`
+→ Run `bun install` in both `backend/` and `frontend/`
 
 ### Build fails on lint
-→ Run `npm run lint:fix` to auto-fix issues
+→ Run `bun run lint:fix` to auto-fix issues
 
 ### Build fails on typecheck
 → Fix TypeScript errors shown in output

@@ -1,6 +1,6 @@
 # whyknot.launch — K01 (sponsor paid transition) + K02 (PATCH /submissions auth) research
 
-Read-only research, worktree `/Users/jay/Development/Projects/.agent-worktrees/whyknot/whyknot-launch`.
+Read-only research, worktree `/Users/jay/Development/Projects/PersonalProjects/WhyknotLive`.
 No repo file was created, edited or deleted; no .env/env file was read; no builds, installs or git writes.
 Source files are cited `path:line` relative to the worktree root.
 

@@ -68,7 +68,7 @@ Type (families here, sizes in section 4): --font-display "Bebas Neue", --font-sa
 Spacing (--space-*): 0-5 2px, 1 4, 1-5 6, 2 8, 2-5 10, 3 12, 3-5 14, 4 16, 5 20, 6 24, 8 32, 10 40, 12 48, 16 64, 20 80, 24 96.
 Layout: --page-max-width 72rem.
 
-Radii: xs 2px, sm 4px, md 6px, lg 12px, xl 16px, full 999px. --btn-radius = full; --input-radius 6px; --chip-radius 6px.
+Radii: xs 2px, sm 4px, md 6px, row 8px, lg 12px, xl 16px, full 999px. --btn-radius = full; --input-radius 6px; --chip-radius 6px; --radius-row 8px.
 
 Borders: hairline 1px using --color-border / --color-outline-variant / --input-border. Focus: --input-focus-ring (1px accent-400 ring).
 

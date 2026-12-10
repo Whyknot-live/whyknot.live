@@ -1,7 +1,7 @@
 # WhyKnot launch — per-feature truth table (L00 research)
 
 Read-only pass over the working tree at
-`/Users/jay/Development/Projects/.agent-worktrees/whyknot/whyknot-launch`.
+`/Users/jay/Development/Projects/PersonalProjects/WhyknotLive`.
 All citations are `file:line` actually read in this run. The roadmap's status column
 (`docs/roadmap/README.md:27-42`) says spec/parked for everything — that column is stale;
 verdicts below come from the code.

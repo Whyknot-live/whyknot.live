@@ -5,7 +5,7 @@ import CookieConsent from '../components/CookieConsent.astro';
 import Logo from '../components/Logo.astro';
 import Toast from '../components/Toast.astro';
 import NewsletterSubscribe from '../components/NewsletterSubscribe.astro';
-import '../styles/global.css';
+import globalStyles from '../styles/global.css?url';
 
 export interface Props {
  title?: string;
@@ -18,7 +18,7 @@ export interface Props {
  author?: string;
  canonical?: string;
  noindex?: boolean;
- schema?: Record<string, any>;
+ schema?: Record<string, unknown>;
  transparentNav?: boolean;
  hideFooter?: boolean;
  bodyClass?: string;
@@ -53,6 +53,7 @@ const currentYear = new Date().getFullYear();
 <!DOCTYPE html>
 <html lang="en">
  <head>
+ <link rel="stylesheet" href={globalStyles} />
  <Head
  title={title}
  description={description}
@@ -73,7 +74,8 @@ const currentYear = new Date().getFullYear();
   // Run immediately to prevent flash of unstyled content
   (function() {
   document.documentElement.classList.add('js');
-  const savedTheme = localStorage.getItem('theme');
+  let savedTheme = null;
+ try { savedTheme = localStorage.getItem('theme'); } catch { /* System theme remains available. */ }
  const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
  
  let theme;
@@ -97,7 +99,8 @@ const currentYear = new Date().getFullYear();
  <Navigation transparent={transparentNav} />
  
  <!-- Main Content -->
- <main id="main-content" class="site-main" role="main">
+ <main id="main-content" class="site-main" role="main" tabindex="-1">
+ <CookieConsent part="notice" />
  {constrainContent ? (
  <div class="content-container">
  <slot />
@@ -152,7 +155,9 @@ const currentYear = new Date().getFullYear();
   <a href="/about" class="footer-link" data-astro-prefetch>About</a>
   <a href="/blog" class="footer-link" data-astro-prefetch>Blog</a>
   <a href="/newsletter" class="footer-link" data-astro-prefetch>Newsletter</a>
-  <a href="#waitlist" class="footer-link">Join the loop</a>
+  <a href="/tools/og-card" class="footer-link" data-astro-prefetch>OG card maker</a>
+  <a href="/tools/inspector" class="footer-link" data-astro-prefetch>llms.txt inspector</a>
+  <a href="/#waitlist" class="footer-link">Join the loop</a>
  </nav>
  </div>
  
@@ -182,6 +187,7 @@ const currentYear = new Date().getFullYear();
  <a href="/contact" class="footer-link">Help Center</a>
  <a href="mailto:hello@whyknot.live" class="footer-link">Contact Support</a>
  <a href="/status" class="footer-link">Status</a>
+ <a href="/stats" class="footer-link" data-astro-prefetch>Stats</a>
  <a href="/feedback" class="footer-link">Feedback</a>
  </nav>
  </div>
@@ -200,6 +206,7 @@ const currentYear = new Date().getFullYear();
  <div class="footer-meta">
  <a href="/sitemap.xml" class="footer-meta-link">XML Sitemap</a>
  <a href="/rss.xml" class="footer-meta-link">RSS Feed</a>
+ <button type="button" class="btn btn-ghost btn-sm" data-modal-open="cookie-settings">Cookie settings</button>
  </div>
  </div>
  </div>
@@ -217,7 +224,8 @@ const currentYear = new Date().getFullYear();
  // Theme system (system preference with logo toggle)
  function initThemeSystem() {
  // Get saved theme or default to system preference
- const savedTheme = localStorage.getItem('theme');
+ let savedTheme = null;
+ try { savedTheme = localStorage.getItem('theme'); } catch { /* System theme remains available. */ }
  const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
  
  // Determine initial theme with proper fallback logic
@@ -244,7 +252,8 @@ const currentYear = new Date().getFullYear();
  
  // Listen for system preference changes only if no manual theme is set
  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
- const currentSavedTheme = localStorage.getItem('theme');
+ let currentSavedTheme = null;
+ try { currentSavedTheme = localStorage.getItem('theme'); } catch { /* Use the system preference. */ }
  if (!currentSavedTheme || (currentSavedTheme !== 'light' && currentSavedTheme !== 'dark')) {
  applyTheme(e.matches ? 'dark' : 'light');
  }
@@ -256,7 +265,9 @@ const currentYear = new Date().getFullYear();
  document.querySelectorAll('a[href^="#"]').forEach(anchor => {
  anchor.addEventListener('click', function (e) {
  const href = (e.currentTarget && e.currentTarget.getAttribute && e.currentTarget.getAttribute('href')) || '';
- const target = document.querySelector(href);
+ if (!href || href === '#') return;
+ let target = null;
+ try { target = document.querySelector(href); } catch { return; }
  if (target) {
  e.preventDefault();
  target.scrollIntoView({
@@ -343,185 +354,9 @@ const currentYear = new Date().getFullYear();
  };
  
  // Log metrics when performance monitoring is enabled
- console.log('Performance Metrics:', performanceData);
+ console.info('Performance Metrics:', performanceData);
  // Production: Send performanceData to your analytics service
  });
- }
- }
-
- // Cookie consent system
- function initCookieConsent() {
- const CONSENT_KEY = 'whyknot_cookie_consent';
- const banner = document.getElementById('cookie-consent-banner');
- 
- if (!banner) return;
- 
-  const analyticsSwitch = document.getElementById('cookie-analytics');
-  const preferencesSwitch = document.getElementById('cookie-preferences');
-  const marketingSwitch = document.getElementById('cookie-marketing');
-  const essentialSwitch = document.getElementById('cookie-essential');
-  const acceptAllBtn = document.getElementById('cookie-accept-all');
-  const rejectAllBtn = document.getElementById('cookie-reject-all');
-  const saveBtn = document.getElementById('cookie-save');
-
-  // Switch helpers (custom role="switch" buttons expose state via aria-checked)
-  function isSwitchOn(el) {
-  return el ? el.getAttribute('aria-checked') === 'true' : false;
-  }
-
-  function setSwitch(el, on) {
-  if (el) el.setAttribute('aria-checked', on ? 'true' : 'false');
-  }
- 
- // Check existing consent
- function hasConsent() {
- try {
- const consent = localStorage.getItem(CONSENT_KEY);
- return consent !== null;
- } catch {
- return false;
- }
- }
- 
- // Get saved consent state
- function getConsent() {
- try {
- const consent = localStorage.getItem(CONSENT_KEY);
- return consent ? JSON.parse(consent) : null;
- } catch {
- return null;
- }
- }
- 
- // Save consent and dispatch event
- function saveConsent(consent) {
- try {
- consent.timestamp = Date.now();
- localStorage.setItem(CONSENT_KEY, JSON.stringify(consent));
- window.dispatchEvent(new CustomEvent('cookie-consent-update', { detail: consent }));
- } catch {
- // Ignore localStorage errors
- }
- }
- 
-  // Show/hide banner (modal-lite: focus in, trap Tab, restore on hide)
-  let cookieReturnFocus = null;
-  const COOKIE_FOCUSABLE = 'button:not([disabled])';
-
-  function cookieFocusables() {
-  return Array.from(banner.querySelectorAll(COOKIE_FOCUSABLE)).filter(
-  (el) => el.getClientRects().length > 0
-  );
-  }
-
-  function showBanner() {
-  if (banner.getAttribute('aria-hidden') === 'false') return;
-  cookieReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  banner.setAttribute('aria-hidden', 'false');
-  banner.removeAttribute('inert');
-  const first = cookieFocusables()[0];
-  if (first) first.focus({ preventScroll: true });
-  }
-
-  function hideBanner(restoreFocus) {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  banner.setAttribute('aria-hidden', 'true');
-  banner.setAttribute('inert', '');
-  if (restoreFocus !== false && cookieReturnFocus && cookieReturnFocus.isConnected) {
-  cookieReturnFocus.focus({ preventScroll: true });
-  }
-  cookieReturnFocus = null;
-  }
-
-  banner.setAttribute('inert', '');
-  banner.addEventListener('keydown', (event) => {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  if (event.key === 'Escape') {
-  event.preventDefault();
-  saveConsent({
-  essential: true,
-  analytics: isSwitchOn(analyticsSwitch),
-  preferences: isSwitchOn(preferencesSwitch),
-  marketing: isSwitchOn(marketingSwitch)
-  });
-  hideBanner();
-  return;
-  }
-  if (event.key !== 'Tab') return;
-  const items = cookieFocusables();
-  if (items.length === 0) {
-  event.preventDefault();
-  return;
-  }
-  const first = items[0];
-  const last = items[items.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-  event.preventDefault();
-  last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-  event.preventDefault();
-  first.focus();
-  }
-  });
- 
-  // Load saved preferences into switches
-  function loadPreferences() {
-  const consent = getConsent();
-  setSwitch(essentialSwitch, true);
-  if (consent) {
-  setSwitch(analyticsSwitch, consent.analytics || false);
-  setSwitch(preferencesSwitch, consent.preferences || false);
-  setSwitch(marketingSwitch, consent.marketing || false);
-  }
-  }
-
-  // Accept all
-  if (acceptAllBtn) {
-  acceptAllBtn.addEventListener('click', () => {
-  setSwitch(essentialSwitch, true);
-  setSwitch(analyticsSwitch, true);
-  setSwitch(preferencesSwitch, true);
-  setSwitch(marketingSwitch, true);
-  saveConsent({ essential: true, analytics: true, preferences: true, marketing: true });
-  hideBanner();
-  });
-  }
-
-  // Reject all (except essential)
-  if (rejectAllBtn) {
-  rejectAllBtn.addEventListener('click', () => {
-  setSwitch(essentialSwitch, true);
-  setSwitch(analyticsSwitch, false);
-  setSwitch(preferencesSwitch, false);
-  setSwitch(marketingSwitch, false);
-  saveConsent({ essential: true, analytics: false, preferences: false, marketing: false });
-  hideBanner();
-  });
-  }
-
-  // Save preferences
-  if (saveBtn) {
-  saveBtn.addEventListener('click', () => {
-  saveConsent({
-  essential: true,
-  analytics: isSwitchOn(analyticsSwitch),
-  preferences: isSwitchOn(preferencesSwitch),
-  marketing: isSwitchOn(marketingSwitch)
-  });
-  hideBanner();
-  });
-  }
- 
- // Global function to open cookie settings
- window.openCookieSettings = function() {
- loadPreferences();
- showBanner();
- };
- 
- // Initial check - show banner if no consent
- if (!hasConsent()) {
- // Small delay to allow page to render
- setTimeout(showBanner, 500);
  }
  }
 
@@ -671,7 +506,7 @@ const currentYear = new Date().getFullYear();
 	function initKnotEggs() {
 		if (document.documentElement.hasAttribute('data-knot-eggs')) return;
 		document.documentElement.setAttribute('data-knot-eggs', 'true');
-		console.log(
+		console.info(
 			'%cWhyKnot // Scored · Verified · Untangled\nYou opened the developer console. Our kind of curious.\nTry typing "knot" anywhere on the page, then pull gently.\nTied together by the WhyKnot crew (humans, mostly untangled).',
 			'font-size: 12px; color: #20c5b5; font-family: monospace;'
 		);
@@ -690,7 +525,7 @@ const currentYear = new Date().getFullYear();
 				document.querySelectorAll('[data-knot]').forEach((knot) => {
 					knot.setAttribute('data-untangled', 'true');
 				});
-				console.log('%cYou pulled the thread. Every hidden knot untangled.', 'color: #20c5b5; font-family: monospace;');
+				console.info('%cYou pulled the thread. Every hidden knot untangled.', 'color: #20c5b5; font-family: monospace;');
 				if (window.WhyKnotToast && typeof window.WhyKnotToast.show === 'function') {
 					window.WhyKnotToast.show('Knot untangled. You found a hidden thread.', 'success');
 				}
@@ -700,11 +535,16 @@ const currentYear = new Date().getFullYear();
 
   // Initialize all systems
   function init() {
+  const navigation = document.querySelector('.main-nav');
+  if (navigation instanceof HTMLElement) {
+  const updateClearance = () => document.documentElement.style.setProperty('--site-nav-clearance', `${navigation.getBoundingClientRect().height}px`);
+  updateClearance();
+  new ResizeObserver(updateClearance).observe(navigation);
+  }
   initThemeSystem();
   initSmoothScroll();
   initExternalLinks();
   initPerformanceMonitoring();
-  initCookieConsent();
   initMotion();
   initScrollFX();
   initKnotEggs();
@@ -722,11 +562,18 @@ const currentYear = new Date().getFullYear();
   initThemeSystem();
   initSmoothScroll();
   initExternalLinks();
-  initCookieConsent();
   		initMotion();
 		initScrollFX();
 		initKnotEggs();
   });
+ </script>
+ <script>
+  import { pageCounter } from '../lib/page-counter';
+
+  // One first-party page count per view: our own aggregate number, no cookie, no
+  // identifier and no third party (see lib/page-counter.ts).
+  pageCounter.init();
+  document.addEventListener('astro:page-load', () => pageCounter.init());
  </script>
  </body>
 </html>

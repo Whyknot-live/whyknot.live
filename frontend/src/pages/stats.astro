@@ -1,0 +1,166 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+---
+<Layout title="Stats | WhyKnot" description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims." constrainContent>
+    <article class="section">
+        <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
+            description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
+
+        <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
+
+        <div class="stats-grid" id="stats-grid" hidden>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="launches">—</span>
+                <span class="stat-label">Launches live</span>
+                <span class="stat-note">Approved and published on the board.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="sites">—</span>
+                <span class="stat-label">Sites in the library</span>
+                <span class="stat-note">Screened and listed in the directory.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="votes">—</span>
+                <span class="stat-label">Maker votes cast</span>
+                <span class="stat-note">One vote per maker per launch.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="claims">—</span>
+                <span class="stat-label">Verified claims</span>
+                <span class="stat-note">Domains whose owner proved control.</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-value" data-stat="views">—</span>
+                <span class="stat-label">Page views</span>
+                <span class="stat-note" data-stat-note="views">Every page load our own counter recorded. No cookies, no third party.</span>
+                <span class="stat-note" data-stat-zero="views" hidden>No page views recorded yet.</span>
+            </div>
+        </div>
+
+        <p id="stats-empty" class="method-note" hidden>
+            Every count of the library is zero because it is still being filled. These are real
+            counts of an empty directory, not a loading failure.
+        </p>
+
+        <p id="stats-error" class="method-note" hidden>
+            The numbers could not be read just now, so this page will not show an old or partial
+            figure. Try again shortly.
+        </p>
+
+        <p class="method-note">
+            A verified claim records that someone proved control of a domain. It is not an
+            endorsement. Votes are weighted by the voter's own verification state; see
+            <a href="/about">how ranking works</a>.
+        </p>
+        <noscript><p>The numbers are read from our API in your browser. JavaScript is needed to show them.</p></noscript>
+    </article>
+</Layout>
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
+
+    const grid = document.getElementById('stats-grid');
+    const readAt = document.getElementById('stats-readat');
+    const empty = document.getElementById('stats-empty');
+    const error = document.getElementById('stats-error');
+
+    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number };
+    type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
+
+    async function loadStats() {
+        try {
+            const response = await fetch(`${getApiBaseUrl()}/stats`, {
+                cache: 'no-store', signal: AbortSignal.timeout(10000),
+            });
+            const body = (await response.json()) as Payload;
+            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+
+            const stats = body.stats;
+            const keys = ['launches', 'sites', 'votes', 'claims', 'views'] as const;
+            // A figure that is missing, non-finite or negative is a failed read, not a count: drawn
+            // as a bare em dash it would leave this public page with no explanation (review F7,
+            // 5 Dec 2026). Every figure is checked before any is drawn, so the error sentence shows
+            // instead of a partial grid being passed off as a reading.
+            if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
+            for (const key of keys) {
+                const cell = document.querySelector(`[data-stat="${key}"]`);
+                if (cell) cell.textContent = formatCount(stats[key]);
+            }
+
+            if (grid instanceof HTMLElement) grid.hidden = false;
+            // Page views never decide emptiness: the beacon in the layout fires on every page,
+            // this one included, so views is at least 1 for anyone who reached the page and an
+            // empty state that included it could never fire (review F2, 5 Dec 2026).
+            const allZero =
+                stats.launches === 0 &&
+                stats.sites === 0 &&
+                stats.votes === 0 &&
+                stats.claims === 0;
+            if (empty instanceof HTMLElement) empty.hidden = !allZero;
+
+            // The view figure gets its own zero case, one line about one figure.
+            const viewsZero = stats.views === 0;
+            const viewsNote = document.querySelector('[data-stat-zero="views"]');
+            if (viewsNote instanceof HTMLElement) viewsNote.hidden = !viewsZero;
+
+            if (readAt) readAt.textContent = readAtLabel(body.readAt);
+        } catch {
+            // Never fall back to zeros: zero is a real reading and would be a false statement here.
+            if (readAt) readAt.textContent = '';
+            if (error instanceof HTMLElement) error.hidden = false;
+        }
+    }
+
+    loadStats();
+</script>
+
+<style>
+    /* Five figures: a 2-up grid on a phone, one row on a desktop. Every value is a token, so
+       light and dark come from the same block and no colour is invented here. */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        margin-block: var(--space-4);
+    }
+
+    @media (min-width: 720px) {
+        .stats-grid {
+            /* Five cells, so the row does not divide evenly: the first cell keeps the extra width
+               and the view total reads as the newest figure, set apart by position, not colour. */
+            grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    .stat-cell {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+    }
+
+    /* Numbers are mono, and they are the one loud thing on the page (taste core rule 7). */
+    .stat-value {
+        font-family: var(--font-mono);
+        font-size: var(--text-2xl);
+        font-weight: 600;
+        line-height: 1;
+        color: var(--color-text);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .stat-label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--color-text);
+    }
+
+    .stat-note {
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+    }
+</style>

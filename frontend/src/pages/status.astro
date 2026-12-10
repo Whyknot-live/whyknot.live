@@ -1,0 +1,41 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+---
+<Layout title="Status | WhyKnot" description="Check whether the WhyKnot API is reachable from this browser." constrainContent>
+    <article class="section">
+        <SectionHeader level={1} eyebrow="Service status" title="Check the connection."
+            description="A point-in-time check from this browser. Not a historical uptime report." />
+        <p id="service-status" role="status">Not checked. Run a check to test API reachability.</p>
+        <button type="button" class="btn" id="check-service">Check now</button>
+        <p class="method-note">A response confirms only that the health endpoint is reachable. It does not prove payments, email or every database operation work.</p>
+        <noscript><p>JavaScript is needed for this check. <a href="/contact">Contact support</a> to report an issue.</p></noscript>
+        <p><a href="/feedback">Report a problem</a></p>
+    </article>
+</Layout>
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    const button = document.getElementById('check-service');
+    const status = document.getElementById('service-status');
+    if (button instanceof HTMLButtonElement && status) {
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            status.textContent = 'Checking API reachability…';
+            try {
+                const response = await fetch(`${getApiBaseUrl()}/health`, {
+                    cache: 'no-store', signal: AbortSignal.timeout(10000),
+                });
+                const body: unknown = await response.json();
+                const healthy = response.ok && typeof body === 'object' && body !== null
+                    && 'status' in body && body.status === 'healthy';
+                status.textContent = healthy
+                    ? `API responded at ${new Date().toLocaleTimeString()}. Other services were not checked.`
+                    : 'The API did not report a healthy response. Try again or contact support.';
+            } catch {
+                status.textContent = 'The API could not be reached from this browser. This may be a service or connection issue.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
+</script>

@@ -7,6 +7,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import ScoreRing from '../../components/ScoreRing.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
 import SourceLine from '../../components/SourceLine.astro';
+import { VELOCITY_HALF_LIFE_DAYS, VOTE_WEIGHTS } from '../../lib/ranking';
 
 const title = 'Methodology: How WhyKnot scores and verifies';
 const description =
@@ -16,7 +17,7 @@ const description =
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Methodology' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Trust on the record"
             title="Methodology"
             aside="Version 1.1. When these rules change, the version number changes with them."
@@ -88,10 +89,10 @@ const description =
                 must stay in place and are rechecked; lapses move a profile to stale or expired.
             </p>
             <div class="cluster">
-                <VerifyBadge state="verified" date="2026-09-01" />
+                <VerifyBadge state="verified" />
                 <VerifyBadge state="pending" />
-                <VerifyBadge state="stale" date="2026-04-12" />
-                <VerifyBadge state="expired" date="2026-06-01" />
+                <VerifyBadge state="stale" />
+                <VerifyBadge state="expired" />
             </div>
             <p class="method-note" style="margin-top: var(--space-4)">
                 Domain verification is not revenue verification, and neither is an editorial
@@ -111,6 +112,48 @@ const description =
                 Automated detection is heuristic pattern-matching with stated confidence, never
                 presented as absolute truth. Stale facts are labeled stale with the exact date they
                 expired.
+            </p>
+        </section>
+
+        <section aria-labelledby="method-votes" style="margin-top: var(--space-8)">
+            <h2 id="method-votes">What a vote is worth</h2>
+            <p>
+                Backing a launch is one action and it is not worth the same from everyone. A vote is
+                weighted by the only identity we can actually prove: whether the voter's domain was
+                verified. The numbers below are read from the code that ranks the board
+                (<code>frontend/src/lib/ranking.ts</code>), not typed on this page, so the two cannot
+                disagree.
+            </p>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Who is voting</th>
+                            <th scope="col" class="num">Weight</th>
+                            <th scope="col">What it can establish</th>
+                            <th scope="col">What it cannot</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row">Maker with a verified domain</th>
+                            <td class="num">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
+                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag, rechecked.</td>
+                            <td>Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Anyone else</th>
+                            <td class="num">{VOTE_WEIGHTS.unverified.toFixed(2)}</td>
+                            <td>That a person wanted this seen. Real signal, cheapest to fake.</td>
+                            <td>Who they are. Unverified votes are counted, at a quarter, and never counted as equal.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="method-note" style="margin-top: var(--space-4)">
+                Votes also decay: a launch's momentum contribution halves every
+                <strong>{VELOCITY_HALF_LIFE_DAYS} days</strong>, so a launch that is live now outranks
+                last month's bigger spike without anyone editing the board.
             </p>
         </section>
 

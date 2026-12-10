@@ -17,7 +17,7 @@ const sites = (await getFlatSites()).filter((site) => site.publishedAt.valueOf()
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Rising' }]} />
-        <SectionHeader eyebrow="Feed" title="Rising" description={description} />
+        <SectionHeader level={1} eyebrow="Feed" title="Rising" description={description} />
         {sites.length > 0 ? (
             <div class="card-grid" data-cols="3">
                 {sites.map((site) => <SiteCard site={site} />)}

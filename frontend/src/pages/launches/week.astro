@@ -3,38 +3,44 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
+import { boardCounts, boardRows, weekBounds } from '../../lib/launch-boards';
 
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from the last seven days, newest first.';
 
-// Scheduled entries never appear on the day/week boards (see /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const { weekAgo } = launchDayBounds(launches);
-const board = launches
-    .filter((launch) => launch.publishedAt.valueOf() >= weekAgo.valueOf())
-    .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+// The board's rows and count come from one module (launch-boards), so the count
+// beside the tab equals the rows below it. Scheduled entries are filtered there;
+// the newest-first sort stays here, where the date-order guard reads it.
+const launches = await getFlatLaunches();
+const board = boardRows('week', launches).sort(
+    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
+);
+const counts = boardCounts(launches);
+const { today, weekAgo } = weekBounds(launches);
+
+// The header carries the two facts a weekly board is judged on: which ISO week
+// this is, and the exact days it covers. The sentence that used to repeat them
+// underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
+const week = weekKey(today);
+const range = formatDayRange(weekAgo, today);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
-        <SectionHeader eyebrow="Launch board" title="This week" description={description} />
-        <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches">Today</a>
-            <a class="tab" href="/launches/week" aria-current="page">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
-        </div>
+        <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${range}`} title="This week" />
+        <LaunchBoardTabs current="week" counts={counts} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <div class="card-grid" data-cols="2">
-                    {board.map((launch) => <LaunchCard launch={launch} />)}
-                </div>
+                <ol class="launch-rows">
+                    {board.map((launch) => (
+                        <LaunchRow launch={launch} />
+                    ))}
+                </ol>
             ) : (
                 <EmptyState
                     title="Quiet week"

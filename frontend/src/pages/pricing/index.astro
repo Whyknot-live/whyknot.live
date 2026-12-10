@@ -5,8 +5,15 @@
 import Layout from '../../layouts/Layout.astro';
 import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
-import SectionHeader from '../../components/SectionHeader.astro';
 import CheckoutButton from '../../components/CheckoutButton.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+import { SPONSOR_LINK, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
+
+/* Jay's pick, 5 Dec 2026: the plans point at checkout and link the sponsor page on deploy day,
+   built now behind the deploy. Closed, the page keeps saying so; open, the card offers the real
+   CheckoutButton and the sponsor page. One switch, `lib/checkout.ts`, shared with /sponsor. */
+const checkoutOpen = isCheckoutOpen(import.meta.env);
+const availability = checkoutNote(checkoutOpen);
 
 const title = 'Pricing | WhyKnot';
 const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
@@ -23,12 +30,12 @@ const TIERS = [
         featured: false,
     },
     {
-        name: 'Verified',
-        price: '₹999',
+        name: 'Claim your site',
+        price: '₹2,999',
         period: 'one-time',
         blurb: 'Prove ownership, own your profile.',
         features: ['Domain verification badge', 'Claimed profile + corrections', 'Launch eligibility', 'Audit receipts history'],
-        cta: 'Get Verified',
+        cta: 'Claim your site',
         plan: 'verified',
         featured: true,
     },
@@ -37,7 +44,7 @@ const TIERS = [
         price: '₹1,499',
         period: 'per month',
         blurb: 'Measure everything you launch.',
-        features: ['Everything in Verified', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
+        features: ['Everything in Claim your site', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
         cta: 'Start Pro',
         plan: 'pro',
         featured: false,
@@ -53,6 +60,11 @@ const TIERS = [
         featured: false,
     },
 ];
+
+const CARDS = TIERS.map((tier) => ({
+    ...tier,
+    paid: 'plan' in tier && tier.plan ? planCta(tier.plan as PaidPlan, checkoutOpen) : null,
+}));
 
 const ENTITLEMENTS = [
     ['Discovery, profiles, public reports', 'Yes', 'Yes', 'Yes', 'Yes'],
@@ -76,17 +88,18 @@ const FAQS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."
             aside="Free discovery forever. Paid tiers for makers."
         />
+        {availability && <p class="method-note" id="checkout-availability">{availability}</p>}
         <div class="card-grid" data-cols="2">
-            {TIERS.map((tier) => (
+            {CARDS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
                     <div class="card-meta-row">
                         <h3 style="margin: 0">{tier.name}</h3>
-                        {tier.featured && <span class="badge badge-pick">Most chosen</span>}
+                        {tier.featured && <span class="badge">Ownership plan</span>}
                     </div>
                     <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
@@ -94,8 +107,12 @@ const FAQS = [
                         {tier.features.map((feature) => <li>{feature}</li>)}
                     </ul>
                     <div class="card-foot">
-                        {'plan' in tier && tier.plan ? (
-                            <CheckoutButton plan={tier.plan} label={tier.cta} />
+                        {tier.paid ? (
+                            tier.paid.kind === 'checkout' ? (
+                                <CheckoutButton plan={tier.paid.plan} label={tier.paid.label} />
+                            ) : (
+                                <a class="btn btn-outline" href={tier.paid.href} aria-describedby="checkout-availability">{tier.paid.label}</a>
+                            )
                         ) : (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         )}
@@ -104,11 +121,17 @@ const FAQS = [
             ))}
         </div>
 
+        {checkoutOpen && (
+            <p class="method-note">
+                Buying a launch slot rather than a plan? <a href={SPONSOR_LINK.href}>{SPONSOR_LINK.label}</a>.
+            </p>
+        )}
+
         <h2 style="margin-top: var(--space-10)">Compare everything</h2>
         <div class="table-scroll">
             <table class="data-table">
                 <thead>
-                    <tr><th scope="col">Capability</th><th scope="col">Explorer</th><th scope="col">Verified</th><th scope="col">Pro</th><th scope="col">Team</th></tr>
+                    <tr><th scope="col">Capability</th><th scope="col">Explorer</th><th scope="col">Claim your site</th><th scope="col">Pro</th><th scope="col">Team</th></tr>
                 </thead>
                 <tbody>
                     {ENTITLEMENTS.map((row) => (

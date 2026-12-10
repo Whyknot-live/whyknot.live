@@ -1,8 +1,10 @@
 ---
 /* BoostButton — community backing control in WhyKnot's own language.
-   Static in SSG: renders the server count and wires to the backing API once
-   auth lands (data hooks reserved). Paid promotion is always "Sponsored" and
-   never uses this control. */
+   It backs the launch for real: the browser posts the maker session it already holds (stored at
+   submit, `lib/maker-session.ts`) to `POST /api/launches/:slug/vote`, and the number it shows
+   afterwards is the count the server returns, never a local increment. No sign-in page exists and
+   none is implied: submitting a launch in this browser is what mints the session.
+   Paid promotion is always "Sponsored" and never uses this control. */
 export interface Props {
     boosts: number;
     slug: string;
@@ -12,20 +14,131 @@ export interface Props {
 const { boosts, slug, boosted = false } = Astro.props;
 ---
 
-<button
-    type="button"
-    class="boost-button"
-    data-boost
-    data-launch={slug}
-    data-boosted={String(boosted)}
-    aria-pressed={boosted ? 'true' : 'false'}
-    aria-label={`Boost ${slug}: sign in to boost`}
-    title="Sign in to boost this launch"
->
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-        <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
-        <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
-    </svg>
-    <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
-    <span>Boost</span>
-</button>
+<div class="boost" data-boost-wrap>
+    <button
+        type="button"
+        class="boost-button"
+        data-boost
+        data-launch={slug}
+        data-boosted={String(boosted)}
+        aria-pressed={boosted ? 'true' : 'false'}
+        aria-label={`Boost ${slug}`}
+        title="Back this launch"
+    >
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
+            <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
+        </svg>
+        <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
+        <span>Boost</span>
+    </button>
+    <p class="boost-note" data-boost-note role="status" aria-live="polite" hidden></p>
+</div>
+
+<script>
+    import { boostLaunch } from '../lib/boost';
+    import { clearMakerSession, readAnyMakerSession } from '../lib/maker-session';
+
+    const apiBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
+
+    function noteFor(button: HTMLElement): HTMLElement | null {
+        const wrap = button.closest('[data-boost-wrap]');
+        return wrap ? wrap.querySelector<HTMLElement>('[data-boost-note]') : null;
+    }
+
+    function say(button: HTMLElement, message: string): void {
+        const note = noteFor(button);
+        if (!note) return;
+        note.textContent = message;
+        note.hidden = message.length === 0;
+    }
+
+    function paint(button: HTMLElement, votes: number, boosted: boolean): void {
+        const count = button.querySelector('[data-boost-count]');
+        if (count) {
+            const changed = count.textContent !== votes.toLocaleString('en-US');
+            count.textContent = votes.toLocaleString('en-US');
+            // The number rolls in from below when it actually changed, so 30 -> 31 reads as a
+            // count being added rather than a digit being swapped.
+            if (changed) {
+                count.classList.remove('is-rolling');
+                void (count as HTMLElement).offsetWidth;
+                count.classList.add('is-rolling');
+            }
+        }
+        button.setAttribute('data-boosted', String(boosted));
+        button.setAttribute('aria-pressed', boosted ? 'true' : 'false');
+    }
+
+    /** The 5% overshoot after a press, restarted from scratch so a second press is not ignored. */
+    function settle(button: HTMLElement): void {
+        button.classList.remove('is-settling');
+        void button.offsetWidth;
+        button.classList.add('is-settling');
+    }
+
+    for (const button of Array.from(document.querySelectorAll<HTMLElement>('[data-boost]'))) {
+        if (button.dataset.boostWired === '1') continue;
+        button.dataset.boostWired = '1';
+
+        // Press down is CSS (:active squash). The settle - one 5% overshoot, back to rest - is a
+        // release event, so it is wired here. A pointer that slides away cancels, as Jay's law says.
+        button.addEventListener('pointerdown', () => {
+            button.dataset.pressed = '1';
+        });
+        button.addEventListener('pointerup', () => {
+            if (button.dataset.pressed !== '1') return;
+            delete button.dataset.pressed;
+            settle(button);
+        });
+        button.addEventListener('pointercancel', () => {
+            delete button.dataset.pressed;
+        });
+        // Sliding off the control cancels the press, as Jay's motion law says.
+        button.addEventListener('pointerleave', () => {
+            delete button.dataset.pressed;
+        });
+
+        button.addEventListener('click', async () => {
+            const slug = button.dataset.launch ?? '';
+            if (!slug || button.dataset.busy === '1') return;
+
+            const session = readAnyMakerSession(undefined, slug);
+            if (!session) {
+                say(button, 'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.');
+                return;
+            }
+
+            button.dataset.busy = '1';
+            button.setAttribute('aria-busy', 'true');
+            say(button, 'Backing this launch…');
+
+            const result = await boostLaunch({ apiBase, slug, token: session.token });
+
+            delete button.dataset.busy;
+            button.removeAttribute('aria-busy');
+
+            if (result.kind === 'ok') {
+                paint(button, result.votes, true);
+                say(button, result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.');
+                return;
+            }
+            if (result.kind === 'unauthorized') {
+                // The stored token is 30 days old or was issued for another signing key; forget it
+                // rather than letting every tap fail silently.
+                clearMakerSession(session.slug);
+                say(button, 'That maker session has expired. Submit a launch again in this browser to keep backing.');
+                return;
+            }
+            if (result.kind === 'not_found') {
+                say(button, 'This launch is not on the public board, so it cannot be backed.');
+                return;
+            }
+            if (result.kind === 'unconfigured') {
+                say(button, 'Backing is not connected on this build.');
+                return;
+            }
+            say(button, result.kind === 'unavailable' ? 'Backing is unavailable right now. Nothing was counted.' : 'That did not go through. Nothing was counted.');
+        });
+    }
+</script>

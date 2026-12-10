@@ -1,0 +1,235 @@
+---
+/* /tools/og-card — a 1200×630 social card drawn on a canvas in the visitor's
+   own tab. No fetch, no upload, no logo file: the title, subtitle and site name
+   are typed, because the browser will not let this page read someone else's
+   site. The layout and draw code live in lib/og-card.ts so the wrapping maths
+   is testable without a canvas. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+
+const title = 'OG card maker | WhyKnot tools';
+const description =
+    'Draw a 1200 by 630 social card in your own browser and download the PNG. Nothing you type is uploaded, and nothing is stored.';
+---
+
+<Layout title={title} description={description} constrainContent>
+    <div class="section">
+        <Breadcrumbs trail={[{ label: 'OG card maker' }]} />
+        <SectionHeader level={1}
+            eyebrow="Tools"
+            title="Make a card worth the click"
+            aside="Your title, your name, no upload."
+        />
+
+        <p class="tool-lead">
+            This tool cannot read your site. The browser will not fetch your page unless it opts in, and
+            nothing here has a server to try from — so you type the title yourself. Everything below is drawn
+            on a canvas in this tab: no request, no upload, no account, and the PNG is made on your machine.
+        </p>
+
+        <div class="tools-grid">
+            <section class="tool-panel tool-stack" aria-labelledby="card-controls">
+                <h2 id="card-controls" class="tool-panel-title">The card</h2>
+
+                <div class="tool-field">
+                    <label class="tool-label" for="card-site">Site name</label>
+                    <input
+                        class="form-input"
+                        id="card-site"
+                        data-card-site
+                        type="text"
+                        maxlength="40"
+                        value="yoursite.com"
+                        autocomplete="off"
+                        spellcheck="false"
+                    />
+                    <p class="tool-hint">Drawn small, at the top. Text only — there is no logo upload in this version.</p>
+                </div>
+
+                <div class="tool-field">
+                    <label class="tool-label" for="card-title">Card title</label>
+                    <textarea class="form-textarea tool-title-input" id="card-title" data-card-title rows="2" maxlength="140">Ship a page worth the click</textarea>
+                    <p class="tool-hint">Shrinks to fit the width. Three lines at most, then it stops.</p>
+                </div>
+
+                <div class="tool-field">
+                    <label class="tool-label" for="card-subtitle">Subtitle</label>
+                    <input
+                        class="form-input"
+                        id="card-subtitle"
+                        data-card-subtitle
+                        type="text"
+                        maxlength="90"
+                        value="A directory of websites worth finding"
+                        autocomplete="off"
+                    />
+                    <p class="tool-hint">One line of context under the title. Optional.</p>
+                </div>
+
+                <div class="tool-field">
+                    <span class="tool-label" id="card-theme-label">Card theme</span>
+                    <div class="tool-seg" role="group" aria-labelledby="card-theme-label">
+                        <button type="button" data-card-theme="light" aria-pressed="true">Light</button>
+                        <button type="button" data-card-theme="dark" aria-pressed="false">Dark</button>
+                    </div>
+                    <p class="tool-hint">The card's own theme. It does not follow the page theme.</p>
+                </div>
+
+                <div class="tool-actions">
+                    <button type="button" class="btn btn-primary" data-card-download>Download PNG</button>
+                    <p class="tool-status" data-card-status role="status" aria-live="polite">
+                        1200 × 630. Nothing has been uploaded.
+                    </p>
+                </div>
+
+                <noscript>
+                    <p class="tool-hint">The card is drawn with JavaScript. Without it the preview stays blank; nothing else here needs it.</p>
+                </noscript>
+            </section>
+
+            <section class="tool-panel" aria-labelledby="card-preview">
+                <h2 id="card-preview" class="tool-panel-title">Preview</h2>
+                <canvas
+                    class="tool-canvas"
+                    data-card-canvas
+                    width="1200"
+                    height="630"
+                    role="img"
+                    aria-label="Preview of the social card you are building"
+                ></canvas>
+                <p class="tool-hint">
+                    An approximation, not a renderer. X, LinkedIn and Slack each crop a card their own way; this is
+                    our 1200 × 630 frame, and their crop is theirs to decide.
+                </p>
+            </section>
+        </div>
+
+        <section class="tool-limits" aria-labelledby="card-limits">
+            <h2 id="card-limits">What this cannot do</h2>
+            <ul>
+                <li>It cannot read your site. There is no “paste a URL and we fill it in”, because the browser blocks it.</li>
+                <li>No logo or font upload in this version: the card uses our typeface and your site name as text.</li>
+                <li>It cannot show you the real card. Platform previews are shaped by their own crawlers and caches.</li>
+                <li>It does not host the image or keep a project. The PNG lands in your downloads folder and nowhere else.</li>
+            </ul>
+        </section>
+
+        <p class="tool-hint">
+            Also in tools: the <a href="/tools/inspector">llms.txt and meta inspector</a>.
+        </p>
+
+        <div class="tool-cta">
+            <p>Built something with actual craft? <a href="/submit" class="btn btn-primary">Submit your site</a></p>
+        </div>
+    </div>
+
+    <script>
+        import { CARD_FILENAME, CARD_PALETTES, drawCard, isPng, layoutCard, type CardThemeName, type Measure } from '../../lib/og-card';
+
+        const SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace';
+
+        function initCardMaker() {
+            const canvas = document.querySelector('[data-card-canvas]');
+            const siteInput = document.querySelector('[data-card-site]');
+            const titleInput = document.querySelector('[data-card-title]');
+            const subtitleInput = document.querySelector('[data-card-subtitle]');
+            const downloadButton = document.querySelector('[data-card-download]');
+            const status = document.querySelector('[data-card-status]');
+            const themeButtons = document.querySelectorAll('[data-card-theme]');
+
+            if (!(canvas instanceof HTMLCanvasElement)) return;
+            if (!(siteInput instanceof HTMLInputElement)) return;
+            if (!(titleInput instanceof HTMLTextAreaElement)) return;
+            if (!(subtitleInput instanceof HTMLInputElement)) return;
+            if (!(downloadButton instanceof HTMLButtonElement)) return;
+
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            let theme: CardThemeName = 'light';
+
+            const setStatus = (text: string) => {
+                if (status instanceof HTMLElement) status.textContent = text;
+            };
+
+            const measure: Measure = (text, size, weight) => {
+                ctx.font = `${weight} ${size}px ${SANS}`;
+                return ctx.measureText(text).width;
+            };
+
+            const render = () => {
+                const layout = layoutCard(
+                    {
+                        siteName: siteInput.value,
+                        title: titleInput.value,
+                        subtitle: subtitleInput.value,
+                    },
+                    measure,
+                );
+                drawCard(ctx, layout, CARD_PALETTES[theme], { fonts: { sans: SANS, mono: MONO } });
+                downloadButton.disabled = titleInput.value.trim().length === 0;
+            };
+
+            themeButtons.forEach((button) => {
+                button.addEventListener('click', () => {
+                    const next = button.getAttribute('data-card-theme');
+                    if (next !== 'light' && next !== 'dark') return;
+                    theme = next;
+                    themeButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+                    render();
+                });
+            });
+
+            [siteInput, titleInput, subtitleInput].forEach((field) => {
+                field.addEventListener('input', render);
+            });
+
+            downloadButton.addEventListener('click', () => {
+                canvas.toBlob(async (blob) => {
+                    if (!blob) {
+                        setStatus('This browser could not encode the PNG. Try another browser.');
+                        return;
+                    }
+                    try {
+                        const bytes = new Uint8Array(await blob.arrayBuffer());
+                        if (!isPng(bytes)) {
+                            setStatus('The browser handed back something that is not a PNG. Nothing was downloaded.');
+                            return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = CARD_FILENAME;
+                        document.body.append(link);
+                        link.click();
+                        link.remove();
+                        window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+                        const kilobytes = Math.max(1, Math.round(bytes.length / 1024));
+                        setStatus(`PNG downloaded. ${kilobytes} KB, drawn in this tab.`);
+                    } catch {
+                        setStatus('The PNG could not be read back from this canvas. Nothing was downloaded.');
+                    }
+                }, 'image/png');
+            });
+
+            render();
+
+            // Brand type first, then repaint: fillText on an unloaded face falls
+            // back to the system stack, and the card would keep that face.
+            if ('fonts' in document) {
+                Promise.allSettled([
+                    document.fonts.load(`700 84px "Outfit"`),
+                    document.fonts.load(`600 28px "Outfit"`),
+                    document.fonts.load(`400 30px "Outfit"`),
+                ]).then(() => {
+                    render();
+                    document.fonts.ready.then(render);
+                });
+            }
+        }
+
+        initCardMaker();
+    </script>
+</Layout>

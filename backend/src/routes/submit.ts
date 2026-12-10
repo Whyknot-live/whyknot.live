@@ -176,6 +176,25 @@ function publicView(doc: {
     }
 }
 
+/**
+ * Who may read a submission and what they see.
+ *
+ * An approved listing is public. Anything else (queued, changes_requested, rejected) is a pitch
+ * in progress: slugs are guessable (slugify(name), then -2, -3), so a stranger who guesses one
+ * must get the same 404 as a missing listing — otherwise an unannounced pitch, its tagline and
+ * its reserved day leak before the maker ever sees them live. The maker holding this listing's
+ * session sees it, and sees the story, which nobody else gets.
+ */
+export function submissionVisibility(
+    doc: { slug: string; makerHandle: string; status: string },
+    session: { slug: string; makerHandle: string } | null
+): { visible: boolean; story: boolean } {
+    const owner = Boolean(session && session.slug === doc.slug && session.makerHandle === doc.makerHandle)
+    if (owner) return { visible: true, story: true }
+    if (doc.status === 'approved') return { visible: true, story: false }
+    return { visible: false, story: false }
+}
+
 router.post('/submit', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = submitSchema.safeParse(body)
@@ -275,6 +294,19 @@ router.get('/submissions/:slug', async (c) => {
         if (!doc) {
             return c.json({ error: 'not_found' }, 404)
         }
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
+        // A pitch in progress is invisible to a guessed slug: the same 404 as a
+        // missing listing, so the unannounced name, tagline and reserved day never
+        // leak. The maker session for this listing is what unlocks it, and only
+        // that session gets the story.
+        const visibility = submissionVisibility(
+            { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
+            session
+        )
+        if (!visibility.visible) {
+            return c.json({ error: 'not_found' }, 404)
+        }
         const view = publicView({
             slug: String(doc.slug),
             name: String(doc.name),
@@ -285,12 +317,7 @@ router.get('/submissions/:slug', async (c) => {
             status: String(doc.status),
             url: String(doc.url)
         })
-        // The maker story is only shown to the maker who submitted it. A valid
-        // maker session for THIS listing unlocks it; everyone else gets the
-        // public view, so the edit form can never wipe a story it never read.
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
-        if (session && session.slug === view.slug && session.makerHandle === view.makerHandle) {
+        if (visibility.story) {
             return c.json({ ...view, story: String(doc.story ?? '') })
         }
         return c.json(view)

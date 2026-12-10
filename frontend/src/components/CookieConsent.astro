@@ -1,70 +1,67 @@
 ---
-/**
- * Cookie Consent Banner Component
- * GDPR/CCPA compliant cookie consent with granular controls
- */
-import Switch from './Switch.astro';
+import Modal from './Modal.astro';
+interface Props { part?: 'notice' | 'settings'; }
+const { part = 'settings' } = Astro.props;
 ---
-
-<div id="cookie-consent-banner" class="cookie-consent" role="dialog" aria-labelledby="cookie-consent-title" aria-modal="true" aria-hidden="true" data-pagefind-ignore>
-  <div class="cookie-consent-container">
-    <div class="cookie-consent-header">
-      <h2 id="cookie-consent-title" class="cookie-consent-title">Cookie Preferences</h2>
-      <p class="cookie-consent-description">
-        We use cookies to enhance your experience. 
-        <a href="/cookie-policy" class="cookie-link">Cookie Policy</a> · 
-        <a href="/privacy-policy" class="cookie-link">Privacy Policy</a>
-      </p>
-    </div>
-
-    <div class="cookie-consent-options">
-      <!-- Essential Cookies -->
-      <div class="cookie-option">
-        <div class="cookie-option-info">
-          <span class="cookie-option-label">Essential</span>
-          <span class="cookie-option-desc">Required for site functionality</span>
+{part === 'notice' ? (
+    <section id="cookie-consent-banner" class="cookie-consent" aria-labelledby="cookie-notice-title" data-pagefind-ignore>
+        <div class="cookie-consent-container">
+            <div>
+                <h2 id="cookie-notice-title" class="cookie-consent-title">A quieter connection.</h2>
+                <p>No analytics or advertising tracking is enabled. Theme and notice choices stay in this browser.</p>
+            </div>
+            <div class="cluster">
+                <button type="button" class="btn btn-ghost btn-sm" data-modal-open="cookie-settings">Storage settings</button>
+                <button type="button" class="btn btn-sm" data-cookie-dismiss>Dismiss notice</button>
+            </div>
         </div>
-        <Switch id="cookie-essential" ariaLabel="Essential cookies (always on)" checked disabled />
-      </div>
-
-      <!-- Analytics Cookies -->
-      <div class="cookie-option">
-        <div class="cookie-option-info">
-          <span class="cookie-option-label">Analytics</span>
-          <span class="cookie-option-desc">Usage statistics</span>
+    </section>
+) : (
+    <Modal id="cookie-settings" title="Cookie and storage settings">
+        <p>No analytics or advertising tracking is enabled. There are no optional tracking categories to accept.</p>
+        <p>The theme choice and this notice's dismissal are saved locally in this browser. Resetting them returns the theme to the system preference and shows the notice again.</p>
+        <div class="cluster">
+            <button type="button" class="btn btn-outline" data-cookie-reset>Reset local choices</button>
+            <button type="button" class="btn" data-modal-close>Close settings</button>
         </div>
-        <Switch id="cookie-analytics" ariaLabel="Analytics cookies" />
-      </div>
+        <p id="cookie-settings-status" role="status"></p>
+        <p><a href="/cookie-policy">Cookie policy</a> · <a href="/privacy-policy">Privacy policy</a></p>
+    </Modal>
+)}
+<script>
+    import { NOTICE_KEY, takeFirstNoticeShow } from '../lib/storage-notice';
 
-      <!-- Preference Cookies -->
-      <div class="cookie-option">
-        <div class="cookie-option-info">
-          <span class="cookie-option-label">Preferences</span>
-          <span class="cookie-option-desc">Theme & settings</span>
-        </div>
-        <Switch id="cookie-preferences" ariaLabel="Preference cookies" />
-      </div>
-
-      <!-- Marketing Cookies -->
-      <div class="cookie-option">
-        <div class="cookie-option-info">
-          <span class="cookie-option-label">Marketing</span>
-          <span class="cookie-option-desc">Personalized ads</span>
-        </div>
-        <Switch id="cookie-marketing" ariaLabel="Marketing cookies" />
-      </div>
-    </div>
-
-    <div class="cookie-consent-actions">
-      <button type="button" id="cookie-reject-all" class="btn btn-ghost btn-sm">
-        Reject All
-      </button>
-      <button type="button" id="cookie-save" class="btn btn-outline btn-sm">
-        Save
-      </button>
-      <button type="button" id="cookie-accept-all" class="btn btn-primary btn-sm">
-        Accept All
-      </button>
-    </div>
-  </div>
-</div>
+    const notice = document.getElementById('cookie-consent-banner');
+    const status = document.getElementById('cookie-settings-status');
+    const noticeKey = NOTICE_KEY;
+    // Jay's pick, 5 Dec 2026: shown once, so a board opens on its headline.
+    // The first visit records itself; every visit after is quiet without a click.
+    let storage: Storage | null = null;
+    try { storage = localStorage; } catch { /* storage disabled */ }
+    if (notice) notice.hidden = !takeFirstNoticeShow(storage);
+    document.querySelector('[data-cookie-dismiss]')?.addEventListener('click', () => {
+        if (notice) notice.hidden = true;
+        const main = document.getElementById('main-content');
+        main?.focus({ preventScroll: true });
+        try { localStorage.setItem(noticeKey, 'true'); } catch {
+            if (status) status.textContent = 'Browser storage is unavailable. This choice applies to this page only.';
+        }
+    });
+    document.querySelector('[data-cookie-reset]')?.addEventListener('click', () => {
+        try {
+            localStorage.removeItem(noticeKey);
+            localStorage.removeItem('theme');
+            localStorage.removeItem('whyknot_cookie_consent');
+            if (notice) notice.hidden = false;
+            const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', theme);
+            document.querySelectorAll('[data-theme-toggle]').forEach((toggle) => {
+                toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+                toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+            });
+            if (status) status.textContent = 'Local choices reset. The system theme is now in use.';
+        } catch {
+            if (status) status.textContent = 'Browser storage could not be reset. Check browser privacy settings.';
+        }
+    });
+</script>

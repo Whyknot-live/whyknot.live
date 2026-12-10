@@ -4,26 +4,38 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import { getFlatCollections } from '../../lib/content';
 
 const title = 'Curated collections | WhyKnot';
-const description = 'Hand-built collections of exceptional websites: fast by default, quietly excellent, agent-ready.';
+const description = 'Hand-built collections of exceptional websites, grouped around one point of view.';
 const collections = await getFlatCollections();
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Collections' }]} />
-        <SectionHeader eyebrow="Curated" title="Collections" description={description} />
-        <div class="card-grid" data-cols="3">
-            {collections.map((collection) => (
-                <CollectionCard
-                    slug={collection.slug}
-                    name={collection.name}
-                    description={collection.description}
-                    count={collection.siteSlugs.length || collection.count}
-                />
-            ))}
-        </div>
+        <SectionHeader level={1} eyebrow="Curated" title="Collections" description={description} />
+        {collections.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {collections.map((collection) => (
+                    <CollectionCard
+                        slug={collection.slug}
+                        name={collection.name}
+                        description={collection.description}
+                        count={collection.siteSlugs.length || collection.count}
+                    />
+                ))}
+            </div>
+        ) : (
+            <EmptyState standard
+                title="No collections yet"
+                body="Collections are built from listed sites. They open with the first curated entry."
+                actionHref="/submit"
+                actionLabel="Suggest the first site"
+                note="a collection needs a first page."
+                punSeed="collections-empty"
+            />
+        )}
     </div>
 </Layout>

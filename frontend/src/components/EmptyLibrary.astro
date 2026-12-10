@@ -1,0 +1,34 @@
+---
+/* EmptyLibrary — the library's first impression when the shelf is empty.
+   One header, one honest state, one next step. Uses the same EmptyState
+   contract as every feed route rather than a page-specific layout. */
+import SectionHeader from './SectionHeader.astro';
+import EmptyState from './EmptyState.astro';
+
+export interface Props {
+    heading: string;
+    description?: string;
+    title: string;
+    body?: string;
+    actionHref?: string;
+    actionLabel?: string;
+    note?: string;
+    punSeed?: string;
+}
+
+const { heading, description, title, body, actionHref, actionLabel, note, punSeed } = Astro.props;
+---
+
+<section aria-label={heading}>
+    <div class="container section">
+        <SectionHeader title={heading} description={description} />
+        <EmptyState
+            title={title}
+            body={body}
+            actionHref={actionHref}
+            actionLabel={actionLabel}
+            note={note}
+            punSeed={punSeed}
+        />
+    </div>
+</section>
