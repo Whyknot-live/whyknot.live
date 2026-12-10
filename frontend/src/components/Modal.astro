@@ -85,9 +85,16 @@ const { id, title } = Astro.props;
             root.hidden = false;
             lockScroll();
             setBackgroundInert(true);
-            if (prefersReducedMotion()) root.classList.add('open');
-            else requestAnimationFrame(() => root.classList.add('open'));
-            focusPanel(root);
+            if (prefersReducedMotion()) {
+                root.classList.add('open');
+                focusPanel(root);
+            } else {
+                requestAnimationFrame(() => {
+                    if (root.getAttribute('data-modal-state') !== 'open') return;
+                    root.classList.add('open');
+                    focusPanel(root);
+                });
+            }
         }
 
         function closeRoot(root) {

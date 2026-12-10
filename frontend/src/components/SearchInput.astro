@@ -2,30 +2,62 @@
 /* SearchInput: reusable GET search form (gateway hero uses .scan-bar;
    everywhere else uses this compact variant). `hint` renders a handwritten
    nudge with example queries: the human way to teach search. */
+import Icon from './Icon.astro';
+
 export interface Props {
+    id?: string;
     action?: string;
     name?: string;
     placeholder?: string;
     value?: string;
     buttonLabel?: string;
     hint?: string;
+    autofocus?: boolean;
+    clearable?: boolean;
+    className?: string;
 }
 
 const {
+    id,
     action = "/search",
     name = "q",
     placeholder = "Search the library…",
     value = "",
     buttonLabel = "Search",
     hint,
+    autofocus = false,
+    clearable = false,
+    className = "",
 } = Astro.props;
-const inputId = `search-${name}`;
+const inputId = id ?? `search-${name}`;
 ---
 
-<div class="search-wrap">
-    <form class="search-input" action={action} method="get" role="search">
+<div class={`search-wrap ${className}`.trim()}>
+    <form class="search-input" action={action} method="get" role="search" data-search-form>
         <label class="sr-only" for={inputId}>Search</label>
-        <input id={inputId} type="search" name={name} placeholder={placeholder} value={value} autocomplete="off" />
+        <span class="search-field">
+            <input
+                id={inputId}
+                type="search"
+                name={name}
+                placeholder={placeholder}
+                value={value}
+                autocomplete="off"
+                data-search-input
+                data-modal-autofocus={autofocus ? '' : undefined}
+            />
+            {clearable && (
+                <button
+                    type="button"
+                    class="search-input-clear"
+                    data-search-clear
+                    aria-label="Clear search query"
+                    hidden={!value}
+                >
+                    <Icon name="close" size="xs" />
+                </button>
+            )}
+        </span>
         <button type="submit" class="btn btn-secondary">{buttonLabel}</button>
     </form>
     {hint && <p class="hand-note search-hint">{hint}</p>}

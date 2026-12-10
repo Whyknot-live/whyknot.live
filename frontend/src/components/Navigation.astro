@@ -3,6 +3,7 @@
    "Soon" tag (aria-disabled) and flip to live links as phases land. */
 import Logo from './Logo.astro';
 import ThemeToggle from './ThemeToggle.astro';
+import Icon from './Icon.astro';
 
 export interface Props {
     transparent?: boolean;
@@ -62,6 +63,17 @@ function isActive(href: string): boolean {
                     </span>
                 ),
             )}
+            <button
+                type="button"
+                class="nav-search-btn"
+                data-modal-open="global-search-modal"
+                data-nav-search-trigger
+                aria-label="Search the library (Command K or slash)"
+            >
+                <Icon name="search" size="sm" />
+                <span>Search</span>
+                <kbd class="nav-search-kbd" aria-hidden="true">⌘K</kbd>
+            </button>
             <span class="nav-cta">
                 <a href="/#waitlist" class="btn">Join the loop</a>
             </span>
@@ -97,6 +109,19 @@ function isActive(href: string): boolean {
                     </a>
                 ),
             )}
+            <div class="mobile-nav-cta">
+                <button
+                    type="button"
+                    class="btn btn-secondary mobile-nav-btn mobile-nav-search-btn"
+                    data-modal-open="global-search-modal"
+                    data-mobile-search-trigger
+                    aria-label="Search the library"
+                >
+                    <Icon name="search" size="sm" />
+                    <span>Search</span>
+                    <kbd class="nav-search-kbd" aria-hidden="true">/</kbd>
+                </button>
+            </div>
             <div class="mobile-nav-cta">
                 <a href="/#waitlist" class="btn mobile-nav-btn">Join the loop</a>
             </div>
@@ -135,8 +160,8 @@ function isActive(href: string): boolean {
                 btn.focus();
             }
         });
-        panel.querySelectorAll('a:not([aria-disabled="true"])').forEach((link) => {
-            link.addEventListener('click', () => setOpen(false));
+        panel.querySelectorAll('a:not([aria-disabled="true"]), [data-mobile-search-trigger]').forEach((item) => {
+            item.addEventListener('click', () => setOpen(false));
         });
 
         const nav = btn.closest('.main-nav');

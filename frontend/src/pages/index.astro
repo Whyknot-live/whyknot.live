@@ -309,28 +309,3 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
 
     <Waitlist />
 </Layout>
-
-<script>
-    /* Press "/" anywhere to jump to the library search. */
-    function initSearchShortcut() {
-        if (document.documentElement.hasAttribute("data-search-shortcut")) return;
-        document.documentElement.setAttribute("data-search-shortcut", "true");
-        document.addEventListener("keydown", (event) => {
-            if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-            const target = event.target;
-            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
-            const field = document.querySelector("#gateway-search");
-            if (field instanceof HTMLInputElement) {
-                event.preventDefault();
-                field.focus();
-            }
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initSearchShortcut);
-    } else {
-        initSearchShortcut();
-    }
-    document.addEventListener('astro:page-load', initSearchShortcut);
-</script>

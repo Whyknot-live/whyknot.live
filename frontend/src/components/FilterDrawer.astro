@@ -7,12 +7,23 @@ export interface Props {
     id?: string;
     title?: string;
     triggerLabel?: string;
+    triggerClass?: string;
+    showBadge?: boolean;
 }
 
-const { id = 'filters', title = 'Filters', triggerLabel = 'Filters' } = Astro.props;
+const {
+    id = 'filters',
+    title = 'Filters',
+    triggerLabel = 'Filters',
+    triggerClass = '',
+    showBadge = false,
+} = Astro.props;
 ---
 
-<button type="button" class="btn btn-secondary" data-drawer-open={id}>{triggerLabel}</button>
+<button type="button" class={`btn btn-secondary ${triggerClass}`.trim()} data-drawer-open={id}>
+    <span>{triggerLabel}</span>
+    {showBadge && <span class="filter-drawer-badge" data-filter-drawer-badge hidden></span>}
+</button>
 <Drawer id={id} title={title}>
     <slot />
 </Drawer>
