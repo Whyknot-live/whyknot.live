@@ -5,6 +5,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import SearchInput from '../../components/SearchInput.astro';
 import HeroKnot from '../../components/HeroKnot.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { knotPun } from '../../data/knot-puns';
@@ -15,21 +16,20 @@ const emptyNote = knotPun('search-empty');
 ---
 
 <Layout title={title} description={description} noindex constrainContent>
-    <div class="container section">
+    <div class="container section" data-search-page>
         <Breadcrumbs trail={[{ label: 'Search' }]} />
         <SectionHeader eyebrow="Search" title="Search the library" description={description} />
-        <form class="filter-bar" role="search" data-search-form>
-            <label class="filter-label" for="site-search">Query</label>
-            <input
-                type="search"
+        <div class="filter-bar search-page-bar">
+            <SearchInput
                 id="site-search"
+                action="/search"
                 name="q"
                 placeholder="Try “portfolio”, “AI”, “Astro”…"
-                autocomplete="off"
-                data-search-input
+                buttonLabel="Search"
+                clearable={true}
+                className="search-page-input"
             />
-            <button type="submit" class="btn">Search</button>
-        </form>
+        </div>
         <p class="card-tagline" aria-live="polite" data-search-status>Type to search across every page.</p>
         <p class="hand-note" data-search-note hidden>{emptyNote}</p>
         <div data-search-empty hidden>
@@ -49,51 +49,130 @@ const emptyNote = knotPun('search-empty');
 </Layout>
 
 <script>
-    async function initSearch() {
-        const form = document.querySelector('[data-search-form]');
-        const input = document.querySelector('[data-search-input]');
-        const results = document.querySelector('[data-search-results]');
-        const status = document.querySelector('[data-search-status]');
-        const note = document.querySelector('[data-search-note]');
-        const empty = document.querySelector('[data-search-empty]');
-        const fallback = document.querySelector('[data-search-fallback]');
-        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+    interface PagefindResultData {
+        url: string;
+        meta?: { title?: string };
+        excerpt?: string;
+    }
 
-        const setEmpty = (visible) => {
+    interface PagefindModule {
+        search: (query: string) => Promise<{
+            results: Array<{ data: () => Promise<PagefindResultData> }>;
+        }>;
+    }
+
+    function appendSafeExcerpt(container: HTMLElement, raw: string) {
+        container.textContent = '';
+        if (!raw) return;
+        const parts = raw.split(/(<mark>[\s\S]*?<\/mark>)/gi);
+        for (const part of parts) {
+            const match = /^<mark>([\s\S]*?)<\/mark>$/i.exec(part);
+            if (match) {
+                const mark = document.createElement('mark');
+                mark.textContent = match[1].replace(/<[^>]+>/g, '');
+                container.appendChild(mark);
+            } else {
+                const clean = part.replace(/<[^>]+>/g, '');
+                if (clean) container.appendChild(document.createTextNode(clean));
+            }
+        }
+    }
+
+    function buildSearchUrl(query: string): string {
+        const url = new URL(window.location.href);
+        if (query) url.searchParams.set('q', query);
+        else url.searchParams.delete('q');
+        return `${url.pathname}${url.search}${url.hash}`;
+    }
+
+    async function initSearch() {
+        const page = document.querySelector('[data-search-page]');
+        if (!(page instanceof HTMLElement)) return;
+        if (page.hasAttribute('data-search-wired')) return;
+        page.setAttribute('data-search-wired', 'true');
+
+        const form = page.querySelector('[data-search-form]');
+        const input = page.querySelector('[data-search-input]');
+        const clearBtn = page.querySelector('[data-search-clear]');
+        const results = page.querySelector('[data-search-results]');
+        const status = page.querySelector('[data-search-status]');
+        const note = page.querySelector('[data-search-note]');
+        const empty = page.querySelector('[data-search-empty]');
+        const fallback = page.querySelector('[data-search-fallback]');
+        if (
+            !(form instanceof HTMLFormElement) ||
+            !(input instanceof HTMLInputElement) ||
+            !(results instanceof HTMLElement)
+        ) {
+            return;
+        }
+
+        const setEmpty = (visible: boolean) => {
             if (note instanceof HTMLElement) note.hidden = !visible;
             if (empty instanceof HTMLElement) empty.hidden = !visible;
         };
 
-        let pagefind = null;
+        const syncClear = () => {
+            if (clearBtn instanceof HTMLElement) clearBtn.hidden = input.value.length === 0;
+        };
+
+        const syncUrl = (query: string, mode: 'replace' | 'push' | 'none') => {
+            if (mode === 'none') return;
+            const nextUrl = buildSearchUrl(query);
+            const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+            if (nextUrl === currentUrl) return;
+            if (mode === 'push') window.history.pushState({ q: query }, '', nextUrl);
+            else window.history.replaceState({ q: query }, '', nextUrl);
+        };
+
+        let pagefind: PagefindModule | null = null;
         try {
             // Index is generated into dist/ after Astro builds; Vite must not
             // resolve this at build time (hence the variable + @vite-ignore).
             const pagefindUrl = '/pagefind/pagefind.js';
-            pagefind = await import(/* @vite-ignore */ pagefindUrl);
+            const mod = await import(/* @vite-ignore */ pagefindUrl);
+            if (mod && typeof mod.search === 'function') pagefind = mod as PagefindModule;
         } catch {
-            if (fallback instanceof HTMLElement) fallback.hidden = false;
-            if (status) status.textContent = 'Search is unavailable in this preview.';
-            return;
+            pagefind = null;
         }
 
-        const params = new URLSearchParams(window.location.search);
-        const preset = params.get('q') ?? '';
-        if (preset) input.value = preset;
+        if (!pagefind) {
+            if (fallback instanceof HTMLElement) fallback.hidden = false;
+            if (status) status.textContent = 'Search is unavailable in this preview.';
+        }
 
         let timer = 0;
-        const run = async () => {
+        let querySeq = 0;
+
+        const run = async (historyMode: 'replace' | 'push' | 'none' = 'none') => {
             const query = input.value.trim();
+            syncClear();
+            syncUrl(query, historyMode);
+
             if (!query) {
-                results.innerHTML = '';
+                results.textContent = '';
                 setEmpty(false);
-                if (status) status.textContent = 'Type to search across every page.';
+                if (status) {
+                    status.textContent = pagefind
+                        ? 'Type to search across every page.'
+                        : 'Search is unavailable in this preview.';
+                }
                 return;
             }
+
+            if (!pagefind) return;
+
+            const seq = ++querySeq;
             const answer = await pagefind.search(query);
+            if (seq !== querySeq) return;
             const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
-            results.innerHTML = '';
+            if (seq !== querySeq) return;
+
+            results.textContent = '';
             setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+            if (status) {
+                status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+            }
             for (const item of items) {
                 const row = document.createElement('a');
                 row.className = 'leaderboard-row';
@@ -103,24 +182,54 @@ const emptyNote = knotPun('search-empty');
                 const name = document.createElement('strong');
                 name.textContent = item.meta?.title ?? item.url;
                 const excerpt = document.createElement('span');
-                excerpt.textContent = item.excerpt ?? '';
+                appendSafeExcerpt(excerpt, item.excerpt ?? '');
                 main.appendChild(name);
                 main.appendChild(excerpt);
                 row.appendChild(main);
                 results.appendChild(row);
             }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
+            if (items.length === 0 && status) {
+                status.textContent = `No matches for “${query}”. Try fewer words.`;
+            }
+        };
+
+        const hydrateFromUrl = () => {
+            const params = new URLSearchParams(window.location.search);
+            const preset = params.get('q') ?? '';
+            input.value = preset;
+            syncClear();
+            void run('none');
         };
 
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            void run();
-        });
-        input.addEventListener('input', () => {
             window.clearTimeout(timer);
-            timer = window.setTimeout(() => void run(), 220);
+            void run('push');
         });
-        if (preset) void run();
+
+        input.addEventListener('input', () => {
+            syncClear();
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => void run('replace'), 220);
+        });
+
+        if (clearBtn instanceof HTMLButtonElement) {
+            clearBtn.addEventListener('click', () => {
+                window.clearTimeout(timer);
+                input.value = '';
+                syncClear();
+                void run('replace');
+                input.focus();
+            });
+        }
+
+        window.addEventListener('popstate', () => {
+            if (!page.isConnected) return;
+            window.clearTimeout(timer);
+            hydrateFromUrl();
+        });
+
+        hydrateFromUrl();
     }
 
     if (document.readyState === 'loading') {

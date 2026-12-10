@@ -1,12 +1,15 @@
 ---
 /* /discover — the discovery library front door. SSG grid over the curated
-   collection with client-side category filter + sort. Filter/sort state is
-   ephemeral (shareable taxonomy URLs land with /categories/[slug]). */
+   collection with URL-synced multi-facet filtering (category, stack, type,
+   verified) and sorting (score, performance, newest). Mobile (<768px) moves
+   secondary facets into FilterDrawer.astro as a bottom sheet. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import Select from '../../components/Select.astro';
+import Switch from '../../components/Switch.astro';
+import FilterDrawer from '../../components/FilterDrawer.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getCollection } from 'astro:content';
 
@@ -24,49 +27,233 @@ const schema = {
 const sites = (await getCollection('sites'))
     .map((entry) => ({ slug: entry.id, ...entry.data }))
     .sort((a, b) => b.score - a.score);
+
 const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
+const types = [...new Set(sites.map((site) => site.type))].sort((a, b) => a.localeCompare(b));
+
+const stackCounts = new Map<string, number>();
+for (const site of sites) {
+    for (const tech of site.stack) {
+        stackCounts.set(tech, (stackCounts.get(tech) ?? 0) + 1);
+    }
+}
+const stacks = [...stackCounts.keys()].sort((a, b) => a.localeCompare(b));
+
+const sortOptions = [
+    { value: 'score', label: 'WhyKnot score' },
+    { value: 'performance', label: 'Performance' },
+    { value: 'newest', label: 'Newest' },
+];
+
+const typeOptions = [
+    { value: 'all', label: 'All types' },
+    ...types.map((type) => ({ value: type, label: type })),
+];
 ---
 
 <Layout title={title} description={description} schema={schema} constrainContent>
-    <div class="container section">
+    <div
+        class="container section"
+        data-discover-page
+        data-categories={JSON.stringify(categories)}
+        data-stacks={JSON.stringify(stacks)}
+        data-types={JSON.stringify(types)}
+    >
         <Breadcrumbs trail={[{ label: 'Discover' }]} />
         <SectionHeader
             eyebrow="Discovery library"
             title="Discover exceptional websites"
             aside="Hand-picked, scored on real performance, and verified."
-            href="/search"
-            linkLabel="Search"
         />
-        <div class="filter-bar" role="group" aria-label="Filter and sort sites">
-            <span class="filter-label" id="filter-cat-label">Category</span>
-            <div class="cluster" role="group" aria-labelledby="filter-cat-label" data-category-group>
-                <button type="button" class="chip" data-category="all" data-selected="true" aria-pressed="true">All</button>
-                {categories.map((category) => (
-                    <button type="button" class="chip" data-category={category} data-selected="false" aria-pressed="false">
-                        {category}
-                    </button>
-                ))}
+
+        <section class="discover-filter-bar" aria-label="Filter and sort websites">
+            <!-- Row 1: Category chips, Sort, Result count, Active count, Clear all, Mobile FilterDrawer trigger -->
+            <div class="discover-filter-row discover-filter-row--primary">
+                <div class="discover-facet-group">
+                    <span class="filter-label" id="filter-cat-label">Category</span>
+                    <div class="cluster discover-chip-group" role="group" aria-labelledby="filter-cat-label" data-category-group>
+                        <button type="button" class="chip" data-category="all" data-selected="true" aria-pressed="true">
+                            All
+                        </button>
+                        {categories.map((category) => (
+                            <button
+                                type="button"
+                                class="chip"
+                                data-category={category}
+                                data-selected="false"
+                                aria-pressed="false"
+                            >
+                                {category}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div class="discover-row-right">
+                    <div class="discover-inline-control discover-desktop-only">
+                        <label class="filter-label" for="discover-sort-btn">Sort</label>
+                        <Select
+                            id="discover-sort"
+                            name="sort"
+                            label="Sort discoveries"
+                            value="score"
+                            data-discover-sort
+                            options={sortOptions}
+                        />
+                    </div>
+
+                    <div class="discover-status-group">
+                        <span class="filter-label discover-result-count" aria-live="polite" data-result-count>
+                            {sites.length} site{sites.length === 1 ? '' : 's'}
+                        </span>
+                        <span class="discover-active-badge" data-active-filter-count hidden></span>
+                        <button type="button" class="discover-clear-btn" data-clear-all hidden>
+                            Clear all
+                        </button>
+                    </div>
+
+                    <div class="discover-mobile-only">
+                        <FilterDrawer
+                            id="discover-filters"
+                            title="Filters"
+                            triggerLabel="Filters"
+                            triggerClass="discover-drawer-trigger"
+                            showBadge={true}
+                        >
+                            <div class="discover-drawer-body">
+                                <div class="discover-drawer-section">
+                                    <span class="filter-label" id="drawer-stack-label">Stack</span>
+                                    <div class="cluster discover-chip-group" role="group" aria-labelledby="drawer-stack-label" data-stack-group>
+                                        <button type="button" class="chip" data-stack="all" data-selected="true" aria-pressed="true">
+                                            All
+                                        </button>
+                                        {stacks.map((tech) => (
+                                            <button
+                                                type="button"
+                                                class="chip"
+                                                data-stack={tech}
+                                                data-selected="false"
+                                                aria-pressed="false"
+                                            >
+                                                {tech}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div class="discover-drawer-section">
+                                    <label class="filter-label" for="discover-type-mobile-btn">Type</label>
+                                    <Select
+                                        id="discover-type-mobile"
+                                        name="type"
+                                        label="Filter by site type"
+                                        value="all"
+                                        data-discover-type
+                                        options={typeOptions}
+                                    />
+                                </div>
+
+                                <div class="discover-drawer-section">
+                                    <label class="filter-label" for="discover-sort-mobile-btn">Sort</label>
+                                    <Select
+                                        id="discover-sort-mobile"
+                                        name="sort"
+                                        label="Sort discoveries"
+                                        value="score"
+                                        data-discover-sort
+                                        options={sortOptions}
+                                    />
+                                </div>
+
+                                <div class="discover-drawer-section discover-drawer-switch">
+                                    <span class="discover-switch-label">
+                                        <Switch
+                                            id="discover-verified-mobile"
+                                            ariaLabel="Verified only"
+                                            checked={false}
+                                        />
+                                        <label for="discover-verified-mobile" class="discover-switch-text">
+                                            Verified only
+                                        </label>
+                                    </span>
+                                </div>
+
+                                <div class="discover-drawer-footer">
+                                    <span class="filter-label" aria-live="polite" data-result-count>
+                                        {sites.length} site{sites.length === 1 ? '' : 's'}
+                                    </span>
+                                    <div class="discover-drawer-actions">
+                                        <button type="button" class="btn btn-ghost" data-clear-all hidden>
+                                            Clear all
+                                        </button>
+                                        <button type="button" class="btn btn-primary" data-drawer-close>
+                                            Done
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </FilterDrawer>
+                    </div>
+                </div>
             </div>
-            <label class="filter-label" for="discover-sort-btn">Sort</label>
-            <Select
-                id="discover-sort"
-                name="sort"
-                label="Sort discoveries"
-                value="score"
-                data-sort
-                options={[
-                    { value: 'score', label: 'WhyKnot score' },
-                    { value: 'performance', label: 'Performance' },
-                    { value: 'newest', label: 'Newest' },
-                ]}
-            />
-            <span class="filter-label" aria-live="polite" data-result-count>{sites.length} sites</span>
-        </div>
+
+            <!-- Row 2 (desktop >= 768px): Stack chips, Type select, Verified only switch -->
+            <div class="discover-filter-row discover-filter-row--secondary discover-desktop-only">
+                <div class="discover-facet-group">
+                    <span class="filter-label" id="filter-stack-label">Stack</span>
+                    <div class="cluster discover-chip-group" role="group" aria-labelledby="filter-stack-label" data-stack-group>
+                        <button type="button" class="chip" data-stack="all" data-selected="true" aria-pressed="true">
+                            All
+                        </button>
+                        {stacks.map((tech) => (
+                            <button
+                                type="button"
+                                class="chip"
+                                data-stack={tech}
+                                data-selected="false"
+                                aria-pressed="false"
+                            >
+                                {tech}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div class="discover-row-right">
+                    <div class="discover-inline-control">
+                        <label class="filter-label" for="discover-type-btn">Type</label>
+                        <Select
+                            id="discover-type"
+                            name="type"
+                            label="Filter by site type"
+                            value="all"
+                            data-discover-type
+                            options={typeOptions}
+                        />
+                    </div>
+
+                    <span class="discover-switch-label">
+                        <Switch
+                            id="discover-verified"
+                            ariaLabel="Verified only"
+                            checked={false}
+                        />
+                        <label for="discover-verified" class="discover-switch-text">
+                            Verified only
+                        </label>
+                    </span>
+                </div>
+            </div>
+        </section>
+
         <div class="card-grid" data-cols="3" data-site-grid>
             {sites.map((site) => (
                 <div
                     data-site-card
                     data-category={site.category}
+                    data-type={site.type}
+                    data-stack={JSON.stringify(site.stack)}
+                    data-verified={String(Boolean(site.verified))}
                     data-score={site.score}
                     data-performance={site.performance}
                     data-published={site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)}
@@ -75,16 +262,23 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 </div>
             ))}
         </div>
+
         <div data-empty hidden>
             <EmptyState
-                title="No sites in this category yet"
-                body="Curation is ongoing. Try another category or check back soon."
+                title="No sites match these filters"
+                body="Adjust your category, stack, type, or verification filter to see more curated websites."
                 actionHref="/collections"
                 actionLabel="Browse collections"
                 note="knot a dead end: try another thread."
                 punSeed="discover-empty"
             />
+            <div class="discover-empty-reset">
+                <button type="button" class="btn btn-secondary" data-clear-all>
+                    Clear all filters
+                </button>
+            </div>
         </div>
+
         <p class="method-note" style="margin-top: var(--space-8)">
             Scores blend editorial judgment with automated screening. <a href="/legal/methodology">How ranking works</a>
         </p>
@@ -92,58 +286,218 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
 </Layout>
 
 <script>
+    import {
+        DEFAULT_DISCOVER_STATE,
+        compareDiscoverItems,
+        countActiveFilters,
+        hasNonDefaultState,
+        matchesDiscoverFilters,
+        parseDiscoverParams,
+        serializeDiscoverParams,
+        type DiscoverFilterState,
+        type DiscoverSiteMeta,
+        type DiscoverSortKey,
+    } from '../../lib/discover-filters';
+
+    function setSelectControlValue(root: Element, nextValue: string) {
+        if (!(root instanceof HTMLElement)) return;
+        const options = Array.from(root.querySelectorAll('[data-select-option]'));
+        const matched = options.find((opt) => opt.getAttribute('data-value') === nextValue) ?? options[0];
+        if (!matched) return;
+        const canonicalValue = matched.getAttribute('data-value') ?? '';
+        const canonicalLabel = matched.getAttribute('data-label') ?? matched.textContent?.trim() ?? '';
+        root.setAttribute('data-value', canonicalValue);
+        options.forEach((opt) => {
+            opt.setAttribute('aria-selected', String(opt === matched));
+        });
+        const valueSlot = root.querySelector('[data-select-value]');
+        if (valueSlot) valueSlot.textContent = canonicalLabel;
+    }
+
+    function parseJsonList(raw: string | null): string[] {
+        if (!raw) return [];
+        try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+        } catch {
+            return [];
+        }
+    }
+
     function initDiscover() {
-        const grid = document.querySelector('[data-site-grid]');
-        const group = document.querySelector('[data-category-group]');
-        const sort = document.querySelector('[data-sort]');
-        const empty = document.querySelector('[data-empty]');
-        const count = document.querySelector('[data-result-count]');
-        if (!(grid instanceof HTMLElement) || !(group instanceof HTMLElement)) return;
+        const page = document.querySelector('[data-discover-page]');
+        if (!(page instanceof HTMLElement)) return;
+        if (page.hasAttribute('data-discover-wired')) return;
+        page.setAttribute('data-discover-wired', 'true');
 
-        const cards = [...grid.querySelectorAll('[data-site-card]')];
-        let active = 'all';
+        const grid = page.querySelector('[data-site-grid]');
+        const empty = page.querySelector('[data-empty]');
+        if (!(grid instanceof HTMLElement)) return;
 
-        const apply = (sortOverride) => {
-            const sortKey =
-                typeof sortOverride === 'string' && sortOverride
-                    ? sortOverride
-                    : sort instanceof HTMLElement
-                      ? (sort.dataset.value ?? 'score')
-                      : 'score';
-            const visible = cards.filter((card) => {
-                const show = active === 'all' || card.getAttribute('data-category') === active;
-                card.hidden = !show;
-                return show;
-            });
-            visible.sort((a, b) => {
-                if (sortKey === 'performance') return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
-                if (sortKey === 'newest')
-                    return new Date(b.getAttribute('data-published') ?? '').valueOf() - new Date(a.getAttribute('data-published') ?? '').valueOf();
-                return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score'));
-            });
-            visible.forEach((card) => grid.appendChild(card));
-            if (empty instanceof HTMLElement) empty.hidden = visible.length > 0;
-            if (count) count.textContent = `${visible.length} site${visible.length === 1 ? '' : 's'}`;
+        const options = {
+            categories: parseJsonList(page.getAttribute('data-categories')),
+            stacks: parseJsonList(page.getAttribute('data-stacks')),
+            types: parseJsonList(page.getAttribute('data-types')),
         };
 
-        group.querySelectorAll('[data-category]').forEach((chip) => {
+        const cardEntries: Array<{ el: HTMLElement; meta: DiscoverSiteMeta }> = Array.from(
+            grid.querySelectorAll('[data-site-card]'),
+        )
+            .filter((el): el is HTMLElement => el instanceof HTMLElement)
+            .map((el) => ({
+                el,
+                meta: {
+                    category: el.getAttribute('data-category') ?? '',
+                    type: el.getAttribute('data-type') ?? '',
+                    stack: parseJsonList(el.getAttribute('data-stack')),
+                    verified: el.getAttribute('data-verified') === 'true',
+                    score: Number(el.getAttribute('data-score') ?? '0'),
+                    performance: Number(el.getAttribute('data-performance') ?? '0'),
+                    publishedAt: Date.parse(el.getAttribute('data-published') ?? '') || 0,
+                },
+            }));
+
+        const categoryChips = Array.from(page.querySelectorAll<HTMLButtonElement>('button[data-category]'));
+        const stackChips = Array.from(page.querySelectorAll<HTMLButtonElement>('button[data-stack]'));
+        const typeSelects = Array.from(page.querySelectorAll<HTMLElement>('[data-discover-type]'));
+        const sortSelects = Array.from(page.querySelectorAll<HTMLElement>('[data-discover-sort]'));
+        const verifiedSwitches = [
+            document.getElementById('discover-verified'),
+            document.getElementById('discover-verified-mobile'),
+        ].filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement);
+        const countNodes = Array.from(page.querySelectorAll<HTMLElement>('[data-result-count]'));
+        const activeCountNode = page.querySelector<HTMLElement>('[data-active-filter-count]');
+        const drawerBadge = page.querySelector<HTMLElement>('[data-filter-drawer-badge]');
+        const clearButtons = Array.from(page.querySelectorAll<HTMLButtonElement>('[data-clear-all]'));
+
+        let state: DiscoverFilterState = { ...DEFAULT_DISCOVER_STATE };
+
+        const syncControls = () => {
+            categoryChips.forEach((chip) => {
+                const selected = (chip.getAttribute('data-category') ?? 'all') === state.category;
+                chip.setAttribute('data-selected', String(selected));
+                chip.setAttribute('aria-pressed', String(selected));
+            });
+
+            stackChips.forEach((chip) => {
+                const selected = (chip.getAttribute('data-stack') ?? 'all') === state.stack;
+                chip.setAttribute('data-selected', String(selected));
+                chip.setAttribute('aria-pressed', String(selected));
+            });
+
+            typeSelects.forEach((select) => setSelectControlValue(select, state.type));
+            sortSelects.forEach((select) => setSelectControlValue(select, state.sort));
+            verifiedSwitches.forEach((sw) => sw.setAttribute('aria-checked', String(state.verified)));
+
+            const activeCount = countActiveFilters(state);
+            const nonDefault = hasNonDefaultState(state);
+
+            if (activeCountNode) {
+                activeCountNode.hidden = activeCount === 0;
+                activeCountNode.textContent = `${activeCount} active`;
+            }
+            if (drawerBadge) {
+                drawerBadge.hidden = activeCount === 0;
+                drawerBadge.textContent = String(activeCount);
+            }
+            clearButtons.forEach((btn) => {
+                if (btn.closest('[data-empty]')) return;
+                btn.hidden = !nonDefault;
+            });
+        };
+
+        const renderGrid = () => {
+            const visible = cardEntries.filter((entry) => {
+                const show = matchesDiscoverFilters(entry.meta, state);
+                entry.el.hidden = !show;
+                return show;
+            });
+
+            visible.sort((a, b) => compareDiscoverItems(a.meta, b.meta, state.sort));
+            visible.forEach((entry) => grid.appendChild(entry.el));
+
+            if (empty instanceof HTMLElement) empty.hidden = visible.length > 0;
+            const label = `${visible.length} site${visible.length === 1 ? '' : 's'}`;
+            countNodes.forEach((node) => {
+                node.textContent = label;
+            });
+        };
+
+        const syncUrl = (push: boolean) => {
+            const nextQuery = serializeDiscoverParams(state);
+            const nextUrl = `${window.location.pathname}${nextQuery}${window.location.hash}`;
+            const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+            if (nextUrl === currentUrl) return;
+            if (push) window.history.pushState(state, '', nextUrl);
+            else window.history.replaceState(state, '', nextUrl);
+        };
+
+        const apply = (pushHistory: boolean) => {
+            syncControls();
+            renderGrid();
+            if (pushHistory) syncUrl(true);
+        };
+
+        const hydrateFromUrl = () => {
+            state = parseDiscoverParams(window.location.search, options);
+            syncControls();
+            renderGrid();
+        };
+
+        categoryChips.forEach((chip) => {
             chip.addEventListener('click', () => {
-                active = chip.getAttribute('data-category') ?? 'all';
-                group.querySelectorAll('[data-category]').forEach((other) => {
-                    const selected = other === chip;
-                    other.setAttribute('data-selected', String(selected));
-                    other.setAttribute('aria-pressed', String(selected));
-                });
-                apply();
+                state = { ...state, category: chip.getAttribute('data-category') ?? 'all' };
+                apply(true);
             });
         });
-        if (sort instanceof HTMLElement)
-            sort.addEventListener('wk-select-change', (event) => {
-                const detail = event instanceof CustomEvent ? event.detail : null;
-                const next = detail && typeof detail.value === 'string' ? detail.value : undefined;
-                apply(next);
+
+        stackChips.forEach((chip) => {
+            chip.addEventListener('click', () => {
+                state = { ...state, stack: chip.getAttribute('data-stack') ?? 'all' };
+                apply(true);
             });
-        apply();
+        });
+
+        typeSelects.forEach((select) => {
+            select.addEventListener('wk-select-change', (event) => {
+                const detail = event instanceof CustomEvent ? event.detail : null;
+                const next = detail && typeof detail.value === 'string' ? detail.value : 'all';
+                state = { ...state, type: next };
+                apply(true);
+            });
+        });
+
+        sortSelects.forEach((select) => {
+            select.addEventListener('wk-select-change', (event) => {
+                const detail = event instanceof CustomEvent ? event.detail : null;
+                const next = detail && typeof detail.value === 'string' ? (detail.value as DiscoverSortKey) : 'score';
+                state = { ...state, sort: next };
+                apply(true);
+            });
+        });
+
+        verifiedSwitches.forEach((sw) => {
+            sw.addEventListener('wk-switch-change', (event) => {
+                const detail = event instanceof CustomEvent ? event.detail : null;
+                const checked = Boolean(detail && detail.checked);
+                state = { ...state, verified: checked };
+                apply(true);
+            });
+        });
+
+        clearButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state = { ...DEFAULT_DISCOVER_STATE };
+                apply(true);
+            });
+        });
+
+        window.addEventListener('popstate', () => {
+            if (!page.isConnected) return;
+            hydrateFromUrl();
+        });
+
+        hydrateFromUrl();
     }
 
     if (document.readyState === 'loading') {
