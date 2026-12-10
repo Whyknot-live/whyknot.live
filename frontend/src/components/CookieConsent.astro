@@ -1,24 +1,54 @@
 ---
 /**
- * Cookie Consent Banner Component
- * GDPR/CCPA compliant cookie consent with granular controls
+ * Cookie Consent Component
+ * First-load compact non-modal corner bar + on-demand Cookie Preferences modal
+ * using the shared Modal.astro dialog contract.
  */
+import Modal from './Modal.astro';
 import Switch from './Switch.astro';
 ---
 
-<div id="cookie-consent-banner" class="cookie-consent" role="dialog" aria-labelledby="cookie-consent-title" aria-modal="true" aria-hidden="true" data-pagefind-ignore>
+<aside
+  id="cookie-consent-banner"
+  class="cookie-consent"
+  role="region"
+  aria-label="Cookie consent"
+  aria-hidden="true"
+  inert
+  data-pagefind-ignore
+>
   <div class="cookie-consent-container">
-    <div class="cookie-consent-header">
-      <h2 id="cookie-consent-title" class="cookie-consent-title">Cookie Preferences</h2>
-      <p class="cookie-consent-description">
-        We use cookies to enhance your experience. 
-        <a href="/cookie-policy" class="cookie-link">Cookie Policy</a> · 
-        <a href="/privacy-policy" class="cookie-link">Privacy Policy</a>
-      </p>
+    <p class="cookie-consent-description">
+      We use cookies to measure usage and remember settings.
+      <a href="/cookie-policy" class="cookie-link">Cookie Policy</a>
+      <span class="cookie-link-sep" aria-hidden="true">·</span>
+      <a href="/privacy-policy" class="cookie-link">Privacy Policy</a>
+    </p>
+
+    <div class="cookie-consent-actions">
+      <button type="button" id="cookie-manage" class="btn btn-ghost btn-sm cookie-btn-manage">
+        Manage
+      </button>
+      <button type="button" id="cookie-reject-all" class="btn btn-secondary btn-sm cookie-btn-reject">
+        Reject All
+      </button>
+      <button type="button" id="cookie-accept-all" class="btn btn-primary btn-sm cookie-btn-accept">
+        Accept All
+      </button>
     </div>
+  </div>
+</aside>
+
+<div data-pagefind-ignore>
+  <Modal id="cookie-preferences-modal" title="Cookie Preferences">
+    <p class="cookie-preferences-intro">
+      Choose which cookies WhyKnot can use. Essential cookies stay active so core features work.
+      <a href="/cookie-policy" class="cookie-link">Cookie Policy</a>
+      <span class="cookie-link-sep" aria-hidden="true">·</span>
+      <a href="/privacy-policy" class="cookie-link">Privacy Policy</a>
+    </p>
 
     <div class="cookie-consent-options">
-      <!-- Essential Cookies -->
       <div class="cookie-option">
         <div class="cookie-option-info">
           <span class="cookie-option-label">Essential</span>
@@ -27,7 +57,6 @@ import Switch from './Switch.astro';
         <Switch id="cookie-essential" ariaLabel="Essential cookies (always on)" checked disabled />
       </div>
 
-      <!-- Analytics Cookies -->
       <div class="cookie-option">
         <div class="cookie-option-info">
           <span class="cookie-option-label">Analytics</span>
@@ -36,16 +65,14 @@ import Switch from './Switch.astro';
         <Switch id="cookie-analytics" ariaLabel="Analytics cookies" />
       </div>
 
-      <!-- Preference Cookies -->
       <div class="cookie-option">
         <div class="cookie-option-info">
           <span class="cookie-option-label">Preferences</span>
-          <span class="cookie-option-desc">Theme & settings</span>
+          <span class="cookie-option-desc">Theme &amp; settings</span>
         </div>
         <Switch id="cookie-preferences" ariaLabel="Preference cookies" />
       </div>
 
-      <!-- Marketing Cookies -->
       <div class="cookie-option">
         <div class="cookie-option-info">
           <span class="cookie-option-label">Marketing</span>
@@ -55,16 +82,186 @@ import Switch from './Switch.astro';
       </div>
     </div>
 
-    <div class="cookie-consent-actions">
-      <button type="button" id="cookie-reject-all" class="btn btn-ghost btn-sm">
+    <div class="cookie-preferences-actions">
+      <button type="button" id="cookie-modal-reject-all" class="btn btn-ghost btn-sm">
         Reject All
       </button>
-      <button type="button" id="cookie-save" class="btn btn-outline btn-sm">
+      <button type="button" id="cookie-save" class="btn btn-secondary btn-sm">
         Save
       </button>
-      <button type="button" id="cookie-accept-all" class="btn btn-primary btn-sm">
+      <button type="button" id="cookie-modal-accept-all" class="btn btn-primary btn-sm">
         Accept All
       </button>
     </div>
-  </div>
+  </Modal>
 </div>
+
+<script>
+  import { closeModalById, openModalById } from '../lib/overlay-controller';
+
+  interface CookieConsentState {
+    essential: boolean;
+    analytics: boolean;
+    preferences: boolean;
+    marketing: boolean;
+    timestamp?: number;
+  }
+
+  declare global {
+    interface Window {
+      openCookieSettings?: (trigger?: Element | null) => void;
+    }
+  }
+
+  const CONSENT_KEY = 'whyknot_cookie_consent';
+  const MODAL_ID = 'cookie-preferences-modal';
+  let bannerTimer: number | null = null;
+
+  function initCookieConsent() {
+    const banner = document.getElementById('cookie-consent-banner');
+    if (!banner || banner.hasAttribute('data-cookie-wired')) return;
+    banner.setAttribute('data-cookie-wired', 'true');
+
+    const essentialSwitch = document.getElementById('cookie-essential');
+    const analyticsSwitch = document.getElementById('cookie-analytics');
+    const preferencesSwitch = document.getElementById('cookie-preferences');
+    const marketingSwitch = document.getElementById('cookie-marketing');
+
+    const manageBtn = document.getElementById('cookie-manage');
+    const rejectAllBtn = document.getElementById('cookie-reject-all');
+    const acceptAllBtn = document.getElementById('cookie-accept-all');
+
+    const modalRejectAllBtn = document.getElementById('cookie-modal-reject-all');
+    const saveBtn = document.getElementById('cookie-save');
+    const modalAcceptAllBtn = document.getElementById('cookie-modal-accept-all');
+
+    function isSwitchOn(el: HTMLElement | null): boolean {
+      return el ? el.getAttribute('aria-checked') === 'true' : false;
+    }
+
+    function setSwitch(el: HTMLElement | null, on: boolean): void {
+      if (el) el.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+
+    function hasConsent(): boolean {
+      try {
+        return localStorage.getItem(CONSENT_KEY) !== null;
+      } catch {
+        return false;
+      }
+    }
+
+    function getConsent(): CookieConsentState | null {
+      try {
+        const raw = localStorage.getItem(CONSENT_KEY);
+        return raw ? (JSON.parse(raw) as CookieConsentState) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function saveConsent(consent: CookieConsentState): void {
+      try {
+        const payload: CookieConsentState = {
+          essential: true,
+          analytics: Boolean(consent.analytics),
+          preferences: Boolean(consent.preferences),
+          marketing: Boolean(consent.marketing),
+          timestamp: Date.now(),
+        };
+        localStorage.setItem(CONSENT_KEY, JSON.stringify(payload));
+        window.dispatchEvent(new CustomEvent('cookie-consent-update', { detail: payload }));
+      } catch {
+        // Ignore localStorage errors
+      }
+    }
+
+    function loadPreferences(): void {
+      const consent = getConsent();
+      setSwitch(essentialSwitch, true);
+      setSwitch(analyticsSwitch, Boolean(consent?.analytics));
+      setSwitch(preferencesSwitch, Boolean(consent?.preferences));
+      setSwitch(marketingSwitch, Boolean(consent?.marketing));
+    }
+
+    // Non-modal compact bar: show without stealing focus or marking background inert
+    function showBanner(): void {
+      if (!banner || banner.getAttribute('aria-hidden') === 'false') return;
+      banner.setAttribute('aria-hidden', 'false');
+      banner.removeAttribute('inert');
+    }
+
+    function hideBanner(): void {
+      if (!banner || banner.getAttribute('aria-hidden') === 'true') return;
+      banner.setAttribute('aria-hidden', 'true');
+      banner.setAttribute('inert', '');
+    }
+
+    function openPreferencesModal(trigger?: Element | null): void {
+      loadPreferences();
+      openModalById(MODAL_ID, trigger ?? document.activeElement);
+    }
+
+    function applyAcceptAll(): void {
+      setSwitch(essentialSwitch, true);
+      setSwitch(analyticsSwitch, true);
+      setSwitch(preferencesSwitch, true);
+      setSwitch(marketingSwitch, true);
+      saveConsent({ essential: true, analytics: true, preferences: true, marketing: true });
+      hideBanner();
+      closeModalById(MODAL_ID);
+    }
+
+    function applyRejectAll(): void {
+      setSwitch(essentialSwitch, true);
+      setSwitch(analyticsSwitch, false);
+      setSwitch(preferencesSwitch, false);
+      setSwitch(marketingSwitch, false);
+      saveConsent({ essential: true, analytics: false, preferences: false, marketing: false });
+      hideBanner();
+      closeModalById(MODAL_ID);
+    }
+
+    function applySavePreferences(): void {
+      saveConsent({
+        essential: true,
+        analytics: isSwitchOn(analyticsSwitch),
+        preferences: isSwitchOn(preferencesSwitch),
+        marketing: isSwitchOn(marketingSwitch),
+      });
+      hideBanner();
+      closeModalById(MODAL_ID);
+    }
+
+    manageBtn?.addEventListener('click', () => openPreferencesModal(manageBtn));
+    acceptAllBtn?.addEventListener('click', applyAcceptAll);
+    rejectAllBtn?.addEventListener('click', applyRejectAll);
+
+    modalAcceptAllBtn?.addEventListener('click', applyAcceptAll);
+    modalRejectAllBtn?.addEventListener('click', applyRejectAll);
+    saveBtn?.addEventListener('click', applySavePreferences);
+
+    window.openCookieSettings = function openCookieSettings(trigger?: Element | null) {
+      openPreferencesModal(trigger ?? document.activeElement);
+    };
+
+    if (bannerTimer !== null) {
+      window.clearTimeout(bannerTimer);
+      bannerTimer = null;
+    }
+
+    if (!hasConsent()) {
+      bannerTimer = window.setTimeout(() => {
+        bannerTimer = null;
+        if (!hasConsent()) showBanner();
+      }, 500);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCookieConsent);
+  } else {
+    initCookieConsent();
+  }
+  document.addEventListener('astro:page-load', initCookieConsent);
+</script>
