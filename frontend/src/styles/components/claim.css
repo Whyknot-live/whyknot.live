@@ -1,0 +1,270 @@
+/* Maker Claim Stepper — single-column card with inline Step 4 copy tables.
+   Consumes design tokens only (no raw hex); supports light and dark themes
+   across 375, 768, 1024, and 1440 viewports. */
+
+.claim-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+/* Progress bar: semantic <ol> without duplicate browser list markers */
+.claim-progress {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.claim-progress li {
+    margin: 0;
+    padding: 0;
+    line-height: 1.4;
+}
+
+.claim-progress li[aria-current="step"] {
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+/* Card & borderless fieldsets */
+.claim-card {
+    padding: var(--space-6);
+}
+
+.claim-form fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.claim-form fieldset[hidden] {
+    display: none;
+}
+
+.claim-form legend {
+    padding: 0;
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-text);
+    line-height: 1.3;
+}
+
+/* Step 2 method preview below RadioGroup */
+.claim-method-preview {
+    margin-top: var(--space-4);
+}
+
+.claim-method-preview p {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* Step 4 header & browser session reset bar */
+.claim-step-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-2);
+}
+
+.claim-step-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-text);
+    line-height: 1.3;
+}
+
+.claim-session-bar {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1-5);
+}
+
+.claim-reset-btn {
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    text-decoration-color: var(--color-border);
+    text-underline-offset: 4px;
+    cursor: pointer;
+    transition: color var(--transition-fast), text-decoration-color var(--transition-fast);
+}
+
+.claim-reset-btn:hover {
+    color: var(--color-text);
+    text-decoration-color: var(--color-text);
+}
+
+.claim-reset-btn:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+}
+
+.claim-summary {
+    margin: 0 0 var(--space-5);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+}
+
+.claim-summary strong {
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+/* Inline instruction table (fits 375px cleanly without horizontal clipping) */
+.claim-table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+}
+
+.claim-table {
+    min-width: 0;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+}
+
+.claim-table th {
+    width: 8.5rem;
+    background: var(--color-surface-alt);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.claim-table td {
+    color: var(--color-text);
+    vertical-align: middle;
+}
+
+.claim-table .claim-table-note {
+    color: var(--color-text-muted);
+}
+
+.claim-copy-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.claim-copy-cell code {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text);
+    word-break: break-all;
+    overflow-wrap: anywhere;
+}
+
+.claim-copy-btn {
+    flex-shrink: 0;
+    appearance: none;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-1) var(--space-2-5);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.claim-copy-btn:hover {
+    background: var(--color-surface-alt);
+    border-color: var(--color-accent-400);
+}
+
+.claim-copy-btn[data-copied="true"] {
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success);
+}
+
+.claim-copy-btn:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
+}
+
+/* Soft mint email confirmation banner inside Step 4 */
+.claim-email-banner {
+    margin-top: var(--space-5);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-success-border);
+    background: var(--color-success-bg);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.claim-email-banner strong {
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+.claim-email-banner[data-email-sent="false"] {
+    border-color: var(--color-border);
+    background: var(--color-surface-alt);
+}
+
+/* Step actions and hint */
+.claim-actions {
+    margin-top: var(--space-5);
+}
+
+.claim-check-hint {
+    margin: var(--space-3) 0 0;
+}
+
+@media (max-width: 600px) {
+    .claim-card {
+        padding: var(--space-4);
+    }
+
+    .claim-table th {
+        width: 6.5rem;
+        padding: var(--space-2-5) var(--space-3);
+    }
+
+    .claim-table td {
+        padding: var(--space-2-5) var(--space-3);
+    }
+
+    .claim-copy-cell {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-2);
+    }
+}

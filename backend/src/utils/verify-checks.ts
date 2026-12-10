@@ -21,6 +21,7 @@ export const DOMAIN_RE = /^(?=.{1,253}\.?$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.
 
 const FETCH_TIMEOUT_MS = 5000
 const MAX_BODY_BYTES = 1024 * 1024 // 1MB cap for homepage fetches
+const MAX_META_REDIRECTS = 5
 const VERIFY_USER_AGENT = 'whyknot-verify/1.0'
 
 export type CheckResult = { ok: boolean; detail: string }
@@ -142,12 +143,15 @@ export function isBlockedHostname(hostname: string): boolean {
  * Resolve a hostname and reject it when ANY address is private.
  * Throws an Error('blocked_target') when the target must not be fetched.
  */
-async function assertPublicHostname(hostname: string): Promise<void> {
+async function assertPublicHostname(
+  hostname: string,
+  lookupFn: typeof lookup = lookup
+): Promise<void> {
   if (isBlockedHostname(hostname)) {
     throw new Error('blocked_target')
   }
   try {
-    const records = await lookup(hostname, { all: true })
+    const records = await lookupFn(hostname, { all: true })
     for (const record of records) {
       if (isPrivateIp(record.address)) {
         throw new Error('blocked_target')
@@ -239,37 +243,80 @@ export async function checkFile(domainOrUrl: string, token: string): Promise<Che
   }
 }
 
-/** Meta method: fetch homepage, 1MB cap, regex for the meta tag. */
-export async function checkMeta(domainOrUrl: string, token: string): Promise<CheckResult> {
+/** Meta method: fetch homepage (following up to 5 safe 3xx redirects), 1MB cap, regex for the meta tag. */
+export async function checkMeta(
+  domainOrUrl: string,
+  token: string,
+  deps?: { fetchImpl?: typeof fetch; lookupImpl?: typeof lookup }
+): Promise<CheckResult> {
+  const fetchFn = deps?.fetchImpl ?? fetch
+  const lookupFn = deps?.lookupImpl ?? lookup
+
   let origin: string
   try {
     origin = originForTarget(domainOrUrl)
   } catch {
     return { ok: false, detail: 'invalid_url' }
   }
-  const hostname = new URL(origin).hostname
+
+  let currentUrl = `${origin}/`
+  let redirects = 0
+
   try {
-    await assertPublicHostname(hostname)
-  } catch {
-    return { ok: false, detail: 'blocked_target' }
-  }
-  try {
-    const response = await fetch(`${origin}/`, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
-    })
-    if (response.status >= 300 && response.status < 400) {
-      return { ok: false, detail: 'redirect_not_followed' }
+    while (true) {
+      let parsed: URL
+      try {
+        parsed = new URL(currentUrl)
+      } catch {
+        return { ok: false, detail: 'invalid_url' }
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, detail: 'blocked_target' }
+      }
+      try {
+        await assertPublicHostname(parsed.hostname, lookupFn)
+      } catch {
+        return { ok: false, detail: 'blocked_target' }
+      }
+
+      const response = await fetchFn(currentUrl, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
+      })
+
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location')
+        void response.body?.cancel().catch(() => {})
+        if (!location) {
+          return { ok: false, detail: 'redirect_missing_location' }
+        }
+        if (redirects >= MAX_META_REDIRECTS) {
+          return { ok: false, detail: 'too_many_redirects' }
+        }
+        let nextUrl: URL
+        try {
+          nextUrl = new URL(location, currentUrl)
+        } catch {
+          return { ok: false, detail: 'invalid_redirect_url' }
+        }
+        if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+          return { ok: false, detail: 'blocked_target' }
+        }
+        redirects += 1
+        currentUrl = nextUrl.toString()
+        continue
+      }
+
+      if (!response.ok) {
+        return { ok: false, detail: `meta_http_${response.status}` }
+      }
+      const raw = await response.text()
+      const html = raw.length > MAX_BODY_BYTES ? raw.slice(0, MAX_BODY_BYTES) : raw
+      return matchMetaHtml(html, token)
+        ? { ok: true, detail: 'meta_match' }
+        : { ok: false, detail: 'meta_token_not_found' }
     }
-    if (!response.ok) {
-      return { ok: false, detail: `meta_http_${response.status}` }
-    }
-    const raw = await response.text()
-    const html = raw.length > MAX_BODY_BYTES ? raw.slice(0, MAX_BODY_BYTES) : raw
-    return matchMetaHtml(html, token)
-      ? { ok: true, detail: 'meta_match' }
-      : { ok: false, detail: 'meta_token_not_found' }
   } catch (err) {
     if (err instanceof Error && err.name === 'TimeoutError') {
       return { ok: false, detail: 'meta_timeout' }
