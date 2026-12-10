@@ -14,10 +14,11 @@
     "astro": "bun --bun ./node_modules/astro/bin/astro.mjs",
     "check": "bun run typecheck",
     "typecheck": "bun --bun ./node_modules/astro/bin/astro.mjs sync && tsc --noEmit",
-    "lint": "oxlint && bun scripts/sync-tokens.mjs --check",
+    "lint": "bun --bun ./node_modules/astro/bin/astro.mjs sync && oxlint --type-aware && bun scripts/sync-tokens.mjs --check",
     "tokens:check": "bun scripts/sync-tokens.mjs --check",
     "tokens:sync": "bun scripts/sync-tokens.mjs --write",
-    "lint:fix": "oxlint --fix"
+    "lint:fix": "oxlint --fix",
+    "lint:type-aware": "bun --bun ./node_modules/astro/bin/astro.mjs sync && oxlint --type-aware"
   },
   "dependencies": {
     "astro": "^7.4.11"
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "oxlint": "^1.93.0",
+    "oxlint-tsgolint": "^7.0.2006",
     "typescript": "^7.0.2"
   },
   "overrides": {
