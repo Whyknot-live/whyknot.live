@@ -1,0 +1,413 @@
+---
+/* SponsorCalendar — 30-day availability calendar grid for /sponsor.
+   Modeled on SlotPicker.astro: role="radiogroup" with roving tabindex,
+   full arrow-key + Home/End operability, distinct visual states for
+   available (Open), selected (Selected), taken (Taken), and held (Held).
+   Includes explicit inline error recovery ("Retry availability") on fetch failure
+   and supports programmatic slot switching + refresh (e.g. on HTTP 409). */
+
+export type SponsorDayStatus = 'available' | 'taken' | 'held';
+
+export interface SponsorDemoDay {
+    date: string;
+    status: SponsorDayStatus;
+}
+
+export interface Props {
+    id?: string;
+    slot?: 'launch-boost' | 'newsletter';
+    demoDays?: SponsorDemoDay[];
+    demoOffline?: boolean;
+}
+
+const {
+    id = 'sponsor-calendar',
+    slot = 'launch-boost',
+    demoDays,
+    demoOffline = false,
+} = Astro.props;
+
+const demoPayload = demoDays ? JSON.stringify(demoDays) : '';
+---
+
+<div
+    class="sponsor-calendar"
+    id={id}
+    data-sponsor-calendar
+    data-slot={slot}
+    data-value=""
+    data-demo-days={demoPayload || undefined}
+    data-demo-offline={demoOffline ? 'true' : undefined}
+>
+    <div class="sponsor-calendar-head">
+        <span class="sponsor-calendar-label" id={`${id}-label`}>Select date</span>
+        <button type="button" class="sponsor-calendar-refresh" data-calendar-refresh>
+            Refresh availability
+        </button>
+    </div>
+
+    <div
+        class="sponsor-calendar-grid"
+        data-calendar-grid
+        role="radiogroup"
+        aria-labelledby={`${id}-label`}
+    >
+        <p class="sponsor-calendar-loading" data-calendar-loading>Loading 30-day availability…</p>
+    </div>
+
+    <div class="sponsor-calendar-offline" data-calendar-offline role="status" aria-live="polite" hidden>
+        <p class="sponsor-calendar-offline-msg" data-calendar-offline-msg>
+            Availability is temporarily offline. Retry to load open dates.
+        </p>
+        <button type="button" class="btn btn-sm" data-calendar-retry>
+            Retry availability
+        </button>
+    </div>
+
+    <p class="sponsor-calendar-note" data-calendar-status aria-live="polite">
+        Next 30 days, 1 slot per day. Taken and held dates are disabled.
+    </p>
+</div>
+
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+
+    type DayStatus = 'available' | 'taken' | 'held';
+
+    interface CalendarDay {
+        date: string;
+        status: DayStatus;
+    }
+
+    interface AvailabilitySlotInfo {
+        available?: boolean;
+        status?: DayStatus;
+    }
+
+    interface AvailabilityDay {
+        date: string;
+        slots?: Record<string, AvailabilitySlotInfo>;
+    }
+
+    interface AvailabilityResponse {
+        days?: AvailabilityDay[];
+    }
+
+    function parseIsoDate(isoDate: string): Date | null {
+        const parts = isoDate.split('-');
+        if (parts.length !== 3) return null;
+        const year = Number(parts[0]);
+        const month = Number(parts[1]) - 1;
+        const day = Number(parts[2]);
+        const parsed = new Date(year, month, day);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    function formatShortMonthDay(isoDate: string): string {
+        const d = parseIsoDate(isoDate);
+        if (!d) return isoDate;
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function formatDayNumber(isoDate: string): string {
+        const parts = isoDate.split('-');
+        if (parts.length !== 3) return isoDate;
+        return String(Number(parts[2]));
+    }
+
+    function formatAccessibleDate(isoDate: string, status: DayStatus, selected: boolean): string {
+        const d = parseIsoDate(isoDate);
+        const readable = d
+            ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+            : isoDate;
+        if (selected) return `${readable}, selected`;
+        if (status === 'taken') return `${readable}, taken`;
+        if (status === 'held') return `${readable}, held`;
+        return `${readable}, open`;
+    }
+
+    function initSponsorCalendars() {
+        document.querySelectorAll<HTMLElement>('[data-sponsor-calendar]:not([data-calendar-wired])').forEach((root) => {
+            root.setAttribute('data-calendar-wired', 'true');
+
+            const grid = root.querySelector<HTMLElement>('[data-calendar-grid]');
+            const offlineBox = root.querySelector<HTMLElement>('[data-calendar-offline]');
+            const offlineMsg = root.querySelector<HTMLElement>('[data-calendar-offline-msg]');
+            const retryBtn = root.querySelector<HTMLButtonElement>('[data-calendar-retry]');
+            const refreshBtn = root.querySelector<HTMLButtonElement>('[data-calendar-refresh]');
+            const statusEl = root.querySelector<HTMLElement>('[data-calendar-status]');
+
+            if (!grid) return;
+
+            let cachedDays: AvailabilityDay[] | null = null;
+            let requestToken = 0;
+
+            const emitChange = (date: string) => {
+                root.dataset.value = date;
+                root.dispatchEvent(
+                    new CustomEvent('wk-calendar-change', {
+                        bubbles: true,
+                        detail: {
+                            date,
+                            label: date ? formatShortMonthDay(date) : '',
+                            slot: root.dataset.slot || 'launch-boost',
+                        },
+                    })
+                );
+            };
+
+            const setOffline = (message: string) => {
+                grid.textContent = '';
+                grid.hidden = true;
+                if (offlineBox) offlineBox.hidden = false;
+                if (offlineMsg) offlineMsg.textContent = message;
+                if (statusEl) statusEl.textContent = 'Calendar offline. Retry availability before continuing.';
+                emitChange('');
+            };
+
+            const renderDays = (days: CalendarDay[]) => {
+                if (offlineBox) offlineBox.hidden = true;
+                grid.hidden = false;
+                grid.textContent = '';
+
+                const previousValue = root.dataset.value || '';
+                const previousStillOpen = days.some((d) => d.date === previousValue && d.status === 'available');
+                const firstOpen = days.find((d) => d.status === 'available');
+                const activeDate = previousStillOpen ? previousValue : (firstOpen?.date ?? '');
+
+                const buttons: HTMLButtonElement[] = [];
+
+                const applySelection = (target: HTMLButtonElement, moveFocus: boolean) => {
+                    if (target.disabled) return;
+                    const alreadySelected = target.getAttribute('aria-checked') === 'true';
+                    if (alreadySelected) {
+                        if (moveFocus && document.activeElement !== target) target.focus();
+                        return;
+                    }
+                    buttons.forEach((btn) => {
+                        const isSelected = btn === target;
+                        const iso = btn.value;
+                        const status = (btn.dataset.dayStatus as DayStatus) || 'available';
+                        btn.classList.toggle('is-selected', isSelected);
+                        btn.setAttribute('aria-checked', String(isSelected));
+                        btn.setAttribute('aria-label', formatAccessibleDate(iso, status, isSelected));
+                        btn.tabIndex = isSelected ? 0 : -1;
+
+                        const numEl = btn.querySelector<HTMLElement>('[data-day-num]');
+                        const subEl = btn.querySelector<HTMLElement>('[data-day-state]');
+                        if (numEl) {
+                            numEl.textContent = isSelected ? formatShortMonthDay(iso) : formatDayNumber(iso);
+                        }
+                        if (subEl && status === 'available') {
+                            subEl.textContent = isSelected ? 'Selected' : 'Open';
+                        }
+                    });
+                    emitChange(target.value);
+                    if (moveFocus) target.focus();
+                };
+
+                const enabledButtons = () => buttons.filter((btn) => !btn.disabled);
+
+                const moveBy = (current: HTMLButtonElement, delta: number) => {
+                    const enabled = enabledButtons();
+                    if (enabled.length === 0) return;
+                    const idx = enabled.indexOf(current);
+                    const base = idx === -1 ? (delta > 0 ? -1 : 0) : idx;
+                    const next = enabled[(base + delta + enabled.length) % enabled.length];
+                    if (next) applySelection(next, true);
+                };
+
+                const jumpTo = (edge: 'first' | 'last') => {
+                    const enabled = enabledButtons();
+                    if (enabled.length === 0) return;
+                    const target = edge === 'first' ? enabled[0] : enabled[enabled.length - 1];
+                    if (target) applySelection(target, true);
+                };
+
+                days.forEach((day) => {
+                    const isSelected = day.status === 'available' && day.date === activeDate;
+                    const isDisabled = day.status !== 'available';
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'sponsor-calendar-day';
+                    btn.setAttribute('role', 'radio');
+                    btn.value = day.date;
+                    btn.dataset.dayStatus = day.status;
+                    btn.setAttribute('aria-checked', String(isSelected));
+                    btn.setAttribute('aria-label', formatAccessibleDate(day.date, day.status, isSelected));
+                    btn.tabIndex = isSelected ? 0 : -1;
+
+                    if (day.status === 'taken') {
+                        btn.classList.add('is-taken');
+                        btn.disabled = true;
+                        btn.setAttribute('aria-disabled', 'true');
+                    } else if (day.status === 'held') {
+                        btn.classList.add('is-held');
+                        btn.disabled = true;
+                        btn.setAttribute('aria-disabled', 'true');
+                    } else if (isSelected) {
+                        btn.classList.add('is-selected');
+                    }
+
+                    const numSpan = document.createElement('span');
+                    numSpan.className = 'sponsor-calendar-day-num';
+                    numSpan.setAttribute('data-day-num', '');
+                    numSpan.textContent = isSelected ? formatShortMonthDay(day.date) : formatDayNumber(day.date);
+
+                    const stateSpan = document.createElement('span');
+                    stateSpan.className = 'sponsor-calendar-day-state';
+                    stateSpan.setAttribute('data-day-state', '');
+                    stateSpan.textContent =
+                        day.status === 'taken'
+                            ? 'Taken'
+                            : day.status === 'held'
+                              ? 'Held'
+                              : isSelected
+                                ? 'Selected'
+                                : 'Open';
+
+                    btn.appendChild(numSpan);
+                    btn.appendChild(stateSpan);
+
+                    if (!isDisabled) {
+                        btn.addEventListener('click', () => {
+                            applySelection(btn, false);
+                        });
+                        btn.addEventListener('keydown', (event) => {
+                            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                                event.preventDefault();
+                                moveBy(btn, 1);
+                            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                                event.preventDefault();
+                                moveBy(btn, -1);
+                            } else if (event.key === 'Home') {
+                                event.preventDefault();
+                                jumpTo('first');
+                            } else if (event.key === 'End') {
+                                event.preventDefault();
+                                jumpTo('last');
+                            }
+                        });
+                    }
+
+                    grid.appendChild(btn);
+                    buttons.push(btn);
+                });
+
+                if (statusEl) {
+                    const openCount = days.filter((d) => d.status === 'available').length;
+                    statusEl.textContent =
+                        openCount > 0
+                            ? `${openCount} of ${days.length} days open. Taken and held dates are disabled.`
+                            : 'No open dates in the next 30 days.';
+                }
+
+                emitChange(activeDate);
+            };
+
+            const mapForSlot = (rawDays: AvailabilityDay[], slotName: string): CalendarDay[] => {
+                return rawDays.map((day) => {
+                    const info = day.slots?.[slotName];
+                    if (info?.status === 'taken' || info?.status === 'held' || info?.status === 'available') {
+                        return { date: day.date, status: info.status };
+                    }
+                    return { date: day.date, status: info?.available ? 'available' : 'taken' };
+                });
+            };
+
+            const loadAvailability = async (forceFetch = true) => {
+                // Static design-system demos never hit the network.
+                if (root.dataset.demoOffline === 'true') {
+                    setOffline('Availability is temporarily offline. Retry to load open dates.');
+                    return;
+                }
+                const demoRaw = root.dataset.demoDays;
+                if (demoRaw) {
+                    try {
+                        const parsed = JSON.parse(demoRaw) as CalendarDay[];
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            renderDays(parsed);
+                            return;
+                        }
+                    } catch {
+                        // fall through to offline
+                    }
+                    setOffline('Availability demo data could not be loaded.');
+                    return;
+                }
+
+                const slotName = root.dataset.slot || 'launch-boost';
+                if (!forceFetch && cachedDays) {
+                    renderDays(mapForSlot(cachedDays, slotName));
+                    return;
+                }
+
+                const token = ++requestToken;
+                if (refreshBtn) refreshBtn.disabled = true;
+                if (retryBtn) retryBtn.disabled = true;
+                if (offlineBox) offlineBox.hidden = true;
+                grid.hidden = false;
+                grid.textContent = '';
+                const loadingP = document.createElement('p');
+                loadingP.className = 'sponsor-calendar-loading';
+                loadingP.textContent = 'Loading 30-day availability…';
+                grid.appendChild(loadingP);
+
+                try {
+                    const res = await fetch(`${getApiBaseUrl()}/api/sponsor/availability`, {
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (!res.ok) throw new Error('availability_failed');
+                    const data = (await res.json()) as AvailabilityResponse;
+                    if (token !== requestToken) return;
+                    const rawDays = Array.isArray(data.days) ? data.days : [];
+                    if (rawDays.length === 0) throw new Error('empty_availability');
+                    cachedDays = rawDays;
+                    renderDays(mapForSlot(rawDays, root.dataset.slot || slotName));
+                } catch {
+                    if (token !== requestToken) return;
+                    cachedDays = null;
+                    setOffline('Availability is temporarily offline. Retry to load open dates.');
+                } finally {
+                    if (token === requestToken) {
+                        if (refreshBtn) refreshBtn.disabled = false;
+                        if (retryBtn) retryBtn.disabled = false;
+                    }
+                }
+            };
+
+            refreshBtn?.addEventListener('click', () => {
+                void loadAvailability(true);
+            });
+            retryBtn?.addEventListener('click', () => {
+                void loadAvailability(true);
+            });
+
+            root.addEventListener('wk-calendar-refresh', (event) => {
+                const detail = (event as CustomEvent<{ slot?: string; force?: boolean }>).detail;
+                if (detail?.slot) {
+                    root.dataset.slot = detail.slot;
+                }
+                void loadAvailability(detail?.force !== false);
+            });
+
+            root.addEventListener('wk-calendar-set-slot', (event) => {
+                const detail = (event as CustomEvent<{ slot?: string }>).detail;
+                if (detail?.slot) {
+                    root.dataset.slot = detail.slot;
+                }
+                void loadAvailability(!cachedDays);
+            });
+
+            void loadAvailability(true);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSponsorCalendars);
+    } else {
+        initSponsorCalendars();
+    }
+    document.addEventListener('astro:page-load', initSponsorCalendars);
+</script>

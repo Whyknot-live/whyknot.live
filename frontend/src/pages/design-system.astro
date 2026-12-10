@@ -42,12 +42,20 @@ import AlternativesGraph from '../components/AlternativesGraph.astro';
 import Icon from '../components/Icon.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import Select from '../components/Select.astro';
+import SponsorCalendar, { type SponsorDemoDay } from '../components/SponsorCalendar.astro';
 import { SplitReveal } from '../components/react/SplitReveal';
 import { SpotlightCard } from '../components/react/SpotlightCard';
 import { CountUp } from '../components/react/CountUp';
 import { getCollection } from 'astro:content';
 
 const title = "Design System - WhyKnot";
+const sponsorDemoDays: SponsorDemoDay[] = Array.from({ length: 14 }, (_, idx) => {
+    const day = String(idx + 1).padStart(2, '0');
+    const date = `2026-12-${day}`;
+    if (idx === 2 || idx === 6 || idx === 10) return { date, status: 'taken' };
+    if (idx === 4 || idx === 11) return { date, status: 'held' };
+    return { date, status: 'available' };
+});
 const description = "WhyKnot's comprehensive component library and design tokens";
 const schema = {
  "@context": "https://schema.org",
@@ -1112,6 +1120,16 @@ const showcaseCollections = (await getCollection('collections'))
  <FormField label="Tagline" inputId="demo-tagline" error="Keep it under 60 characters.">
  <input type="text" id="demo-tagline" name="tagline" value="An extremely long tagline that will never fit in sixty characters at all" aria-invalid="true" aria-describedby="demo-tagline-error" />
  </FormField>
+ </div>
+ </div>
+
+ <h3 class="ds-mt-8">Sponsor calendar grid</h3>
+ <div class="card-grid ds-mt-4" data-cols="2">
+ <div class="card">
+ <SponsorCalendar id="ds-sponsor-calendar-live" demoDays={sponsorDemoDays} />
+ </div>
+ <div class="card">
+ <SponsorCalendar id="ds-sponsor-calendar-offline" demoOffline />
  </div>
  </div>
 

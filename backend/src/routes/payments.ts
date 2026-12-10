@@ -341,18 +341,24 @@ export async function processWebhook(input: {
     }
     try {
         // payment.authorized arrives before payment.captured and may be out of order — log only.
-        // Grant on capture / subscription charge. Never expose internals.
-        if ((event === 'payment.captured' || event === 'order.paid') && email) {
-            await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
+        // Route sponsor captures to markSlotOrderPaid only; never grant/overwrite subscriber entitlements.
+        if (event === 'payment.captured' || event === 'order.paid') {
+            const isSponsorNote = Boolean(payment?.notes?.slot)
+            const markedSponsor = orderId
+                ? Boolean(await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency }))
+                : false
+            if (!isSponsorNote && !markedSponsor && email) {
+                await effects.grantEntitlement({
+                    email,
+                    tier: 'verified',
+                    razorpayPaymentId: paymentId,
+                    razorpayOrderId: orderId
+                })
+            }
         }
         if (event === 'subscription.charged' && email && subscription?.id) {
             const plan = (subscription.notes?.plan === 'team' ? 'team' : 'pro') as 'pro' | 'team'
             await effects.grantEntitlement({ email, tier: plan, razorpayPaymentId: paymentId, razorpaySubscriptionId: subscription.id })
-        }
-        // Sponsor inventory: the same captured payment flips slot_orders created -> paid
-        // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
-        if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
-            await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency })
         }
     } catch (err) {
         // The dedupe key was committed BEFORE the side effects, so returning the

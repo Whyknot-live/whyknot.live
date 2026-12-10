@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
 import { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import { grantEntitlementWithStore, resolveEffectiveTier, type EntitlementStore } from '../utils/entitlements'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -110,9 +111,78 @@ describe('webhook sponsor slot paid flip', () => {
             amount: 250000,
             currency: 'INR'
         })
-        // Entitlement flow keeps working alongside (no behaviour lost).
-        assert.strictEqual(calls.grant.length, 1)
+        // Sponsor captures must never grant or overwrite subscriber entitlements.
+        assert.strictEqual(calls.grant.length, 0)
         assert.strictEqual(calls.connects, 1)
+    })
+
+    it('skips grantEntitlement when markSlotOrderPaid matches even without notes.slot', async () => {
+        const noNoteRaw = JSON.stringify({
+            event: 'payment.captured',
+            payload: {
+                payment: {
+                    entity: {
+                        id: 'pay_SPON_NONOTE',
+                        order_id: 'spon_ORDER_NONOTE',
+                        email: 'pro-subscriber@example.com',
+                        amount: 250000,
+                        currency: 'INR'
+                    }
+                }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(noNoteRaw).digest('hex')
+        const { effects, calls } = makeEffects()
+        const res = await processWebhook({
+            rawBody: noNoteRaw,
+            signature: sig,
+            eventId: 'evt_spon_nonote',
+            secret: WEBHOOK_SECRET,
+            effects
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.flip.length, 1)
+        assert.strictEqual(calls.grant.length, 0)
+    })
+
+    it('grants verified entitlement on non-sponsor payment.captured when markSlotOrderPaid does not match', async () => {
+        const verifiedRaw = JSON.stringify({
+            event: 'payment.captured',
+            payload: {
+                payment: {
+                    entity: {
+                        id: 'pay_VRF1',
+                        order_id: 'order_VRF1',
+                        email: 'maker@example.com',
+                        amount: 99900,
+                        currency: 'INR',
+                        notes: { email: 'maker@example.com', plan: 'verified' }
+                    }
+                }
+            }
+        })
+        const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(verifiedRaw).digest('hex')
+        const { effects, calls } = makeEffects()
+        effects.markSlotOrderPaid = async (input) => {
+            calls.flip.push(input)
+            return false
+        }
+        const res = await processWebhook({
+            rawBody: verifiedRaw,
+            signature: sig,
+            eventId: 'evt_vrf_1',
+            secret: WEBHOOK_SECRET,
+            effects
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(calls.flip.length, 1)
+        assert.strictEqual(calls.grant.length, 1)
+        assert.deepStrictEqual(calls.grant[0], {
+            email: 'maker@example.com',
+            tier: 'verified',
+            razorpayPaymentId: 'pay_VRF1',
+            razorpayOrderId: 'order_VRF1'
+        })
     })
 
     it('never flips on an invalid signature (negative control)', async () => {
@@ -275,7 +345,67 @@ describe('webhook dedupe key is removed when a side effect fails', () => {
         assert.strictEqual(res.status, 200)
         assert.deepStrictEqual(res.body, { ok: true })
         assert.strictEqual(second.calls.flip.length, 1)
-        // Entitlement grant replays too — safe because grantEntitlement upserts.
-        assert.strictEqual(second.calls.grant.length, 1)
+        // Sponsor captures never touch entitlements on replay either.
+        assert.strictEqual(second.calls.grant.length, 0)
+    })
+})
+
+describe('monotonic entitlement tier precedence (team > pro > verified)', () => {
+    function fakeEntitlementStore(initial: { tier: string; status: string } | null) {
+        let current = initial ? { ...initial } : null
+        let writes = 0
+        const store: EntitlementStore = {
+            findOne: async () => current,
+            updateOne: async (_filter, update) => {
+                writes += 1
+                const set = update.$set as { tier: string; status: string }
+                current = { tier: set.tier, status: set.status }
+                return { matchedCount: 1 }
+            }
+        }
+        return {
+            store,
+            getCurrent: () => current,
+            getWrites: () => writes
+        }
+    }
+
+    it('never downgrades an active pro subscriber to verified', async () => {
+        const { store, getCurrent, getWrites } = fakeEntitlementStore({ tier: 'pro', status: 'active' })
+        const res = await grantEntitlementWithStore(store, {
+            email: 'Pro@Example.com',
+            tier: 'verified',
+            razorpayPaymentId: 'pay_1'
+        })
+        assert.deepStrictEqual(res, { tier: 'pro', downgradedPrevented: true })
+        assert.strictEqual(getCurrent()?.tier, 'pro')
+        assert.strictEqual(getWrites(), 0)
+    })
+
+    it('never downgrades an active team subscriber to verified or pro', async () => {
+        const { store, getCurrent, getWrites } = fakeEntitlementStore({ tier: 'team', status: 'active' })
+        const res1 = await grantEntitlementWithStore(store, { email: 'team@example.com', tier: 'verified' })
+        const res2 = await grantEntitlementWithStore(store, { email: 'team@example.com', tier: 'pro' })
+        assert.deepStrictEqual(res1, { tier: 'team', downgradedPrevented: true })
+        assert.deepStrictEqual(res2, { tier: 'team', downgradedPrevented: true })
+        assert.strictEqual(getCurrent()?.tier, 'team')
+        assert.strictEqual(getWrites(), 0)
+    })
+
+    it('allows upgrades along verified -> pro -> team', async () => {
+        const { store, getCurrent, getWrites } = fakeEntitlementStore({ tier: 'verified', status: 'active' })
+        const upPro = await grantEntitlementWithStore(store, { email: 'maker@example.com', tier: 'pro' })
+        assert.deepStrictEqual(upPro, { tier: 'pro', downgradedPrevented: false })
+        assert.strictEqual(getCurrent()?.tier, 'pro')
+
+        const upTeam = await grantEntitlementWithStore(store, { email: 'maker@example.com', tier: 'team' })
+        assert.deepStrictEqual(upTeam, { tier: 'team', downgradedPrevented: false })
+        assert.strictEqual(getCurrent()?.tier, 'team')
+        assert.strictEqual(getWrites(), 2)
+    })
+
+    it('resolves incoming tier when no active entitlement exists', () => {
+        assert.strictEqual(resolveEffectiveTier(null, 'verified'), 'verified')
+        assert.strictEqual(resolveEffectiveTier({ tier: 'team', status: 'canceled' }, 'verified'), 'verified')
     })
 })
