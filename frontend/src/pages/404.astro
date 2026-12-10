@@ -1,11 +1,13 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import HeroKnot from "../components/HeroKnot.astro";
+import QueuedLaunchView from "../components/QueuedLaunchView.astro";
 ---
 
 <Layout title="Signal Lost | WhyKnot" description="The coordinates do not resolve. Recalibrate to verified territory." constrainContent>
 	<section class="section container">
-		<div class="card not-found">
+		<QueuedLaunchView fallbackTargetId="not-found-card" />
+		<div class="card not-found" id="not-found-card">
 			<HeroKnot size="md" static tone="default" caption="http 404 · signal lost" punSeed="404" />
 			<h1 class="error-title">Coordinates Unresolved</h1>
 			<p class="card-tagline">

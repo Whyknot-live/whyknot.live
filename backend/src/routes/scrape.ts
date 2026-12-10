@@ -11,6 +11,9 @@ import {
     detectStackHints,
     extractTitle,
     extractMetaDescription,
+    buildSuggestedTagline,
+    extractSuggestedTopics,
+    extractOgImage,
     SCRAPE_TIMEOUT_MS,
     MAX_SCRAPE_BYTES
 } from '../utils/submit'
@@ -171,10 +174,19 @@ router.post('/scrape-preview', async (c) => {
             return c.json({ error: 'not_html' }, 400)
         }
         const html = await readCappedText(res, MAX_SCRAPE_BYTES)
+        const title = extractTitle(html)
+        const description = extractMetaDescription(html)
+        const stackHints = detectStackHints(html)
+        const suggestedTagline = buildSuggestedTagline(description)
+        const suggestedTopics = extractSuggestedTopics(html, stackHints)
+        const ogImage = extractOgImage(html, res.url || normalized)
         return c.json({
-            title: extractTitle(html),
-            description: extractMetaDescription(html),
-            stackHints: detectStackHints(html),
+            title,
+            description,
+            stackHints,
+            suggestedTagline,
+            suggestedTopics,
+            ogImage,
             screenshotStatus: 'placeholder'
         })
     } catch (err) {
