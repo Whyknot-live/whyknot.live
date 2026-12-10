@@ -514,15 +514,13 @@ export function countSponsoredRankInputs(rankInputs: readonly string[]): number 
     return rankInputs.filter((field) => /sponsor/i.test(field)).length
 }
 
-export function computeSponsorMetrics(input: {
-    paidOrders: Array<{ date?: string; amount?: number }>
-    events: Array<{ slot?: unknown; kind?: unknown }>
-    dates: string[]
-    /** Orders that were paid but lost their date to another order. */
-    conflictOrders?: Array<{ date?: string }>
-    /** Defaults to RANK_INPUT_FIELDS; tests pass realistic/leaked lists. */
-    rankInputs?: readonly string[]
-}): {
+export type SponsorEventCountRow = {
+    slot?: unknown
+    kind?: unknown
+    count?: number
+}
+
+export type SponsorMetricsResult = {
     labelCoverage: number
     rankInputFieldsContainingSponsored: number
     occupancy: number
@@ -532,21 +530,32 @@ export function computeSponsorMetrics(input: {
     windowDays: number
     capacityPerDay: number
     conflicts: number
-} {
-    const { paidOrders, events, dates, conflictOrders, rankInputs } = input
-    const paidInWindow = paidOrders.filter((o) => o.date !== undefined && dates.includes(o.date))
+}
+
+type SlotOrdersFacetResult = {
+    paid: Array<{ revenuePaise?: number; paidInWindow?: number }>
+    conflicts: Array<{ count?: number }>
+}
+
+export function assembleSponsorMetrics(input: {
+    revenuePaise: number
+    paidInWindow: number
+    conflicts: number
+    eventCounts: SponsorEventCountRow[]
+    /** Defaults to RANK_INPUT_FIELDS; tests pass realistic/leaked lists. */
+    rankInputs?: readonly string[]
+}): SponsorMetricsResult {
     const totalCapacity = SLOT_WINDOW_DAYS * SPONSORED_SLOTS.length
-    const occupancy = totalCapacity === 0 ? 0 : paidInWindow.length / totalCapacity
-    const revenuePaise = paidOrders.reduce((sum, o) => sum + (typeof o.amount === 'number' ? o.amount : 0), 0)
+    const occupancy = totalCapacity === 0 ? 0 : input.paidInWindow / totalCapacity
     const ctrPerSlot: Record<SponsoredSlot, { impressions: number; clicks: number; ctr: number }> = {
         'launch-boost': { impressions: 0, clicks: 0, ctr: 0 },
         newsletter: { impressions: 0, clicks: 0, ctr: 0 }
     }
-    for (const evt of events) {
-        if (evt.slot !== 'launch-boost' && evt.slot !== 'newsletter') continue
-        const slot: SponsoredSlot = evt.slot
-        if (evt.kind === 'impression') ctrPerSlot[slot].impressions += 1
-        if (evt.kind === 'click') ctrPerSlot[slot].clicks += 1
+    for (const row of input.eventCounts) {
+        if (row.slot !== 'launch-boost' && row.slot !== 'newsletter') continue
+        const count = typeof row.count === 'number' && Number.isFinite(row.count) ? row.count : 0
+        if (row.kind === 'impression') ctrPerSlot[row.slot].impressions += count
+        if (row.kind === 'click') ctrPerSlot[row.slot].clicks += count
     }
     for (const slot of SPONSORED_SLOTS) {
         const { impressions, clicks } = ctrPerSlot[slot]
@@ -558,17 +567,103 @@ export function computeSponsorMetrics(input: {
         // (there is no frontend test runner), so this constant is never
         // self-asserted in tests.
         labelCoverage: 1,
-        rankInputFieldsContainingSponsored: countSponsoredRankInputs(rankInputs ?? RANK_INPUT_FIELDS),
+        rankInputFieldsContainingSponsored: countSponsoredRankInputs(input.rankInputs ?? RANK_INPUT_FIELDS),
         occupancy,
-        revenuePaise,
+        revenuePaise: input.revenuePaise,
         currency: SLOT_CURRENCY,
         ctrPerSlot,
         windowDays: SLOT_WINDOW_DAYS,
         capacityPerDay: SLOT_CAPACITY_PER_DAY,
         // Sponsors are shown these numbers (C3): a paid order that lost its
         // date must be visible, never quietly dropped.
-        conflicts: (conflictOrders ?? []).length
+        conflicts: input.conflicts
     }
+}
+
+export function buildSlotOrdersMetricsPipeline(dates: string[]): Record<string, unknown>[] {
+    return [
+        { $match: { status: { $in: ['paid', 'conflict'] } } },
+        // Project only indexed fields so MongoDB can satisfy this via a covered
+        // index scan on { status: 1, date: 1, amount: 1 }.
+        { $project: { _id: 0, status: 1, date: 1, amount: 1 } },
+        {
+            $facet: {
+                paid: [
+                    { $match: { status: 'paid' } },
+                    {
+                        $group: {
+                            _id: null,
+                            revenuePaise: {
+                                $sum: {
+                                    $cond: [{ $isNumber: '$amount' }, '$amount', 0]
+                                }
+                            },
+                            paidInWindow: {
+                                $sum: {
+                                    $cond: [{ $in: ['$date', dates] }, 1, 0]
+                                }
+                            }
+                        }
+                    }
+                ],
+                conflicts: [
+                    { $match: { status: 'conflict' } },
+                    { $count: 'count' }
+                ]
+            }
+        }
+    ]
+}
+
+export function buildSlotEventsMetricsPipeline(): Record<string, unknown>[] {
+    return [
+        {
+            $match: {
+                slot: { $in: [...SPONSORED_SLOTS] },
+                kind: { $in: [...SLOT_EVENT_KINDS] }
+            }
+        },
+        {
+            $group: {
+                _id: { slot: '$slot', kind: '$kind' },
+                count: { $sum: 1 }
+            }
+        },
+        {
+            $project: {
+                _id: 0,
+                slot: '$_id.slot',
+                kind: '$_id.kind',
+                count: 1
+            }
+        }
+    ]
+}
+
+export function computeSponsorMetrics(input: {
+    paidOrders: Array<{ date?: string; amount?: number }>
+    events: Array<{ slot?: unknown; kind?: unknown }>
+    dates: string[]
+    /** Orders that were paid but lost their date to another order. */
+    conflictOrders?: Array<{ date?: string }>
+    /** Defaults to RANK_INPUT_FIELDS; tests pass realistic/leaked lists. */
+    rankInputs?: readonly string[]
+}): SponsorMetricsResult {
+    const { paidOrders, events, dates, conflictOrders, rankInputs } = input
+    const paidInWindow = paidOrders.filter((o) => o.date !== undefined && dates.includes(o.date)).length
+    const revenuePaise = paidOrders.reduce((sum, o) => sum + (typeof o.amount === 'number' ? o.amount : 0), 0)
+    const eventCounts: SponsorEventCountRow[] = events.map((evt) => ({
+        slot: evt.slot,
+        kind: evt.kind,
+        count: 1
+    }))
+    return assembleSponsorMetrics({
+        revenuePaise,
+        paidInWindow,
+        conflicts: (conflictOrders ?? []).length,
+        eventCounts,
+        rankInputs
+    })
 }
 
 router.get('/sponsor/metrics', async (c) => {
@@ -592,12 +687,20 @@ router.get('/sponsor/metrics', async (c) => {
     try {
         const db = getDb()
         const dates = getSlotDateRange()
-        const [paidOrders, events, conflictOrders] = await Promise.all([
-            db.collection<SlotOrderDoc>('slot_orders').find({ status: 'paid' }).project({ slot: 1, date: 1, amount: 1 }).toArray(),
-            db.collection<SlotEventDoc>('slot_events').find({}).project({ slot: 1, kind: 1 }).toArray(),
-            db.collection<SlotOrderDoc>('slot_orders').find({ status: 'conflict' }).project({ slot: 1, date: 1 }).toArray()
+        const [orderFacets, eventCounts] = await Promise.all([
+            db.collection<SlotOrderDoc>('slot_orders')
+                .aggregate<SlotOrdersFacetResult>(buildSlotOrdersMetricsPipeline(dates))
+                .toArray(),
+            db.collection<SlotEventDoc>('slot_events')
+                .aggregate<SponsorEventCountRow>(buildSlotEventsMetricsPipeline())
+                .toArray()
         ])
-        return c.json(computeSponsorMetrics({ paidOrders, events, dates, conflictOrders }))
+        const orderFacet = orderFacets[0]
+        const paidSummary = orderFacet?.paid[0]
+        const revenuePaise = typeof paidSummary?.revenuePaise === 'number' ? paidSummary.revenuePaise : 0
+        const paidInWindow = typeof paidSummary?.paidInWindow === 'number' ? paidSummary.paidInWindow : 0
+        const conflicts = typeof orderFacet?.conflicts[0]?.count === 'number' ? orderFacet.conflicts[0].count : 0
+        return c.json(assembleSponsorMetrics({ revenuePaise, paidInWindow, conflicts, eventCounts }))
     } catch (err) {
         apiLogger.error('sponsor metrics failed', { error: err instanceof Error ? err.message : 'Unknown' })
         return c.json({ error: 'server_error' }, 500)

@@ -383,6 +383,51 @@ type ClaimDoc = {
   [key: string]: unknown
 }
 
+export function buildClaimsMedianReviewTimePipeline(): Record<string, unknown>[] {
+  return [
+    // Matches the partial index { reviewedAt: 1, createdAt: 1 } (partialFilterExpression: { reviewedAt: { $exists: true } })
+    // so pending claims are never scanned.
+    { $match: { reviewedAt: { $exists: true }, createdAt: { $exists: true } } },
+    {
+      $project: {
+        _id: 0,
+        reviewedDate: { $convert: { input: '$reviewedAt', to: 'date', onError: null, onNull: null } },
+        createdDate: { $convert: { input: '$createdAt', to: 'date', onError: null, onNull: null } },
+      },
+    },
+    { $match: { reviewedDate: { $ne: null }, createdDate: { $ne: null } } },
+    { $project: { durationMs: { $subtract: ['$reviewedDate', '$createdDate'] } } },
+    { $match: { durationMs: { $gte: 0 } } },
+    // Exact server-side median selection matching durs[Math.floor(durs.length / 2)]
+    // without accumulating all durations into a single BSON array.
+    {
+      $setWindowFields: {
+        sortBy: { durationMs: 1 },
+        output: {
+          rank: { $documentNumber: {} },
+          total: { $count: {} },
+        },
+      },
+    },
+    {
+      $match: {
+        $expr: {
+          $eq: ['$rank', { $add: [{ $floor: { $divide: ['$total', 2] } }, 1] }],
+        },
+      },
+    },
+    { $limit: 1 },
+    { $project: { _id: 0, medianReviewTimeMs: '$durationMs' } },
+  ]
+}
+
+export function extractMedianReviewTimeMs(
+  rows: ReadonlyArray<{ medianReviewTimeMs?: unknown }>
+): number | null {
+  const value = rows[0]?.medianReviewTimeMs
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
 // Maker-claim review queue (P1, C2: human review)
 router.get('/admin/claims', verifyAdminToken, async (c) => {
   const env = validateEnv()
@@ -396,16 +441,13 @@ router.get('/admin/claims', verifyAdminToken, async (c) => {
     const method = (c.req.query('method') ?? '').trim()
     const status = (c.req.query('status') ?? '').trim()
     if (c.req.query('stats') === '1') {
-      const [pending, approved, decided] = await Promise.all([
-        db.collection<ClaimDoc>('claims').countDocuments({ status: 'pending' }),
-        db.collection<ClaimDoc>('claims').countDocuments({ status: 'approved' }),
-        db.collection<ClaimDoc>('claims').find({ reviewedAt: { $exists: true }, createdAt: { $exists: true } }).project({ createdAt: 1, reviewedAt: 1 }).toArray()
+      const claims = db.collection<ClaimDoc>('claims')
+      const [pending, approved, medianRows] = await Promise.all([
+        claims.countDocuments({ status: 'pending' }),
+        claims.countDocuments({ status: 'approved' }),
+        claims.aggregate<{ medianReviewTimeMs: number | null }>(buildClaimsMedianReviewTimePipeline()).toArray(),
       ])
-      const durs = decided
-        .map((d) => new Date(d.reviewedAt as Date).valueOf() - new Date(d.createdAt as Date).valueOf())
-        .filter((n) => Number.isFinite(n) && n >= 0)
-        .sort((a, b) => a - b)
-      const medianReviewTimeMs = durs.length === 0 ? null : durs[Math.floor(durs.length / 2)]
+      const medianReviewTimeMs = extractMedianReviewTimeMs(medianRows)
       return c.json({ ok: true, stats: { pending, approved, medianReviewTimeMs } })
     }
     const filter: Filter<ClaimDoc> = {}
