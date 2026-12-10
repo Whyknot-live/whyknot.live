@@ -80,6 +80,9 @@ const { id, title } = Astro.props;
 
         function openRoot(root, trigger) {
             if (root.getAttribute('data-modal-state') === 'open') return;
+            if (root.parentElement !== document.body) {
+                document.body.appendChild(root);
+            }
             root.setAttribute('data-modal-state', 'open');
             root.wkTrigger = trigger ?? document.activeElement ?? null;
             root.hidden = false;
@@ -154,13 +157,18 @@ const { id, title } = Astro.props;
            wk-modal-root contract (Modal, CheckoutButton) is picked up. */
         document.querySelectorAll('[data-modal-root]:not([data-wired])').forEach((root) => {
             root.setAttribute('data-wired', 'true');
-            root.querySelector('[data-modal-overlay]')?.addEventListener('click', () => closeRoot(root));
+            const isLocked = () => root.hasAttribute('data-modal-locked');
+            root.querySelector('[data-modal-overlay]')?.addEventListener('click', () => {
+                if (!isLocked()) closeRoot(root);
+            });
             root.querySelectorAll('[data-modal-close], [data-dialog-cancel]').forEach((btn) => {
-                btn.addEventListener('click', () => closeRoot(root));
+                btn.addEventListener('click', () => {
+                    if (!isLocked()) closeRoot(root);
+                });
             });
             root.addEventListener('keydown', (event) => {
                 if (event.key === 'Escape') {
-                    closeRoot(root);
+                    if (!isLocked()) closeRoot(root);
                     return;
                 }
                 if (event.key === 'Tab') trapTab(event, root);

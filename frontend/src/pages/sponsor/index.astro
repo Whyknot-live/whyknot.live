@@ -41,7 +41,7 @@ const TIERS = [
         blurb: 'Seven days of Boost in one invoice. For launches with a week-long story to tell.',
         features: ['7 consecutive Boost days', 'Labeled every day, no rank input', 'Weekly occupancy + revenue reported'],
         cta: 'Ask about a week',
-        href: '/contact',
+        href: '/contact?topic=pinned-week',
     },
 ];
 ---
@@ -76,7 +76,7 @@ const TIERS = [
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         ) : (
-                            <a class="btn" href={`#book-${tier.slot}`}>{tier.cta}</a>
+                            <a class="btn" href="#book" data-select-slot={tier.slot}>{tier.cta}</a>
                         )}
                     </div>
                 </article>
@@ -152,13 +152,19 @@ const TIERS = [
 </Layout>
 
 <script>
+    import { extractErrorCode, mapCheckoutError, safeParseJson } from '../../lib/checkout-helpers';
+
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
-    const form = document.getElementById('sponsor-form');
-    const slotSel = document.getElementById('sponsor-slot');
-    const dateSel = document.getElementById('sponsor-date');
-    const submitBtn = document.getElementById('sponsor-submit');
-    const errEl = document.getElementById('sponsor-error');
+    const form = document.getElementById('sponsor-form') as HTMLFormElement | null;
+    const emailInput = document.getElementById('sponsor-email') as HTMLInputElement | null;
+    const urlInput = document.getElementById('sponsor-url') as HTMLInputElement | null;
+    const slotSel = document.getElementById('sponsor-slot') as HTMLElement | null;
+    const dateSel = document.getElementById('sponsor-date') as HTMLElement | null;
+    const submitBtn = document.getElementById('sponsor-submit') as HTMLButtonElement | null;
+    const errEl = document.getElementById('sponsor-error') as HTMLElement | null;
+
+    let sponsorInFlight = false;
 
     function resolveApiBase() {
         const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
@@ -175,21 +181,21 @@ const TIERS = [
             const s = document.createElement('script');
             s.src = 'https://checkout.razorpay.com/v1/checkout.js';
             s.onload = () => resolve(true);
-            s.onerror = () => reject(new Error('Failed to load Razorpay'));
+            s.onerror = () => reject(new Error('Payment gateway could not be loaded. Check your connection and try again.'));
             document.head.appendChild(s);
         });
     }
 
-    function showError(msg) {
+    function showError(msg: string) {
         if (!errEl) return;
         errEl.hidden = false;
         errEl.textContent = msg;
     }
 
-    function getSelectValue(el, fallback) {
+    function getSelectValue(el: HTMLElement | null, fallback: string): string {
         const fromData = el?.getAttribute?.('data-value');
         if (fromData != null) return fromData;
-        return el?.value ?? fallback;
+        return (el as HTMLSelectElement | null)?.value ?? fallback;
     }
 
     function getSlotValue() {
@@ -200,7 +206,44 @@ const TIERS = [
         return getSelectValue(dateSel, '');
     }
 
-    function chooseDateOption(root, value, label) {
+    function selectSlotOption(slotValue: string) {
+        if (!slotSel) return;
+        const targetOpt = slotSel.querySelector(`[data-select-option][data-value="${slotValue}"]`) as HTMLElement | null;
+        if (!targetOpt) return;
+        const label = targetOpt.getAttribute('data-label') ?? targetOpt.textContent?.trim() ?? slotValue;
+        slotSel.setAttribute('data-value', slotValue);
+        slotSel.querySelectorAll('[data-select-option]').forEach((opt) => {
+            opt.setAttribute('aria-selected', String(opt === targetOpt));
+        });
+        const valueSlot = slotSel.querySelector('[data-select-value]');
+        if (valueSlot) valueSlot.textContent = label;
+        slotSel.dispatchEvent(
+            new CustomEvent('wk-select-change', {
+                bubbles: true,
+                detail: { name: slotSel.getAttribute('data-name') ?? 'slot', value: slotValue },
+            })
+        );
+    }
+
+    document.querySelectorAll<HTMLAnchorElement>('[data-select-slot]').forEach((cta) => {
+        cta.addEventListener('click', (event) => {
+            const targetSlot = cta.getAttribute('data-select-slot');
+            if (!targetSlot) return;
+            event.preventDefault();
+            selectSlotOption(targetSlot);
+            const bookHeading = document.getElementById('book');
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            bookHeading?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+            if (window.location.hash !== '#book') {
+                window.history.replaceState(null, '', '#book');
+            }
+            window.setTimeout(() => {
+                emailInput?.focus({ preventScroll: true });
+            }, reduced ? 0 : 250);
+        });
+    });
+
+    function chooseDateOption(root: HTMLElement, value: string, label: string) {
         root.setAttribute('data-value', value);
         root.querySelectorAll('[data-select-option]').forEach((other) => {
             other.setAttribute('aria-selected', String(other.getAttribute('data-value') === value));
@@ -209,7 +252,13 @@ const TIERS = [
         if (valueSlot) valueSlot.textContent = label;
     }
 
-    function setDateOptions(items) {
+    interface DateOptionItem {
+        value: string;
+        label: string;
+        disabled: boolean;
+    }
+
+    function setDateOptions(items: DateOptionItem[]) {
         if (!dateSel) return;
         const list = dateSel.querySelector('[data-select-list]');
         if (!list) {
@@ -245,15 +294,18 @@ const TIERS = [
         if (firstAvailable) chooseDateOption(dateSel, firstAvailable.value, firstAvailable.label);
     }
 
-    async function refreshAvailability(slotOverride) {
+    async function refreshAvailability(slotOverride?: string) {
         try {
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/availability`);
-            if (!res.ok) throw new Error('availability_failed');
-            const data = await res.json();
+            const parsed = await safeParseJson(res);
+            if (!res.ok || !parsed.ok || !parsed.data) throw new Error('availability_failed');
             const slot = slotOverride ?? getSlotValue();
             if (!dateSel) return;
-            const items = (data.days ?? []).map((day) => {
+            const days = Array.isArray(parsed.data.days)
+                ? (parsed.data.days as Array<{ date: string; slots?: Record<string, { available?: boolean }> }>)
+                : [];
+            const items = days.map((day) => {
                 const info = day.slots?.[slot];
                 const available = !!info?.available;
                 return { value: day.date, label: available ? day.date : `${day.date} (taken)`, disabled: !available };
@@ -269,12 +321,16 @@ const TIERS = [
     }
 
     slotSel?.addEventListener('wk-select-change', (e) => {
-        refreshAvailability(e?.detail?.value);
+        const customEvent = e as CustomEvent<{ value?: string }>;
+        void refreshAvailability(customEvent?.detail?.value);
     });
-    refreshAvailability();
+    void refreshAvailability();
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (sponsorInFlight) return;
+        sponsorInFlight = true;
+
         if (errEl) errEl.hidden = true;
         const btn = submitBtn;
         const orig = btn?.textContent ?? '';
@@ -283,8 +339,8 @@ const TIERS = [
             btn.textContent = 'Starting checkout…';
         }
         try {
-            const email = (document.getElementById('sponsor-email')?.value ?? '').trim();
-            const url = (document.getElementById('sponsor-url')?.value ?? '').trim();
+            const email = (emailInput?.value ?? '').trim();
+            const url = (urlInput?.value ?? '').trim();
             const slot = getSlotValue();
             const date = getDateValue();
             if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
@@ -298,17 +354,17 @@ const TIERS = [
             const res = await fetch(`${apiBase}/api/sponsor/order`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, slot, date, url })
+                body: JSON.stringify({ email, slot, date, url }),
             });
-            const data = await res.json();
-            if (!res.ok) {
-                if (data.error === 'slot_taken') throw new Error('That date just sold. Pick another day.');
-                if (data.error === 'slot_pending') throw new Error('That date is being booked right now. Try again in a few minutes.');
-                if (data.error === 'invalid_date') throw new Error('That date is outside the 30-day window.');
-                if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
-                throw new Error(data.error ?? 'Order failed');
+            const parsed = await safeParseJson(res);
+            const data = parsed.data;
+            if (!res.ok || !parsed.ok || !data) {
+                throw new Error(mapCheckoutError(extractErrorCode(data), res.status));
             }
             await loadRazorpay();
+            if (!window.Razorpay) {
+                throw new Error('Payment gateway unavailable. Refresh and try again.');
+            }
             const rzp = new window.Razorpay({
                 key: data.keyId,
                 amount: data.amount,
@@ -317,15 +373,24 @@ const TIERS = [
                 name: 'WhyKnot',
                 description: slot === 'newsletter' ? 'Newsletter slot' : 'Launch Boost slot',
                 prefill: { email },
-                theme: { color: '#1a1a1a' },
+                theme: { color: '#20c5b5' },
                 handler: () => {
                     window.location.href = '/payment/success?plan=sponsor';
                 },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
+                modal: {
+                    ondismiss: () => {
+                        sponsorInFlight = false;
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.textContent = orig;
+                        }
+                    },
+                },
             });
             rzp.open();
         } catch (err) {
-            showError(err instanceof Error ? err.message : 'Checkout failed');
+            sponsorInFlight = false;
+            showError(err instanceof Error ? err.message : 'Checkout failed. Try again or contact support.');
             if (btn) {
                 btn.disabled = false;
                 btn.textContent = orig;
