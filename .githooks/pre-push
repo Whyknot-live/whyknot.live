@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+
+if [ -x "${HOME:-}/.bun/bin/bun" ]; then
+  export PATH="$HOME/.bun/bin:$PATH"
+fi
+
+if ! command -v bun >/dev/null 2>&1; then
+  echo "Error: bun is required for pre-push validation but was not found in PATH." >&2
+  echo "Install Bun from https://bun.sh and try again." >&2
+  exit 1
+fi
+
+if [ "${PRE_PUSH_CHANGED_ONLY:-0}" = "1" ]; then
+  exec bun "$ROOT_DIR/scripts/pre-push.ts" --changed
+else
+  exec bun "$ROOT_DIR/scripts/pre-push.ts"
+fi

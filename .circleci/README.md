@@ -6,23 +6,44 @@ This project uses CircleCI for continuous integration and deployment.
 
 ### Run Checks Locally (Before Pushing)
 
+Enable the local git hooks once per clone:
+```bash
+./scripts/setup-hooks.sh
+```
+
+Or run the full validation suite across all packages directly:
+```bash
+bun scripts/pre-push.ts
+```
+
 **Backend**:
 ```bash
 cd backend
-npm run lint        # Check code style
-npm run lint:fix    # Auto-fix issues
-npm run typecheck   # Type checking
-npm test            # Run tests
-npm run build       # Build project
+bun run lint        # Check code style
+bun run lint:fix    # Auto-fix issues
+bun run typecheck   # Type checking
+bun test            # Run tests
+bun run build       # Build project
 ```
 
 **Frontend**:
 ```bash
 cd frontend
-npm run lint        # Check code style
-npm run lint:fix    # Auto-fix issues
-npm run check       # Astro type check
-npm run build       # Build project
+bun run lint        # Check code style and tokens
+bun run lint:fix    # Auto-fix issues
+bun run typecheck   # TypeScript type check
+bun test            # Run tests
+bun run build       # Build project
+```
+
+**Admin**:
+```bash
+cd admin
+bun run lint        # Check code style and token sync
+bun run lint:fix    # Auto-fix issues
+bun run typecheck   # TypeScript type check
+bun run tokens:check # Verify design tokens match frontend
+bun run build       # Build project
 ```
 
 ## Workflows
@@ -46,13 +67,13 @@ npm run build       # Build project
 
  Job  Purpose  Command 
 -----------------------
- `backend-lint`  Code style check  `npm run lint` 
- `backend-typecheck`  TypeScript validation  `npm run typecheck` 
- `backend-test`  Unit tests  `npm test` 
- `backend-build`  Compile TypeScript  `npm run build` 
- `frontend-lint`  Code style check  `npm run lint` 
- `frontend-typecheck`  Astro validation  `npm run check` 
- `frontend-build`  Build static site  `npm run build` 
+ `backend-lint`  Code style check  `bun run lint` 
+ `backend-typecheck`  TypeScript validation  `bun run typecheck` 
+ `backend-test`  Unit tests  `bun test` 
+ `backend-build`  Compile backend  `bun run build` 
+ `frontend-lint`  Code style & token check  `bun run lint` 
+ `frontend-typecheck`  TypeScript validation  `bun run typecheck` 
+ `frontend-build`  Build static site  `bun run build` 
  `hold-for-release`  Manual approval gate  _(UI action)_ 
  `prepare-release`  Release preparation  _(automated)_ 
 
@@ -60,16 +81,22 @@ npm run build       # Build project
 
 1. **Install dependencies**:
    ```bash
-   cd backend && npm install
-   cd ../frontend && npm install
+   cd backend && bun install
+   cd ../frontend && bun install
+   cd ../admin && bun install
    ```
 
-2. **Connect to CircleCI**:
+2. **Enable local git hooks**:
+   ```bash
+   ./scripts/setup-hooks.sh
+   ```
+
+3. **Connect to CircleCI**:
    - Go to [circleci.com](https://circleci.com)
    - Login with GitHub
    - Add the `whyknot.live` project
 
-3. **Done!** CircleCI will automatically detect `.circleci/config.yml`
+4. **Done!** CircleCI will automatically detect `.circleci/config.yml`
 
 ## Common Issues
 

@@ -181,9 +181,9 @@ git push origin v1.0.0
 - Command: `npm run lint`
 
 #### `frontend-typecheck`
-- Runs Astro's type checking
-- Validates Astro components and TypeScript
-- Command: `npm run check`
+- Runs TypeScript type checking (`astro sync && tsc --noEmit`)
+- Validates generated Astro types and TypeScript
+- Command: `bun run typecheck`
 
 #### `frontend-build`
 - Builds production-ready static site
@@ -365,31 +365,43 @@ npm install
 
 ## Local Development Commands
 
+Enable the versioned `.githooks/` once per clone so commits and pushes run local validation automatically:
+
+```bash
+./scripts/setup-hooks.sh
+```
+
+To run all local CI-equivalent checks across `backend/`, `frontend/`, and `admin/`:
+
+```bash
+bun scripts/pre-push.ts
+```
+
 ### Backend
 
 ```bash
 cd backend
 
 # Install dependencies
-npm install
+bun install
 
 # Run linting
-npm run lint
+bun run lint
 
 # Fix linting issues automatically
-npm run lint:fix
+bun run lint:fix
 
 # Type check
-npm run typecheck
+bun run typecheck
 
 # Run tests
-npm test
+bun test
 
 # Build
-npm run build
+bun run build
 
 # Development server
-npm run dev
+bun run dev
 ```
 
 ### Frontend
@@ -398,22 +410,52 @@ npm run dev
 cd frontend
 
 # Install dependencies
-npm install
+bun install
 
-# Run linting
-npm run lint
+# Run linting and token checks
+bun run lint
 
 # Fix linting issues automatically
-npm run lint:fix
+bun run lint:fix
 
-# Astro type check
-npm run check
+# TypeScript type check
+bun run typecheck
+
+# Run tests
+bun test
 
 # Build
-npm run build
+bun run build
 
 # Development server
-npm run dev
+bun run dev
+```
+
+### Admin
+
+```bash
+cd admin
+
+# Install dependencies
+bun install
+
+# Run linting and token sync checks
+bun run lint
+
+# Fix linting issues automatically
+bun run lint:fix
+
+# TypeScript type check
+bun run typecheck
+
+# Verify design tokens match frontend
+bun run tokens:check
+
+# Build
+bun run build
+
+# Development server
+bun run dev
 ```
 
 ## Development Workflow with CircleCI
@@ -429,18 +471,30 @@ npm run dev
 
 2. **Make changes and test locally**:
  ```bash
+ # Run all checks across backend, frontend, and admin
+ bun scripts/pre-push.ts
+
+ # Or run per package:
  # Backend
  cd backend
- npm run lint
- npm run typecheck
- npm test
- npm run build
+ bun run lint
+ bun run typecheck
+ bun test
+ bun run build
 
  # Frontend
- cd frontend
- npm run lint
- npm run check
- npm run build
+ cd ../frontend
+ bun run lint
+ bun run typecheck
+ bun test
+ bun run build
+
+ # Admin
+ cd ../admin
+ bun run lint
+ bun run typecheck
+ bun run tokens:check
+ bun run build
  ```
 
 3. **Push and open PR** to `develop`:
@@ -607,11 +661,15 @@ npm run lint:fix
 ```bash
 # Backend
 cd backend
-npm run typecheck
+bun run typecheck
 
 # Frontend
 cd frontend
-npm run check
+bun run typecheck
+
+# Admin
+cd admin
+bun run typecheck
 
 # Fix TypeScript errors shown in output
 ```
