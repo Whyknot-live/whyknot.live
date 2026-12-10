@@ -144,10 +144,10 @@ export function formatDate(value: Date | string): string {
     return date.toISOString().slice(0, 10);
 }
 
-// P1 launch-events thin wrappers (pure logic lives in ./launch-events, Astro-free).
+// P1 launch-events thin wrappers (pure logic lives in @whyknot/launch-events, Astro-free).
 // launchDayBounds lives there too so it is testable: it anchors on the newest
-// NON-scheduled publishedAt (see launch-events.ts) and never on a future slot.
-export { isIn30dWindow, isUpcoming, isScheduled, liveOnly, launchDayBounds, weeklyWinners, countdownParts, weekKey, rankedRecent } from './launch-events';
+// NON-scheduled publishedAt (see @whyknot/launch-events) and never on a future slot.
+export { isIn30dWindow, isUpcoming, isScheduled, liveOnly, launchDayBounds, weeklyWinners, countdownParts, weekKey, rankedRecent } from '@whyknot/launch-events';
 export function launchScheduledAt(l: FlatLaunch): Date {
     return (l as unknown as { scheduledAt?: Date }).scheduledAt ?? l.publishedAt;
 }

@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.8",
+    "@whyknot/launch-events": "workspace:*",
     "astro": "^7.4.11",
     "astro-pagefind": "^2.0.1",
     "dompurify": "^3.4.17",

@@ -9,44 +9,72 @@ executors:
 
 # Define reusable commands
 commands:
-  restore-backend-cache:
-    description: "Restore backend node_modules cache"
+  restore-workspace-cache:
+    description: "Restore workspace node_modules cache"
     steps:
       - restore_cache:
           keys:
-            - backend-deps-v1-{{ checksum "backend/bun.lock" }}
-            - backend-deps-v1-
-  
-  restore-frontend-cache:
-    description: "Restore frontend node_modules cache"
-    steps:
-      - restore_cache:
-          keys:
-            - frontend-deps-v1-{{ checksum "frontend/bun.lock" }}
-            - frontend-deps-v1-
+            - workspace-deps-v1-{{ checksum "bun.lock" }}
+            - workspace-deps-v1-
 
 # Define jobs
 jobs:
-  # Backend jobs
-  backend-install:
+  # Workspace install job
+  workspace-install:
     executor: bun-executor
     steps:
       - checkout
-      - restore-backend-cache
+      - restore-workspace-cache
       - run:
-          name: Install backend dependencies
-          command: |
-            cd backend
-            bun install --frozen-lockfile
+          name: Install workspace dependencies
+          command: bun install --frozen-lockfile
       - save_cache:
-          key: backend-deps-v1-{{ checksum "backend/bun.lock" }}
+          key: workspace-deps-v1-{{ checksum "bun.lock" }}
           paths:
-            - backend/node_modules
+            - node_modules
       - persist_to_workspace:
           root: .
           paths:
-            - backend/node_modules
+            - node_modules
 
+  # Shared package (@whyknot/launch-events) jobs
+  launch-events-lint:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Lint launch-events package (oxlint)
+          command: |
+            cd packages/launch-events
+            bun run lint
+
+  launch-events-typecheck:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: TypeScript 7 type check (launch-events)
+          command: |
+            cd packages/launch-events
+            bun run typecheck
+
+  launch-events-test:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Run launch-events tests
+          command: |
+            cd packages/launch-events
+            bun test
+
+  # Backend jobs
   backend-lint:
     executor: bun-executor
     steps:
@@ -100,25 +128,6 @@ jobs:
             - backend/dist
 
   # Frontend jobs
-  frontend-install:
-    executor: bun-executor
-    steps:
-      - checkout
-      - restore-frontend-cache
-      - run:
-          name: Install frontend dependencies
-          command: |
-            cd frontend
-            bun install --frozen-lockfile
-      - save_cache:
-          key: frontend-deps-v1-{{ checksum "frontend/bun.lock" }}
-          paths:
-            - frontend/node_modules
-      - persist_to_workspace:
-          root: .
-          paths:
-            - frontend/node_modules
-
   frontend-lint:
     executor: bun-executor
     steps:
@@ -142,6 +151,18 @@ jobs:
           command: |
             cd frontend
             bun run typecheck
+
+  frontend-test:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Run frontend tests
+          command: |
+            cd frontend
+            bun test
 
   frontend-build:
     executor: bun-executor
@@ -170,8 +191,7 @@ jobs:
           name: Run security audit
           command: |
             echo "Running security audit..."
-            bun audit --cwd backend || true
-            bun audit --cwd frontend || true
+            bun audit || true
             echo "✓ Security audit complete"
 
   # Deploy to staging environment
@@ -232,16 +252,8 @@ workflows:
   # Workflow 1: Development (feature/*, fix/*, develop branches)
   development:
     jobs:
-      # Install dependencies (parallel)
-      - backend-install:
-          filters:
-            branches:
-              only:
-                - develop
-                - /feature\/.*/
-                - /fix\/.*/
-      
-      - frontend-install:
+      # Install workspace dependencies
+      - workspace-install:
           filters:
             branches:
               only:
@@ -250,84 +262,125 @@ workflows:
                 - /fix\/.*/
 
       # Quality checks (parallel, requires install)
+      - launch-events-lint:
+          requires:
+            - workspace-install
+
+      - launch-events-typecheck:
+          requires:
+            - workspace-install
+
+      - launch-events-test:
+          requires:
+            - workspace-install
+
       - backend-lint:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-typecheck:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-test:
           requires:
-            - backend-install
+            - workspace-install
 
       - frontend-lint:
           requires:
-            - frontend-install
-      
+            - workspace-install
+
       - frontend-typecheck:
           requires:
-            - frontend-install
+            - workspace-install
+
+      - frontend-test:
+          requires:
+            - workspace-install
 
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
   # Workflow 2: Staging Deployment
   staging-deployment:
     jobs:
-      # Install dependencies (parallel)
-      - backend-install:
-          filters:
-            branches:
-              only: staging
-      
-      - frontend-install:
+      # Install workspace dependencies
+      - workspace-install:
           filters:
             branches:
               only: staging
 
       # Quality checks (parallel, requires install)
+      - launch-events-lint:
+          requires:
+            - workspace-install
+
+      - launch-events-typecheck:
+          requires:
+            - workspace-install
+
+      - launch-events-test:
+          requires:
+            - workspace-install
+
       - backend-lint:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-typecheck:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-test:
           requires:
-            - backend-install
+            - workspace-install
 
       - frontend-lint:
           requires:
-            - frontend-install
-      
+            - workspace-install
+
       - frontend-typecheck:
           requires:
-            - frontend-install
+            - workspace-install
+
+      - frontend-test:
+          requires:
+            - workspace-install
 
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
       # Deploy to staging (requires build)
       - deploy-staging:
@@ -341,49 +394,67 @@ workflows:
   # Workflow 3: Production Deployment
   production-deployment:
     jobs:
-      # Install dependencies (parallel)
-      - backend-install:
-          filters:
-            branches:
-              only: main
-      
-      - frontend-install:
+      # Install workspace dependencies
+      - workspace-install:
           filters:
             branches:
               only: main
 
       # Quality checks (parallel, requires install)
+      - launch-events-lint:
+          requires:
+            - workspace-install
+
+      - launch-events-typecheck:
+          requires:
+            - workspace-install
+
+      - launch-events-test:
+          requires:
+            - workspace-install
+
       - backend-lint:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-typecheck:
           requires:
-            - backend-install
-      
+            - workspace-install
+
       - backend-test:
           requires:
-            - backend-install
+            - workspace-install
 
       - frontend-lint:
           requires:
-            - frontend-install
-      
+            - workspace-install
+
       - frontend-typecheck:
           requires:
-            - frontend-install
+            - workspace-install
+
+      - frontend-test:
+          requires:
+            - workspace-install
 
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
       # Security scan (requires build)
       - security-scan:
@@ -422,14 +493,34 @@ workflows:
   # Workflow 4: Tagged Releases
   tagged-release:
     jobs:
-      - backend-install:
+      - workspace-install:
           filters:
             tags:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
-      - frontend-install:
+
+      - launch-events-lint:
+          requires:
+            - workspace-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - launch-events-typecheck:
+          requires:
+            - workspace-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - launch-events-test:
+          requires:
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
@@ -438,25 +529,25 @@ workflows:
 
       - backend-lint:
           requires:
-            - backend-install
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - backend-typecheck:
           requires:
-            - backend-install
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - backend-test:
           requires:
-            - backend-install
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
@@ -465,16 +556,25 @@ workflows:
 
       - frontend-lint:
           requires:
-            - frontend-install
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - frontend-typecheck:
           requires:
-            - frontend-install
+            - workspace-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - frontend-test:
+          requires:
+            - workspace-install
           filters:
             tags:
               only: /^v.*/
@@ -483,6 +583,9 @@ workflows:
 
       - backend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - backend-lint
             - backend-typecheck
             - backend-test
@@ -491,11 +594,15 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - frontend-build:
           requires:
+            - launch-events-lint
+            - launch-events-typecheck
+            - launch-events-test
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
           filters:
             tags:
               only: /^v.*/
@@ -510,5 +617,4 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
-
+              ignore: /.*/

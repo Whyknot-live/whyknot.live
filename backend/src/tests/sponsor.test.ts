@@ -23,7 +23,7 @@ import sponsorRouter, {
     type SlotOrderDoc,
     type SlotOrderStore
 } from '../routes/sponsor'
-import { launchEventVelocity } from '../utils/launch-events'
+import { launchEventVelocity } from '@whyknot/launch-events'
 
 describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
     it('prices launch-boost at Rs 2,500', () => {

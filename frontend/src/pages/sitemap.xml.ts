@@ -1,7 +1,7 @@
 // XML sitemap: static pages plus every content-driven public URL.
 // /search is intentionally excluded (noindex). Filter/sort states create no URLs.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, facetTerms, stackTerms } from '../lib/content';
-import { weeklyWinners } from '../lib/launch-events';
+import { weeklyWinners } from '@whyknot/launch-events';
 import newsletterSeed from '../content/newsletter.json';
 
 const today = new Date().toISOString().slice(0, 10);

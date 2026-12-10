@@ -8,7 +8,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, liveOnly } from '../../lib/content';
-import { isIn30dWindow } from '../../lib/launch-events';
+import { isIn30dWindow } from '@whyknot/launch-events';
 
 const title = "This month's launches | WhyKnot";
 const description = 'Every launch from the last thirty days, newest first. The rolling board, not a 24-hour sprint.';
