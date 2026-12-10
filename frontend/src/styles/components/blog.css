@@ -38,8 +38,8 @@
 .reading-category { 
   display: inline-block; 
   padding: .4rem .8rem; 
-  background: var(--color-accent-100); 
-  color: var(--color-accent-700); 
+  background: var(--badge-cat-default-bg); 
+  color: var(--badge-cat-default-fg); 
   border-radius: 999px; 
   font-weight: 600; 
   font-size: .85rem; 
@@ -98,19 +98,11 @@
   transition: all 0.2s; 
 }
 
-.share-btn.twitter { 
-  background: #1da1f2; 
-  color: white; 
-}
-
-.share-btn.linkedin { 
-  background: #0077b5; 
-  color: white; 
-}
-
+.share-btn.twitter,
+.share-btn.linkedin,
 .share-btn.facebook { 
-  background: #1877f2; 
-  color: white; 
+  background: var(--share-btn-bg); 
+  color: var(--share-btn-fg); 
 }
 
 .share-btn:hover { 
@@ -260,38 +252,38 @@
 
 /* Category-specific styles */
 .productivity .reading-category { 
-  background: #10b981; 
-  color: white;
+  background: var(--badge-cat-productivity-bg); 
+  color: var(--badge-cat-productivity-fg);
 }
 
 .ai-ml .reading-category { 
-  background: #8b5cf6; 
-  color: white;
+  background: var(--badge-cat-ai-bg); 
+  color: var(--badge-cat-ai-fg);
 }
 
 .design .reading-category { 
-  background: #f59e0b; 
-  color: white;
+  background: var(--badge-cat-design-bg); 
+  color: var(--badge-cat-design-fg);
 }
 
 .development .reading-category { 
-  background: #3b82f6; 
-  color: white;
+  background: var(--badge-cat-dev-bg); 
+  color: var(--badge-cat-dev-fg);
 }
 
 .security .reading-category { 
-  background: #ef4444; 
-  color: white;
+  background: var(--badge-cat-security-bg); 
+  color: var(--badge-cat-security-fg);
 }
 
 .business .reading-category { 
-  background: #06b6d4; 
-  color: white;
+  background: var(--badge-cat-business-bg); 
+  color: var(--badge-cat-business-fg);
 }
 
 .general .reading-category { 
-  background: var(--color-accent-100); 
-  color: var(--color-accent-700);
+  background: var(--badge-cat-default-bg); 
+  color: var(--badge-cat-default-fg);
 }
 
 /* Blog List/Grid */

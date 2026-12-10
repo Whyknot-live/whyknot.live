@@ -15,8 +15,19 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
 </div>
 
 <script>
+    import { createMotionLoopController, shouldInitWebGL } from '../lib/motion-guard';
+
+    const activeCleanups = new Set<() => void>();
+
+    function cleanupAllSectionEggs() {
+        for (const cleanup of activeCleanups) {
+            cleanup();
+        }
+        activeCleanups.clear();
+    }
+
     function initSectionEgg() {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (!shouldInitWebGL()) return;
 
         const roots = document.querySelectorAll('[data-section-egg]:not([data-egg-mounted])');
         roots.forEach((root) => {
@@ -24,20 +35,52 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             const canvas = root.querySelector('canvas');
             if (!canvas) return;
 
-            const observer = new IntersectionObserver(([entry]) => {
-                if (entry.isIntersecting) {
-                    observer.disconnect();
-                    startThree(canvas, parseInt((root as HTMLElement).dataset.particles || '48', 10));
-                }
-            }, { threshold: 0.05 });
+            let disposed = false;
+            let stopThree: (() => void) | null = null;
+
+            const observer = new IntersectionObserver(
+                ([entry]) => {
+                    if (entry.isIntersecting && !disposed) {
+                        observer.disconnect();
+                        const count = parseInt((root as HTMLElement).dataset.particles || '48', 10);
+                        const mountThree = async () => {
+                            const cleanup = await startThree(root, canvas, count, () => disposed);
+                            if (disposed) {
+                                cleanup?.();
+                                return;
+                            }
+                            stopThree = cleanup;
+                        };
+                        void mountThree();
+                    }
+                },
+                { threshold: 0.05 }
+            );
 
             observer.observe(root);
+
+            const teardown = () => {
+                if (disposed) return;
+                disposed = true;
+                observer.disconnect();
+                stopThree?.();
+                stopThree = null;
+                root.removeAttribute('data-egg-mounted');
+            };
+
+            activeCleanups.add(teardown);
         });
     }
 
-    async function startThree(canvas: HTMLCanvasElement, count: number) {
+    async function startThree(
+        root: Element,
+        canvas: HTMLCanvasElement,
+        count: number,
+        isDisposed: () => boolean
+    ): Promise<(() => void) | null> {
         try {
             const THREE = await import('three');
+            if (isDisposed() || !shouldInitWebGL()) return null;
 
             const scene = new THREE.Scene();
             const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / (canvas.clientHeight || 1), 0.1, 1000);
@@ -50,18 +93,11 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             // Particles geometry
             const geometry = new THREE.BufferGeometry();
             const positions = new Float32Array(count * 3);
-            const originalPositions = new Float32Array(count * 3);
 
             for (let i = 0; i < count; i++) {
-                const x = (Math.random() - 0.5) * 120;
-                const y = (Math.random() - 0.5) * 80;
-                const z = (Math.random() - 0.5) * 40;
-                positions[i * 3] = x;
-                positions[i * 3 + 1] = y;
-                positions[i * 3 + 2] = z;
-                originalPositions[i * 3] = x;
-                originalPositions[i * 3 + 1] = y;
-                originalPositions[i * 3 + 2] = z;
+                positions[i * 3] = (Math.random() - 0.5) * 120;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 80;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 40;
             }
 
             geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -78,13 +114,6 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             const points = new THREE.Points(geometry, material);
             scene.add(points);
 
-            // Connect nearest nodes with faint lines
-            const lineMaterial = new THREE.LineBasicMaterial({
-                color: 0x20c5b5,
-                transparent: true,
-                opacity: 0.12
-            });
-
             let mouseX = 0;
             let mouseY = 0;
             let targetMouseX = 0;
@@ -92,14 +121,28 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
 
             const onMouseMove = (e: MouseEvent) => {
                 const rect = canvas.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
                 targetMouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
                 targetMouseY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
             };
 
-            window.addEventListener('mousemove', onMouseMove, { passive: true });
+            const onResize = () => {
+                if (!canvas.parentElement) return;
+                const w = canvas.parentElement.clientWidth;
+                const h = canvas.parentElement.clientHeight || 200;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h, false);
+            };
 
-            let reqId: number;
+            window.addEventListener('mousemove', onMouseMove, { passive: true });
+            window.addEventListener('resize', onResize, { passive: true });
+
+            let reqId: number | null = null;
+            let running = false;
+
             const animate = () => {
+                if (!running) return;
                 mouseX += (targetMouseX - mouseX) * 0.05;
                 mouseY += (targetMouseY - mouseY) * 0.05;
 
@@ -111,20 +154,36 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
                 reqId = requestAnimationFrame(animate);
             };
 
-            animate();
+            const loopController = createMotionLoopController({
+                target: root,
+                threshold: 0.01,
+                onResume: () => {
+                    if (running) return;
+                    running = true;
+                    reqId = requestAnimationFrame(animate);
+                },
+                onPause: () => {
+                    running = false;
+                    if (reqId !== null) {
+                        cancelAnimationFrame(reqId);
+                        reqId = null;
+                    }
+                },
+            });
 
-            const onResize = () => {
-                if (!canvas.parentElement) return;
-                const w = canvas.parentElement.clientWidth;
-                const h = canvas.parentElement.clientHeight || 200;
-                camera.aspect = w / h;
-                camera.updateProjectionMatrix();
-                renderer.setSize(w, h, false);
+            loopController.start();
+
+            return () => {
+                loopController.destroy();
+                window.removeEventListener('mousemove', onMouseMove);
+                window.removeEventListener('resize', onResize);
+                geometry.dispose();
+                material.dispose();
+                renderer.dispose();
             };
-
-            window.addEventListener('resize', onResize, { passive: true });
         } catch {
             // WebGL not supported or dynamic import failed gracefully
+            return null;
         }
     }
 
@@ -134,4 +193,5 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
         initSectionEgg();
     }
     document.addEventListener('astro:page-load', initSectionEgg);
+    document.addEventListener('astro:before-swap', cleanupAllSectionEggs);
 </script>

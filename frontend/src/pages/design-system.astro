@@ -30,6 +30,7 @@ import ScoreBars from '../components/ScoreBars.astro';
 import ScoreCard from '../components/ScoreCard.astro';
 import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 import HeroKnot from '../components/HeroKnot.astro';
+import SectionEggs from '../components/SectionEggs.astro';
 import CommentThread from '../components/CommentThread.astro';
 import CommentForm from '../components/CommentForm.astro';
 import ReviewStars from '../components/ReviewStars.astro';
@@ -695,6 +696,39 @@ const showcaseCollections = (await getCollection('collections'))
 					</div>
 				</div>
 			</div>
+
+			<!-- Semantic Blog Category Pills & Tape Note Tokens -->
+			<div class="subsection" id="semantic-category-badges">
+				<h3 class="subsection-title">Semantic Category Pills & Handmade Tape Notes</h3>
+				<p class="section-description ds-mb-4">
+					Every category pill and handmade margin note reads from paired light/dark semantic tokens in <code>tokens.css</code>, staying within WhyKnot's turquoise, cyan, blue, and cool neutral palette at &ge; 4.5:1 contrast.
+				</p>
+				<div class="component-demo">
+					<div class="demo-group" data-gap="sm">
+						<span class="productivity"><span class="reading-category">Productivity</span></span>
+						<span class="ai-ml"><span class="reading-category">AI &amp; ML</span></span>
+						<span class="design"><span class="reading-category">Design</span></span>
+						<span class="development"><span class="reading-category">Development</span></span>
+						<span class="security"><span class="reading-category">Security</span></span>
+						<span class="business"><span class="reading-category">Business</span></span>
+						<span class="general"><span class="reading-category">General</span></span>
+					</div>
+					<div class="ds-token-grid ds-mt-5">
+						<code class="color-token">--badge-cat-productivity-bg / -fg</code>
+						<code class="color-token">--badge-cat-ai-bg / -fg</code>
+						<code class="color-token">--badge-cat-design-bg / -fg</code>
+						<code class="color-token">--badge-cat-dev-bg / -fg</code>
+						<code class="color-token">--badge-cat-security-bg / -fg</code>
+						<code class="color-token">--badge-cat-business-bg / -fg</code>
+						<code class="color-token">--tape-note-bg / --tape-note-fg</code>
+						<code class="color-token">--color-accent-text</code>
+					</div>
+					<div class="ds-tape-preview ds-mt-5">
+						<p class="hand-note tape-note">no paid rankings. knot now, knot ever ↓</p>
+						<p class="cookie-status"><strong>Status:</strong> Always Active (semantic <code>--color-accent-text</code>)</p>
+					</div>
+				</div>
+			</div>
 		</div>
 	</section>
 
@@ -898,6 +932,33 @@ const showcaseCollections = (await getCollection('collections'))
  <div class="demo-group">
  <div class="skeleton motion-skeleton w-200 h-20"></div>
  <button class="btn btn-loading">Loading Button</button>
+ </div>
+ </div>
+ </div>
+
+ <div class="subsection ds-mt-8" id="reduced-motion-fallbacks">
+ <h3 class="subsection-title">Reduced-Motion &amp; Data-Saver Fallbacks</h3>
+ <p class="section-description ds-mb-4">
+ Animated islands share <code>src/lib/motion-guard.ts</code> to check <code>prefers-reduced-motion: reduce</code>, <code>navigator.connection.saveData</code>, and WebGL availability. Continuous canvases pause when off-screen or when the tab is hidden, and release listeners on <code>astro:before-swap</code>.
+ </p>
+ <div class="card-grid" data-cols="3">
+ <div class="card ds-col-center">
+ <SectionEggs opacity={0.35} particleCount={24} />
+ <span class="field-hint">Static Knot Poster &amp; SectionEggs</span>
+ <HeroKnot size="sm" static tone="default" caption="static fallback · zero WebGL frames" punSeed="ds-motion-fallback" />
+ </div>
+ <div class="card ds-col-center">
+ <span class="field-hint">CountUp · Instant Final Value</span>
+ <div class="ds-stat-mono">
+ <CountUp client:visible to={4.5} decimals={1} suffix=":1" />
+ </div>
+ <span class="stat-tile-sub">Renders target value immediately under reduced motion</span>
+ </div>
+ <div class="card ds-col-center">
+ <span class="field-hint">SplitReveal · Visible At Rest</span>
+ <div class="ds-mt-2">
+ <SplitReveal client:visible text="Motion degrades to clarity without hidden delays." as="p" className="eyebrow-mono" />
+ </div>
  </div>
  </div>
  </div>

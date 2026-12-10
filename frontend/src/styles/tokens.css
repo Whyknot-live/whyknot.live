@@ -221,6 +221,32 @@
     --note-ink: var(--color-accent-700);
     --note-rotate: -1.5deg;
 
+    /* Handmade tape notes — high-contrast espresso ink on warm paper */
+    --tape-note-bg: #f3ead0;
+    --tape-note-fg: #2c1e12;
+    --tape-strip-bg: rgba(235, 224, 192, 0.68);
+    --tape-strip-border: rgba(110, 88, 48, 0.36);
+
+    /* Semantic accent text & blog category badge tokens (>= 4.5:1 in both themes) */
+    --color-accent-text: var(--color-accent-700);
+    --share-btn-bg: var(--color-blue-700);
+    --share-btn-fg: #ffffff;
+
+    --badge-cat-default-bg: var(--color-accent-100);
+    --badge-cat-default-fg: var(--color-accent-800);
+    --badge-cat-productivity-bg: var(--color-accent-100);
+    --badge-cat-productivity-fg: var(--color-accent-900);
+    --badge-cat-ai-bg: var(--color-blue-50);
+    --badge-cat-ai-fg: var(--color-blue-800);
+    --badge-cat-design-bg: var(--color-secondary-50);
+    --badge-cat-design-fg: var(--color-secondary-700);
+    --badge-cat-dev-bg: color-mix(in srgb, var(--color-blue-200) 28%, var(--color-surface));
+    --badge-cat-dev-fg: var(--color-blue-800);
+    --badge-cat-security-bg: var(--color-neutral-100);
+    --badge-cat-security-fg: var(--color-neutral-900);
+    --badge-cat-business-bg: var(--color-accent-50);
+    --badge-cat-business-fg: var(--color-secondary-700);
+
     /* Layout */
     --page-max-width: 72rem;
 
@@ -364,6 +390,32 @@
 
     /* Handwritten notes stay legible on dark surfaces. */
     --note-ink: var(--color-accent-150);
+
+    /* Handmade tape notes — cream paper with espresso ink on dark surfaces */
+    --tape-note-bg: #efe2bd;
+    --tape-note-fg: #2c1e12;
+    --tape-strip-bg: rgba(235, 224, 192, 0.55);
+    --tape-strip-border: rgba(110, 88, 48, 0.42);
+
+    /* Semantic accent text & blog category badge tokens (dark theme) */
+    --color-accent-text: var(--color-accent-200);
+    --share-btn-bg: var(--color-blue-800);
+    --share-btn-fg: var(--color-blue-50);
+
+    --badge-cat-default-bg: var(--color-accent-900);
+    --badge-cat-default-fg: var(--color-accent-150);
+    --badge-cat-productivity-bg: var(--color-accent-800);
+    --badge-cat-productivity-fg: var(--color-accent-100);
+    --badge-cat-ai-bg: var(--color-blue-900);
+    --badge-cat-ai-fg: var(--color-blue-50);
+    --badge-cat-design-bg: var(--color-secondary-800);
+    --badge-cat-design-fg: var(--color-secondary-100);
+    --badge-cat-dev-bg: var(--color-blue-800);
+    --badge-cat-dev-fg: var(--color-blue-50);
+    --badge-cat-security-bg: var(--color-neutral-800);
+    --badge-cat-security-fg: var(--color-accent-100);
+    --badge-cat-business-bg: var(--color-secondary-900);
+    --badge-cat-business-fg: var(--color-accent-150);
 
     --gradient-radial-hero: radial-gradient(circle at 32% 24%, rgba(32, 197, 181, .30), #031015 70%);
     --shadow-sm: 0 1px 2px -1px rgba(49, 67, 72, .55);
