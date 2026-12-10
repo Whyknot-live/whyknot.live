@@ -123,6 +123,7 @@ import Icon from './Icon.astro';
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { mapWaitlistError } from '../lib/waitlist-errors';
 
     const waitlistForm = document.getElementById('waitlist-form') as HTMLFormElement | null;
     const emailInput = document.getElementById('email-input') as HTMLInputElement | null;
@@ -168,6 +169,14 @@ import Icon from './Icon.astro';
             btnText?.classList.remove('is-hidden');
             btnLoader?.classList.add('is-hidden');
         }
+    }
+
+    function resetInterestChips() {
+        interestChips.forEach((chip) => {
+            chip.setAttribute('aria-pressed', 'false');
+            chip.setAttribute('data-selected', 'false');
+        });
+        selectedInterests.clear();
     }
 
     function showSuccess(msg?: string) {
@@ -219,19 +228,20 @@ import Icon from './Icon.astro';
                 if (res.status === 409) {
                     showSuccess("You're already on the list! We haven't forgotten you.");
                     if (emailInput) emailInput.value = '';
+                    resetInterestChips();
                     return;
                 }
 
                 if (!res.ok) {
                     const data = await res.json().catch(() => ({}));
-                    showError((data as { error?: string })?.error || 'Could not save your spot. Please try again.');
+                    const code = (data as { error?: string })?.error;
+                    showError(mapWaitlistError(code, res.status));
                     return;
                 }
 
                 showSuccess("You're in the loop! Check your inbox to confirm your spot.");
                 if (emailInput) emailInput.value = '';
-                interestChips.forEach((chip) => chip.setAttribute('aria-pressed', 'false'));
-                selectedInterests.clear();
+                resetInterestChips();
             } catch (err) {
                 showError('Connection snag. Check your network and try again.');
             } finally {

@@ -1,0 +1,163 @@
+---
+/* /newsletter/confirm — Static double opt-in confirmation page.
+   Reads `token` from the query string on load, calls GET /api/newsletter/confirm,
+   and renders verifying, confirmed, already-confirmed, invalid/missing token
+   (with inline NewsletterSubscribe recovery), and server/network error (with retry) states. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import HeroKnot from '../../components/HeroKnot.astro';
+import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
+
+const title = 'Confirm Subscription | WhyKnot';
+const description = 'Confirm your email address for the WhyKnot Sunday 5-3-1 roundup.';
+const canonical = 'https://www.whyknot.live/newsletter/confirm';
+---
+
+<Layout title={title} description={description} canonical={canonical} noindex constrainContent>
+    <section class="section container newsletter-confirm-page">
+        <div class="newsletter-confirm-shell">
+            <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
+
+            <div
+                class="card newsletter-confirm-card"
+                data-confirm-root
+                data-state="verifying"
+                role="region"
+                aria-live="polite"
+                aria-labelledby="newsletter-confirm-heading"
+            >
+                <div class="newsletter-confirm-emblem" aria-hidden="true">
+                    <HeroKnot size="sm" static tone="default" caption={null} punSeed="newsletter-confirm" />
+                </div>
+
+                <p class="eyebrow newsletter-confirm-eyebrow">Newsletter · 5-3-1</p>
+
+                <h1 class="newsletter-confirm-heading" id="newsletter-confirm-heading" data-confirm-heading>
+                    Verifying subscription
+                </h1>
+
+                <p class="newsletter-confirm-body" data-confirm-body>
+                    Checking your confirmation link for the Sunday 5-3-1 roundup.
+                </p>
+
+                <p class="hand-note newsletter-confirm-note" data-confirm-note hidden>
+                    See you Sunday.
+                </p>
+
+                <div class="cluster newsletter-confirm-actions" data-confirm-success-actions hidden>
+                    <a class="btn" href="/newsletter">Browse the archive</a>
+                    <a class="btn btn-secondary" href="/discover">Explore discovery library</a>
+                    <a class="btn btn-ghost" href="/">Back to home</a>
+                </div>
+
+                <div class="newsletter-confirm-recovery" data-confirm-recovery hidden>
+                    <NewsletterSubscribe
+                        variant="footer"
+                        id="newsletter-email-confirm"
+                        description="Request a new confirmation link for the Sunday 5-3-1 roundup."
+                    />
+                    <div class="cluster newsletter-confirm-secondary-links">
+                        <a class="btn btn-secondary" href="/newsletter">Browse the archive</a>
+                        <a class="btn btn-ghost" href="/">Back to home</a>
+                    </div>
+                </div>
+
+                <div class="cluster newsletter-confirm-actions" data-confirm-retry-actions hidden>
+                    <button type="button" class="btn" data-confirm-retry>Try again</button>
+                    <a class="btn btn-ghost" href="/">Back to home</a>
+                </div>
+            </div>
+        </div>
+    </section>
+</Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import {
+        buildConfirmEndpointUrl,
+        classifyConfirmResponse,
+        extractConfirmToken,
+        getConfirmStateCopy,
+        type NewsletterConfirmResponse,
+        type NewsletterConfirmState,
+    } from '../../lib/newsletter-confirm';
+
+    function initNewsletterConfirm() {
+        const root = document.querySelector('[data-confirm-root]');
+        if (!(root instanceof HTMLElement) || root.hasAttribute('data-confirm-ready')) return;
+        root.setAttribute('data-confirm-ready', 'true');
+
+        const headingEl = root.querySelector('[data-confirm-heading]');
+        const bodyEl = root.querySelector('[data-confirm-body]');
+        const noteEl = root.querySelector('[data-confirm-note]');
+        const successActionsEl = root.querySelector('[data-confirm-success-actions]');
+        const recoveryEl = root.querySelector('[data-confirm-recovery]');
+        const retryActionsEl = root.querySelector('[data-confirm-retry-actions]');
+        const retryBtn = root.querySelector('[data-confirm-retry]');
+
+        const renderState = (state: NewsletterConfirmState) => {
+            const copy = getConfirmStateCopy(state);
+            root.setAttribute('data-state', state);
+            if (headingEl) headingEl.textContent = copy.heading;
+            if (bodyEl) bodyEl.textContent = copy.body;
+
+            if (noteEl instanceof HTMLElement) {
+                if (copy.note) {
+                    noteEl.textContent = copy.note;
+                    noteEl.hidden = false;
+                } else {
+                    noteEl.hidden = true;
+                }
+            }
+            if (successActionsEl instanceof HTMLElement) {
+                successActionsEl.hidden = !copy.showSuccessActions;
+            }
+            if (recoveryEl instanceof HTMLElement) {
+                recoveryEl.hidden = !copy.showRecoveryForm;
+            }
+            if (retryActionsEl instanceof HTMLElement) {
+                retryActionsEl.hidden = !copy.showRetry;
+            }
+            if (retryBtn instanceof HTMLButtonElement) {
+                retryBtn.disabled = state === 'verifying';
+            }
+        };
+
+        const runVerification = async () => {
+            const token = extractConfirmToken(window.location.search);
+            if (!token) {
+                renderState('missing-token');
+                return;
+            }
+
+            renderState('verifying');
+            const url = buildConfirmEndpointUrl(getApiBaseUrl(), token);
+
+            try {
+                const res = await fetch(url, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                });
+                const payload = (await res.json().catch(() => null)) as NewsletterConfirmResponse | null;
+                renderState(classifyConfirmResponse(res.status, payload));
+            } catch {
+                renderState('network-error');
+            }
+        };
+
+        if (retryBtn instanceof HTMLButtonElement) {
+            retryBtn.addEventListener('click', () => {
+                void runVerification();
+            });
+        }
+
+        void runVerification();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initNewsletterConfirm);
+    } else {
+        initNewsletterConfirm();
+    }
+    document.addEventListener('astro:page-load', initNewsletterConfirm);
+</script>
