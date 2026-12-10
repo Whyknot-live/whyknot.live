@@ -98,8 +98,8 @@
 }
 
 .form-button:hover {
-  background: var(--color-accent-500);
-  border-color: var(--color-accent-500);
+  background: var(--color-accent-450);
+  border-color: var(--color-accent-450);
   transform: translateY(-1px);
 }
 
@@ -249,8 +249,8 @@
 }
 
 .newsletter-button:hover {
-  background: var(--color-accent-500);
-  border-color: var(--color-accent-500);
+  background: var(--color-accent-450);
+  border-color: var(--color-accent-450);
   transform: translateY(-1px);
 }
 

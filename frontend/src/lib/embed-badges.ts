@@ -42,7 +42,7 @@ const LIGHT = {
     border: '#cfe4e2',
     text: '#092a28',
     muted: '#486664',
-    accent: '#0aa895',
+    accent: '#127167',
 } as const
 
 const DARK = {

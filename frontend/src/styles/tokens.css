@@ -71,6 +71,7 @@
 
     --color-accent: var(--color-accent-400);
     --color-accent-emphasis: var(--color-accent-300);
+    --color-accent-text: #127167;
     --color-accent-contrast: #042726;
 
     /* Role aliases (Material 3 inspired) */
@@ -108,16 +109,20 @@
     --color-on-error-container: #4a1d19;
 
     /* Status (accessible on light bg) */
-    --color-info: var(--color-blue-400);
+    --color-info: #146696;
+    --color-on-info: #ffffff;
     --color-info-bg: var(--color-blue-50);
     --color-info-border: var(--color-blue-200);
-    --color-success: #0d9488;
+    --color-success: #0d7066;
+    --color-on-success: #ffffff;
     --color-success-bg: #cdfbf6;
     --color-success-border: #85f4ea;
-    --color-warning: #d9850f;
+    --color-warning: #8f5300;
+    --color-on-warning: #ffffff;
     --color-warning-bg: #fff3d9;
     --color-warning-border: #f2cf8f;
-    --color-danger: #e04f44;
+    --color-danger: #c22d25;
+    --color-on-danger: #ffffff;
     --color-danger-bg: #fde5e3;
     --color-danger-border: #f6b5ae;
 
@@ -309,17 +314,18 @@
 
     --color-accent: var(--color-accent-300);
     --color-accent-emphasis: var(--color-accent-200);
-    /* keep on-accent text light for readability on vibrant gradients */
-    --color-accent-contrast: #ffffff;
+    --color-accent-text: #2fddcc;
+    /* dark ink on bright turquoise fills for WCAG AA contrast */
+    --color-accent-contrast: #042726;
 
     /* Override gradient title for dark theme */
     --gradient-title: var(--gradient-title-dark);
 
     /* Dark role aliases - high contrast text on fills */
     --color-primary: var(--color-accent-400);
-    --color-on-primary: #ffffff;
+    --color-on-primary: #042726;
     --color-primary-container: var(--color-accent-400);
-    --color-on-primary-container: #ffffff;
+    --color-on-primary-container: #042726;
     --color-secondary: var(--color-blue-800);
     --color-on-secondary: #ffffff;
     --color-secondary-container: var(--color-blue-800);
@@ -347,19 +353,23 @@
     --color-error-container: var(--color-danger-bg);
     --color-on-error-container: #ffcec9;
 
-    --color-info: var(--color-blue-300);
+    --color-info: #6cc6f8;
+    --color-on-info: #041d2b;
     --color-info-bg: color-mix(in srgb, var(--color-blue-800) 45%, transparent);
     --color-info-border: var(--color-blue-500);
-    --color-success: #20c5b5;
+    --color-success: #56e4d5;
+    --color-on-success: #042726;
     --color-success-bg: color-mix(in srgb, #0d9488 30%, transparent);
     --color-success-border: #0d9488;
-    --color-warning: #e1ac46;
+    --color-warning: #f5c96b;
+    --color-on-warning: #291700;
     --color-warning-bg: color-mix(in srgb, #d9850f 34%, transparent);
     --color-warning-border: #d9850f;
-    --color-danger: #ff877c;
+    --color-danger: #ffb3ac;
+    --color-on-danger: #2d0b09;
     --color-danger-bg: color-mix(in srgb, #e04f44 38%, transparent);
     --color-danger-border: #e04f44;
-    --color-on-accent: #ffffff;
+    --color-on-accent: #042726;
     --color-on-accent-muted: color-mix(in srgb, var(--color-on-accent) 70%, var(--color-accent-200));
 
     /* Handwritten notes stay legible on dark surfaces. */
@@ -3512,7 +3522,6 @@ select {
     color: var(--color-text-muted);
     margin: 1rem 0 0;
     text-align: center;
-    opacity: 0.9;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -5375,7 +5384,6 @@ select {
 
 .form-note {
     font-size: var(--text-ui);
-    opacity: 0.8;
     text-align: center;
     margin: 1rem 0 0;
     display: flex;

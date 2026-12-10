@@ -4,7 +4,7 @@
 
 :root {
     /* Score bands — brand hues only: teal (good), ocean blue (mid), coral red (poor) */
-    --score-good: #0d9488;
+    --score-good: var(--color-success);
     --score-good-bg: #cdfbf6;
     --score-good-border: #85f4ea;
     --score-soso: #1a6994;

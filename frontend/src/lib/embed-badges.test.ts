@@ -33,6 +33,7 @@ describe('score badge snippet', () => {
         assert.ok(auto.includes('@media (prefers-color-scheme:dark)'))
         const light = buildScoreBadgeHtml(input, { theme: 'light' })
         assert.ok(!light.includes('prefers-color-scheme'))
+        assert.ok(light.includes('#127167'))
         const dark = buildScoreBadgeHtml(input, { theme: 'dark' })
         assert.ok(!dark.includes('prefers-color-scheme'))
         assert.ok(dark.includes('#163330'))
