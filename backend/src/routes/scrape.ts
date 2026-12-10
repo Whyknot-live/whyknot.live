@@ -1,13 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
-import { lookup } from 'node:dns/promises'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { safeFetch, SafeFetchError } from '../utils/safe-fetch'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     detectStackHints,
     extractTitle,
     extractMetaDescription,
@@ -127,47 +125,21 @@ router.post('/scrape-preview', async (c) => {
         return c.json({ error: 'invalid_url' }, 400)
     }
 
-    const hostname = new URL(normalized).hostname
-
-    // SSRF guard: refuse loopback / internal / metadata hosts before any fetch.
-    if (isBlockedHostname(hostname)) {
-        apiLogger.debug('Scrape blocked hostname', { hostname })
-        return c.json({ error: 'blocked_host' }, 400)
-    }
-
-    // C2 self check: DNS must resolve, and no resolved IP may be private.
     try {
-        const records = await lookup(hostname, { all: true })
-        if (!records.length || records.some((r) => isPrivateIp(r.address))) {
-            apiLogger.debug('Scrape blocked private IP', { hostname })
-            return c.json({ error: 'blocked_host' }, 400)
-        }
-    } catch {
-        apiLogger.debug('Scrape DNS unreachable', { hostname })
-        return c.json({ error: 'unreachable' }, 400)
-    }
-
-    try {
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS)
-        let res: Response
-        try {
-            res = await fetch(normalized, {
-                signal: controller.signal,
-                redirect: 'follow',
-                headers: {
-                    'User-Agent': 'WhyKnotBot/1.0 (+https://whyknot.live)',
-                    Accept: 'text/html,application/xhtml+xml'
-                }
-            })
-        } finally {
-            clearTimeout(timer)
-        }
+        const { response: res } = await safeFetch(normalized, {
+            timeoutMs: SCRAPE_TIMEOUT_MS,
+            headers: {
+                'User-Agent': 'WhyKnotBot/1.0 (+https://whyknot.live)',
+                Accept: 'text/html,application/xhtml+xml'
+            }
+        })
         if (!res.ok) {
+            await res.body?.cancel().catch(() => {})
             return c.json({ error: 'unreachable' }, 400)
         }
         const contentType = res.headers.get('content-type') ?? ''
         if (!contentType.includes('text/html')) {
+            await res.body?.cancel().catch(() => {})
             return c.json({ error: 'not_html' }, 400)
         }
         const html = await readCappedText(res, MAX_SCRAPE_BYTES)
@@ -178,7 +150,15 @@ router.post('/scrape-preview', async (c) => {
             screenshotStatus: 'placeholder'
         })
     } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
+        if (err instanceof SafeFetchError) {
+            if (err.code === 'blocked_host') {
+                apiLogger.debug('Scrape blocked host', { url: normalized })
+                return c.json({ error: 'blocked_host' }, 400)
+            }
+            if (err.code === 'invalid_url') {
+                return c.json({ error: 'invalid_url' }, 400)
+            }
+            apiLogger.debug('Scrape fetch rejected', { url: normalized, code: err.code })
             return c.json({ error: 'unreachable' }, 400)
         }
         apiLogger.error('scrape-preview failed', {
