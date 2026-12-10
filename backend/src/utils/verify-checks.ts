@@ -21,9 +21,15 @@ export const DOMAIN_RE = /^(?=.{1,253}\.?$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.
 
 const FETCH_TIMEOUT_MS = 5000
 const MAX_BODY_BYTES = 1024 * 1024 // 1MB cap for homepage fetches
+const MAX_META_REDIRECTS = 5
+const META_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const VERIFY_USER_AGENT = 'whyknot-verify/1.0'
 
 export type CheckResult = { ok: boolean; detail: string }
+export type CheckDeps = {
+  fetchFn?: typeof fetch
+  lookupFn?: typeof lookup
+}
 
 /**
  * Normalize user-supplied domain input: strip protocol, path, query, port,
@@ -142,12 +148,15 @@ export function isBlockedHostname(hostname: string): boolean {
  * Resolve a hostname and reject it when ANY address is private.
  * Throws an Error('blocked_target') when the target must not be fetched.
  */
-async function assertPublicHostname(hostname: string): Promise<void> {
+async function assertPublicHostname(
+  hostname: string,
+  lookupFn: typeof lookup = lookup
+): Promise<void> {
   if (isBlockedHostname(hostname)) {
     throw new Error('blocked_target')
   }
   try {
-    const records = await lookup(hostname, { all: true })
+    const records = await lookupFn(hostname, { all: true })
     for (const record of records) {
       if (isPrivateIp(record.address)) {
         throw new Error('blocked_target')
@@ -158,6 +167,38 @@ async function assertPublicHostname(hostname: string): Promise<void> {
     // DNS lookup failure here is not fatal: the subsequent fetch / resolveTxt
     // will surface it as a normal check failure. Only the explicit block throws.
   }
+}
+
+async function readResponseTextCapped(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    const raw = await response.text()
+    return raw.length > maxBytes ? raw.slice(0, maxBytes) : raw
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let received = 0
+  let result = ''
+  try {
+    while (received < maxBytes) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const remaining = maxBytes - received
+      if (value.byteLength > remaining) {
+        result += decoder.decode(value.subarray(0, remaining), { stream: false })
+        received = maxBytes
+        await reader.cancel().catch(() => undefined)
+        break
+      }
+      result += decoder.decode(value, { stream: true })
+      received += value.byteLength
+    }
+    if (received < maxBytes) {
+      result += decoder.decode()
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return result
 }
 
 function originForTarget(domainOrUrl: string): string {
@@ -201,7 +242,13 @@ export async function checkDnsTxt(domain: string, token: string): Promise<CheckR
 }
 
 /** File method: fetch /whyknot-verify-TOKEN.html, no redirects, body must contain token. */
-export async function checkFile(domainOrUrl: string, token: string): Promise<CheckResult> {
+export async function checkFile(
+  domainOrUrl: string,
+  token: string,
+  deps?: CheckDeps
+): Promise<CheckResult> {
+  const fetchFn = deps?.fetchFn ?? fetch
+  const lookupFn = deps?.lookupFn ?? lookup
   let origin: string
   try {
     origin = originForTarget(domainOrUrl)
@@ -210,13 +257,13 @@ export async function checkFile(domainOrUrl: string, token: string): Promise<Che
   }
   const hostname = new URL(origin).hostname
   try {
-    await assertPublicHostname(hostname)
+    await assertPublicHostname(hostname, lookupFn)
   } catch {
     return { ok: false, detail: 'blocked_target' }
   }
   const url = `${origin}${verificationFilePath(token)}`
   try {
-    const response = await fetch(url, {
+    const response = await fetchFn(url, {
       redirect: 'manual',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,text/plain,*/*' },
@@ -227,7 +274,7 @@ export async function checkFile(domainOrUrl: string, token: string): Promise<Che
     if (!response.ok) {
       return { ok: false, detail: `file_http_${response.status}` }
     }
-    const body = await response.text()
+    const body = await readResponseTextCapped(response, MAX_BODY_BYTES)
     return matchFileBody(body, token)
       ? { ok: true, detail: 'file_match' }
       : { ok: false, detail: 'file_token_not_found' }
@@ -239,42 +286,99 @@ export async function checkFile(domainOrUrl: string, token: string): Promise<Che
   }
 }
 
-/** Meta method: fetch homepage, 1MB cap, regex for the meta tag. */
-export async function checkMeta(domainOrUrl: string, token: string): Promise<CheckResult> {
-  let origin: string
+/**
+ * Meta method: fetch homepage, following HTTP 301/302/303/307/308 redirects
+ * up to 5 hops with SSRF validation on every hop, 5s total timeout, 1MB cap.
+ */
+export async function checkMeta(
+  domainOrUrl: string,
+  token: string,
+  deps?: CheckDeps
+): Promise<CheckResult> {
+  const fetchFn = deps?.fetchFn ?? fetch
+  const lookupFn = deps?.lookupFn ?? lookup
+  let currentUrl: string
   try {
-    origin = originForTarget(domainOrUrl)
+    currentUrl = `${originForTarget(domainOrUrl)}/`
   } catch {
     return { ok: false, detail: 'invalid_url' }
   }
-  const hostname = new URL(origin).hostname
-  try {
-    await assertPublicHostname(hostname)
-  } catch {
-    return { ok: false, detail: 'blocked_target' }
-  }
-  try {
-    const response = await fetch(`${origin}/`, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
-    })
-    if (response.status >= 300 && response.status < 400) {
-      return { ok: false, detail: 'redirect_not_followed' }
+
+  const deadline = Date.now() + FETCH_TIMEOUT_MS
+  let hops = 0
+
+  while (true) {
+    let parsedUrl: URL
+    try {
+      parsedUrl = new URL(currentUrl)
+    } catch {
+      return { ok: false, detail: 'invalid_url' }
     }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      return { ok: false, detail: 'blocked_target' }
+    }
+    try {
+      await assertPublicHostname(parsedUrl.hostname, lookupFn)
+    } catch {
+      return { ok: false, detail: 'blocked_target' }
+    }
+
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      return { ok: false, detail: 'meta_timeout' }
+    }
+
+    let response: Response
+    try {
+      response = await fetchFn(currentUrl, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(remainingMs),
+        headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
+      })
+    } catch (err) {
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        return { ok: false, detail: 'meta_timeout' }
+      }
+      return { ok: false, detail: 'meta_fetch_failed' }
+    }
+
+    if (META_REDIRECT_STATUSES.has(response.status)) {
+      if (hops >= MAX_META_REDIRECTS) {
+        return { ok: false, detail: 'meta_too_many_redirects' }
+      }
+      const location = response.headers.get('location')
+      if (!location) {
+        return { ok: false, detail: 'meta_redirect_missing_location' }
+      }
+      let nextUrl: URL
+      try {
+        nextUrl = new URL(location, currentUrl)
+      } catch {
+        return { ok: false, detail: 'invalid_url' }
+      }
+      if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+        return { ok: false, detail: 'blocked_target' }
+      }
+      currentUrl = nextUrl.toString()
+      hops += 1
+      continue
+    }
+
     if (!response.ok) {
       return { ok: false, detail: `meta_http_${response.status}` }
     }
-    const raw = await response.text()
-    const html = raw.length > MAX_BODY_BYTES ? raw.slice(0, MAX_BODY_BYTES) : raw
-    return matchMetaHtml(html, token)
-      ? { ok: true, detail: 'meta_match' }
-      : { ok: false, detail: 'meta_token_not_found' }
-  } catch (err) {
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return { ok: false, detail: 'meta_timeout' }
+
+    try {
+      const html = await readResponseTextCapped(response, MAX_BODY_BYTES)
+      return matchMetaHtml(html, token)
+        ? { ok: true, detail: 'meta_match' }
+        : { ok: false, detail: 'meta_token_not_found' }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        return { ok: false, detail: 'meta_timeout' }
+      }
+      return { ok: false, detail: 'meta_fetch_failed' }
     }
-    return { ok: false, detail: 'meta_fetch_failed' }
   }
 }
 

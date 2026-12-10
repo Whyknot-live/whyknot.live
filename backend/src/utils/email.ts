@@ -1,5 +1,10 @@
 import { Resend } from 'resend'
 import { generateWaitlistWelcomeEmail, generateWaitlistWelcomeText } from '../templates/waitlist-welcome'
+import {
+  buildClaimVerificationEmailHtml,
+  buildClaimVerificationEmailText,
+} from '../templates/claim-verification'
+import type { ClaimMethod } from './verify-checks'
 import { emailLogger } from './logger'
 
 /**
@@ -160,4 +165,93 @@ export function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): vo
             emailLogger.warn('Confirm email not delivered', { email, reason: result.reason })
         }
     })()
+}
+
+export interface ClaimVerificationEmailParams {
+    makerHandle: string
+    domain: string
+    method: ClaimMethod
+    token: string
+    expected: string
+    filePath: string
+    resumeToken: string
+}
+
+/**
+ * Send a maker-claim verification email containing the token, method instructions,
+ * and a signed 7-day resume link via Resend. Never throws — returns structured
+ * delivery status so POST /api/claim/start can report honest emailSent state.
+ */
+export async function sendClaimVerificationEmail(
+    ownerEmail: string,
+    params: ClaimVerificationEmailParams
+): Promise<NewsletterEmailResult> {
+    if (process.env.ENABLE_EMAIL !== '1') {
+        emailLogger.debug('Email disabled, skipping claim verification send', {
+            to: ownerEmail,
+            makerHandle: params.makerHandle,
+        })
+        return { ok: false, reason: 'disabled' }
+    }
+    const apiKey = process.env.RESEND_API_KEY
+    if (!apiKey) {
+        emailLogger.warn('RESEND_API_KEY not configured, skipping claim verification send', {
+            to: ownerEmail,
+            makerHandle: params.makerHandle,
+        })
+        return { ok: false, reason: 'no_key' }
+    }
+
+    const siteBase = getSiteBase().replace(/\/+$/, '')
+    const resumeUrl = `${siteBase}/maker/claim?resume=${encodeURIComponent(params.resumeToken)}`
+    const templateInput = {
+        makerHandle: params.makerHandle,
+        domain: params.domain,
+        method: params.method,
+        token: params.token,
+        expected: params.expected,
+        filePath: params.filePath,
+        resumeUrl,
+    }
+
+    try {
+        const resend = new Resend(apiKey)
+        const { data, error } = await resend.emails.send({
+            from: process.env.EMAIL_FROM || 'whyknot.live <noreply@whyknot.live>',
+            to: [ownerEmail],
+            subject: `Verify domain ownership for @${params.makerHandle} (${params.domain})`,
+            html: buildClaimVerificationEmailHtml(templateInput),
+            text: buildClaimVerificationEmailText(templateInput),
+            replyTo: process.env.EMAIL_REPLY_TO,
+            tags: [
+                { name: 'category', value: 'claim' },
+                { name: 'type', value: 'verification' },
+            ],
+        })
+        if (error) {
+            emailLogger.error('Claim verification email rejected by Resend', {
+                to: ownerEmail,
+                makerHandle: params.makerHandle,
+                error: error.message,
+            })
+            return { ok: false, reason: 'rejected', error: error.message }
+        }
+        emailLogger.info('Claim verification email sent', {
+            to: ownerEmail,
+            makerHandle: params.makerHandle,
+            emailId: data?.id,
+        })
+        return { ok: true }
+    } catch (err) {
+        emailLogger.error('Claim verification email send error', {
+            to: ownerEmail,
+            makerHandle: params.makerHandle,
+            error: err instanceof Error ? err.message : 'Unknown error',
+        })
+        return {
+            ok: false,
+            reason: 'error',
+            error: err instanceof Error ? err.message : 'Unknown error',
+        }
+    }
 }
