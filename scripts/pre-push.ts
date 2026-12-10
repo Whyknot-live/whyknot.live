@@ -201,6 +201,71 @@ class PrePushValidator {
  return checks;
  }
 
+ private async checkAdmin(): Promise<CheckResult[]> {
+ this.logSection('Admin Checks');
+
+ const adminDir = path.join(this.rootDir, 'admin');
+
+ if (!existsSync(adminDir)) {
+ this.log('[warning] Admin directory not found, skipping', YELLOW);
+ return [];
+ }
+
+ const checks: CheckResult[] = [];
+
+ // Install dependencies - use install if frozen-lockfile fails
+ const installResult = await this.runCommand(
+ 'bun install --frozen-lockfile 2>/dev/null || bun install',
+ adminDir,
+ 'Admin: Install dependencies'
+ );
+ checks.push(installResult);
+
+ // Skip other checks if install failed
+ if (!installResult.success) {
+ this.log('[warning] Skipping admin checks due to install failure', YELLOW);
+ return checks;
+ }
+
+ // TypeScript type checking
+ checks.push(
+ await this.runCommand(
+ 'bun run typecheck',
+ adminDir,
+ 'Admin: TypeScript check'
+ )
+ );
+
+ // Linting
+ checks.push(
+ await this.runCommand(
+ 'bun run lint',
+ adminDir,
+ 'Admin: Lint'
+ )
+ );
+
+ // Strict token sync check
+ checks.push(
+ await this.runCommand(
+ 'bun scripts/sync-tokens.mjs --strict',
+ adminDir,
+ 'Admin: Token sync (strict)'
+ )
+ );
+
+ // Build
+ checks.push(
+ await this.runCommand(
+ 'bun run build',
+ adminDir,
+ 'Admin: Build'
+ )
+ );
+
+ return checks;
+ }
+
  private async securityAudit(): Promise<CheckResult[]> {
  this.logSection('Security Audit');
  
@@ -256,6 +321,31 @@ class PrePushValidator {
  }
  }
 
+ // Admin security audit (informational only, don't fail)
+ const adminDir = path.join(this.rootDir, 'admin');
+ if (existsSync(adminDir)) {
+ const startTime = Date.now();
+ try {
+ this.log(' Running: Admin security audit', BLUE);
+ // Use bun's audit command instead of npm
+ execSync('bun pm audit || true', {
+ cwd: adminDir,
+ stdio: 'inherit'
+ });
+ const duration = Date.now() - startTime;
+ this.log(`ℹ Admin audit complete (${duration}ms)`, YELLOW);
+ checks.push({ name: 'Admin: Security audit', success: true, duration });
+ } catch {
+ const duration = Date.now() - startTime;
+ checks.push({
+ name: 'Admin: Security audit',
+ success: true, // Don't fail on audit
+ duration,
+ error: 'Audit found vulnerabilities (informational)'
+ });
+ }
+ }
+
  return checks;
  }
 
@@ -298,9 +388,10 @@ class PrePushValidator {
  // Run all checks
  const backendResults = await this.checkBackend();
  const frontendResults = await this.checkFrontend();
+ const adminResults = await this.checkAdmin();
  const securityResults = await this.securityAudit();
 
- this.results = [...backendResults,...frontendResults,...securityResults];
+ this.results = [...backendResults,...frontendResults,...adminResults,...securityResults];
 
  const totalTime = Date.now() - startTime;
 

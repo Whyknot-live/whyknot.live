@@ -24,7 +24,7 @@ two disagree.
 | Service | Type | Root dir | Build | Start | Auto-deploy | Domain |
 |---|---|---|---|---|---|---|
 | `whyknot.live` | static site | `./frontend` | `bun run build` (install is **npm**) | - | `checksPass` | `www.whyknot.live` |
-| `admin.whyknot.live` | static site | `./admin` | `bun install; bun run build` | - | `commit` | `admin.whyknot.live` |
+| `admin.whyknot.live` | static site | `./admin` | `bun install; bun run build` | - | `checksPass` | `admin.whyknot.live` |
 | `whyknot.live-backend` | web service | `./backend` | `bun install; bun run build;` | `./whyknot-backend` | `checksPass` | `api.whyknot.live` |
 
 The repository is `https://github.com/Whyknot-live/whyknot.live` (it moved from
@@ -122,11 +122,13 @@ change, plus `bun test` for backend changes.
 
 ## When a deploy does not happen
 
-The public site and the API only deploy when their `checksPass` trigger is satisfied, and a
-check has to report for that to happen. **If no CI reports anything, they wait forever** — a push
-looks like it did nothing. That is exactly what happened after the repository moved to the
-`Whyknot-live` org: GitHub Actions stopped running for the repo and CircleCI reported nothing,
-so both services sat on old builds while the admin (which deploys on `commit`) went live.
+The public site, the admin dashboard, and the API only deploy when their `checksPass` trigger is
+satisfied, and a check has to report for that to happen. **If no CI reports anything, they wait
+forever** — a push looks like it did nothing. That is exactly what happened after the repository
+moved to the `Whyknot-live` org: GitHub Actions stopped running for the repo and CircleCI reported
+nothing, so the public site and API sat on old builds while the admin (which previously deployed on
+`commit`) went live. Now that CircleCI runs `admin-install`, `admin-lint`, `admin-typecheck`, and
+`admin-build` alongside backend and frontend, `admin.whyknot.live` also uses `checksPass`.
 
 Two ways out, and the second is the more honest one:
 

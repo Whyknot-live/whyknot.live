@@ -9,6 +9,10 @@
   - changed-files:
       - any-glob-to-any-file: frontend/**/*
 
+"admin":
+  - changed-files:
+      - any-glob-to-any-file: admin/**/*
+
 "dependencies":
   - changed-files:
       - any-glob-to-any-file: "**/package.json"
