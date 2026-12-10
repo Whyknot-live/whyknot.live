@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+
+if [ -x "${HOME:-}/.bun/bin/bun" ]; then
+  export PATH="$HOME/.bun/bin:$PATH"
+fi
+
+if ! command -v bun >/dev/null 2>&1; then
+  echo "Error: bun is required for pre-commit checks but was not found in PATH." >&2
+  echo "Install Bun from https://bun.sh and try again." >&2
+  exit 1
+fi
+
+STAGED_FILES="$(git -C "$ROOT_DIR" diff --cached --name-only)"
+
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+CHECK_BACKEND=0
+CHECK_FRONTEND=0
+CHECK_ADMIN=0
+CHECK_ADMIN_TOKENS=0
+
+while IFS= read -r file; do
+  case "$file" in
+    backend/*)
+      CHECK_BACKEND=1
+      ;;
+    frontend/src/styles/tokens.css)
+      CHECK_FRONTEND=1
+      CHECK_ADMIN_TOKENS=1
+      ;;
+    frontend/*)
+      CHECK_FRONTEND=1
+      ;;
+    admin/*)
+      CHECK_ADMIN=1
+      ;;
+    .oxlintrc.json)
+      CHECK_BACKEND=1
+      CHECK_FRONTEND=1
+      CHECK_ADMIN=1
+      ;;
+  esac
+done <<< "$STAGED_FILES"
+
+if [ "$CHECK_BACKEND" -eq 0 ] && [ "$CHECK_FRONTEND" -eq 0 ] && [ "$CHECK_ADMIN" -eq 0 ] && [ "$CHECK_ADMIN_TOKENS" -eq 0 ]; then
+  exit 0
+fi
+
+echo "Running pre-commit checks for staged packages..."
+
+if [ "$CHECK_BACKEND" -eq 1 ]; then
+  echo "[pre-commit] backend: bun run lint"
+  (cd "$ROOT_DIR/backend" && bun run lint)
+fi
+
+if [ "$CHECK_FRONTEND" -eq 1 ]; then
+  echo "[pre-commit] frontend: bun run lint"
+  (cd "$ROOT_DIR/frontend" && bun run lint)
+fi
+
+if [ "$CHECK_ADMIN" -eq 1 ]; then
+  echo "[pre-commit] admin: bun run lint"
+  (cd "$ROOT_DIR/admin" && bun run lint)
+elif [ "$CHECK_ADMIN_TOKENS" -eq 1 ]; then
+  echo "[pre-commit] admin: bun run tokens:check (frontend tokens.css changed)"
+  (cd "$ROOT_DIR/admin" && bun run tokens:check)
+fi
+
+echo "[pre-commit] All staged package checks passed."

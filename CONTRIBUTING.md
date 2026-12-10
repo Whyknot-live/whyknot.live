@@ -65,7 +65,8 @@ Unsure where to begin? Look for issues labeled:
 2. Clone the fork: `git clone https://github.com/YOUR_USERNAME/whyknot.live.git`
 3. Add upstream remote: `git remote add upstream https://github.com/jayptl-me/whyknot.live.git`
 4. Create a branch from `develop`: `git checkout -b feature/your-feature-name develop`
-5. Follow the setup instructions in [README.md](README.md)
+5. Enable local git hooks: `./scripts/setup-hooks.sh`
+6. Follow the setup instructions in [README.md](README.md)
 
 ### Pull Requests
 
@@ -425,18 +426,41 @@ _(See detailed branching strategy above)_
 
 **Before submitting:**
 
-```bash
-# Run all checks locally before pushing
-cd backend
-npm run lint
-npm run typecheck
-npm test
-npm run build
+Enable local git hooks once per clone so commits and pushes are validated automatically:
 
-cd../frontend
-npm run lint
-npm run check
-npm run build
+```bash
+./scripts/setup-hooks.sh
+```
+
+Or run the full validation suite across `backend/`, `frontend/`, and `admin/`:
+
+```bash
+bun scripts/pre-push.ts
+```
+
+To run checks manually per package:
+
+```bash
+# Backend
+cd backend
+bun run lint
+bun run typecheck
+bun test
+bun run build
+
+# Frontend
+cd ../frontend
+bun run lint
+bun run typecheck
+bun test
+bun run build
+
+# Admin
+cd ../admin
+bun run lint
+bun run typecheck
+bun run tokens:check
+bun run build
 ```
 
 **Write tests for:**
