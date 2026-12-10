@@ -1,11 +1,11 @@
 ---
 /* ClaimForm: 4-step maker-claim flow (C2: DNS + file + meta only).
-   Step 1: pick profile handle + domain. Step 2: method tabs (copy reused
-   verbatim from /verify). Step 3: owner email. Step 4: place token, Verify now.
+   Step 1: pick profile handle + domain. Step 2: RadioGroup method picker.
+   Step 3: owner email. Step 4: populated verification table with copy buttons,
+   localStorage session persistence, Verify now, and Start new claim reset.
    Calls POST /api/claim/start then POST /api/claim/check, polls status.
-   No <style> blocks: global utility classes only. */
+   Styles live in frontend/src/styles/components/forms.css (token-only). */
 import RadioGroup from './RadioGroup.astro';
-import Tabs from './Tabs.astro';
 
 export interface Props {
     initialHandle?: string;
@@ -15,14 +15,14 @@ const { initialHandle = '' } = Astro.props;
 ---
 
 <div class="claim-form" data-claim-root data-initial-handle={initialHandle}>
-    <ol class="cluster" data-claim-progress aria-label="Claim progress">
+    <ol class="cluster claim-progress" data-claim-progress aria-label="Claim progress">
         <li data-progress="1" aria-current="step">1 · Profile</li>
         <li data-progress="2">2 · Method</li>
         <li data-progress="3">3 · Owner email</li>
         <li data-progress="4">4 · Verify</li>
     </ol>
 
-    <form id="claim-form" class="card" novalidate aria-label="Claim a maker profile">
+    <form id="claim-form" class="card claim-card" novalidate aria-label="Claim a maker profile">
         <!-- Step 1: profile handle + domain -->
         <fieldset data-step="1">
             <legend>Which profile are you claiming?</legend>
@@ -40,20 +40,13 @@ const { initialHandle = '' } = Astro.props;
             </div>
         </fieldset>
 
-        <!-- Step 2: method tabs (copy reused from /verify) -->
+        <!-- Step 2: single RadioGroup method picker -->
         <fieldset data-step="2" hidden>
             <legend>Pick a verification method</legend>
-            <Tabs
-                id="claim-methods"
-                tabs={[
-                    { id: 'dns', label: 'DNS record' },
-                    { id: 'file', label: 'HTML file' },
-                    { id: 'meta', label: 'Meta tag' },
-                ]}
-            />
             <RadioGroup
                 name="method"
                 label="Verification method"
+                showLabel={false}
                 value="dns"
                 options={[
                     { value: 'dns', title: 'DNS record', description: 'Strongest method: survives redeploys and covers the whole domain.' },
@@ -61,44 +54,7 @@ const { initialHandle = '' } = Astro.props;
                     { value: 'meta', title: 'Meta tag', description: 'Fastest when you edit markup; theme changes can remove it.' },
                 ]}
             />
-            <div role="tabpanel" id="claim-methods-panel-dns" aria-labelledby="claim-methods-tab-dns">
-                <p>Add a TXT record at your DNS provider. Strongest method: survives redeploys and covers the whole domain.</p>
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <tbody>
-                            <tr><td>Type</td><td><code>TXT</code></td></tr>
-                            <tr><td>Host</td><td><code>@</code></td></tr>
-                            <tr><td>Value</td><td><code data-token-slot="dns-value">whyknot-verify=YOUR_TOKEN</code></td></tr>
-                            <tr><td>Propagation</td><td>Minutes to 24 hours (we keep checking automatically)</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div role="tabpanel" id="claim-methods-panel-file" aria-labelledby="claim-methods-tab-file" hidden>
-                <p>Upload a verification file to your site root. Simple when you control hosting; breaks if the file is removed.</p>
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <tbody>
-                            <tr><td>Path</td><td><code data-token-slot="file-path">/whyknot-verify-YOUR_TOKEN.html</code></td></tr>
-                            <tr><td>Contents</td><td><code data-token-slot="file-value">whyknot-verify=YOUR_TOKEN</code></td></tr>
-                            <tr><td>Note</td><td>Redirects are not followed: the file must serve at the exact path</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div role="tabpanel" id="claim-methods-panel-meta" aria-labelledby="claim-methods-tab-meta" hidden>
-                <p>Add a meta tag to your homepage <code>&lt;head&gt;</code>. Fastest when you edit markup; theme changes can remove it.</p>
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <tbody>
-                            <tr><td>Tag</td><td><code data-token-slot="meta-tag">&lt;meta name="whyknot-verify" content="YOUR_TOKEN"&gt;</code></td></tr>
-                            <tr><td>Location</td><td>Homepage served to logged-out visitors (redirect targets count)</td></tr>
-                            <tr><td>Note</td><td>Keep it in place: removal eventually revokes the badge</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="cluster" style="margin-top: var(--space-4)">
+            <div class="cluster claim-step-actions">
                 <button type="button" class="btn btn-ghost" data-prev="1">Back</button>
                 <button type="button" class="btn" data-next="3">Continue</button>
             </div>
@@ -112,7 +68,7 @@ const { initialHandle = '' } = Astro.props;
                 <input class="form-input" id="claim-email" name="ownerEmail" type="email" required autocomplete="email" placeholder="you@yourdomain.com" />
                 <p class="method-note">We send the token and review updates here. Reviews are manual (expect a reply within 48 hours).</p>
             </div>
-            <div class="cluster">
+            <div class="cluster claim-step-actions">
                 <button type="button" class="btn btn-ghost" data-prev="2">Back</button>
                 <button type="submit" class="btn" id="claim-start-btn">Get my token</button>
             </div>
@@ -121,17 +77,107 @@ const { initialHandle = '' } = Astro.props;
         <!-- Step 4: place token + verify now -->
         <fieldset data-step="4" hidden>
             <legend>Place your token, then verify</legend>
-            <p>Your token: <code data-token-slot="token">YOUR_TOKEN</code></p>
-            <div data-claim-instructions>
-                <p class="method-note" data-instruction="dns">Add the TXT record above, wait for propagation, then press Verify now.</p>
-                <p class="method-note" data-instruction="file" hidden>Upload the file above to your site root, then press Verify now.</p>
-                <p class="method-note" data-instruction="meta" hidden>Add the meta tag above to your homepage, then press Verify now.</p>
+            <p class="claim-summary">
+                Claiming <strong data-claim-summary-handle>@maker</strong> via <code class="claim-domain-pill" data-claim-summary-domain>example.com</code>
+            </p>
+
+            <div class="claim-session-notice" data-claim-session-notice role="status">
+                Session saved in this browser and emailed to <strong data-claim-summary-email>your email</strong> with a resume link.
             </div>
-            <div class="cluster">
-                <button type="button" class="btn btn-ghost" data-prev="3">Back</button>
-                <button type="button" class="btn" id="claim-check-btn">Verify now</button>
+
+            <div class="claim-instructions" data-claim-instructions>
+                <div class="table-scroll claim-verify-table-wrap" data-instruction="dns">
+                    <table class="data-table claim-verify-table">
+                        <tbody>
+                            <tr>
+                                <th scope="row">Type</th>
+                                <td><code>TXT</code></td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Host</th>
+                                <td><code>@</code></td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Value</th>
+                                <td>
+                                    <div class="claim-copy-row">
+                                        <code class="claim-code-value" data-token-slot="dns-value">whyknot-verify=YOUR_TOKEN</code>
+                                        <button type="button" class="btn btn-sm btn-ghost claim-copy-btn" data-copy-target="dns-value">Copy value</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Propagation</th>
+                                <td>Minutes to 24 hours</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="table-scroll claim-verify-table-wrap" data-instruction="file" hidden>
+                    <table class="data-table claim-verify-table">
+                        <tbody>
+                            <tr>
+                                <th scope="row">Path</th>
+                                <td>
+                                    <div class="claim-copy-row">
+                                        <code class="claim-code-value" data-token-slot="file-path">/whyknot-verify-YOUR_TOKEN.html</code>
+                                        <button type="button" class="btn btn-sm btn-ghost claim-copy-btn" data-copy-target="file-path">Copy path</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Contents</th>
+                                <td>
+                                    <div class="claim-copy-row">
+                                        <code class="claim-code-value" data-token-slot="file-value">whyknot-verify=YOUR_TOKEN</code>
+                                        <button type="button" class="btn btn-sm btn-ghost claim-copy-btn" data-copy-target="file-value">Copy value</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Note</th>
+                                <td>Redirects are not followed: the file must serve at the exact path</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="table-scroll claim-verify-table-wrap" data-instruction="meta" hidden>
+                    <table class="data-table claim-verify-table">
+                        <tbody>
+                            <tr>
+                                <th scope="row">Tag</th>
+                                <td>
+                                    <div class="claim-copy-row">
+                                        <code class="claim-code-value" data-token-slot="meta-tag">&lt;meta name="whyknot-verify" content="YOUR_TOKEN"&gt;</code>
+                                        <button type="button" class="btn btn-sm btn-ghost claim-copy-btn" data-copy-target="meta-tag">Copy tag</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Location</th>
+                                <td>Homepage served to logged-out visitors</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Note</th>
+                                <td>Keep it in place: removal eventually revokes the badge</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <p class="method-note" id="claim-check-hint">Checks run live against your domain. DNS can take minutes to 24 hours. You can re-check any time.</p>
+
+            <div class="claim-actions-row">
+                <div class="cluster">
+                    <button type="button" class="btn btn-ghost" data-prev="3">Back</button>
+                    <button type="button" class="btn" id="claim-check-btn">Verify now</button>
+                </div>
+                <button type="button" class="claim-reset-btn" id="claim-reset-btn">Start new claim</button>
+            </div>
+            <p class="method-note claim-check-hint" id="claim-check-hint">
+                Checks run live against <strong data-claim-hint-domain>your domain</strong>. You can return any time and re-check.
+            </p>
         </fieldset>
     </form>
 
@@ -144,6 +190,19 @@ const { initialHandle = '' } = Astro.props;
 </div>
 
 <script>
+    import { getApiBaseUrl } from '../lib/api-base';
+
+    type ClaimMethod = 'dns' | 'file' | 'meta';
+    type SavedClaimSession = {
+        claimId: string;
+        claimToken: string;
+        makerHandle: string;
+        domain: string;
+        method: ClaimMethod;
+        ownerEmail?: string;
+    };
+
+    const STORAGE_KEY = 'whyknot_claim_session';
     const root = document.querySelector('[data-claim-root]') as HTMLElement | null;
     const form = document.getElementById('claim-form') as HTMLFormElement | null;
     const handleInput = document.getElementById('claim-handle') as HTMLInputElement | null;
@@ -151,60 +210,87 @@ const { initialHandle = '' } = Astro.props;
     const emailInput = document.getElementById('claim-email') as HTMLInputElement | null;
     const startBtn = document.getElementById('claim-start-btn') as HTMLButtonElement | null;
     const checkBtn = document.getElementById('claim-check-btn') as HTMLButtonElement | null;
+    const resetBtn = document.getElementById('claim-reset-btn') as HTMLButtonElement | null;
     const successBox = document.getElementById('claim-success');
     const successText = document.getElementById('claim-success-text');
     const errorBox = document.getElementById('claim-error');
-    import { getApiBaseUrl } from '../lib/api-base';
-
     const errorText = document.getElementById('claim-error-text');
+    const summaryHandle = document.querySelector('[data-claim-summary-handle]');
+    const summaryDomain = document.querySelector('[data-claim-summary-domain]');
+    const hintDomain = document.querySelector('[data-claim-hint-domain]');
+    const sessionNotice = document.querySelector('[data-claim-session-notice]');
+    const methodGroup = document.querySelector('[data-radiogroup][data-name="method"]');
 
     let currentStep = 1;
     let claimId: string | null = null;
     let claimToken: string | null = null;
     let apiBaseUrl: string | null = null;
 
-    try {
-        apiBaseUrl = getApiBaseUrl();
-    } catch (error) {
-        console.error('Claim configuration error:', error);
-        showError('Claiming is temporarily unavailable. Please try again later.');
+    function normalizeHandle(value: string): string {
+        return value.trim().replace(/^@+/, '');
     }
 
-    function selectedMethod(): string {
-        const group = document.querySelector('[data-radiogroup][data-name="method"]');
-        return group?.getAttribute('data-value') ?? 'dns';
+    function isValidMethod(value: unknown): value is ClaimMethod {
+        return value === 'dns' || value === 'file' || value === 'meta';
     }
 
-    function goToStep(step: number) {
-        currentStep = step;
-        document.querySelectorAll('[data-step]').forEach((el) => {
-            (el as HTMLElement).hidden = el.getAttribute('data-step') !== String(step);
-        });
-        document.querySelectorAll('[data-progress]').forEach((el) => {
-            const n = Number(el.getAttribute('data-progress'));
-            if (n === step) el.setAttribute('aria-current', 'step');
-            else el.removeAttribute('aria-current');
-        });
-        // Move focus into the new step — the activating Back/Continue button
-        // is inside the now-hidden fieldset.
-        const panel = document.querySelector(`[data-step="${step}"]`);
-        const first = panel?.querySelector('input, button');
-        if (first instanceof HTMLElement) first.focus();
+    function selectedMethod(): ClaimMethod {
+        const value = methodGroup?.getAttribute('data-value') ?? 'dns';
+        return isValidMethod(value) ? value : 'dns';
     }
 
-    function renderToken(token: string) {
-        claimToken = token;
-        const method = selectedMethod();
-        document.querySelectorAll('[data-token-slot]').forEach((el) => {
-            const slot = el.getAttribute('data-token-slot');
-            if (slot === 'dns-value' || slot === 'file-value') el.textContent = `whyknot-verify=${token}`;
-            else if (slot === 'file-path') el.textContent = `/whyknot-verify-${token}.html`;
-            else if (slot === 'meta-tag') el.textContent = `<meta name="whyknot-verify" content="${token}">`;
-            else if (slot === 'token') el.textContent = token;
+    function syncRadioToMethod(method: ClaimMethod) {
+        if (!methodGroup) return;
+        methodGroup.setAttribute('data-value', method);
+        methodGroup.querySelectorAll('[data-radio-option]').forEach((option) => {
+            const on = option.getAttribute('data-radio-value') === method;
+            option.setAttribute('aria-checked', String(on));
+            (option as HTMLElement).tabIndex = on ? 0 : -1;
+            option.classList.toggle('is-selected', on);
         });
-        document.querySelectorAll('[data-instruction]').forEach((el) => {
-            (el as HTMLElement).hidden = el.getAttribute('data-instruction') !== method;
-        });
+    }
+
+    function saveSession(session: SavedClaimSession) {
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+        } catch {
+            // Storage may be unavailable in restricted contexts.
+        }
+    }
+
+    function loadSession(): SavedClaimSession | null {
+        try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw) as Partial<SavedClaimSession>;
+            if (
+                typeof parsed.claimId === 'string' && parsed.claimId &&
+                typeof parsed.claimToken === 'string' && parsed.claimToken &&
+                typeof parsed.makerHandle === 'string' && parsed.makerHandle &&
+                typeof parsed.domain === 'string' && parsed.domain &&
+                isValidMethod(parsed.method)
+            ) {
+                return {
+                    claimId: parsed.claimId,
+                    claimToken: parsed.claimToken,
+                    makerHandle: normalizeHandle(parsed.makerHandle),
+                    domain: parsed.domain,
+                    method: parsed.method,
+                    ownerEmail: typeof parsed.ownerEmail === 'string' ? parsed.ownerEmail : undefined,
+                };
+            }
+        } catch {
+            // Ignore malformed stored session.
+        }
+        return null;
+    }
+
+    function clearSession() {
+        try {
+            window.localStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // Ignore storage errors.
+        }
     }
 
     function showSuccess(message: string) {
@@ -224,13 +310,80 @@ const { initialHandle = '' } = Astro.props;
         errorBox?.classList.remove('show');
     }
 
+    try {
+        apiBaseUrl = getApiBaseUrl();
+    } catch (error) {
+        console.error('Claim configuration error:', error);
+        showError('Claiming is temporarily unavailable. Please try again later.');
+    }
+
+    function goToStep(step: number, moveFocus = true) {
+        currentStep = step;
+        document.querySelectorAll('[data-step]').forEach((el) => {
+            (el as HTMLElement).hidden = el.getAttribute('data-step') !== String(step);
+        });
+        document.querySelectorAll('[data-progress]').forEach((el) => {
+            const n = Number(el.getAttribute('data-progress'));
+            if (n === step) el.setAttribute('aria-current', 'step');
+            else el.removeAttribute('aria-current');
+        });
+        if (moveFocus) {
+            const panel = document.querySelector(`[data-step="${step}"]`);
+            const first = panel?.querySelector('input, button');
+            if (first instanceof HTMLElement) first.focus();
+        }
+    }
+
+    function updateStep4Summary(handle: string, domain: string, email?: string) {
+        const cleanHandle = normalizeHandle(handle);
+        if (summaryHandle) summaryHandle.textContent = `@${cleanHandle}`;
+        if (summaryDomain) summaryDomain.textContent = domain;
+        if (hintDomain) hintDomain.textContent = domain;
+        if (sessionNotice) {
+            sessionNotice.textContent = '';
+            if (email) {
+                sessionNotice.append('Session saved in this browser and emailed to ');
+                const strong = document.createElement('strong');
+                strong.textContent = email;
+                sessionNotice.append(strong, ' with a resume link.');
+            } else {
+                sessionNotice.textContent = 'Session saved in this browser. You can return any time and re-check.';
+            }
+        }
+    }
+
+    function renderToken(token: string, method: ClaimMethod = selectedMethod()) {
+        claimToken = token;
+        document.querySelectorAll('[data-token-slot]').forEach((el) => {
+            const slot = el.getAttribute('data-token-slot');
+            if (slot === 'dns-value' || slot === 'file-value') el.textContent = `whyknot-verify=${token}`;
+            else if (slot === 'file-path') el.textContent = `/whyknot-verify-${token}.html`;
+            else if (slot === 'meta-tag') el.textContent = `<meta name="whyknot-verify" content="${token}">`;
+            else if (slot === 'token') el.textContent = token;
+        });
+        document.querySelectorAll('[data-instruction]').forEach((el) => {
+            (el as HTMLElement).hidden = el.getAttribute('data-instruction') !== method;
+        });
+    }
+
+    function validateStep1(): boolean {
+        if (!normalizeHandle(handleInput?.value ?? '')) {
+            showError('Enter your maker handle.');
+            handleInput?.focus();
+            return false;
+        }
+        if (!(domainInput?.value.trim() ?? '')) {
+            showError('Enter the domain you control.');
+            domainInput?.focus();
+            return false;
+        }
+        return true;
+    }
+
     document.querySelectorAll('[data-next]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const next = Number((btn as HTMLElement).getAttribute('data-next'));
-            if (currentStep === 1) {
-                if (!handleInput?.value.trim()) { showError('Enter your maker handle.'); return; }
-                if (!domainInput?.value.trim()) { showError('Enter the domain you control.'); return; }
-            }
+            if (currentStep === 1 && !validateStep1()) return;
             hideMessages();
             goToStep(next);
         });
@@ -243,81 +396,137 @@ const { initialHandle = '' } = Astro.props;
         });
     });
 
-    const methodGroup = document.querySelector('[data-radiogroup][data-name="method"]');
-
-    function syncRadioToMethod(method: string) {
-        if (!methodGroup) return;
-        if (methodGroup.getAttribute('data-value') === method) return;
-        methodGroup.setAttribute('data-value', method);
-        methodGroup.querySelectorAll('[data-radio-option]').forEach((option) => {
-            const on = option.getAttribute('data-radio-value') === method;
-            option.setAttribute('aria-checked', String(on));
-            (option as HTMLElement).tabIndex = on ? 0 : -1;
-            option.classList.toggle('is-selected', on);
-        });
-        document.querySelectorAll('[data-instruction]').forEach((el) => {
-            (el as HTMLElement).hidden = el.getAttribute('data-instruction') !== method;
-        });
-    }
-
-    // Two-way sync: tab clicks drive the radio group (silently — the Tabs
-    // component owns panel visibility; no event re-dispatch, so no loop).
-    document.querySelector('[data-tabs="claim-methods"]')?.addEventListener('click', () => {
-        const active = document.querySelector('[data-tabs="claim-methods"] [data-tab][aria-selected="true"]');
-        const method = active?.id?.replace('claim-methods-tab-', '') ?? 'dns';
-        syncRadioToMethod(method);
-    });
     methodGroup?.addEventListener('wk-radio-change', (event) => {
         const detail = (event as CustomEvent).detail as { name?: string; value?: string } | undefined;
         if (detail?.name && detail.name !== 'method') return;
-        const method = detail?.value ?? selectedMethod();
-        if (claimToken) renderToken(claimToken);
-        else {
+        const method = isValidMethod(detail?.value) ? detail.value : selectedMethod();
+        if (claimToken) {
+            renderToken(claimToken, method);
+        } else {
             document.querySelectorAll('[data-instruction]').forEach((el) => {
                 (el as HTMLElement).hidden = el.getAttribute('data-instruction') !== method;
             });
         }
-        const tab = document.getElementById(`claim-methods-tab-${method}`);
-        if (tab && tab.getAttribute('aria-selected') !== 'true') {
-            (tab as HTMLButtonElement).click();
-            const active = methodGroup?.querySelector(`[data-radio-value="${method}"]`);
-            if (active instanceof HTMLElement) active.focus();
-        }
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-copy-target]').forEach((btn) => {
+        const originalLabel = btn.textContent?.trim() || 'Copy';
+        let timerId: number | undefined;
+        btn.addEventListener('click', async () => {
+            const targetKey = btn.getAttribute('data-copy-target');
+            const target = targetKey ? document.querySelector(`[data-token-slot="${targetKey}"]`) : null;
+            const value = target?.textContent?.trim() ?? '';
+            if (!value) return;
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(value);
+                } else {
+                    const helper = document.createElement('textarea');
+                    helper.value = value;
+                    helper.setAttribute('readonly', 'true');
+                    helper.style.position = 'fixed';
+                    helper.style.opacity = '0';
+                    document.body.appendChild(helper);
+                    helper.select();
+                    document.execCommand('copy');
+                    helper.remove();
+                }
+                btn.textContent = 'Copied!';
+                if (timerId !== undefined) window.clearTimeout(timerId);
+                timerId = window.setTimeout(() => {
+                    btn.textContent = originalLabel;
+                }, 2000);
+            } catch {
+                showError('Could not copy automatically. Select and copy the value manually.');
+            }
+        });
+    });
+
+    resetBtn?.addEventListener('click', () => {
+        clearSession();
+        claimId = null;
+        claimToken = null;
+        hideMessages();
+        const initial = root?.getAttribute('data-initial-handle') ?? '';
+        if (handleInput) handleInput.value = initial;
+        if (domainInput) domainInput.value = '';
+        if (emailInput) emailInput.value = '';
+        syncRadioToMethod('dns');
+        goToStep(1);
     });
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (currentStep === 1) {
+            if (!validateStep1()) return;
+            hideMessages();
+            goToStep(2);
+            return;
+        }
+        if (currentStep === 2) {
+            hideMessages();
+            goToStep(3);
+            return;
+        }
+        if (currentStep !== 3) return;
+
         if (!apiBaseUrl) { showError('Claiming is temporarily unavailable.'); return; }
-        const makerHandle = handleInput?.value.trim() ?? '';
+        const makerHandle = normalizeHandle(handleInput?.value ?? '');
         const domain = domainInput?.value.trim() ?? '';
         const ownerEmail = emailInput?.value.trim() ?? '';
-        if (!makerHandle || !domain || !ownerEmail) { showError('Fill in your handle, domain, and owner email.'); return; }
+        const method = selectedMethod();
 
-        if (startBtn) startBtn.disabled = true;
+        if (!makerHandle || !domain || !ownerEmail) {
+            showError('Fill in your handle, domain, and owner email.');
+            return;
+        }
+
+        if (startBtn) {
+            startBtn.disabled = true;
+            startBtn.textContent = 'Generating token…';
+        }
         hideMessages();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/start`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ makerHandle, domain, method: selectedMethod(), ownerEmail }),
+                body: JSON.stringify({ makerHandle, domain, method, ownerEmail }),
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 if (response.status === 429) showError('Too many requests. Please try again later.');
+                else if (response.status === 400 && data.error === 'invalid_handle') showError('Enter a valid handle (letters, numbers, hyphens, or underscores).');
                 else if (response.status === 400 && data.error === 'invalid_domain') showError('That domain looks invalid. Use e.g. example.com.');
                 else if (response.status === 400 && data.error === 'blocked_domain') showError('Local or private domains cannot be claimed.');
+                else if (response.status === 400 && data.error === 'invalid_email') showError('Enter a valid owner email address.');
                 else showError('Could not start your claim. Check the fields and try again.');
                 return;
             }
-            claimId = data.claimId;
-            renderToken(data.token);
+            const resolvedHandle = normalizeHandle(String(data.makerHandle ?? makerHandle));
+            const resolvedDomain = String(data.domain ?? domain);
+            claimId = String(data.claimId);
+            if (handleInput) handleInput.value = resolvedHandle;
+            if (domainInput) domainInput.value = resolvedDomain;
+            renderToken(String(data.token), method);
+            updateStep4Summary(resolvedHandle, resolvedDomain, ownerEmail);
+            saveSession({
+                claimId,
+                claimToken: String(data.token),
+                makerHandle: resolvedHandle,
+                domain: resolvedDomain,
+                method,
+                ownerEmail,
+            });
             goToStep(4);
-            showSuccess(`Token issued for @${makerHandle}. Place it via ${selectedMethod().toUpperCase()}, then press Verify now.`);
+            showSuccess(`Token issued for @${resolvedHandle}. Place it via ${method.toUpperCase()}, then press Verify now.`);
         } catch (error) {
             console.error('Claim start error:', error);
             showError('Network error. Please check your connection and try again.');
         } finally {
-            if (startBtn) startBtn.disabled = false;
+            if (startBtn) {
+                startBtn.disabled = false;
+                startBtn.textContent = 'Get my token';
+            }
         }
     });
 
@@ -325,6 +534,7 @@ const { initialHandle = '' } = Astro.props;
         if (!apiBaseUrl) { showError('Claiming is temporarily unavailable.'); return; }
         if (!claimId) { showError('Start your claim first to get a token.'); return; }
         checkBtn.disabled = true;
+        checkBtn.textContent = 'Checking…';
         hideMessages();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/check`, {
@@ -334,7 +544,7 @@ const { initialHandle = '' } = Astro.props;
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                showError(response.status === 404 ? 'Claim not found. Start again.' : 'Check failed. Please try again.');
+                showError(response.status === 404 ? 'Claim not found. Start a new claim.' : 'Check failed. Please try again.');
                 return;
             }
             if (data.verified) {
@@ -348,26 +558,45 @@ const { initialHandle = '' } = Astro.props;
             showError('Network error. Please check your connection and try again.');
         } finally {
             checkBtn.disabled = false;
+            checkBtn.textContent = 'Verify now';
         }
     });
 
     async function pollStatus() {
         if (!apiBaseUrl || !handleInput) return;
-        const makerHandle = handleInput.value.trim();
+        const makerHandle = normalizeHandle(handleInput.value);
         if (!makerHandle) return;
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/status?makerHandle=${encodeURIComponent(makerHandle)}`);
             const data = await response.json().catch(() => ({}));
-            if (response.ok && data.claim && successText) {
+            if (response.ok && data.claim) {
                 const status = String(data.claim.status ?? '');
-                if (status === 'approved') successText.textContent = 'Claim approved. This profile is now maker-owned.';
-                else if (status === 'rejected' && errorText) {
-                    errorBox?.classList.add('show');
-                    errorText.textContent = 'This claim was not approved. Contact us if you think that is a mistake.';
+                if (status === 'approved') {
+                    showSuccess('Claim approved. This profile is now maker-owned.');
+                } else if (status === 'rejected') {
+                    showError('This claim was not approved. Contact us if you think that is a mistake.');
                 }
             }
         } catch {
             // Status polling is best-effort; the check result above is authoritative.
         }
+    }
+
+    // Restore saved session on reload, or hydrate ?handle= query parameter.
+    const saved = loadSession();
+    const urlHandle = normalizeHandle(new URLSearchParams(window.location.search).get('handle') ?? '');
+    if (saved) {
+        claimId = saved.claimId;
+        claimToken = saved.claimToken;
+        if (handleInput) handleInput.value = saved.makerHandle;
+        if (domainInput) domainInput.value = saved.domain;
+        if (emailInput && saved.ownerEmail) emailInput.value = saved.ownerEmail;
+        syncRadioToMethod(saved.method);
+        renderToken(saved.claimToken, saved.method);
+        updateStep4Summary(saved.makerHandle, saved.domain, saved.ownerEmail);
+        goToStep(4, false);
+        void pollStatus();
+    } else if (urlHandle && handleInput && !handleInput.value) {
+        handleInput.value = urlHandle;
     }
 </script>

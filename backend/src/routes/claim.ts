@@ -7,6 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { sendClaimVerificationEmailIfEnabled } from '../utils/email'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -24,6 +25,10 @@ const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
 const EMAIL_MAX_LENGTH = 254
 
+export function normalizeMakerHandle(input: string): string {
+  return input.trim().replace(/^@+/, '')
+}
+
 export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'rejected'
 
 export type ClaimDoc = {
@@ -38,14 +43,11 @@ export type ClaimDoc = {
   createdAt: Date
   updatedAt: Date
   reviewedAt?: Date
+  reviewerNote?: string | null
 }
 
-const startSchema = z.object({
-  makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
-  domain: z.string().trim().min(1).max(253),
-  method: z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]]),
-  ownerEmail: z.string().trim().email().max(EMAIL_MAX_LENGTH),
-})
+const emailSchema = z.string().trim().email().max(EMAIL_MAX_LENGTH)
+const methodSchema = z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]])
 
 const checkSchema = z.object({
   claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
@@ -132,19 +134,41 @@ router.post('/claim/start', async (c) => {
   if (limited) return limited
 
   const body = await c.req.json().catch(() => null)
-  const parsed = startSchema.safeParse(body)
-  if (!parsed.success) {
-    apiLogger.debug('Invalid claim start submission', { errors: parsed.error.format() })
-    return c.json({ error: 'invalid_request', details: parsed.error.flatten() }, 400)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'invalid_request' }, 400)
   }
 
-  const domain = normalizeDomain(parsed.data.domain)
-  if (!domain || !DOMAIN_RE.test(domain)) {
+  const raw = body as Record<string, unknown>
+  const makerHandle = typeof raw.makerHandle === 'string' ? normalizeMakerHandle(raw.makerHandle) : ''
+  if (!makerHandle || !MAKER_HANDLE_RE.test(makerHandle)) {
+    return c.json({ error: 'invalid_handle' }, 400)
+  }
+
+  const rawDomain = typeof raw.domain === 'string' ? raw.domain.trim() : ''
+  if (!rawDomain || rawDomain.length > 253) {
+    return c.json({ error: 'invalid_domain' }, 400)
+  }
+  const domain = normalizeDomain(rawDomain)
+  if (!domain) {
     return c.json({ error: 'invalid_domain' }, 400)
   }
   if (isBlockedHostname(domain)) {
     return c.json({ error: 'blocked_domain' }, 400)
   }
+  if (!DOMAIN_RE.test(domain)) {
+    return c.json({ error: 'invalid_domain' }, 400)
+  }
+
+  const methodParsed = methodSchema.safeParse(raw.method)
+  if (!methodParsed.success) {
+    return c.json({ error: 'invalid_method' }, 400)
+  }
+
+  const emailParsed = emailSchema.safeParse(raw.ownerEmail)
+  if (!emailParsed.success) {
+    return c.json({ error: 'invalid_email' }, 400)
+  }
+
   const env = validateEnv()
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   const db = getDb()
@@ -154,10 +178,10 @@ router.post('/claim/start', async (c) => {
   const now = new Date()
   const doc: ClaimDoc = {
     claimId,
-    makerHandle: parsed.data.makerHandle,
+    makerHandle,
     domain,
-    method: parsed.data.method,
-    ownerEmail: parsed.data.ownerEmail,
+    method: methodParsed.data,
+    ownerEmail: emailParsed.data,
     token,
     status: 'pending',
     checkLog: [],
@@ -181,14 +205,18 @@ router.post('/claim/start', async (c) => {
     method: doc.method,
   })
 
-  // TODO: send owner email with the token + instructions via
-  // sendClaimVerificationEmail(ownerEmail, { makerHandle, domain, method, token })
-  // once the email.ts hook lands (see integrator patch notes).
+  sendClaimVerificationEmailIfEnabled(doc.ownerEmail, {
+    makerHandle: doc.makerHandle,
+    domain,
+    method: doc.method,
+    token,
+  })
 
   return c.json(
     {
       ok: true,
       claimId,
+      makerHandle: doc.makerHandle,
       token,
       method: doc.method,
       domain,
@@ -247,7 +275,7 @@ router.post('/claim/check', async (c) => {
 // GET /api/claim/status?makerHandle= — latest claim status for a profile.
 // Never exposes the token or owner email (public endpoint).
 router.get('/claim/status', async (c) => {
-  const makerHandle = (c.req.query('makerHandle') ?? '').trim()
+  const makerHandle = normalizeMakerHandle(c.req.query('makerHandle') ?? '')
   if (!makerHandle || !MAKER_HANDLE_RE.test(makerHandle)) {
     return c.json({ error: 'invalid_handle' }, 400)
   }

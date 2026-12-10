@@ -23,6 +23,8 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
 </div>
 
 <script>
+    import { resolveApiBaseUrl } from '../lib/api-base';
+
     // Mirror of VerifyBadge META (6 states only — no new badge states per C4).
     const CLAIM_BADGES: Record<string, { svg: string; label: string }> = {
         verified: {
@@ -51,6 +53,14 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
         },
     };
 
+    const TERMINAL_STATUSES = new Set(['approved', 'rejected']);
+    const activeTimers = new Set<number>();
+
+    function clearAllClaimTimers() {
+        activeTimers.forEach((timerId) => window.clearInterval(timerId));
+        activeTimers.clear();
+    }
+
     function claimToBadge(status: string | null): string {
         if (status === 'approved') return 'verified';
         if (status === 'rejected') return 'failed';
@@ -68,23 +78,6 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
         return 'Unclaimed: editor-maintained.';
     }
 
-    function isLocalhostOrigin(origin: string): boolean {
-        try {
-            const url = new URL(origin);
-            if (url.hostname === 'localhost') return true;
-            return url.hostname.startsWith('127.') || url.hostname === '[::1]';
-        } catch {
-            return false;
-        }
-    }
-
-    function resolveApiBaseUrl(): string | null {
-        const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
-        if (fromEnv) return fromEnv;
-        if (isLocalhostOrigin(window.location.origin)) return 'http://localhost:10000';
-        return null;
-    }
-
     async function initClaimStatus() {
         const apiBase = resolveApiBaseUrl();
         const nodes = document.querySelectorAll('[data-claim-status]');
@@ -96,16 +89,24 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
             const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
             const badgeSlot = el.querySelector('[data-claim-badge]');
             const label = el.querySelector('[data-claim-label]');
+            let timerId: number | undefined;
 
-            const render = (status: string | null) => {
-                const state = claimToBadge(status);
+            const stopPolling = () => {
+                if (timerId !== undefined) {
+                    window.clearInterval(timerId);
+                    activeTimers.delete(timerId);
+                    timerId = undefined;
+                }
+            };
+
+            const renderBadge = (state: string, title: string, labelText: string) => {
                 const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                 if (badgeSlot) {
                     badgeSlot.innerHTML = '';
                     const badge = document.createElement('span');
                     badge.className = 'verify-badge';
                     badge.setAttribute('data-state', state);
-                    badge.title = `Claim status: ${meta.label}`;
+                    badge.title = title;
                     const dot = document.createElement('span');
                     dot.className = 'verify-dot';
                     dot.setAttribute('aria-hidden', 'true');
@@ -114,22 +115,63 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
                     badge.appendChild(document.createTextNode(meta.label));
                     badgeSlot.appendChild(badge);
                 }
-                if (label) label.textContent = claimLabel(status);
+                if (label) label.textContent = labelText;
             };
 
-            const load = async () => {
-                if (!apiBase || !handle) { render(null); return; }
+            const render = (status: string | null) => {
+                const state = claimToBadge(status);
+                const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
+                renderBadge(state, `Claim status: ${meta.label}`, claimLabel(status));
+            };
+
+            const renderUnavailable = () => {
+                renderBadge('unverified', 'Claim status: Unavailable', 'Claim status temporarily unavailable.');
+            };
+
+            const load = async (): Promise<boolean> => {
+                if (!handle) {
+                    render(null);
+                    return true;
+                }
+                if (!apiBase) {
+                    renderUnavailable();
+                    return false;
+                }
                 try {
                     const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    const data = await response.json().catch(() => ({}));
-                    render(response.ok ? (data.claim?.status ?? null) : null);
+                    if (!response.ok) {
+                        renderUnavailable();
+                        return false;
+                    }
+                    const data = await response.json().catch(() => null);
+                    if (!data || typeof data !== 'object') {
+                        renderUnavailable();
+                        return false;
+                    }
+                    const status = typeof data.claim?.status === 'string' ? data.claim.status : null;
+                    render(status);
+                    if (status && TERMINAL_STATUSES.has(status)) {
+                        stopPolling();
+                        return true;
+                    }
+                    return false;
                 } catch {
-                    render(null);
+                    renderUnavailable();
+                    return false;
                 }
             };
 
-            await load();
-            window.setInterval(() => { void load(); }, pollMs);
+            const isTerminal = await load();
+            if (!isTerminal) {
+                timerId = window.setInterval(() => {
+                    if (!el.isConnected) {
+                        stopPolling();
+                        return;
+                    }
+                    void load();
+                }, pollMs);
+                activeTimers.add(timerId);
+            }
         }
     }
 
@@ -139,4 +181,5 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
         void initClaimStatus();
     }
     document.addEventListener('astro:page-load', () => { void initClaimStatus(); });
+    document.addEventListener('astro:before-swap', clearAllClaimTimers);
 </script>

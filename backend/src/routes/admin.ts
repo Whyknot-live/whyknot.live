@@ -396,7 +396,9 @@ router.get('/admin/claims', verifyAdminToken, async (c) => {
     const method = (c.req.query('method') ?? '').trim()
     const status = (c.req.query('status') ?? '').trim()
     if (c.req.query('stats') === '1') {
-      const [pending, approved, decided] = await Promise.all([
+      const [verified, open, pending, approved, decided] = await Promise.all([
+        db.collection<ClaimDoc>('claims').countDocuments({ status: 'verified' }),
+        db.collection<ClaimDoc>('claims').countDocuments({ status: { $in: ['pending', 'verified', 'failed'] } }),
         db.collection<ClaimDoc>('claims').countDocuments({ status: 'pending' }),
         db.collection<ClaimDoc>('claims').countDocuments({ status: 'approved' }),
         db.collection<ClaimDoc>('claims').find({ reviewedAt: { $exists: true }, createdAt: { $exists: true } }).project({ createdAt: 1, reviewedAt: 1 }).toArray()
@@ -406,7 +408,7 @@ router.get('/admin/claims', verifyAdminToken, async (c) => {
         .filter((n) => Number.isFinite(n) && n >= 0)
         .sort((a, b) => a - b)
       const medianReviewTimeMs = durs.length === 0 ? null : durs[Math.floor(durs.length / 2)]
-      return c.json({ ok: true, stats: { pending, approved, medianReviewTimeMs } })
+      return c.json({ ok: true, stats: { verified, open, pending, approved, medianReviewTimeMs } })
     }
     const filter: Filter<ClaimDoc> = {}
     if (search) filter.makerHandle = { $regex: escapeRegexFragment(search), $options: 'i' }
@@ -426,14 +428,23 @@ router.post('/admin/claims/:id', verifyAdminToken, async (c) => {
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   const db = getDb()
   try {
-    const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
+    const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().trim().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    const claimId = c.req.param('id')
+    const now = new Date()
+    const reviewerNote = parsed.data.note ? parsed.data.note : null
     const res = await db.collection<ClaimDoc>('claims').updateOne(
-      { claimId: c.req.param('id'), status: 'pending' },
-      { $set: { status: parsed.data.decision, reviewerNote: parsed.data.note ?? null, reviewedAt: new Date() } }
+      { claimId, status: { $in: ['verified', 'pending', 'failed'] } },
+      { $set: { status: parsed.data.decision, reviewerNote, reviewedAt: now, updatedAt: now } }
     )
-    if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
-    return c.json({ ok: true })
+    if (res.matchedCount === 0) {
+      const existing = await db.collection<ClaimDoc>('claims').findOne({ claimId }, { projection: { status: 1 } })
+      if (existing) {
+        return c.json({ error: 'already_decided', status: existing.status }, 409)
+      }
+      return c.json({ error: 'not_found' }, 404)
+    }
+    return c.json({ ok: true, status: parsed.data.decision })
   } catch (err) {
     apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
     return c.json({ error: 'server_error' }, 500)
