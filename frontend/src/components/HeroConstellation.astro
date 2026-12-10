@@ -29,19 +29,60 @@ const payload = JSON.stringify(
     <!-- canvas mounted here lazily -->
     <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
 </div>
+<button
+    type="button"
+    class="hero-motion-toggle hero-motion-toggle--corner"
+    data-constellation-toggle
+    aria-pressed="false"
+    aria-label="Pause background animation"
+    hidden
+>
+    <svg class="hero-motion-toggle__icon" data-icon-pause width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+        <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+    </svg>
+    <svg class="hero-motion-toggle__icon" data-icon-play width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden>
+        <path d="M4 2.75a.75.75 0 0 1 1.13-.65l8.25 4.75a.75.75 0 0 1 0 1.3l-8.25 4.75A.75.75 0 0 1 4 12.25v-9.5Z" />
+    </svg>
+    <span data-toggle-label>Pause animation</span>
+</button>
 
 <script>
+    import { getReducedMotion, subscribeReducedMotion } from "../lib/motion";
+
     function siteTheme() {
         const saved = document.documentElement.getAttribute("data-theme");
         if (saved === "light" || saved === "dark") return saved;
         return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
 
-    async function mountConstellation(mount) {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const conn = navigator.connection;
+    function syncToggleButton(button: HTMLButtonElement | null, paused: boolean) {
+        if (!button) return;
+        button.setAttribute("aria-pressed", String(paused));
+        button.setAttribute("aria-label", paused ? "Play background animation" : "Pause background animation");
+        const pauseIcon = button.querySelector("[data-icon-pause]");
+        const playIcon = button.querySelector("[data-icon-play]");
+        const label = button.querySelector("[data-toggle-label]");
+        if (pauseIcon instanceof Element) pauseIcon.toggleAttribute("hidden", paused);
+        if (playIcon instanceof Element) playIcon.toggleAttribute("hidden", !paused);
+        if (label) label.textContent = paused ? "Play animation" : "Pause animation";
+    }
+
+    async function mountConstellation(mount: HTMLElement) {
+        if (mount.hasAttribute("data-constellation-mounted")) return;
+        if (getReducedMotion()) {
+            const unsubWait = subscribeReducedMotion((reduced) => {
+                if (!reduced) {
+                    unsubWait();
+                    void mountConstellation(mount);
+                }
+            });
+            return;
+        }
+        const conn = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
         if (conn && conn.saveData === true) return;
         if (!("WebGLRenderingContext" in window)) return;
+        mount.setAttribute("data-constellation-mounted", "true");
 
         let raw = [];
         try {
@@ -195,12 +236,15 @@ const payload = JSON.stringify(
             edgeMat.opacity = dark ? 0.2 : 0.26;
             verifiedMat.opacity = dark ? 0.95 : 1;
             plainMat.opacity = dark ? 0.7 : 0.85;
+            renderer.render(scene, camera);
         };
         applyTheme();
         const themeObs = new MutationObserver(applyTheme);
         themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
         const section = mount.closest("section");
+        const toggleCandidate = (section || mount.parentElement)?.querySelector("[data-constellation-toggle]");
+        const toggleButton = toggleCandidate instanceof HTMLButtonElement ? toggleCandidate : null;
         // Knot sits at the constellation's exact center (aligned with the
         // node field); the camera frames the whole composition right of the
         // type on desktop, above it on narrow screens, never behind text.
@@ -220,6 +264,7 @@ const payload = JSON.stringify(
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
             updateFraming();
+            renderer.render(scene, camera);
         };
         resize();
         updateFraming();
@@ -242,10 +287,20 @@ const payload = JSON.stringify(
         });
         io.observe(section || mount);
 
-        const clock = new THREE.Clock();
-        renderer.setAnimationLoop(() => {
-            if (!visible || document.hidden) return;
-            const t = clock.getElapsedTime();
+        let elapsed = 0;
+        let lastFrameTime = performance.now();
+        let userPaused = false;
+        let systemReduced = getReducedMotion();
+
+        const renderFrame = (now: number) => {
+            if (!visible || document.hidden) {
+                lastFrameTime = now;
+                return;
+            }
+            const dt = Math.min(0.1, Math.max(0, (now - lastFrameTime) / 1000));
+            lastFrameTime = now;
+            elapsed += dt;
+            const t = elapsed;
             pointer.x += (pointer.tx - pointer.x) * 0.04;
             pointer.y += (pointer.ty - pointer.y) * 0.04;
             vel += (Math.min(Math.abs(window.scrollY - lastY) / window.innerHeight, 1) - vel) * 0.08;
@@ -277,7 +332,37 @@ const payload = JSON.stringify(
             }
             pulsePos.needsUpdate = true;
             renderer.render(scene, camera);
+        };
+
+        const syncPlayback = () => {
+            const paused = userPaused || systemReduced;
+            if (paused) {
+                renderer.setAnimationLoop(null);
+                mount.setAttribute("data-motion-state", "paused");
+            } else {
+                lastFrameTime = performance.now();
+                renderer.setAnimationLoop(renderFrame);
+                mount.setAttribute("data-motion-state", "playing");
+            }
+            syncToggleButton(toggleButton, paused);
+        };
+
+        if (toggleButton) {
+            toggleButton.hidden = false;
+            toggleButton.addEventListener("click", () => {
+                userPaused = !userPaused;
+                syncPlayback();
+            });
+        }
+
+        subscribeReducedMotion((reduced) => {
+            systemReduced = reduced;
+            syncPlayback();
         });
+
+        // Render initial frame before starting/pausing loop
+        renderFrame(performance.now());
+        syncPlayback();
         mount.setAttribute("data-constellation", "live");
     }
 

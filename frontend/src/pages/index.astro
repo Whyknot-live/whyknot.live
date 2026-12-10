@@ -188,11 +188,29 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
     </section>
 
     <!-- Stack ticker: live technical fingerprint telemetry -->
-    <div class="marquee" aria-label="Technologies detected across the library">
-        <div class="marquee-track">
-            {ticker.map((term) => <span class="tech-badge">{term.value}</span>)}
-            {ticker.map((term) => <span class="tech-badge" aria-hidden="true">{term.value}</span>)}
+    <div class="marquee-shell">
+        <div class="marquee" data-marquee aria-label="Technologies detected across the library">
+            <div class="marquee-track">
+                {ticker.map((term) => <span class="tech-badge">{term.value}</span>)}
+                {ticker.map((term) => <span class="tech-badge" aria-hidden="true">{term.value}</span>)}
+            </div>
         </div>
+        <button
+            type="button"
+            class="hero-motion-toggle marquee-motion-toggle"
+            data-marquee-toggle
+            aria-pressed="false"
+            aria-label="Pause technology ticker animation"
+        >
+            <svg class="hero-motion-toggle__icon" data-icon-pause width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+                <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+            </svg>
+            <svg class="hero-motion-toggle__icon" data-icon-play width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden>
+                <path d="M4 2.75a.75.75 0 0 1 1.13-.65l8.25 4.75a.75.75 0 0 1 0 1.3l-8.25 4.75A.75.75 0 0 1 4 12.25v-9.5Z" />
+            </svg>
+            <span data-toggle-label>Pause ticker</span>
+        </button>
     </div>
 
     <!-- Launches of the week: Community-voted launches from independent makers -->
@@ -327,10 +345,44 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
         });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initSearchShortcut);
-    } else {
-        initSearchShortcut();
+    function initMarqueeToggle() {
+        document.querySelectorAll("[data-marquee-toggle]:not([data-marquee-bound])").forEach((button) => {
+            if (!(button instanceof HTMLButtonElement)) return;
+            button.setAttribute("data-marquee-bound", "true");
+            const shell = button.closest(".marquee-shell");
+            const marquee = shell?.querySelector("[data-marquee]");
+            if (!(marquee instanceof HTMLElement)) return;
+
+            const sync = (paused: boolean) => {
+                marquee.classList.toggle("marquee--paused", paused);
+                button.setAttribute("aria-pressed", String(paused));
+                button.setAttribute(
+                    "aria-label",
+                    paused ? "Play technology ticker animation" : "Pause technology ticker animation"
+                );
+                const pauseIcon = button.querySelector("[data-icon-pause]");
+                const playIcon = button.querySelector("[data-icon-play]");
+                const label = button.querySelector("[data-toggle-label]");
+                if (pauseIcon instanceof Element) pauseIcon.toggleAttribute("hidden", paused);
+                if (playIcon instanceof Element) playIcon.toggleAttribute("hidden", !paused);
+                if (label) label.textContent = paused ? "Play ticker" : "Pause ticker";
+            };
+
+            button.addEventListener("click", () => {
+                sync(!marquee.classList.contains("marquee--paused"));
+            });
+        });
     }
-    document.addEventListener('astro:page-load', initSearchShortcut);
+
+    function initHomeControls() {
+        initSearchShortcut();
+        initMarqueeToggle();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initHomeControls);
+    } else {
+        initHomeControls();
+    }
+    document.addEventListener('astro:page-load', initHomeControls);
 </script>

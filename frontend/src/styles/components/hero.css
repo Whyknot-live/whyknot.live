@@ -271,13 +271,67 @@
 .constellation-hud {
     position: absolute;
     z-index: 2;
-    right: 1rem;
-    bottom: 0.8rem;
+    right: clamp(1rem, 2.5vw, 1.5rem);
+    bottom: 3.75rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--color-text-muted);
+}
+
+/* ---------- Motion pause/play toggle pill (WCAG 2.2.2) ---------- */
+.hero-motion-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: var(--shadow-md);
+    transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.hero-motion-toggle[hidden] {
+    display: none !important;
+}
+.hero-motion-toggle:hover {
+    border-color: var(--color-accent-400);
+    background: var(--color-surface-alt);
+}
+.hero-motion-toggle:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
+}
+.hero-motion-toggle__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.hero-motion-toggle__icon[hidden] {
+    display: none !important;
+}
+.hero-motion-toggle--corner {
+    position: absolute;
+    z-index: 4;
+    right: clamp(1rem, 2.5vw, 1.5rem);
+    bottom: clamp(1rem, 2.5vw, 1.5rem);
+}
+.hero-cover-section > .hero-motion-toggle--corner {
+    bottom: auto;
+    top: min(calc(100svh - 8.25rem), calc(100% - 4.25rem));
+}
+.hero-knot-shell {
+    position: relative;
 }
 
 /* ---------- Handmade props: tape notes, rubber stamp, doodle arrow ----
@@ -377,7 +431,17 @@
 @media (prefers-reduced-motion: reduce) {
     .cover-poster { transition: none; }
     .prism-poster { transition: none; }
+    .live-dot { animation: none !important; }
+    .hero-cover-content .gateway-title .gradient-text,
+    .gateway-title .gradient-text,
+    .hero-prism-copy .gateway-title .gradient-text { animation: none !important; }
 }
+:root[data-motion="reduced"] .cover-poster,
+:root[data-motion="reduced"] .prism-poster { transition: none; }
+:root[data-motion="reduced"] .live-dot,
+:root[data-motion="reduced"] .hero-cover-content .gateway-title .gradient-text,
+:root[data-motion="reduced"] .gateway-title .gradient-text,
+:root[data-motion="reduced"] .hero-prism-copy .gateway-title .gradient-text { animation: none !important; }
 
 /* ---------- Prism Hero (Editorial split with 3D procedural glass knot) ---------- */
 .hero-prism-section {
