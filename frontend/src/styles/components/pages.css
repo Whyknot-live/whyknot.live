@@ -698,3 +698,308 @@
     max-width: 56ch;
     margin: var(--space-4) 0 var(--space-6);
 }
+
+/* ---------- Unified Support Intake (/contact) ---------- */
+.contact-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+    margin-top: var(--space-6);
+}
+
+.contact-intake-card {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.contact-card-head h2 {
+    margin: 0 0 var(--space-1);
+}
+
+.support-form {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.support-form .form-input,
+.edit-card .form-input,
+.portable-key-panel .form-input {
+    height: auto;
+    min-height: 2.75rem;
+    padding: 0.65rem 0.9rem;
+    line-height: 1.4;
+}
+
+.support-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+.contact-context-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+}
+
+.contact-context-note[hidden],
+.edit-banner[hidden],
+.edit-missing-slug[hidden],
+.edit-recovery[hidden],
+.portable-key-panel[hidden],
+.edit-unlock-error[hidden],
+.edit-banner-link[hidden] {
+    display: none;
+}
+
+.contact-context-label {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+}
+
+.contact-sidebar {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.contact-sidebar h3 {
+    margin: 0 0 var(--space-2);
+}
+
+.contact-policy-list {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.payment-policy-card {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 44rem;
+}
+
+.payment-policy-card h2 {
+    margin: 0;
+}
+
+/* ---------- Portable Edit Key (SubmitForm success card) ---------- */
+.portable-key-panel {
+    display: grid;
+    gap: var(--space-3);
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+}
+
+.portable-key-title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.portable-key-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.portable-key-input,
+.edit-key-input {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+}
+
+/* ---------- Edit Listing & Key Recovery (/edit) ---------- */
+.edit-card {
+    padding: clamp(1.5rem, 3.5vw, 3rem);
+    border-radius: var(--radius-xl);
+    display: grid;
+    gap: var(--space-6);
+}
+
+.edit-card-head h1 {
+    margin: 0 0 var(--space-2);
+}
+
+.edit-slug-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 0.1rem 0.4rem;
+}
+
+.edit-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-alt);
+    color: var(--color-text);
+}
+
+.edit-banner[data-tone="error"] {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger);
+}
+
+.edit-banner[data-tone="warning"] {
+    background: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-text);
+}
+
+.edit-banner[data-tone="success"] {
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-text);
+}
+
+.edit-banner-title {
+    margin: 0;
+    font-weight: 600;
+    width: 100%;
+}
+
+.edit-banner-body {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.edit-banner-link {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    color: inherit;
+    white-space: nowrap;
+}
+
+.edit-recovery {
+    display: grid;
+    gap: var(--space-6);
+}
+
+.edit-recovery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8);
+}
+
+.edit-recovery-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-5);
+}
+
+.edit-recovery-col h2 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-title-sm);
+}
+
+.edit-recovery-col-left {
+    padding-right: var(--space-8);
+    border-right: 1px solid var(--color-border);
+}
+
+.edit-unlock-form {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.edit-unlock-form .form-group {
+    margin-bottom: 0;
+}
+
+.edit-unlock-error {
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+.edit-recovery-actions {
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.edit-claim-link {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    transition: color var(--transition-fast);
+}
+
+.edit-claim-link:hover {
+    color: var(--color-text);
+}
+
+.edit-recovery-foot {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+}
+
+.edit-foot-note {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.edit-missing-slug {
+    display: grid;
+    gap: var(--space-4);
+}
+
+@media (max-width: 900px) {
+    .contact-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .support-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .edit-recovery-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-6);
+    }
+
+    .edit-recovery-col-left {
+        padding-right: 0;
+        padding-bottom: var(--space-6);
+        border-right: none;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .portable-key-row {
+        grid-template-columns: 1fr;
+    }
+}

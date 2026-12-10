@@ -1,406 +1,365 @@
 ---
+import Layout from '../layouts/Layout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import Select from '../components/Select.astro';
 import AccordionItem from '../components/AccordionItem.astro';
-// Redirect to main coming soon page during launch phase
-return Astro.redirect('/', 302);
+
+const TOPIC_OPTIONS = [
+    { value: 'general', label: 'General inquiry' },
+    { value: 'payment', label: 'Payment or refund (Razorpay)' },
+    { value: 'sponsor', label: 'Sponsorship slot inquiry' },
+    { value: 'edit-recovery', label: 'Listing edit key recovery' },
+    { value: 'feedback', label: 'Product feedback' },
+];
+
+const VALID_TOPICS = new Set(TOPIC_OPTIONS.map((opt) => opt.value));
+const rawTopic = (Astro.url.searchParams.get('topic') ?? '').trim().toLowerCase();
+const initialTopic = VALID_TOPICS.has(rawTopic) ? rawTopic : 'general';
+const initialSlug = (Astro.url.searchParams.get('slug') ?? '').trim();
+const initialReason = (Astro.url.searchParams.get('reason') ?? '').trim();
+const initialTier = (Astro.url.searchParams.get('tier') ?? '').trim();
+
+const title = 'Support & Contact | WhyKnot';
+const description = 'Reach the WhyKnot team for Razorpay payment checks, listing edit key recovery, sponsored slot inquiries, or product feedback. Human review within 48 hours.';
 ---
- <main class="page-main">
- <!-- Hero Section -->
- <section class="hero-section">
- <div class="section-container">
- <div class="hero-content text-center">
- <div class="hero-badge">
- <span>Get in Touch</span>
- </div>
- 
- <h1 class="hero-title">
- Let's Start a 
- <span class="gradient-text">Conversation</span>
- </h1>
- 
- <p class="hero-description">
- Have a question, suggestion, or want to collaborate? 
- We'd love to hear from you. Drop us a line and we'll get back to you soon.
- </p>
- </div>
- </div>
- </section>
 
- <!-- Quick Links / Contact Options -->
- <section class="section contact-quick-links">
- <div class="section-container">
- <div class="grid cols-3">
- <a class="card contact-card reveal" href="mailto:hello@whyknot.live">
- <div class="icon-circle" aria-hidden="true">
- <svg width="20" height="20" viewBox="0 0 24 24" fill="none" role="img">
- <path d="M4 6h16a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z" stroke="currentColor" stroke-width="1.5"/>
- <path d="M22 8l-10 6L2 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
- </svg>
- </div>
- <div>
- <h3>General & Collaboration</h3>
- <p class="text-muted">Ideas, partnerships, or just say hi: we usually reply within 24 hours.</p>
- </div>
- </a>
- <a class="card contact-card reveal" href="#contact-form">
- <div class="icon-circle" aria-hidden="true">
- <svg width="20" height="20" viewBox="0 0 24 24" fill="none" role="img">
- <path d="M12 20l-3-3H6a4 4 0 01-4-4V7a4 4 0 014-4h12a4 4 0 014 4v6a4 4 0 01-4 4h-3l-3 3z" stroke="currentColor" stroke-width="1.5"/>
- </svg>
- </div>
- <div>
- <h3>Product Support</h3>
- <p class="text-muted">Report an issue or ask a question. Include as much detail as possible.</p>
- </div>
- </a>
- <a class="card contact-card reveal" href="mailto:press@whyknot.live">
- <div class="icon-circle" aria-hidden="true">
- <svg width="20" height="20" viewBox="0 0 24 24" fill="none" role="img">
- <path d="M4 4h10l6 6v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z" stroke="currentColor" stroke-width="1.5"/>
- <path d="M14 4v6h6" stroke="currentColor" stroke-width="1.5"/>
- </svg>
- </div>
- <div>
- <h3>Media & Press</h3>
- <p class="text-muted">Need assets or a quote? Reach out and we’ll coordinate quickly.</p>
- </div>
- </a>
- </div>
+<Layout title={title} description={description} constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Contact' }]} />
+        <SectionHeader
+            eyebrow="Support intake"
+            title="Write to the team."
+            description="Every request is stored in our queue with a reference ID and reviewed by a human within 48 hours."
+        />
 
- <hr class="separator" />
+        <div class="contact-layout">
+            <section class="card contact-intake-card" aria-labelledby="contact-form-heading">
+                <div class="contact-card-head">
+                    <h2 id="contact-form-heading">Send a request</h2>
+                    <p class="card-tagline">
+                        Include your Razorpay payment ID for checkout checks or your listing slug for key recovery.
+                    </p>
+                </div>
 
- <!-- Response metrics -->
- <div class="metrics-grid reveal">
- <div class="stat-card">
- <div class="stat-value" data-counter target-value="24">0</div>
- <div class="stat-label">hours typical response</div>
- </div>
- <div class="stat-card">
- <div class="stat-value" data-counter target-value="8">0</div>
- <div class="stat-label">hours first reply avg</div>
- </div>
- <div class="stat-card">
- <div class="stat-value">Mon–Fri</div>
- <div class="stat-label">9:00–18:00 IST</div>
- </div>
- </div>
+                <div
+                    id="contact-context-banner"
+                    class="contact-context-note"
+                    data-context-banner
+                    hidden={!(initialSlug || initialReason || initialTier)}
+                >
+                    <span class="contact-context-label">Attached context</span>
+                    <span data-context-summary>
+                        {[
+                            initialSlug ? `Listing: ${initialSlug}` : '',
+                            initialReason ? `Reason: ${initialReason}` : '',
+                            initialTier ? `Tier: ${initialTier}` : '',
+                        ].filter(Boolean).join(' · ')}
+                    </span>
+                </div>
 
- <div class="contact-methods reveal">
-  <button class="chip tooltip" id="copy-email" data-tooltip="Copy email">
-  hello@whyknot.live
-  </button>
-  <a class="chip" href="/#waitlist">
-  Join the loop
-  </a>
- </div>
- </div>
- </section>
+                <div id="support-success" class="edit-banner" data-tone="success" role="status" hidden>
+                    <p class="edit-banner-title">Request logged.</p>
+                    <p class="edit-banner-body">
+                        Reference ID: <code class="edit-slug-code" data-ticket-id></code>. Keep this ID for follow-up. Our team replies within 48 hours.
+                    </p>
+                </div>
 
- <!-- Contact Form Section -->
- <section class="form-section">
- <div class="section-container">
- <div class="form-wrapper">
- <div class="form-header text-center">
- <h2 class="section-title">Send us a Message</h2>
- <p class="section-description">
- Fill out the form below and we'll get back to you as soon as possible.
- </p>
- </div>
+                <div id="support-error" class="edit-banner" data-tone="error" role="alert" hidden>
+                    <p class="edit-banner-title">Request not sent.</p>
+                    <p class="edit-banner-body" data-error-text>Check your details and try again.</p>
+                </div>
 
- <!-- Success Message -->
- <div id="form-success" class="form-message success-message is-hidden" role="alert">
- <div class="message-content">
- <svg class="message-icon" width="24" height="24" viewBox="0 0 24 24" fill="none">
- <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
- </svg>
- <div>
- <h3>Message Sent Successfully!</h3>
- <p>Thank you for reaching out. We'll get back to you within 24 hours.</p>
- </div>
- </div>
- </div>
+                <form id="contact-form" class="support-form" novalidate>
+                    <div class="support-form-grid">
+                        <div class="form-group">
+                            <label for="contact-name" class="form-label">Name</label>
+                            <input
+                                type="text"
+                                id="contact-name"
+                                name="name"
+                                class="form-input"
+                                placeholder="Your name"
+                                required
+                                maxlength="120"
+                                autocomplete="name"
+                            />
+                        </div>
 
- <!-- Error Message -->
- <div id="form-error" class="form-message error-message is-hidden" role="alert">
- <div class="message-content">
- <svg class="message-icon" width="24" height="24" viewBox="0 0 24 24" fill="none">
- <path d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
- </svg>
- <div>
- <h3>Error Sending Message</h3>
- <p id="error-text">Something went wrong. Please try again.</p>
- </div>
- </div>
- </div>
+                        <div class="form-group">
+                            <label for="contact-email" class="form-label">Email</label>
+                            <input
+                                type="email"
+                                id="contact-email"
+                                name="email"
+                                class="form-input"
+                                placeholder="you@example.com"
+                                required
+                                maxlength="254"
+                                autocomplete="email"
+                            />
+                        </div>
+                    </div>
 
- <!-- Contact Form -->
- <form id="contact-form" class="contact-form">
- <div class="form-grid">
- <div class="form-group">
- <label for="name" class="form-label">
- Your Name <span class="required">*</span>
- </label>
- <input 
- type="text" 
- id="name" 
- name="name" 
- class="form-input" 
- placeholder="Enter your full name"
- required
- autocomplete="name"
- />
- </div>
+                    <div class="form-group">
+                        <Select
+                            id="contact-topic"
+                            name="topic"
+                            label="Topic"
+                            showLabel={true}
+                            value={initialTopic}
+                            options={TOPIC_OPTIONS}
+                            hint="Sponsorship slots are labeled Sponsored and never influence ranking or scores."
+                        />
+                    </div>
 
- <div class="form-group">
- <label for="email" class="form-label">
- Email Address <span class="required">*</span>
- </label>
- <input 
- type="email" 
- id="email" 
- name="email" 
- class="form-input" 
- placeholder="Enter your email address"
- required
- autocomplete="email"
- />
- </div>
- </div>
+                    <div class="form-group">
+                        <label for="contact-subject" class="form-label">Subject</label>
+                        <input
+                            type="text"
+                            id="contact-subject"
+                            name="subject"
+                            class="form-input"
+                            placeholder="Short summary of your request"
+                            required
+                            maxlength="200"
+                        />
+                    </div>
 
- <div class="form-group">
- <label for="subject" class="form-label">
- Subject <span class="required">*</span>
- </label>
- <input 
- type="text" 
- id="subject" 
- name="subject" 
- class="form-input" 
- placeholder="What's this about?"
- required
- />
- </div>
+                    <div class="form-group">
+                        <label for="contact-message" class="form-label">Message</label>
+                        <textarea
+                            id="contact-message"
+                            name="message"
+                            class="form-textarea"
+                            placeholder="Share the relevant listing slug, Razorpay payment ID, or details."
+                            required
+                            maxlength="5000"
+                            rows="6"
+                        ></textarea>
+                    </div>
 
- <div class="form-group">
- <label for="message" class="form-label">
- Message <span class="required">*</span>
- </label>
- <textarea 
- id="message" 
- name="message" 
- class="form-textarea" 
- placeholder="Tell us more about your inquiry..."
- required
- rows="6"
- ></textarea>
- </div>
+                    <div class="cluster">
+                        <button type="submit" class="btn btn-primary" id="contact-submit">
+                            Send request
+                        </button>
+                    </div>
+                </form>
+            </section>
 
- <div class="form-actions">
- <button type="submit" class="btn btn-primary btn-lg">
- <span class="btn-text">Send Message</span>
- <span class="btn-loader is-hidden">
- <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
- <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" opacity="0.2"/>
- <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"/>
- </svg>
- Sending...
- </span>
- </button>
- </div>
- </form>
- </div>
- </div>
- </section>
+            <aside class="contact-sidebar" aria-label="Direct contact and policies">
+                <div class="card">
+                    <h3>Direct inbox</h3>
+                    <p class="card-tagline">
+                        Prefer email? Write directly to our support inbox.
+                    </p>
+                    <div class="cluster">
+                        <a class="btn btn-ghost" href="mailto:hello@whyknot.live">hello@whyknot.live</a>
+                        <button type="button" class="btn btn-ghost" id="copy-email">Copy address</button>
+                    </div>
+                </div>
 
- <!-- FAQ Section -->
- <section class="faq-section">
- <div class="section-container">
- <div class="center-800 text-center">
- <h2 class="section-title">Frequently Asked Questions</h2>
- <p class="text-muted">Quick answers to the most common questions about WhyKnot.</p>
- </div>
-  <div class="faq-list">
-  <AccordionItem title="How fast do you respond?" class="faq-item card reveal" id="contact-faq-response">
-  <div class="faq-content">
-  We aim to respond within 24 hours on weekdays. Complex queries may take a little longer, but you’ll always get an acknowledgement first.
-  </div>
-  </AccordionItem>
-  <AccordionItem title="Do you offer demos or calls?" class="faq-item card reveal" id="contact-faq-demos">
-  <div class="faq-content">
-  Yes: for collaborations and partnership discussions, we’re happy to set up a short call or demo. Mention this in your message.
-  </div>
-  </AccordionItem>
-  <AccordionItem title="Where are you based?" class="faq-item card reveal" id="contact-faq-location">
-  <div class="faq-content">
-  We’re a remote-first team with a core presence in India (IST). We accommodate global time zones for key conversations.
-  </div>
-  </AccordionItem>
-  </div>
- </div>
- </section>
+                <div class="card">
+                    <h3>Response window</h3>
+                    <p class="card-tagline">
+                        Every ticket is handled by a human on the WhyKnot team. Standard reply window is within 48 hours.
+                    </p>
+                </div>
 
- <!-- CTA Section -->
- <section class="cta-section">
- <div class="section-container">
- <div class="cta-content text-center">
- <h2 class="cta-title">Still Have Questions?</h2>
- <p class="cta-description">
- Don't hesitate to reach out. We're here to help and always excited 
- to connect with fellow creators and innovators.
- </p>
- <div class="cta-actions">
- <a href="mailto:hello@whyknot.live" class="btn btn-lg">
- Email Us Directly
- </a>
- <a href="/#waitlist" class="btn btn-ghost btn-lg">
- Join the loop
- </a>
- </div>
- </div>
- </div>
- </section>
- </main>
+                <div class="card">
+                    <h3>Policies</h3>
+                    <ul class="contact-policy-list">
+                        <li>Razorpay-only checkout in INR. Rejected paid launches are auto-refunded.</li>
+                        <li>Sponsored slots are labeled Sponsored and never affect rank or score.</li>
+                        <li>Listing edit key recovery is verified by hand or via <a href="/maker/claim">domain verification</a>.</li>
+                    </ul>
+                </div>
+            </aside>
+        </div>
+
+        <section class="faq-section" aria-labelledby="contact-faq-heading">
+            <h2 id="contact-faq-heading">Common questions</h2>
+            <div class="faq-list">
+                <AccordionItem title="How are checkout failures and refunds handled?" class="faq-item card" id="contact-faq-refunds">
+                    <div class="faq-content">
+                        If Razorpay checkout closes before completion, no charge occurs. If signature verification fails, send your Razorpay payment ID using the payment topic above so we can confirm status. Rejected paid launches are auto-refunded.
+                    </div>
+                </AccordionItem>
+                <AccordionItem title="I lost my browser edit key. How do I recover access?" class="faq-item card" id="contact-faq-recovery">
+                    <div class="faq-content">
+                        Choose "Listing edit key recovery" above and include your listing slug. Our team verifies ownership and replies within 48 hours. You can also claim ownership through <a href="/maker/claim">domain verification</a>.
+                    </div>
+                </AccordionItem>
+                <AccordionItem title="Does sponsoring a slot affect ranking?" class="faq-item card" id="contact-faq-sponsor">
+                    <div class="faq-content">
+                        No. Sponsored slots sit outside the ranked grid, carry a neutral Sponsored label, and have zero input into scores or ranks.
+                    </div>
+                </AccordionItem>
+            </div>
+        </section>
+    </div>
 </Layout>
 
 <script>
-// Contact form handling (typed for TS checks)
-const contactForm = document.getElementById('contact-form') as HTMLFormElement | null;
-const submitBtn = contactForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-const btnText = submitBtn?.querySelector('.btn-text') as HTMLElement | null;
-const btnLoader = submitBtn?.querySelector('.btn-loader') as HTMLElement | null;
-const formSuccess = document.getElementById('form-success') as HTMLElement | null;
-const formError = document.getElementById('form-error') as HTMLElement | null;
-const errorText = document.getElementById('error-text') as HTMLElement | null;
+    import { getApiBaseUrl } from '../lib/api-base';
 
-if (contactForm) {
- contactForm.addEventListener('submit', async function(e) {
- e.preventDefault();
- 
- // Get form data
- const formEl = contactForm as HTMLFormElement;
- const formData = new FormData(formEl);
- const name = String(formData.get('name') ?? '');
- const email = String(formData.get('email') ?? '');
- const subject = String(formData.get('subject') ?? '');
- const message = String(formData.get('message') ?? '');
- // const data = { name, email, subject, message };
- 
- // Validate
- if (!name || !email || !subject || !message) {
- showError('Please fill in all required fields.');
- return;
- }
- 
- if (!isValidEmail(email)) {
- showError('Please enter a valid email address.');
- return;
- }
- 
- // Show loading state
- setLoading(true);
- hideMessages();
- 
- try {
- // Simulate API call (replace with your actual endpoint)
- await new Promise(resolve => setTimeout(resolve, 2000));
- 
- // Here you would submit to your backend API
- // Production: Replace with actual API call
- 
- // Show success
- showSuccess();
- formEl.reset();
- 
- } catch (error) {
- // Production: Replace with proper error logging
- showError('Failed to send message. Please try again.');
- } finally {
- setLoading(false);
- }
- });
-}
+    const VALID_TOPICS = new Set(['general', 'payment', 'sponsor', 'edit-recovery', 'feedback']);
+    const form = document.getElementById('contact-form') as HTMLFormElement | null;
+    const topicSelect = document.getElementById('contact-topic') as HTMLElement | null;
+    const nameInput = document.getElementById('contact-name') as HTMLInputElement | null;
+    const emailInput = document.getElementById('contact-email') as HTMLInputElement | null;
+    const subjectInput = document.getElementById('contact-subject') as HTMLInputElement | null;
+    const messageInput = document.getElementById('contact-message') as HTMLTextAreaElement | null;
+    const submitBtn = document.getElementById('contact-submit') as HTMLButtonElement | null;
+    const successBox = document.getElementById('support-success') as HTMLElement | null;
+    const ticketIdEl = document.querySelector('[data-ticket-id]') as HTMLElement | null;
+    const errorBox = document.getElementById('support-error') as HTMLElement | null;
+    const errorTextEl = document.querySelector('[data-error-text]') as HTMLElement | null;
+    const contextBanner = document.querySelector('[data-context-banner]') as HTMLElement | null;
+    const contextSummary = document.querySelector('[data-context-summary]') as HTMLElement | null;
 
-function isValidEmail(email: string): boolean {
- const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
- return emailRegex.test(email);
-}
+    function setSelectValue(root: HTMLElement | null, value: string): void {
+        if (!root) return;
+        const options = Array.from(root.querySelectorAll('[data-select-option]'));
+        const match = options.find((opt) => opt.getAttribute('data-value') === value);
+        if (!match) return;
+        const label = match.getAttribute('data-label') ?? match.textContent?.trim() ?? value;
+        root.setAttribute('data-value', value);
+        for (const opt of options) {
+            opt.setAttribute('aria-selected', String(opt === match));
+        }
+        const valueSlot = root.querySelector('[data-select-value]');
+        if (valueSlot) valueSlot.textContent = label;
+    }
 
-function setLoading(isLoading: boolean): void {
- if (submitBtn) submitBtn.disabled = isLoading;
- if (contactForm) contactForm.setAttribute('aria-busy', String(isLoading));
- if (submitBtn) submitBtn.setAttribute('aria-disabled', String(isLoading));
- if (isLoading) {
- btnText?.classList.add('is-hidden');
- btnLoader?.classList.remove('is-hidden');
- submitBtn?.classList.add('is-loading');
- } else {
- btnText?.classList.remove('is-hidden');
- btnLoader?.classList.add('is-hidden');
- submitBtn?.classList.remove('is-loading');
- }
-}
+    function getSelectValue(root: HTMLElement | null): string {
+        const val = root?.getAttribute('data-value')?.trim() ?? 'general';
+        return VALID_TOPICS.has(val) ? val : 'general';
+    }
 
-function showSuccess() {
- hideMessages();
- formSuccess?.classList.remove('is-hidden');
- setTimeout(() => formSuccess?.classList.add('is-hidden'), 5000);
-}
+    const params = new URLSearchParams(window.location.search);
+    const queryTopic = (params.get('topic') ?? '').trim().toLowerCase();
+    const querySlug = (params.get('slug') ?? '').trim();
+    const queryReason = (params.get('reason') ?? '').trim();
+    const queryTier = (params.get('tier') ?? '').trim();
 
-function showError(message: string) {
- hideMessages();
- if (errorText) errorText.textContent = message;
- formError?.classList.remove('is-hidden');
- setTimeout(() => formError?.classList.add('is-hidden'), 5000);
-}
+    if (VALID_TOPICS.has(queryTopic)) {
+        setSelectValue(topicSelect, queryTopic);
+    }
 
-function hideMessages() {
- formSuccess?.classList.add('is-hidden');
- formError?.classList.add('is-hidden');
-}
+    const contextParts: string[] = [];
+    if (querySlug) contextParts.push(`Listing: ${querySlug}`);
+    if (queryReason) contextParts.push(`Reason: ${queryReason}`);
+    if (queryTier) contextParts.push(`Tier: ${queryTier}`);
 
-// Reveal-on-scroll animations
-const revealEls = document.querySelectorAll('.reveal');
-if ('IntersectionObserver' in window && revealEls.length) {
- const io = new IntersectionObserver((entries) => {
- entries.forEach((entry) => {
- if (entry.isIntersecting) {
- entry.target.classList.add('reveal-in');
- io.unobserve(entry.target);
- }
- });
- }, { threshold: 0.15 });
- revealEls.forEach((el) => io.observe(el));
-} else {
- revealEls.forEach((el) => el.classList.add('reveal-in'));
-}
+    if (contextParts.length > 0 && contextBanner && contextSummary) {
+        contextSummary.textContent = contextParts.join(' · ');
+        contextBanner.hidden = false;
+    }
 
-// Simple counters
-const counters = document.querySelectorAll('[data-counter]') as NodeListOf<HTMLElement>;
-counters.forEach((el) => {
- const targetStr = el.getAttribute('target-value') || '0';
- const target = Number(targetStr);
- if (!Number.isFinite(target) || target <= 0) return;
- let current = 0;
- const duration = 1200; // ms
- const start = performance.now();
- const step = (now: number) => {
- const p = Math.min(1, (now - start) / duration);
- const eased = 1 - Math.pow(1 - p, 3);
- current = Math.round(target * eased);
- el.textContent = String(current);
- if (p < 1) requestAnimationFrame(step);
- };
- requestAnimationFrame(step);
-});
+    if (subjectInput && !subjectInput.value) {
+        if (queryTopic === 'edit-recovery' && querySlug) {
+            subjectInput.value = `Edit key recovery for ${querySlug}`;
+        } else if (queryTopic === 'payment' && queryReason) {
+            subjectInput.value = `Razorpay payment check (${queryReason})`;
+        } else if (queryTopic === 'sponsor' && queryTier) {
+            subjectInput.value = `Sponsored slot inquiry (${queryTier})`;
+        }
+    }
 
-// Copy email helper
-const copyEmailBtn = document.getElementById('copy-email');
-copyEmailBtn?.addEventListener('click', async () => {
- try {
- await navigator.clipboard.writeText('hello@whyknot.live');
- (copyEmailBtn as HTMLElement).setAttribute('data-tooltip', 'Copied!');
- setTimeout(() => (copyEmailBtn as HTMLElement).setAttribute('data-tooltip', 'Copy email'), 1200);
- } catch (e) {
- // Silently handle clipboard errors
- }
-});
+    function showError(message: string): void {
+        if (successBox) successBox.hidden = true;
+        if (errorTextEl) errorTextEl.textContent = message;
+        if (errorBox) errorBox.hidden = false;
+    }
+
+    function showSuccess(ticketId: string): void {
+        if (errorBox) errorBox.hidden = true;
+        if (ticketIdEl) ticketIdEl.textContent = ticketId;
+        if (successBox) successBox.hidden = false;
+    }
+
+    form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const name = nameInput?.value.trim() ?? '';
+        const email = emailInput?.value.trim() ?? '';
+        const topic = getSelectValue(topicSelect);
+        const subject = subjectInput?.value.trim() ?? '';
+        const message = messageInput?.value.trim() ?? '';
+
+        if (!name || !email || !subject || !message) {
+            showError('Complete name, email, subject, and message before sending.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showError('Enter a valid email address so we can reply.');
+            return;
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending…';
+        }
+        if (errorBox) errorBox.hidden = true;
+        if (successBox) successBox.hidden = true;
+
+        try {
+            const apiBase = getApiBaseUrl();
+            const payload: Record<string, unknown> = {
+                name,
+                email,
+                topic,
+                subject,
+                message,
+            };
+            if (querySlug) payload.slug = querySlug;
+            if (queryReason) payload.reason = queryReason;
+            if (queryTier) payload.tier = queryTier;
+
+            const res = await fetch(`${apiBase}/api/support`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                ticketId?: string;
+                error?: string;
+            };
+
+            if (!res.ok) {
+                if (res.status === 429) {
+                    showError('Too many requests. Wait a minute and send again. Your draft is still here.');
+                    return;
+                }
+                if (res.status === 400) {
+                    showError('Check your email address and required fields, then try again.');
+                    return;
+                }
+                showError('Support intake is unavailable right now. Try again or write to hello@whyknot.live.');
+                return;
+            }
+
+            showSuccess(data.ticketId ?? 'Logged');
+            form.reset();
+            setSelectValue(topicSelect, VALID_TOPICS.has(queryTopic) ? queryTopic : 'general');
+        } catch {
+            showError('Could not reach the server. Check your connection or write to hello@whyknot.live.');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Send request';
+            }
+        }
+    });
+
+    const copyEmailBtn = document.getElementById('copy-email') as HTMLButtonElement | null;
+    copyEmailBtn?.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText('hello@whyknot.live');
+            copyEmailBtn.textContent = 'Copied';
+        } catch {
+            copyEmailBtn.textContent = 'hello@whyknot.live';
+        }
+    });
 </script>

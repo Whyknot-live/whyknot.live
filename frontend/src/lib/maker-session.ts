@@ -48,3 +48,40 @@ export function readMakerSession(
         return null;
     }
 }
+
+/**
+ * Extract an edit key from a URL fragment (`#key=<token>` or `#foo=1&key=<token>`).
+ * Fragments stay in the browser and are never sent to the server or access logs.
+ */
+export function extractEditKeyFromHash(hash: string): string | null {
+    const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+    if (!raw) return null;
+    const params = new URLSearchParams(raw);
+    const key = params.get('key')?.trim() ?? '';
+    return key.length > 0 ? key : null;
+}
+
+/**
+ * Strip the `#key=` parameter from a URL string while preserving path, query,
+ * and any unrelated fragment parameters.
+ */
+export function stripKeyFromUrl(href: string): string {
+    const hashIndex = href.indexOf('#');
+    if (hashIndex === -1) return href;
+    const base = href.slice(0, hashIndex);
+    const rawHash = href.slice(hashIndex + 1);
+    const params = new URLSearchParams(rawHash);
+    if (!params.has('key')) return href;
+    params.delete('key');
+    const remaining = params.toString();
+    return remaining ? `${base}#${remaining}` : base;
+}
+
+/**
+ * Build a portable edit link with the edit key in the URL fragment so the
+ * credential never travels in query strings or server access logs.
+ */
+export function buildPortableEditUrl(origin: string, slug: string, token: string): string {
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    return `${cleanOrigin}/edit?slug=${encodeURIComponent(slug)}#key=${encodeURIComponent(token)}`;
+}

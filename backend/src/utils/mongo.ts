@@ -171,6 +171,18 @@ export async function connectMongo(uri: string, dbName: string) {
             { issueSlug: 1 },
             { background: true }
         )
+        await db.collection('support_tickets').createIndex(
+            { ticketId: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('support_tickets').createIndex(
+            { status: 1, createdAt: -1 },
+            { background: true }
+        )
+        await db.collection('support_tickets').createIndex(
+            { topic: 1, createdAt: -1 },
+            { background: true }
+        )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
         dbLogger.warn('Index creation warning', {
