@@ -63,7 +63,16 @@ const gaId = import.meta.env.PUBLIC_GOOGLE_ANALYTICS_ID || "G-6YR39XYML4";
 
 // Only load Google Analytics in production
 const isProduction = import.meta.env.PROD;
+
+// Google Fonts stylesheet URL (Bebas Neue, Caveat 400..700, Outfit 400-700)
+const googleFontsUrl =
+  "https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@400;500;600;700&display=swap";
 ---
+
+<!-- Essential Meta Tags -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
 
 {isProduction && (
   <>
@@ -124,11 +133,6 @@ const isProduction = import.meta.env.PROD;
     <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
   </>
 )}
-
-<!-- Essential Meta Tags -->
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="color-scheme" content="light dark" />
 
 <!-- SEO Meta Tags -->
 <title>{title}</title>
@@ -207,22 +211,30 @@ const isProduction = import.meta.env.PROD;
 
 <!-- Performance Hints -->
 <link
-  rel="preload"
-  href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
-  as="style"
-  id="font-preload"
+  rel="stylesheet"
+  href={googleFontsUrl}
+  media="print"
+  id="google-fonts-stylesheet"
 />
 <noscript
   ><link
-    href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
+    href={googleFontsUrl}
     rel="stylesheet"
   /></noscript
 >
 <script is:inline>
-  const fontLink = document.getElementById("font-preload");
-  if (fontLink) {
-    fontLink.rel = "stylesheet";
-  }
+  (function () {
+    const fontLink = document.getElementById("google-fonts-stylesheet");
+    if (!fontLink) return;
+    const activateFonts = function () {
+      fontLink.media = "all";
+    };
+    if (fontLink.sheet) {
+      activateFonts();
+    } else {
+      fontLink.addEventListener("load", activateFonts, { once: true });
+    }
+  })();
 </script>
 
 <!-- Feed Discovery -->
