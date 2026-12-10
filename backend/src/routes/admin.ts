@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
+import { applyLocalRateLimit } from '../middleware/security'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
@@ -46,16 +47,20 @@ router.post('/admin/login',
 
     authLogger.debug('Admin login attempt', { ip })
 
+    const rateLimitKey = `admin-login:${ip}`
+    let handledByRedis = false
+
     // Use Redis rate limiting if available
     if (env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL) {
       try {
         const { rateLimitCheck, connectRedis } = await import('../utils/redis')
         await connectRedis(env.REDIS_URL)
-        const rateLimit = await rateLimitCheck(`admin-login:${ip}`, 5, 900) // 5 attempts per 15 minutes
+        const rateLimit = await rateLimitCheck(rateLimitKey, 5, 900) // 5 attempts per 15 minutes
 
         c.header('X-RateLimit-Limit', '5')
         c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
         c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
+        handledByRedis = true
 
         if (!rateLimit.allowed) {
           authLogger.warn('Admin login rate limit exceeded', { ip })
@@ -69,6 +74,22 @@ router.post('/admin/login',
         authLogger.error('Redis rate limit error during admin login', {
           error: error instanceof Error ? error.message : 'Unknown error'
         })
+      }
+    }
+
+    if (!handledByRedis) {
+      const fallback = applyLocalRateLimit(rateLimitKey, 5, 900) // 5 attempts per 15 minutes
+      c.header('X-RateLimit-Limit', '5')
+      c.header('X-RateLimit-Remaining', String(fallback.remaining))
+      c.header('X-RateLimit-Reset', String(fallback.resetAt))
+
+      if (!fallback.allowed) {
+        authLogger.warn('Admin login rate limit exceeded (in-memory)', { ip })
+        return c.json({
+          error: 'rate_limited',
+          message: 'Too many login attempts. Please try again later.',
+          retryAfter: Math.ceil((fallback.resetAt - Date.now()) / 1000)
+        }, 429)
       }
     }
 

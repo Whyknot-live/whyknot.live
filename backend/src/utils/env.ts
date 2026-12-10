@@ -13,6 +13,10 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   TRUST_PROXY_FORWARDED: z.enum(['0', '1']).optional(),
+  TRUST_PROXY_HOPS: z.string()
+    .regex(/^[1-9]\d*$/, 'TRUST_PROXY_HOPS must be a positive integer')
+    .optional(),
+  TRUST_CLOUDFLARE_HEADER: z.enum(['0', '1']).optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
   // Store a bcrypt hash instead of plain password for security
   // Generate with: bun run src/scripts/hash-password.ts "your-password"
