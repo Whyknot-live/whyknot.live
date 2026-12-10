@@ -502,7 +502,7 @@ workflows:
             branches:
               ignore: /.*/
 
-      - deploy-production:
+      - security-scan:
           requires:
             - backend-build
             - frontend-build
@@ -510,5 +510,23 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
+              ignore: /.*/
+
+      - deploy-production:
+          requires:
+            - security-scan
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - smoke-tests:
+          requires:
+            - deploy-production
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
 
