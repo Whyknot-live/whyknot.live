@@ -9,11 +9,9 @@
  * Plus Technology Fingerprinting and Prioritized Actionable Findings.
  */
 
-import { lookup } from 'node:dns/promises'
+import { SsrfError, safeFetch, type SafeFetchResponse } from './ssrf'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     SCRAPE_TIMEOUT_MS,
     MAX_SCRAPE_BYTES
 } from './submit'
@@ -87,38 +85,6 @@ export interface ScreenerAuditResult {
     findings: Finding[]
 }
 
-/** Read response body up to maxBytes */
-async function readCappedBody(res: Response, maxBytes: number): Promise<string> {
-    if (!res.body) return ''
-    const reader = res.body.getReader()
-    const chunks: Uint8Array[] = []
-    let total = 0
-    try {
-        for (;;) {
-            const { done, value } = await reader.read()
-            if (done) break
-            if (value) {
-                total += value.byteLength
-                if (total > maxBytes) break
-                chunks.push(value)
-            }
-        }
-    } finally {
-        try {
-            await reader.cancel()
-        } catch {
-            // Reader already closed
-        }
-    }
-    const merged = new Uint8Array(chunks.reduce((sum, c) => sum + c.byteLength, 0))
-    let offset = 0
-    for (const chunk of chunks) {
-        merged.set(chunk, offset)
-        offset += chunk.byteLength
-    }
-    return new TextDecoder('utf-8', { fatal: false }).decode(merged)
-}
-
 /** Extract attribute value from an HTML tag string */
 function extractAttr(tag: string, attrName: string): string | null {
     const re = new RegExp(`${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')
@@ -147,47 +113,35 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     const domain = urlObj.hostname
     const scanId = generateScanId()
 
-    // 1. SSRF & Host Validation
-    if (isBlockedHostname(domain)) {
-        throw new Error('blocked_host')
-    }
-
+    // 1 & 2. SSRF Validation, DNS Pinning & Fetch Document (with hop-by-hop redirect validation)
+    let res: SafeFetchResponse
     try {
-        const records = await lookup(domain, { all: true })
-        if (!records.length || records.some((r) => isPrivateIp(r.address))) {
-            throw new Error('blocked_host')
-        }
-    } catch (err: unknown) {
-        if (err instanceof Error && err.message === 'blocked_host') throw err
-        throw new Error('dns_unreachable')
-    }
-
-    // 2. Fetch Document & Time TTFB
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS)
-    let res: Response
-    let ttfbMs = 0
-    try {
-        const fetchStart = Date.now()
-        res = await fetch(normalized, {
-            signal: controller.signal,
-            redirect: 'follow',
+        res = await safeFetch(normalized, {
+            timeoutMs: SCRAPE_TIMEOUT_MS,
+            maxBytes: MAX_SCRAPE_BYTES,
+            followRedirects: true,
             headers: {
                 'User-Agent': 'WhyKnotScreener/1.0 (+https://whyknot.live/screener)',
                 Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
                 'Accept-Language': 'en-US,en;q=0.9'
             }
         })
-        ttfbMs = Date.now() - fetchStart
-    } catch (err) {
-        clearTimeout(timer)
-        if (err instanceof Error && err.name === 'AbortError') {
-            throw new Error('timeout')
+    } catch (err: unknown) {
+        if (err instanceof SsrfError) {
+            if (err.code === 'blocked_host') {
+                throw new Error('blocked_host', { cause: err })
+            }
+            if (err.code === 'dns_unreachable') {
+                throw new Error('dns_unreachable', { cause: err })
+            }
+            if (err.code === 'timeout') {
+                throw new Error('timeout', { cause: err })
+            }
         }
-        throw new Error('unreachable')
-    } finally {
-        clearTimeout(timer)
+        throw new Error('unreachable', { cause: err })
     }
+
+    const ttfbMs = res.ttfbMs
 
     if (!res.ok) {
         throw new Error(`http_${res.status}`)
@@ -198,7 +152,7 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
         throw new Error('not_html')
     }
 
-    const html = await readCappedBody(res, MAX_SCRAPE_BYTES)
+    const html = res.body
     const contentLengthBytes = html.length
 
     // 3. Security Headers Inspection
