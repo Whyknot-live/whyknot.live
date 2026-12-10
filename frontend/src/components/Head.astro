@@ -1,4 +1,7 @@
 ---
+import { getImage } from "astro:assets";
+import logoTransparent from "../assets/logo-y-knot-transparent.png";
+
 export interface Props {
   title?: string;
   description?: string;
@@ -63,6 +66,20 @@ const gaId = import.meta.env.PUBLIC_GOOGLE_ANALYTICS_ID || "G-6YR39XYML4";
 
 // Only load Google Analytics in production
 const isProduction = import.meta.env.PROD;
+
+// Generate sized PNG favicons at build time
+const favicon32 = await getImage({
+  src: logoTransparent,
+  width: 32,
+  height: 32,
+  format: "png",
+});
+const appleTouchIcon = await getImage({
+  src: logoTransparent,
+  width: 180,
+  height: 180,
+  format: "png",
+});
 ---
 
 {isProduction && (
@@ -174,8 +191,8 @@ const isProduction = import.meta.env.PROD;
 <meta name="twitter:site" content="@whyknot_live" />
 
 <!-- Favicon and Icons -->
-<link rel="icon" href="/images/logo-y-knot-transparent.png" type="image/png" />
-<link rel="apple-touch-icon" href="/images/logo-y-knot-transparent.png" />
+<link rel="icon" href={favicon32.src} type="image/png" sizes="32x32" />
+<link rel="apple-touch-icon" href={appleTouchIcon.src} sizes="180x180" />
 <meta name="theme-color" content="#20c5b5" />
 <meta name="msapplication-TileColor" content="#20c5b5" />
 

@@ -1,4 +1,7 @@
 ---
+import { getImage } from "astro:assets";
+import logoTransparent from "../assets/logo-y-knot-transparent.png";
+
 export interface Props {
   title?: string;
   description?: string;
@@ -6,6 +9,19 @@ export interface Props {
 
 const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
   Astro.props;
+
+const favicon32 = await getImage({
+  src: logoTransparent,
+  width: 32,
+  height: 32,
+  format: "png",
+});
+const appleTouchIcon = await getImage({
+  src: logoTransparent,
+  width: 180,
+  height: 180,
+  format: "png",
+});
 ---
 
 <!doctype html>
@@ -25,9 +41,10 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
     <link
       rel="icon"
       type="image/png"
-      href="/images/logo-y-knot-transparent.png"
+      sizes="32x32"
+      href={favicon32.src}
     />
-    <link rel="apple-touch-icon" href="/images/logo-y-knot-transparent.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href={appleTouchIcon.src} />
     <style is:global>
       @import "../styles/admin.css";
       @import "../styles/admin-nav.css";

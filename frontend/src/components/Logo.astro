@@ -1,4 +1,7 @@
 ---
+import { Image } from 'astro:assets';
+import logoTransparent from '../assets/logo-y-knot-transparent.png';
+
 export interface Props {
     width?: number;
     height?: number;
@@ -17,11 +20,13 @@ const {
 ---
 
 {useImage ? (
-    <img
-        src="/images/logo-y-knot-transparent.png"
+    <Image
+        src={logoTransparent}
         alt={title}
         width={width}
         height={height}
+        densities={[1, 2, 3]}
+        format="webp"
         class={`whyknot-logo-img ${className}`.trim()}
         loading="eager"
         decoding="async"
