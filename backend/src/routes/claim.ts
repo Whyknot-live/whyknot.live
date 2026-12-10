@@ -8,6 +8,12 @@ import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import {
+  claimResumeSecret,
+  signClaimResumeToken,
+  verifyClaimResumeToken,
+} from '../utils/claim-resume'
+import { sendClaimVerificationEmail } from '../utils/email'
+import {
   CLAIM_METHODS,
   DOMAIN_RE,
   buildExpectedValue,
@@ -23,6 +29,11 @@ const router = new Hono()
 const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
 const EMAIL_MAX_LENGTH = 254
+
+/** Strip a single leading '@' and surrounding whitespace from a maker handle. */
+export function normalizeMakerHandle(input: string): string {
+  return input.trim().replace(/^@/, '')
+}
 
 export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'rejected'
 
@@ -40,8 +51,12 @@ export type ClaimDoc = {
   reviewedAt?: Date
 }
 
-const startSchema = z.object({
-  makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
+export const startSchema = z.object({
+  makerHandle: z
+    .string()
+    .trim()
+    .transform((value) => normalizeMakerHandle(value))
+    .pipe(z.string().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle')),
   domain: z.string().trim().min(1).max(253),
   method: z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]]),
   ownerEmail: z.string().trim().email().max(EMAIL_MAX_LENGTH),
@@ -174,30 +189,87 @@ router.post('/claim/start', async (c) => {
     return c.json({ error: 'server_error' }, 500)
   }
 
+  const expected = buildExpectedValue(token)
+  const filePath = verificationFilePath(token)
+  const resumeToken = await signClaimResumeToken(claimId, claimResumeSecret(env))
+
+  const emailResult = await sendClaimVerificationEmail(doc.ownerEmail, {
+    makerHandle: doc.makerHandle,
+    domain,
+    method: doc.method,
+    token,
+    expected,
+    filePath,
+    resumeToken,
+  })
+
   apiLogger.info('Claim started', {
     claimId,
     makerHandle: doc.makerHandle,
     domain,
     method: doc.method,
+    emailSent: emailResult.ok,
   })
-
-  // TODO: send owner email with the token + instructions via
-  // sendClaimVerificationEmail(ownerEmail, { makerHandle, domain, method, token })
-  // once the email.ts hook lands (see integrator patch notes).
 
   return c.json(
     {
       ok: true,
       claimId,
       token,
+      resumeToken,
+      emailSent: emailResult.ok,
+      makerHandle: doc.makerHandle,
       method: doc.method,
       domain,
       status: 'pending' as ClaimStatus,
-      expected: buildExpectedValue(token),
-      filePath: verificationFilePath(token),
+      expected,
+      filePath,
     },
     201
   )
+})
+
+// GET /api/claim/resume?token= — restore an active claim using its signed resume JWT.
+router.get('/claim/resume', async (c) => {
+  const limited = await enforceRateLimit(c)
+  if (limited) return limited
+
+  const resumeToken = (c.req.query('token') ?? '').trim()
+  const env = validateEnv()
+  const payload = resumeToken
+    ? await verifyClaimResumeToken(resumeToken, claimResumeSecret(env))
+    : null
+  if (!payload) {
+    return c.json({ error: 'invalid_resume_token' }, 401)
+  }
+
+  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+  const db = getDb()
+
+  const claim = await db.collection<ClaimDoc>('claims').findOne({ claimId: payload.claimId })
+  if (!claim) {
+    return c.json({ error: 'claim_not_found' }, 404)
+  }
+
+  const latestCheck = claim.checkLog.length > 0 ? claim.checkLog[claim.checkLog.length - 1] : null
+
+  return c.json({
+    ok: true,
+    claim: {
+      claimId: claim.claimId,
+      makerHandle: claim.makerHandle,
+      domain: claim.domain,
+      method: claim.method,
+      ownerEmail: claim.ownerEmail,
+      token: claim.token,
+      expected: buildExpectedValue(claim.token),
+      filePath: verificationFilePath(claim.token),
+      status: claim.status,
+      createdAt: claim.createdAt,
+      updatedAt: claim.updatedAt,
+      latestCheck,
+    },
+  })
 })
 
 // POST /api/claim/check — run the live DNS/file/meta check for a pending claim.
@@ -247,7 +319,7 @@ router.post('/claim/check', async (c) => {
 // GET /api/claim/status?makerHandle= — latest claim status for a profile.
 // Never exposes the token or owner email (public endpoint).
 router.get('/claim/status', async (c) => {
-  const makerHandle = (c.req.query('makerHandle') ?? '').trim()
+  const makerHandle = normalizeMakerHandle(c.req.query('makerHandle') ?? '')
   if (!makerHandle || !MAKER_HANDLE_RE.test(makerHandle)) {
     return c.json({ error: 'invalid_handle' }, 400)
   }
