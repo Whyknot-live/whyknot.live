@@ -44,7 +44,7 @@ const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog
 const sponsor = issue.sponsor ?? {
     name: 'Your product in front of makers',
     tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
-    url: 'https://www.whyknot.live/pricing',
+    url: '/sponsor#book',
     sponsored: false,
 };
 const others = allIssues.filter((entry) => entry.slug !== issue.slug).slice(-2).reverse();
@@ -132,7 +132,7 @@ const schema = {
                     <p class="card-tagline">{sponsor.tagline}</p>
                     <div class="cluster" style="margin-top: var(--space-3)">
                         <a class="btn" href={sponsor.url}>Learn more</a>
-                        <a class="btn btn-ghost" href="/pricing">Sponsor a slot</a>
+                        <a class="btn btn-ghost" href="/sponsor#book">Sponsor a slot</a>
                     </div>
                 </div>
             </section>

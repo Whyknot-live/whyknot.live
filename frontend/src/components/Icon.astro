@@ -5,7 +5,7 @@
    hard-coding 11/14/15/16/18/20/32 widths ad hoc.
    Paths live in one lookup table and render via set:html (trusted static
    strings, never user input). */
-export type IconName = 'sun' | 'moon' | 'chevron-down' | 'close' | 'arrow-right' | 'arrow-left' | 'check' | 'alert' | 'shield' | 'clock' | 'search' | 'eye' | 'star' | 'spinner' | 'knot' | 'boost' | 'trend-up' | 'trend-down' | 'mail' | 'message' | 'file' | 'help' | 'users' | 'layers' | 'zap';
+export type IconName = 'sun' | 'moon' | 'chevron-down' | 'close' | 'arrow-right' | 'arrow-left' | 'check' | 'alert' | 'shield' | 'clock' | 'search' | 'eye' | 'star' | 'spinner' | 'knot' | 'boost' | 'trend-up' | 'trend-down' | 'mail' | 'message' | 'file' | 'help' | 'users' | 'layers' | 'zap' | 'lock' | 'copy';
 
 export interface Props {
     name: IconName;
@@ -45,6 +45,8 @@ const PATHS: Record<IconName, string> = {
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 5.6"/><path d="M17.5 14.9c1.7.7 2.8 2.3 3 4.6"/>',
     layers: '<path d="M12 3 3 8l9 5 9-5Z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/>',
     zap: '<path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12Z"/>',
+    lock: '<rect x="4.5" y="11" width="15" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 };
 
 const body = PATHS[name] ?? '';

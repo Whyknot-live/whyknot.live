@@ -1,27 +1,74 @@
 ---
+/* /payment/success — static-safe payment confirmation page.
+   Renders neutral placeholder copy in static HTML, then hydrates plan-specific
+   confirmation details and next-step cards from runtime query parameters. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
-import SectionHeader from '../../components/SectionHeader.astro';
-
-const plan = Astro.url.searchParams.get('plan') ?? 'Verified';
 ---
-<Layout title="Payment successful | WhyKnot" description="Your WhyKnot payment succeeded. Receipt sent by email.">
+<Layout title="Payment confirmed | WhyKnot" description="Your WhyKnot payment confirmation and next steps." constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Success' }]} />
-        <SectionHeader
-            eyebrow="Payment successful"
-            title="You're in."
-            description={`Plan: ${plan}. Receipt sent by email with GST invoice. Entitlement is active. Claim your profile or submit your launch.`}
-        />
-        <div class="card-grid" data-cols="2">
-            <a class="card spot-card" href="/submit">
-                <h3>Submit a launch</h3>
-                <p class="card-tagline">Pick a slot, add your maker story.</p>
-            </a>
+        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Confirmation' }]} />
+        <header class="section-header" id="payment-success-header">
+            <div class="section-header-main">
+                <p class="eyebrow"><span id="payment-success-eyebrow">Payment status</span></p>
+                <h1 id="payment-success-title">Confirming your order.</h1>
+                <p class="section-description" id="payment-success-description">
+                    Loading your plan confirmation and next steps.
+                </p>
+            </div>
+        </header>
+
+        <div class="card-grid" data-cols="2" id="payment-success-steps">
             <a class="card spot-card" href="/maker/claim">
                 <h3>Claim your profile</h3>
-                <p class="card-tagline">DNS, file, or meta verification.</p>
+                <p class="card-tagline">Verify domain ownership with DNS, file, or meta tag.</p>
+            </a>
+            <a class="card spot-card" href="/submit">
+                <h3>Submit a launch</h3>
+                <p class="card-tagline">Pick a slot and add your maker record.</p>
             </a>
         </div>
     </div>
 </Layout>
+
+<script>
+    import { resolveSuccessContent } from '../../lib/checkout-helpers';
+
+    function hydratePaymentSuccess() {
+        const params = new URLSearchParams(window.location.search);
+        const content = resolveSuccessContent(params.get('plan'));
+
+        const eyebrowEl = document.getElementById('payment-success-eyebrow');
+        const titleEl = document.getElementById('payment-success-title');
+        const descEl = document.getElementById('payment-success-description');
+        const stepsEl = document.getElementById('payment-success-steps');
+
+        if (eyebrowEl) eyebrowEl.textContent = content.eyebrow;
+        if (titleEl) titleEl.textContent = content.title;
+        if (descEl) descEl.textContent = content.description;
+
+        if (stepsEl) {
+            stepsEl.setAttribute('data-cols', String(Math.min(content.nextSteps.length, 3)));
+            stepsEl.textContent = '';
+            for (const step of content.nextSteps) {
+                const link = document.createElement('a');
+                link.className = 'card spot-card';
+                link.href = step.href;
+
+                const heading = document.createElement('h3');
+                heading.textContent = step.title;
+
+                const copy = document.createElement('p');
+                copy.className = 'card-tagline';
+                copy.textContent = step.description;
+
+                link.appendChild(heading);
+                link.appendChild(copy);
+                stepsEl.appendChild(link);
+            }
+        }
+    }
+
+    hydratePaymentSuccess();
+    document.addEventListener('astro:page-load', hydratePaymentSuccess);
+</script>

@@ -7,6 +7,7 @@ import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import CheckoutButton from '../../components/CheckoutButton.astro';
+import SponsoredTag from '../../components/SponsoredTag.astro';
 
 const title = 'Pricing | WhyKnot';
 const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
@@ -103,6 +104,14 @@ const FAQS = [
                 </article>
             ))}
         </div>
+
+        <aside class="pricing-sponsor-strip" aria-label="Sponsored placements">
+            <div class="pricing-sponsor-strip-copy">
+                <SponsoredTag />
+                <span>Looking for sponsored slots? Separate from maker tiers, never a ranking input.</span>
+            </div>
+            <a class="pricing-sponsor-strip-link" href="/sponsor">View sponsor rates</a>
+        </aside>
 
         <h2 style="margin-top: var(--space-10)">Compare everything</h2>
         <div class="table-scroll">
