@@ -16,7 +16,7 @@ const MAX_TYPE_LENGTH = 32
 const EMAIL_MAX_LENGTH = 254
 
 const schema = z.object({
-    email: z.string().email().max(EMAIL_MAX_LENGTH),
+    email: z.email().max(EMAIL_MAX_LENGTH),
     interests: z
         .array(z.string().trim().min(1).max(MAX_INTEREST_LENGTH))
         .max(MAX_INTERESTS)
@@ -73,7 +73,7 @@ router.post('/waitlist', async (c) => {
     const body = await c.req.json()
     const parsed = schema.safeParse(body)
     if (!parsed.success) {
-        apiLogger.debug('Invalid waitlist submission', { errors: parsed.error.format() })
+        apiLogger.debug('Invalid waitlist submission', { errors: z.treeifyError(parsed.error) })
         return c.json({ error: 'invalid_email' }, 400)
     }
 

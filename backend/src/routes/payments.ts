@@ -13,7 +13,7 @@ const router = new Hono()
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-const emailSchema = z.string().email().max(254)
+const emailSchema = z.email().max(254)
 
 function timingSafeEqualHex(a: string, b: string): boolean {
     const ba = Buffer.from(a, 'utf8')
