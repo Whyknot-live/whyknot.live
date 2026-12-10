@@ -161,3 +161,79 @@ export function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): vo
         }
     })()
 }
+
+export interface SupportTicketEmailPayload {
+    ticketId: string
+    name: string
+    email: string
+    topic: string
+    subject: string
+    message: string
+    context?: {
+        slug?: string
+        reason?: string
+        tier?: string
+    }
+}
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+}
+
+/**
+ * Notify the WhyKnot support inbox when a support ticket is created.
+ * Fire-and-forget: never blocks or fails the support intake API.
+ */
+export function sendSupportTicketEmailIfEnabled(ticket: SupportTicketEmailPayload): void {
+    const inbox = process.env.SUPPORT_EMAIL || process.env.EMAIL_REPLY_TO || 'hello@whyknot.live'
+    const contextLines: string[] = []
+    if (ticket.context?.slug) contextLines.push(`Listing slug: ${ticket.context.slug}`)
+    if (ticket.context?.reason) contextLines.push(`Payment reason: ${ticket.context.reason}`)
+    if (ticket.context?.tier) contextLines.push(`Sponsor tier: ${ticket.context.tier}`)
+
+    const text = [
+        `Ticket: ${ticket.ticketId}`,
+        `Topic: ${ticket.topic}`,
+        `From: ${ticket.name} <${ticket.email}>`,
+        `Subject: ${ticket.subject}`,
+        ...(contextLines.length ? ['', ...contextLines] : []),
+        '',
+        ticket.message,
+    ].join('\n')
+
+    const htmlContext = contextLines.length
+        ? `<p>${contextLines.map((line) => escapeHtml(line)).join('<br/>')}</p>`
+        : ''
+    const html = [
+        `<p><strong>Ticket:</strong> ${escapeHtml(ticket.ticketId)}</p>`,
+        `<p><strong>Topic:</strong> ${escapeHtml(ticket.topic)}<br/>`,
+        `<strong>From:</strong> ${escapeHtml(ticket.name)} &lt;${escapeHtml(ticket.email)}&gt;<br/>`,
+        `<strong>Subject:</strong> ${escapeHtml(ticket.subject)}</p>`,
+        htmlContext,
+        `<pre style="white-space:pre-wrap;font-family:sans-serif">${escapeHtml(ticket.message)}</pre>`,
+    ].join('')
+
+    void (async () => {
+        const result = await sendNewsletterEmail({
+            to: inbox,
+            subject: `[${ticket.ticketId}] [${ticket.topic}] ${ticket.subject}`,
+            html,
+            text,
+            tags: [
+                { name: 'category', value: 'support' },
+                { name: 'topic', value: ticket.topic },
+            ],
+        })
+        if (!result.ok) {
+            emailLogger.warn('Support ticket email not delivered', {
+                ticketId: ticket.ticketId,
+                reason: result.reason,
+            })
+        }
+    })()
+}

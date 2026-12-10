@@ -2,129 +2,387 @@
 import Layout from '../layouts/Layout.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 
-const title = 'Edit your listing | WhyKnot';
-const description = 'Correct your listing before it reaches review. Only the browser that submitted it holds the key.';
+const title = 'Edit listing | WhyKnot';
+const description = 'Update your queued listing using your browser key or portable edit key.';
 ---
 
 <Layout title={title} description={description} noindex constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Edit listing' }]} />
-        <div class="card">
-            <h1>Edit your listing</h1>
-            <p class="card-tagline" data-edit-intro>
-                The key to this listing lives in the browser that submitted it.
-            </p>
 
-            <p class="form-note" data-edit-status hidden></p>
+        <section class="card edit-card" aria-labelledby="edit-heading">
+            <div class="edit-card-head">
+                <h1 id="edit-heading">Edit your listing</h1>
+                <p class="card-tagline" data-edit-intro>
+                    Checking for a saved edit key in this browser.
+                </p>
+            </div>
 
+            <!-- Inline status / error banner (never hides the edit form on save errors) -->
+            <div class="edit-banner" data-edit-banner role="alert" hidden>
+                <p class="edit-banner-body" data-edit-banner-text></p>
+                <a class="edit-banner-link" data-edit-banner-link href="/contact?topic=edit-recovery" hidden>
+                    Contact support
+                </a>
+            </div>
+
+            <!-- Missing slug state -->
+            <div class="edit-missing-slug" data-missing-slug hidden>
+                <p class="card-tagline">
+                    No listing was named in the URL. Open the edit link from your submission confirmation or request key recovery with your listing slug.
+                </p>
+                <div class="cluster">
+                    <a class="btn btn-primary" href="/launches">Browse launches</a>
+                    <a class="btn btn-ghost" href="/contact?topic=edit-recovery">Request key recovery</a>
+                </div>
+            </div>
+
+            <!-- Keyless recovery panel (two-column layout matching approved mockup) -->
+            <div class="edit-recovery" data-recovery-panel hidden>
+                <div class="edit-recovery-grid">
+                    <div class="edit-recovery-col edit-recovery-col-left">
+                        <div>
+                            <h2>Unlock with your key</h2>
+                            <p class="card-tagline">
+                                Paste the portable key saved when you submitted this launch.
+                            </p>
+                        </div>
+                        <form class="edit-unlock-form" data-unlock-form novalidate>
+                            <div class="form-group">
+                                <label class="sr-only" for="edit-key-input">Edit key</label>
+                                <input
+                                    type="text"
+                                    id="edit-key-input"
+                                    name="edit_key"
+                                    class="form-input edit-key-input"
+                                    placeholder="Paste edit key"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    required
+                                />
+                            </div>
+                            <p class="edit-unlock-error" data-unlock-error role="alert" hidden></p>
+                            <div>
+                                <button type="submit" class="btn btn-primary" data-unlock-submit>
+                                    Unlock listing
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="edit-recovery-col edit-recovery-col-right">
+                        <div>
+                            <h2>Need a new key</h2>
+                            <p class="card-tagline">
+                                Lost your browser key or switched devices. Send a recovery request with your listing slug and our team will reply within 48 hours.
+                            </p>
+                        </div>
+                        <div class="cluster edit-recovery-actions">
+                            <a
+                                class="btn btn-ghost"
+                                href="/contact?topic=edit-recovery"
+                                data-recovery-link
+                            >
+                                Request key recovery
+                            </a>
+                            <a class="edit-claim-link" href="/maker/claim">
+                                Claim via domain verification
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="edit-recovery-foot">
+                    <p class="edit-foot-note">
+                        Unsaved changes stay visible if a save fails. Listings lock once they leave the review queue.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Main listing edit form -->
             <form data-edit-form hidden>
                 <div class="form-group">
-                    <label for="edit-name">Product name</label>
+                    <label for="edit-name" class="form-label">Product name</label>
                     <input type="text" class="form-input" id="edit-name" name="name" required maxlength="120" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-tagline">Tagline</label>
+                    <label for="edit-tagline" class="form-label">Tagline</label>
                     <input type="text" class="form-input" id="edit-tagline" name="tagline" required maxlength="60" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-topics">Topics (comma-separated, up to 5)</label>
+                    <label for="edit-topics" class="form-label">Topics (comma-separated, up to 5)</label>
                     <input type="text" class="form-input" id="edit-topics" name="topics" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-story">Maker story</label>
-                    <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
+                    <label for="edit-story" class="form-label">Maker story</label>
+                    <textarea class="form-textarea" id="edit-story" name="story" rows="6" maxlength="5000"></textarea>
                 </div>
                 <div class="cluster">
                     <button type="submit" class="btn btn-primary" data-edit-save>Save changes</button>
                 </div>
             </form>
-        </div>
+        </section>
     </div>
 </Layout>
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
-    import { readMakerSession } from '../lib/maker-session';
+    import {
+        extractEditKeyFromHash,
+        readMakerSession,
+        saveMakerSession,
+        stripKeyFromUrl,
+    } from '../lib/maker-session';
 
     const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
-    const status = document.querySelector('[data-edit-status]');
-    const intro = document.querySelector('[data-edit-intro]');
-    const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
+    const banner = document.querySelector('[data-edit-banner]') as HTMLElement | null;
+    const bannerText = document.querySelector('[data-edit-banner-text]') as HTMLElement | null;
+    const bannerLink = document.querySelector('[data-edit-banner-link]') as HTMLAnchorElement | null;
+    const intro = document.querySelector('[data-edit-intro]') as HTMLElement | null;
+    const saveBtn = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
+    const missingSlugPanel = document.querySelector('[data-missing-slug]') as HTMLElement | null;
+    const recoveryPanel = document.querySelector('[data-recovery-panel]') as HTMLElement | null;
+    const recoveryLink = document.querySelector('[data-recovery-link]') as HTMLAnchorElement | null;
+    const unlockForm = document.querySelector('[data-unlock-form]') as HTMLFormElement | null;
+    const unlockInput = document.getElementById('edit-key-input') as HTMLInputElement | null;
+    const unlockBtn = document.querySelector('[data-unlock-submit]') as HTMLButtonElement | null;
+    const unlockError = document.querySelector('[data-unlock-error]') as HTMLElement | null;
+
     const apiBase = getApiBaseUrl();
-
     const slug = new URLSearchParams(window.location.search).get('slug')?.trim() ?? '';
-    const token = slug ? readMakerSession(slug) : null;
+    const recoveryHref = slug
+        ? `/contact?topic=edit-recovery&slug=${encodeURIComponent(slug)}`
+        : '/contact?topic=edit-recovery';
 
-    function say(message: string, tone: 'error' | 'success' | 'note' = 'note') {
-        if (!status) return;
-        status.textContent = message;
-        status.setAttribute('data-tone', tone);
-        status.hidden = false;
+    if (recoveryLink) {
+        recoveryLink.setAttribute('href', recoveryHref);
     }
+
+    let activeToken: string | null = null;
+    let isLocked = false;
 
     function field(id: string): HTMLInputElement | HTMLTextAreaElement | null {
         return document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
     }
 
-    function fail(message: string) {
-        say(message, 'error');
-        if (form) form.hidden = true;
+    function hideBanner(): void {
+        if (banner) banner.hidden = true;
+        if (bannerLink) bannerLink.hidden = true;
     }
 
-    async function loadListing() {
-        if (!slug) {
-            fail('No listing was named. Open the edit link from your submission.');
-            return;
+    function showBanner(
+        message: string,
+        tone: 'error' | 'success' | 'warning' | 'note' = 'note',
+        link?: { href: string; label: string }
+    ): void {
+        if (!banner || !bannerText) return;
+        bannerText.textContent = message;
+        banner.setAttribute('data-tone', tone);
+        if (bannerLink) {
+            if (link) {
+                bannerLink.href = link.href;
+                bannerLink.textContent = link.label;
+                bannerLink.hidden = false;
+            } else {
+                bannerLink.hidden = true;
+            }
         }
-        if (!token) {
-            fail(
-                `This browser holds no key for "${slug}". Submit the listing again from this browser, or write to us and we will sort it.`
-            );
-            return;
+        banner.hidden = false;
+    }
+
+    function setFormReadOnly(readOnly: boolean): void {
+        for (const id of ['edit-name', 'edit-tagline', 'edit-topics', 'edit-story']) {
+            const el = field(id);
+            if (el) el.readOnly = readOnly;
         }
-        // Load the current listing so the maker edits real values, not guesses.
-        // The key travels with the read: the maker story is only returned to
-        // the maker who submitted it, so the form can never save over a story
-        // it never loaded.
+        if (saveBtn) {
+            saveBtn.disabled = readOnly;
+        }
+    }
+
+    function showRecoveryPanel(errorMessage?: string): void {
+        if (form) form.hidden = true;
+        if (missingSlugPanel) missingSlugPanel.hidden = true;
+        if (intro && slug) {
+            intro.textContent = '';
+            intro.append('No edit key was found in this browser for ');
+            const code = document.createElement('code');
+            code.className = 'edit-slug-code';
+            code.textContent = slug;
+            intro.append(code, '.');
+        }
+        if (recoveryPanel) recoveryPanel.hidden = false;
+        if (unlockError) {
+            if (errorMessage) {
+                unlockError.textContent = errorMessage;
+                unlockError.hidden = false;
+            } else {
+                unlockError.textContent = '';
+                unlockError.hidden = true;
+            }
+        }
+    }
+
+    function showLockedBanner(): void {
+        isLocked = true;
+        setFormReadOnly(true);
+        showBanner(
+            'This listing has left the review queue, so edits are closed. Your draft stays below in read-only mode so you can copy it.',
+            'warning',
+            { href: recoveryHref, label: 'Contact support' }
+        );
+    }
+
+    async function loadListingWithToken(
+        candidateToken: string,
+        source: 'stored' | 'hash' | 'pasted'
+    ): Promise<boolean> {
         try {
             const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`, {
-                headers: { Authorization: `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${candidateToken}` },
             });
             if (res.status === 404) {
-                fail('That listing does not exist.');
-                return;
+                if (source === 'pasted') {
+                    showRecoveryPanel('That listing does not exist. Check the slug in the URL.');
+                } else {
+                    if (recoveryPanel) recoveryPanel.hidden = true;
+                    if (form) form.hidden = true;
+                    showBanner('That listing does not exist.', 'error', {
+                        href: recoveryHref,
+                        label: 'Contact support',
+                    });
+                }
+                return false;
             }
             if (!res.ok) {
-                fail('The listing could not be loaded. Try again in a minute.');
-                return;
+                if (source === 'hash') {
+                    // Save hash key even if the backend is temporarily unreachable so it is not lost after stripping the fragment.
+                    saveMakerSession(slug, candidateToken);
+                }
+                if (source === 'pasted') {
+                    showRecoveryPanel('Could not verify your key right now. Try again in a minute.');
+                } else {
+                    showBanner('The listing could not be loaded right now. Refresh to try again.', 'error');
+                }
+                return false;
             }
-            const data = await res.json();
+
+            const data = (await res.json()) as Record<string, unknown>;
+            // The backend only includes `story` when the bearer token is a valid maker session for this slug.
+            if (!Object.prototype.hasOwnProperty.call(data, 'story')) {
+                showRecoveryPanel(
+                    source === 'pasted'
+                        ? 'That edit key is not valid for this listing. Check the key or request recovery.'
+                        : 'The edit key saved in this browser is no longer valid for this listing. Paste a valid key or request recovery.'
+                );
+                return false;
+            }
+
+            saveMakerSession(slug, candidateToken);
+            activeToken = candidateToken;
+
             const name = field('edit-name');
             const tagline = field('edit-tagline');
             const topics = field('edit-topics');
             const story = field('edit-story');
-            if (name) name.value = data.name ?? '';
-            if (tagline) tagline.value = data.tagline ?? '';
-            if (topics) topics.value = Array.isArray(data.topics) ? data.topics.join(', ') : '';
-            if (story) story.value = data.story ?? '';
-            if (intro) {
-                intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'}.`;
+            if (name) name.value = String(data.name ?? '');
+            if (tagline) tagline.value = String(data.tagline ?? '');
+            if (topics) {
+                topics.value = Array.isArray(data.topics) ? data.topics.map(String).join(', ') : '';
             }
+            if (story) story.value = String(data.story ?? '');
+
+            if (intro) {
+                intro.textContent = `Listing ${slug}. Launch day ${String(data.slotDate ?? 'to be set')}.`;
+            }
+            if (recoveryPanel) recoveryPanel.hidden = true;
+            if (missingSlugPanel) missingSlugPanel.hidden = true;
             if (form) form.hidden = false;
+
+            if (data.status && data.status !== 'queued') {
+                showLockedBanner();
+            } else {
+                isLocked = false;
+                setFormReadOnly(false);
+                hideBanner();
+            }
+            return true;
         } catch {
-            fail('The listing could not be loaded. Try again in a minute.');
+            if (source === 'hash') {
+                saveMakerSession(slug, candidateToken);
+            }
+            if (source === 'pasted') {
+                showRecoveryPanel('Could not reach the server to verify this key. Try again in a minute.');
+            } else {
+                showBanner('The listing could not be loaded. Try again in a minute.', 'error');
+            }
+            return false;
         }
     }
 
-    loadListing();
+    async function initEditPage(): Promise<void> {
+        if (!slug) {
+            if (intro) intro.textContent = 'No listing was selected.';
+            if (missingSlugPanel) missingSlugPanel.hidden = false;
+            return;
+        }
+
+        // Check URL fragment for a portable key (`#key=<token>`), then strip it immediately
+        // from the address bar so it never lingers in browser history or logs.
+        const hashToken = extractEditKeyFromHash(window.location.hash);
+        if (hashToken) {
+            const cleanUrl = stripKeyFromUrl(window.location.href);
+            window.history.replaceState(null, '', cleanUrl);
+            await loadListingWithToken(hashToken, 'hash');
+            return;
+        }
+
+        const storedToken = readMakerSession(slug);
+        if (!storedToken) {
+            showRecoveryPanel();
+            return;
+        }
+
+        await loadListingWithToken(storedToken, 'stored');
+    }
+
+    unlockForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const candidate = unlockInput?.value.trim() ?? '';
+        if (!candidate) {
+            if (unlockError) {
+                unlockError.textContent = 'Paste your edit key first.';
+                unlockError.hidden = false;
+            }
+            return;
+        }
+        if (unlockError) unlockError.hidden = true;
+        if (unlockBtn) {
+            unlockBtn.disabled = true;
+            unlockBtn.textContent = 'Unlocking…';
+        }
+        try {
+            const unlocked = await loadListingWithToken(candidate, 'pasted');
+            if (unlocked && unlockInput) {
+                unlockInput.value = '';
+            }
+        } finally {
+            if (unlockBtn) {
+                unlockBtn.disabled = false;
+                unlockBtn.textContent = 'Unlock listing';
+            }
+        }
+    });
 
     form?.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (isLocked) return;
+
         const name = field('edit-name');
         const tagline = field('edit-tagline');
         const topics = field('edit-topics');
         const story = field('edit-story');
-        if (!name || !tagline || !topics || !story || !token) return;
+        if (!name || !tagline || !topics || !story || !activeToken) return;
 
         const payload = {
             name: name.value.trim(),
@@ -134,55 +392,89 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 .map((t) => t.trim())
                 .filter(Boolean)
                 .slice(0, 5),
-            story: story.value.trim()
+            story: story.value.trim(),
         };
 
-        if (save) {
-            save.disabled = true;
-            save.textContent = 'Saving…';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving…';
         }
+        let nextButtonLabel = 'Save changes';
+
         try {
             const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
+                    Authorization: `Bearer ${activeToken}`,
                 },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
             });
-            const data = await res.json().catch(() => ({}));
+
             if (res.ok) {
-                say('Saved. The listing now reads as you wrote it.', 'success');
+                showBanner('Saved. The listing now reads as you wrote it.', 'success');
                 return;
             }
-            if (res.status === 401) {
-                fail('This browser no longer holds a valid key for the listing.');
-                return;
-            }
-            if (res.status === 403) {
-                fail('That key belongs to a different listing.');
-                return;
-            }
-            if (res.status === 404) {
-                fail('That listing does not exist.');
-                return;
-            }
+
             if (res.status === 409) {
-                fail('This listing has left the queue, so edits are closed.');
+                showLockedBanner();
                 return;
             }
+
             if (res.status === 429) {
-                fail('Too many attempts. Try again in a minute.');
+                nextButtonLabel = 'Retry save';
+                showBanner(
+                    'Too many save attempts. Wait a minute and retry. Your edits are still below.',
+                    'error'
+                );
                 return;
             }
-            fail('The change was not saved. Try again in a minute.');
+
+            if (res.status === 401 || res.status === 403) {
+                nextButtonLabel = 'Retry save';
+                showBanner(
+                    'This browser key was rejected for this listing. Copy your draft below and request key recovery.',
+                    'error',
+                    { href: recoveryHref, label: 'Request key recovery' }
+                );
+                return;
+            }
+
+            if (res.status === 404) {
+                showBanner('That listing does not exist. Your draft remains below so you can copy it.', 'error', {
+                    href: recoveryHref,
+                    label: 'Contact support',
+                });
+                return;
+            }
+
+            nextButtonLabel = 'Retry save';
+            showBanner(
+                'The change was not saved due to a server error. Your edits are still below.',
+                'error'
+            );
         } catch {
-            fail('The change was not saved. Try again in a minute.');
+            nextButtonLabel = 'Retry save';
+            showBanner(
+                'Could not reach the server. Your edits are still below. Retry when ready.',
+                'error'
+            );
         } finally {
-            if (save) {
-                save.disabled = false;
-                save.textContent = 'Save changes';
+            if (saveBtn) {
+                saveBtn.disabled = isLocked;
+                saveBtn.textContent = nextButtonLabel;
             }
         }
     });
+
+    window.addEventListener('hashchange', () => {
+        if (!slug) return;
+        const hashToken = extractEditKeyFromHash(window.location.hash);
+        if (!hashToken) return;
+        const cleanUrl = stripKeyFromUrl(window.location.href);
+        window.history.replaceState(null, '', cleanUrl);
+        void loadListingWithToken(hashToken, 'hash');
+    });
+
+    void initEditPage();
 </script>

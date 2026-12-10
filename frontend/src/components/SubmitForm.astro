@@ -129,8 +129,38 @@ import SlotPicker from './SlotPicker.astro';
 
     <!-- Success -->
     <div class="card" data-success-box hidden>
-        <h3>You're in the queue</h3>
+        <h3>You are in the queue</h3>
         <p class="card-tagline" data-success-text></p>
+        <div class="portable-key-panel" data-portable-key-panel hidden>
+            <p class="portable-key-title">Portable edit key</p>
+            <p class="form-note">
+                Saved in this browser. Copy the key or portable link if you plan to edit this listing
+                from another browser before review. The key stays in the URL fragment and is never sent
+                in query strings or server logs.
+            </p>
+            <div class="portable-key-row">
+                <label class="sr-only" for="submit-edit-key">Portable edit key</label>
+                <input
+                    type="text"
+                    id="submit-edit-key"
+                    class="form-input portable-key-input"
+                    data-portable-key-input
+                    readonly
+                />
+                <button type="button" class="btn btn-ghost" data-copy-edit-key>Copy edit key</button>
+            </div>
+            <div class="portable-key-row">
+                <label class="sr-only" for="submit-portable-link">Portable edit link</label>
+                <input
+                    type="text"
+                    id="submit-portable-link"
+                    class="form-input portable-key-input"
+                    data-portable-link-input
+                    readonly
+                />
+                <button type="button" class="btn btn-ghost" data-copy-portable-link>Copy portable link</button>
+            </div>
+        </div>
         <div class="cluster">
             <a class="btn btn-primary" data-success-link href="/launches">View your launch page</a>
             <a class="btn btn-ghost" data-edit-link href="/edit" hidden>Edit your listing</a>
@@ -140,7 +170,7 @@ import SlotPicker from './SlotPicker.astro';
 </form>
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
-    import { saveMakerSession } from '../lib/maker-session';
+    import { buildPortableEditUrl, saveMakerSession } from '../lib/maker-session';
 
     const form = document.getElementById('submit-form');
     const panels = Array.from(document.querySelectorAll('[data-step-panel]'));
@@ -342,13 +372,41 @@ import SlotPicker from './SlotPicker.astro';
             if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
             if (link) link.setAttribute('href', data.url);
             // The edit token is the maker's own key for this listing. Keep it in
-            // this browser so the maker can correct the listing before review.
+            // this browser so the maker can correct the listing before review,
+            // and expose a copyable key + fragment link for other browsers.
             if (data.editToken && data.slug) {
                 saveMakerSession(data.slug, data.editToken);
                 if (editLink) {
                     editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
                     editLink.removeAttribute('hidden');
                 }
+                const keyPanel = document.querySelector('[data-portable-key-panel]') as HTMLElement | null;
+                const keyInput = document.querySelector('[data-portable-key-input]') as HTMLInputElement | null;
+                const linkInput = document.querySelector('[data-portable-link-input]') as HTMLInputElement | null;
+                const copyKeyBtn = document.querySelector('[data-copy-edit-key]') as HTMLButtonElement | null;
+                const copyLinkBtn = document.querySelector('[data-copy-portable-link]') as HTMLButtonElement | null;
+                const portableUrl = buildPortableEditUrl(window.location.origin, data.slug, data.editToken);
+
+                if (keyInput) keyInput.value = data.editToken;
+                if (linkInput) linkInput.value = portableUrl;
+                if (keyPanel) keyPanel.hidden = false;
+
+                const bindCopy = (btn: HTMLButtonElement | null, value: string, idleLabel: string) => {
+                    if (!btn) return;
+                    btn.onclick = async () => {
+                        try {
+                            await navigator.clipboard.writeText(value);
+                            btn.textContent = 'Copied';
+                            window.setTimeout(() => {
+                                btn.textContent = idleLabel;
+                            }, 1600);
+                        } catch {
+                            btn.textContent = 'Select and copy above';
+                        }
+                    };
+                };
+                bindCopy(copyKeyBtn, data.editToken, 'Copy edit key');
+                bindCopy(copyLinkBtn, portableUrl, 'Copy portable link');
             }
             if (box) box.hidden = false;
         } catch (error) {

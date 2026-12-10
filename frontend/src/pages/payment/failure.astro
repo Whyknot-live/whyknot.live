@@ -6,16 +6,44 @@ import SectionHeader from '../../components/SectionHeader.astro';
 const reason = Astro.url.searchParams.get('reason') ?? 'cancelled';
 const copy =
     reason === 'verify'
-        ? 'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.'
+        ? 'We could not verify the Razorpay payment signature. No entitlement was granted. Contact support with your Razorpay payment ID and we will confirm charge status.'
         : 'Checkout was closed before completion. No charge was made.';
+const contactHref = `/contact?topic=payment&reason=${encodeURIComponent(reason)}`;
 ---
-<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete.">
+<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete." constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
         <SectionHeader eyebrow="Payment not completed" title="No charge made." description={copy} />
-        <div class="card-foot">
-            <a class="btn" href="/pricing">Back to pricing</a>
-            <a class="btn" href="/contact" style="margin-left: var(--space-3)">Contact support</a>
+
+        <div class="card payment-policy-card">
+            <h2>Refund and charge policy</h2>
+            <p data-payment-copy>{copy}</p>
+            <p class="card-tagline">
+                Payments run through Razorpay in INR. If a paid launch is rejected during screening, it is
+                auto-refunded to the original payment method with no fine print.
+            </p>
+            <div class="cluster">
+                <a class="btn btn-primary" href={contactHref} data-payment-contact>Contact support</a>
+                <a class="btn btn-ghost" href="/pricing">Back to pricing</a>
+            </div>
         </div>
     </div>
 </Layout>
+
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const reason = (params.get('reason') ?? 'cancelled').trim() || 'cancelled';
+    const contactLink = document.querySelector('[data-payment-contact]');
+    const copyEl = document.querySelector('[data-payment-copy]');
+    const headerDesc = document.querySelector('.section-header .section-description, .section-header p:last-of-type');
+
+    if (contactLink) {
+        contactLink.setAttribute('href', `/contact?topic=payment&reason=${encodeURIComponent(reason)}`);
+    }
+    if (reason === 'verify') {
+        const verifyCopy =
+            'We could not verify the Razorpay payment signature. No entitlement was granted. Contact support with your Razorpay payment ID and we will confirm charge status.';
+        if (copyEl) copyEl.textContent = verifyCopy;
+        if (headerDesc) headerDesc.textContent = verifyCopy;
+    }
+</script>

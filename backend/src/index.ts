@@ -13,6 +13,7 @@ import sponsorRouter from './routes/sponsor'
 import claimRouter from './routes/claim'
 import newsletterRouter from './routes/newsletter'
 import screenerRouter from './routes/screener'
+import supportRouter from './routes/support'
 import { validateEnv } from './utils/env'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
 import { connectRedis, disconnectRedis, checkRedisHealth } from './utils/redis'
@@ -82,6 +83,7 @@ app.route('/api', sponsorRouter)
 app.route('/api', claimRouter)
 app.route('/api', newsletterRouter)
 app.route('/api', screenerRouter)
+app.route('/api', supportRouter)
 
 // robots.txt - block all search engine indexing of API
 app.get('/robots.txt', (c) => {
