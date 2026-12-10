@@ -127,6 +127,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     });
 
+    const POLL_INTERVAL_MS = 30000;
     let currentPage = 1;
     const limit = 50;
     let totalPages = 1;
@@ -134,6 +135,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let currentInterest = '';
     let cachedInterests: Array<{ name: string; count: number }> = [];
     let searchTimeout: number | undefined;
+    let pollTimeout: number | undefined;
+    let statsInFlight = false;
+    let waitlistInFlight = false;
+    let pollCycleInFlight = false;
+    let activeStatsPromise: Promise<void> | null = null;
+    let activeWaitlistPromise: Promise<void> | null = null;
+    let queuedWaitlistPage: number | null = null;
+    let isDisposed = false;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
@@ -249,123 +258,160 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     }
 
-    async function loadStats() {
-      try {
-        const response = await window.adminAPI.fetch('/admin/stats');
-        const data = await response.json();
-
-        if (data.ok && data.stats) {
-          document.getElementById('statTotal')!.textContent = data.stats.total.toLocaleString();
-          document.getElementById('statLast24h')!.textContent = data.stats.last24h.toLocaleString();
-          document.getElementById('statLast7days')!.textContent = data.stats.last7days.toLocaleString();
-          cachedInterests = Array.isArray(data.stats.interests) ? data.stats.interests : [];
-          updateInterestFilterOptions(cachedInterests);
-          renderInterestList(cachedInterests);
-          statsContainer.style.display = 'grid';
-          controlPanel.style.display = 'grid';
-        }
-      } catch (error) {
-        console.error('Failed to load stats:', error);
+    async function loadStats(): Promise<void> {
+      if (statsInFlight) {
+        return;
       }
+
+      statsInFlight = true;
+      const task = (async () => {
+        try {
+          const response = await window.adminAPI.fetch('/admin/stats');
+          const data = await response.json();
+
+          if (data.ok && data.stats) {
+            document.getElementById('statTotal')!.textContent = data.stats.total.toLocaleString();
+            document.getElementById('statLast24h')!.textContent = data.stats.last24h.toLocaleString();
+            document.getElementById('statLast7days')!.textContent = data.stats.last7days.toLocaleString();
+            cachedInterests = Array.isArray(data.stats.interests) ? data.stats.interests : [];
+            updateInterestFilterOptions(cachedInterests);
+            renderInterestList(cachedInterests);
+            statsContainer.style.display = 'grid';
+            controlPanel.style.display = 'grid';
+          }
+        } catch (error) {
+          console.error('Failed to load stats:', error);
+        } finally {
+          statsInFlight = false;
+          activeStatsPromise = null;
+        }
+      })();
+
+      activeStatsPromise = task;
+      await task;
     }
 
-    async function loadWaitlist(page = 1) {
-      try {
-        loadingState.style.display = 'flex';
-        tableContainer.style.display = 'none';
-        emptyState.style.display = 'none';
-
-        const params = new URLSearchParams({
-          page: String(page),
-          limit: String(limit),
-          sort: 'createdAt',
-          order: 'desc',
-        });
-
-        if (currentSearch) {
-          params.set('search', currentSearch);
+    async function loadWaitlist(
+      page = 1,
+      options: { queueIfInFlight?: boolean } = {},
+    ): Promise<void> {
+      if (waitlistInFlight) {
+        if (options.queueIfInFlight) {
+          queuedWaitlistPage = page;
         }
-
-        if (currentInterest) {
-          params.set('interest', currentInterest);
-        }
-
-        const response = await window.adminAPI.fetch(`/admin/waitlist?${params.toString()}`);
-        const data = await response.json();
-
-        if (!data.ok) {
-          throw new Error('Failed to load waitlist');
-        }
-
-        currentPage = data.pagination.page;
-        totalPages = data.pagination.pages;
-
-        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
-        prevBtn.disabled = currentPage <= 1;
-        nextBtn.disabled = currentPage >= totalPages;
-
-        tableBody.innerHTML = '';
-        controlPanel.style.display = 'grid';
-
-        if (!Array.isArray(data.data) || data.data.length === 0) {
-          loadingState.style.display = 'none';
-          tableContainer.style.display = 'none';
-          emptyState.style.display = 'block';
-          updateResultCount(0, 0);
-          return;
-        }
-
-        data.data.forEach((user: any, index: number) => {
-          const row = document.createElement('tr');
-          const position = (currentPage - 1) * limit + index + 1;
-          
-          // Position cell
-          const posCell = document.createElement('td');
-          posCell.textContent = position.toString();
-          
-          // Email cell
-          const emailCell = document.createElement('td');
-          const emailStrong = document.createElement('strong');
-          emailStrong.textContent = user.email;
-          emailCell.appendChild(emailStrong);
-          
-          // Interests cell
-          const interestsCell = document.createElement('td');
-          if (Array.isArray(user.interests) && user.interests.length > 0) {
-            user.interests.forEach((interest: string) => {
-              const badge = document.createElement('span');
-              badge.className = 'interest-badge';
-              badge.textContent = interest;
-              interestsCell.appendChild(badge);
-            });
-          } else {
-            const noneSpan = document.createElement('span');
-            noneSpan.style.opacity = '0.5';
-            noneSpan.textContent = 'None';
-            interestsCell.appendChild(noneSpan);
-          }
-          
-          // Date cell
-          const dateCell = document.createElement('td');
-          dateCell.textContent = formatDate(user.createdAt);
-          
-          row.appendChild(posCell);
-          row.appendChild(emailCell);
-          row.appendChild(interestsCell);
-          row.appendChild(dateCell);
-
-          tableBody.appendChild(row);
-        });
-
-        updateResultCount(data.pagination.total ?? 0, data.data.length);
-
-        loadingState.style.display = 'none';
-        tableContainer.style.display = 'block';
-      } catch (error) {
-        console.error('Failed to load waitlist:', error);
-        loadingState.textContent = 'Failed to load waitlist. Please try again.';
-        loadingState.style.color = 'var(--color-danger)';
+        return;
       }
+
+      waitlistInFlight = true;
+      const task = (async () => {
+        try {
+          loadingState.style.display = 'flex';
+          tableContainer.style.display = 'none';
+          emptyState.style.display = 'none';
+
+          const params = new URLSearchParams({
+            page: String(page),
+            limit: String(limit),
+            sort: 'createdAt',
+            order: 'desc',
+          });
+
+          if (currentSearch) {
+            params.set('search', currentSearch);
+          }
+
+          if (currentInterest) {
+            params.set('interest', currentInterest);
+          }
+
+          const response = await window.adminAPI.fetch(`/admin/waitlist?${params.toString()}`);
+          const data = await response.json();
+
+          if (!data.ok) {
+            throw new Error('Failed to load waitlist');
+          }
+
+          currentPage = data.pagination.page;
+          totalPages = data.pagination.pages;
+
+          pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+          prevBtn.disabled = currentPage <= 1;
+          nextBtn.disabled = currentPage >= totalPages;
+
+          tableBody.innerHTML = '';
+          controlPanel.style.display = 'grid';
+
+          if (!Array.isArray(data.data) || data.data.length === 0) {
+            loadingState.style.display = 'none';
+            tableContainer.style.display = 'none';
+            emptyState.style.display = 'block';
+            updateResultCount(0, 0);
+            return;
+          }
+
+          data.data.forEach((user: any, index: number) => {
+            const row = document.createElement('tr');
+            const position = (currentPage - 1) * limit + index + 1;
+            
+            // Position cell
+            const posCell = document.createElement('td');
+            posCell.textContent = position.toString();
+            
+            // Email cell
+            const emailCell = document.createElement('td');
+            const emailStrong = document.createElement('strong');
+            emailStrong.textContent = user.email;
+            emailCell.appendChild(emailStrong);
+            
+            // Interests cell
+            const interestsCell = document.createElement('td');
+            if (Array.isArray(user.interests) && user.interests.length > 0) {
+              user.interests.forEach((interest: string) => {
+                const badge = document.createElement('span');
+                badge.className = 'interest-badge';
+                badge.textContent = interest;
+                interestsCell.appendChild(badge);
+              });
+            } else {
+              const noneSpan = document.createElement('span');
+              noneSpan.style.opacity = '0.5';
+              noneSpan.textContent = 'None';
+              interestsCell.appendChild(noneSpan);
+            }
+            
+            // Date cell
+            const dateCell = document.createElement('td');
+            dateCell.textContent = formatDate(user.createdAt);
+            
+            row.appendChild(posCell);
+            row.appendChild(emailCell);
+            row.appendChild(interestsCell);
+            row.appendChild(dateCell);
+
+            tableBody.appendChild(row);
+          });
+
+          updateResultCount(data.pagination.total ?? 0, data.data.length);
+
+          loadingState.style.display = 'none';
+          tableContainer.style.display = 'block';
+        } catch (error) {
+          console.error('Failed to load waitlist:', error);
+          loadingState.textContent = 'Failed to load waitlist. Please try again.';
+          loadingState.style.color = 'var(--color-danger)';
+        } finally {
+          waitlistInFlight = false;
+          activeWaitlistPromise = null;
+          if (!isDisposed && queuedWaitlistPage !== null) {
+            const nextPage = queuedWaitlistPage;
+            queuedWaitlistPage = null;
+            void loadWaitlist(nextPage, { queueIfInFlight: true });
+          }
+        }
+      })();
+
+      activeWaitlistPromise = task;
+      await task;
     }
 
     async function downloadCsv() {
@@ -413,42 +459,112 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     prevBtn.addEventListener('click', () => {
       if (currentPage > 1) {
-        loadWaitlist(currentPage - 1);
+        void loadWaitlist(currentPage - 1, { queueIfInFlight: true });
       }
     });
 
     nextBtn.addEventListener('click', () => {
       if (currentPage < totalPages) {
-        loadWaitlist(currentPage + 1);
+        void loadWaitlist(currentPage + 1, { queueIfInFlight: true });
       }
     });
 
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
-      if (searchTimeout) {
+      if (searchTimeout !== undefined) {
         window.clearTimeout(searchTimeout);
       }
       searchTimeout = window.setTimeout(() => {
-        loadWaitlist(1);
+        searchTimeout = undefined;
+        void loadWaitlist(1, { queueIfInFlight: true });
       }, 300);
     });
 
     interestFilter.addEventListener('change', () => {
       currentInterest = interestFilter.value;
-      loadWaitlist(1);
+      void loadWaitlist(1, { queueIfInFlight: true });
     });
 
     exportBtn.addEventListener('click', () => {
       void downloadCsv();
     });
 
-    Promise.all([loadStats(), loadWaitlist()]).catch((error) => {
-      console.error('Initialization error:', error);
-    });
+    function clearPollTimer() {
+      if (pollTimeout !== undefined) {
+        window.clearTimeout(pollTimeout);
+        pollTimeout = undefined;
+      }
+    }
 
-    setInterval(() => {
-      void loadStats();
-      void loadWaitlist(currentPage);
-    }, 30000);
+    function scheduleNextPoll() {
+      if (isDisposed || document.visibilityState !== 'visible') {
+        return;
+      }
+      clearPollTimer();
+      pollTimeout = window.setTimeout(() => {
+        pollTimeout = undefined;
+        void runPollCycle();
+      }, POLL_INTERVAL_MS);
+    }
+
+    async function runPollCycle(): Promise<void> {
+      if (isDisposed || document.visibilityState !== 'visible' || pollCycleInFlight) {
+        return;
+      }
+
+      pollCycleInFlight = true;
+      clearPollTimer();
+
+      try {
+        const statsTask = statsInFlight
+          ? (activeStatsPromise ?? Promise.resolve())
+          : loadStats();
+        const waitlistTask = waitlistInFlight
+          ? (activeWaitlistPromise ?? Promise.resolve())
+          : loadWaitlist(currentPage);
+
+        await Promise.allSettled([statsTask, waitlistTask]);
+      } catch (error) {
+        console.error('Initialization error:', error);
+      } finally {
+        pollCycleInFlight = false;
+        scheduleNextPoll();
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (isDisposed) {
+        return;
+      }
+      if (document.visibilityState !== 'visible') {
+        clearPollTimer();
+        return;
+      }
+      clearPollTimer();
+      void runPollCycle();
+    }
+
+    function cleanupPolling() {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      clearPollTimer();
+      if (searchTimeout !== undefined) {
+        window.clearTimeout(searchTimeout);
+        searchTimeout = undefined;
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', cleanupPolling);
+      document.removeEventListener('astro:before-swap', cleanupPolling);
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', cleanupPolling);
+    document.addEventListener('astro:before-swap', cleanupPolling);
+
+    if (document.visibilityState === 'visible') {
+      void runPollCycle();
+    }
   </script>
 </AdminLayout>
