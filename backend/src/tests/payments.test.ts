@@ -1,7 +1,16 @@
 import { before, describe, it } from 'node:test'
 import assert from 'node:assert'
 import crypto from 'node:crypto'
-import paymentsRouter, { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
+import { Hono } from 'hono'
+import { sign } from 'hono/jwt'
+import { verifyAdminToken } from '../routes/admin'
+import paymentsRouter, {
+    createPaymentStatusHandler,
+    processWebhook,
+    verifyOrderSignature,
+    verifyWebhookSignature,
+    type WebhookEffects
+} from '../routes/payments'
 
 describe('Razorpay signatures', () => {
     it('verifies a valid order signature', () => {
@@ -1460,5 +1469,187 @@ describe('the one-time claim price is Jay\'s Rs 2,999', () => {
         assert.strictEqual(PLANS.verified.label, 'Claim your site')
         assert.strictEqual(PLANS.verified.currency, 'INR')
         assert.strictEqual(PLANS.verified.kind, 'one_time')
+    })
+})
+
+// ---------- GET /api/payments/status requires admin authentication ----------
+
+const TEST_JWT_SECRET = 'test-admin-jwt-secret-at-least-32-chars-long'
+const TEST_BCRYPT_HASH = '$2b$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234'
+
+async function withAdminEnv<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = {
+        MONGODB_URI: process.env.MONGODB_URI,
+        MONGODB_DB: process.env.MONGODB_DB,
+        ADMIN_PASSWORD_HASH: process.env.ADMIN_PASSWORD_HASH,
+        ADMIN_JWT_SECRET: process.env.ADMIN_JWT_SECRET
+    }
+    process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test'
+    process.env.MONGODB_DB = 'whyknot_test'
+    process.env.ADMIN_PASSWORD_HASH = TEST_BCRYPT_HASH
+    process.env.ADMIN_JWT_SECRET = TEST_JWT_SECRET
+    try {
+        return await fn()
+    } finally {
+        for (const [key, val] of Object.entries(prev)) {
+            if (val === undefined) {
+                delete process.env[key]
+            } else {
+                process.env[key] = val
+            }
+        }
+    }
+}
+
+describe('GET /api/payments/status admin authentication', () => {
+    it('returns 401 without an adminToken cookie before env or DB access', async () => {
+        const app = new Hono()
+        app.route('/api', paymentsRouter)
+        const res = await app.request('/api/payments/status?email=customer%40example.com')
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
+    })
+
+    it('returns 401 before email validation when adminToken cookie is missing', async () => {
+        const app = new Hono()
+        app.route('/api', paymentsRouter)
+        const res = await app.request('/api/payments/status?email=not-an-email')
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
+    })
+
+    it('returns 401 for a malformed adminToken cookie before env or DB access', async () => {
+        const app = new Hono()
+        app.route('/api', paymentsRouter)
+        const res = await app.request('/api/payments/status?email=customer%40example.com', {
+            headers: { Cookie: 'adminToken=not-a-valid-jwt' }
+        })
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(await res.json(), { error: 'invalid_token' })
+    })
+
+    it('returns 401 for an adminToken signed with the wrong secret', async () => {
+        await withAdminEnv(async () => {
+            const badToken = await sign(
+                { sub: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 },
+                'wrong-secret-key-that-is-also-32-chars-long',
+                'HS256'
+            )
+            const app = new Hono()
+            app.route('/api', paymentsRouter)
+            const res = await app.request('/api/payments/status?email=customer%40example.com', {
+                headers: { Cookie: `adminToken=${badToken}` }
+            })
+            assert.strictEqual(res.status, 401)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_token' })
+        })
+    })
+
+    it('returns 401 for an expired adminToken', async () => {
+        await withAdminEnv(async () => {
+            const expiredToken = await sign(
+                { sub: 'admin', exp: Math.floor(Date.now() / 1000) - 60 },
+                TEST_JWT_SECRET,
+                'HS256'
+            )
+            const app = new Hono()
+            app.route('/api', paymentsRouter)
+            const res = await app.request('/api/payments/status?email=customer%40example.com', {
+                headers: { Cookie: `adminToken=${expiredToken}` }
+            })
+            assert.strictEqual(res.status, 401)
+            assert.deepStrictEqual(await res.json(), { error: 'token_expired' })
+        })
+    })
+
+    it('returns 401 for a valid JWT with a non-admin subject', async () => {
+        await withAdminEnv(async () => {
+            const nonAdminToken = await sign(
+                { sub: 'customer', exp: Math.floor(Date.now() / 1000) + 3600 },
+                TEST_JWT_SECRET,
+                'HS256'
+            )
+            const app = new Hono()
+            app.route('/api', paymentsRouter)
+            const res = await app.request('/api/payments/status?email=customer%40example.com', {
+                headers: { Cookie: `adminToken=${nonAdminToken}` }
+            })
+            assert.strictEqual(res.status, 401)
+            assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
+        })
+    })
+
+    it('allows a valid adminToken through to email validation on paymentsRouter', async () => {
+        await withAdminEnv(async () => {
+            const validToken = await sign(
+                { sub: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 },
+                TEST_JWT_SECRET,
+                'HS256'
+            )
+            const app = new Hono()
+            app.route('/api', paymentsRouter)
+            const res = await app.request('/api/payments/status?email=not-an-email', {
+                headers: { Cookie: `adminToken=${validToken}` }
+            })
+            assert.strictEqual(res.status, 400)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_email' })
+        })
+    })
+
+    it('returns entitlement data for a valid adminToken and never touches DB when unauthenticated', async () => {
+        await withAdminEnv(async () => {
+            let dbConnects = 0
+            const lookups: string[] = []
+            const updatedAt = '2026-10-08T12:00:00.000Z'
+
+            const app = new Hono()
+            app.get(
+                '/api/payments/status',
+                verifyAdminToken,
+                createPaymentStatusHandler({
+                    connectDb: async () => {
+                        dbConnects += 1
+                    },
+                    getEntitlement: async (email) => {
+                        lookups.push(email)
+                        if (email === 'customer@example.com') {
+                            return { tier: 'pro', status: 'active', updatedAt }
+                        }
+                        return null
+                    }
+                })
+            )
+
+            // Unauthenticated request must fail closed without touching DB.
+            const unauthRes = await app.request('/api/payments/status?email=customer%40example.com')
+            assert.strictEqual(unauthRes.status, 401)
+            assert.strictEqual(dbConnects, 0)
+            assert.strictEqual(lookups.length, 0)
+
+            // Authenticated admin request returns entitlement details.
+            const validToken = await sign(
+                { sub: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 },
+                TEST_JWT_SECRET,
+                'HS256'
+            )
+            const okRes = await app.request('/api/payments/status?email=customer%40example.com', {
+                headers: { Cookie: `adminToken=${validToken}` }
+            })
+            assert.strictEqual(okRes.status, 200)
+            assert.deepStrictEqual(await okRes.json(), {
+                tier: 'pro',
+                status: 'active',
+                updatedAt
+            })
+            assert.strictEqual(dbConnects, 1)
+            assert.deepStrictEqual(lookups, ['customer@example.com'])
+
+            // Authenticated admin request for unknown email returns none.
+            const noneRes = await app.request('/api/payments/status?email=nobody%40example.com', {
+                headers: { Cookie: `adminToken=${validToken}` }
+            })
+            assert.strictEqual(noneRes.status, 200)
+            assert.deepStrictEqual(await noneRes.json(), { tier: null, status: 'none' })
+        })
     })
 })

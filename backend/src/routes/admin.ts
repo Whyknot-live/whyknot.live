@@ -129,8 +129,13 @@ router.post('/admin/login',
   }
 )
 
+const JWT_FORMAT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+
 // Middleware to verify admin token. Exported so the mail reads reuse this one check
 // instead of growing a second, weaker copy of it.
+// Deliberately untyped: a typed (Context, Next) signature erases the route's path-param
+// generics, so c.req.param() widens to string | undefined in every route behind this
+// middleware (mail.ts failed typecheck on exactly that). Runtime behaviour unchanged.
 export async function verifyAdminToken(c: any, next: any) {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
@@ -138,6 +143,11 @@ export async function verifyAdminToken(c: any, next: any) {
   if (!token) {
     authLogger.debug('Admin token missing')
     return c.json({ error: 'unauthorized' }, 401)
+  }
+
+  if (!JWT_FORMAT_RE.test(token)) {
+    authLogger.warn('Malformed admin token')
+    return c.json({ error: 'invalid_token' }, 401)
   }
 
   const env = validateEnv()
@@ -159,12 +169,14 @@ export async function verifyAdminToken(c: any, next: any) {
     authLogger.debug('Admin token verified successfully')
     // Token is valid, proceed
     await next()
-  } catch (err: any) {
-    if (err.name === 'JwtTokenExpired') {
+  } catch (err: unknown) {
+    const errorName = err instanceof Error ? err.name : ''
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+    if (errorName === 'JwtTokenExpired') {
       authLogger.debug('Admin token JWT expired')
       return c.json({ error: 'token_expired' }, 401)
     }
-    authLogger.warn('Invalid admin token', { error: err.message })
+    authLogger.warn('Invalid admin token', { error: errorMessage })
     return c.json({ error: 'invalid_token' }, 401)
   }
 }

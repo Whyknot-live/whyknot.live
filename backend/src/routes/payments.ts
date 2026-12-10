@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
@@ -13,6 +13,7 @@ import {
     recordPaymentEvent,
     revokeEntitlement
 } from '../utils/entitlements'
+import { verifyAdminToken } from './admin'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
 import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
@@ -416,18 +417,32 @@ router.post('/payments/verify', rateLimitMiddleware({ maxRequests: 10, windowSec
     }
 })
 
-router.get('/payments/status', async (c) => {
-    const email = c.req.query('email') ?? ''
-    const parsed = emailSchema.safeParse(email)
-    if (!parsed.success) {
-        return c.json({ error: 'invalid_email' }, 400)
+export type PaymentStatusDeps = {
+    connectDb: () => Promise<unknown>
+    getEntitlement: (email: string) => Promise<{ tier?: unknown; status?: unknown; updatedAt?: unknown } | null>
+}
+
+export function createPaymentStatusHandler(deps?: Partial<PaymentStatusDeps>) {
+    return async (c: Context) => {
+        const email = c.req.query('email') ?? ''
+        const parsed = emailSchema.safeParse(email)
+        if (!parsed.success) {
+            return c.json({ error: 'invalid_email' }, 400)
+        }
+        if (deps?.connectDb) {
+            await deps.connectDb()
+        } else {
+            const env = validateEnv()
+            await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        }
+        const lookup = deps?.getEntitlement ?? getEntitlement
+        const ent = await lookup(parsed.data)
+        if (!ent) return c.json({ tier: null, status: 'none' })
+        return c.json({ tier: ent.tier, status: ent.status, updatedAt: ent.updatedAt })
     }
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const ent = await getEntitlement(parsed.data)
-    if (!ent) return c.json({ tier: null, status: 'none' })
-    return c.json({ tier: ent.tier, status: ent.status, updatedAt: ent.updatedAt })
-})
+}
+
+router.get('/payments/status', verifyAdminToken, createPaymentStatusHandler())
 
 // Webhook — per Razorpay docs (Validate and Test Webhooks + Best Practices):
 // - Read the RAW body for HMAC (never JSON.parse then re-stringify).
