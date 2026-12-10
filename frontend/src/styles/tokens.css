@@ -223,6 +223,7 @@
 
     /* Layout */
     --page-max-width: 72rem;
+    --nav-scroll-offset: 6rem;
 
     /* Canonical 8pt Spacing Grid Tokens */
     --space-0-5: 0.125rem; /* 2px */
@@ -254,6 +255,12 @@
     
     /* Default gradient title (identical in light and dark mode) */
     --gradient-title: var(--gradient-title-vibrant);
+}
+
+@media (max-width: 768px) {
+    :root {
+        --nav-scroll-offset: 5rem;
+    }
 }
 
 /* Light-theme specific surface/card tweaks to ensure cards stand out on pale backgrounds */
@@ -389,6 +396,13 @@ html {
     background: var(--color-bg);
     color: var(--color-text);
     -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
 }
 
 body {

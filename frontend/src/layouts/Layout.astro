@@ -97,7 +97,7 @@ const currentYear = new Date().getFullYear();
  <Navigation transparent={transparentNav} />
  
  <!-- Main Content -->
- <main id="main-content" class="site-main" role="main">
+ <main id="main-content" class="site-main" role="main" tabindex="-1">
  {constrainContent ? (
  <div class="content-container">
  <slot />
@@ -248,23 +248,6 @@ const currentYear = new Date().getFullYear();
  if (!currentSavedTheme || (currentSavedTheme !== 'light' && currentSavedTheme !== 'dark')) {
  applyTheme(e.matches ? 'dark' : 'light');
  }
- });
- }
-
- // Smooth scroll for anchor links
- function initSmoothScroll() {
- document.querySelectorAll('a[href^="#"]').forEach(anchor => {
- anchor.addEventListener('click', function (e) {
- const href = (e.currentTarget && e.currentTarget.getAttribute && e.currentTarget.getAttribute('href')) || '';
- const target = document.querySelector(href);
- if (target) {
- e.preventDefault();
- target.scrollIntoView({
- behavior: 'smooth',
- block: 'start'
- });
- }
- });
  });
  }
 
@@ -701,7 +684,6 @@ const currentYear = new Date().getFullYear();
   // Initialize all systems
   function init() {
   initThemeSystem();
-  initSmoothScroll();
   initExternalLinks();
   initPerformanceMonitoring();
   initCookieConsent();
@@ -720,7 +702,6 @@ const currentYear = new Date().getFullYear();
   // Re-initialize theme system on Astro page transitions
   document.addEventListener('astro:page-load', () => {
   initThemeSystem();
-  initSmoothScroll();
   initExternalLinks();
   initCookieConsent();
   		initMotion();
