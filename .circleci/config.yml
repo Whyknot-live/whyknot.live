@@ -54,7 +54,7 @@ jobs:
       - attach_workspace:
           at: .
       - run:
-          name: Lint backend code (oxlint)
+          name: Lint backend code (oxlint --type-aware)
           command: |
             cd backend
             bun run lint
@@ -126,7 +126,7 @@ jobs:
       - attach_workspace:
           at: .
       - run:
-          name: Lint frontend code (oxlint)
+          name: Lint frontend code (oxlint --type-aware)
           command: |
             cd frontend
             bun run lint

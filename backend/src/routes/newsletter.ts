@@ -30,7 +30,7 @@ export type NewsletterSubscribeInput = z.infer<typeof subscribeSchema>
 export interface NewsletterSubscriberDoc {
     email: string
     status: 'pending' | 'confirmed' | 'unsubscribed'
-    source: NewsletterSource | string
+    source: NewsletterSource | (string & {})
     query?: string
     confirmToken?: string
     unsubscribeToken: string

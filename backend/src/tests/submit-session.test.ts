@@ -17,20 +17,20 @@ import {
 const SECRET = 'maker_session_test_secret_at_least_32_chars'
 const OTHER_SECRET = 'a_different_maker_session_secret_32'
 
-describe('maker session tokens', () => {
-    it('round-trips a session', async () => {
+void describe('maker session tokens', () => {
+    void it('round-trips a session', async () => {
         const token = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
         const session = await verifyMakerSession(token, SECRET)
         assert.deepStrictEqual(session, { slug: 'acme', makerHandle: 'jay' })
     })
 
-    it('rejects a tampered token', async () => {
+    void it('rejects a tampered token', async () => {
         const token = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
         const tampered = token.slice(0, -3) + 'abc'
         assert.strictEqual(await verifyMakerSession(tampered, SECRET), null)
     })
 
-    it('rejects an expired token', async () => {
+    void it('rejects an expired token', async () => {
         const token = await sign(
             {
                 aud: MAKER_SESSION_AUDIENCE,
@@ -43,7 +43,7 @@ describe('maker session tokens', () => {
         assert.strictEqual(await verifyMakerSession(token, SECRET), null)
     })
 
-    it('rejects a token signed with another secret', async () => {
+    void it('rejects a token signed with another secret', async () => {
         const token = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, OTHER_SECRET)
         assert.strictEqual(await verifyMakerSession(token, SECRET), null)
     })
@@ -51,7 +51,7 @@ describe('maker session tokens', () => {
     // Negative control: the admin key can sign maker sessions when no dedicated
     // key is set, so audience separation is the only thing keeping an admin
     // cookie out of the maker routes.
-    it('rejects an admin token (audience separation)', async () => {
+    void it('rejects an admin token (audience separation)', async () => {
         const adminToken = await sign(
             { sub: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 },
             SECRET
@@ -59,7 +59,7 @@ describe('maker session tokens', () => {
         assert.strictEqual(await verifyMakerSession(adminToken, SECRET), null)
     })
 
-    it('rejects a token with the wrong audience', async () => {
+    void it('rejects a token with the wrong audience', async () => {
         const token = await sign(
             {
                 aud: 'someone-else',
@@ -72,7 +72,7 @@ describe('maker session tokens', () => {
         assert.strictEqual(await verifyMakerSession(token, SECRET), null)
     })
 
-    it('carries the declared expiry', async () => {
+    void it('carries the declared expiry', async () => {
         const token = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
         const decoded = decode(token)
         const exp = decoded.payload.exp
@@ -81,16 +81,16 @@ describe('maker session tokens', () => {
     })
 })
 
-describe('bearer token extraction', () => {
-    it('reads a bearer token', () => {
+void describe('bearer token extraction', () => {
+    void it('reads a bearer token', () => {
         assert.strictEqual(extractBearerToken('Bearer abc.def.ghi'), 'abc.def.ghi')
     })
 
-    it('is case insensitive on the scheme', () => {
+    void it('is case insensitive on the scheme', () => {
         assert.strictEqual(extractBearerToken('bearer abc'), 'abc')
     })
 
-    it('returns null for a missing or non-bearer header', () => {
+    void it('returns null for a missing or non-bearer header', () => {
         assert.strictEqual(extractBearerToken(undefined), null)
         assert.strictEqual(extractBearerToken(''), null)
         assert.strictEqual(extractBearerToken('Basic abc'), null)
@@ -98,22 +98,22 @@ describe('bearer token extraction', () => {
     })
 })
 
-describe('owner-scoped patch authorization', () => {
+void describe('owner-scoped patch authorization', () => {
     const doc = { slug: 'acme', makerHandle: 'jay' }
     const session = { slug: 'acme', makerHandle: 'jay' }
 
-    it('rejects a missing token with 401', () => {
+    void it('rejects a missing token with 401', () => {
         const result = authorizeSubmissionPatch({ token: null, session: null, doc })
         assert.strictEqual(result.ok, false)
         assert.strictEqual(result.ok === false && result.status, 401)
     })
 
-    it('rejects a session without a verified payload with 401', () => {
+    void it('rejects a session without a verified payload with 401', () => {
         const result = authorizeSubmissionPatch({ token: 'Bearer x', session: null, doc })
         assert.strictEqual(result.ok === false && result.status, 401)
     })
 
-    it('rejects a session for another listing with 403', () => {
+    void it('rejects a session for another listing with 403', () => {
         const result = authorizeSubmissionPatch({
             token: 'Bearer x',
             session: { slug: 'someone-else', makerHandle: 'jay' },
@@ -122,7 +122,7 @@ describe('owner-scoped patch authorization', () => {
         assert.strictEqual(result.ok === false && result.status, 403)
     })
 
-    it('rejects a session with another maker handle with 403', () => {
+    void it('rejects a session with another maker handle with 403', () => {
         const result = authorizeSubmissionPatch({
             token: 'Bearer x',
             session: { slug: 'acme', makerHandle: 'someone-else' },
@@ -131,26 +131,26 @@ describe('owner-scoped patch authorization', () => {
         assert.strictEqual(result.ok === false && result.status, 403)
     })
 
-    it('allows the maker who submitted the listing', () => {
+    void it('allows the maker who submitted the listing', () => {
         const result = authorizeSubmissionPatch({ token: 'Bearer x', session, doc })
         assert.strictEqual(result.ok, true)
     })
 })
 
-describe('the maker session secret', () => {
-    it('prefers a dedicated secret', () => {
+void describe('the maker session secret', () => {
+    void it('prefers a dedicated secret', () => {
         assert.strictEqual(
             makerSessionSecret({ MAKER_SESSION_SECRET: 'dedicated', ADMIN_JWT_SECRET: 'admin' }),
             'dedicated'
         )
     })
 
-    it('falls back to the admin secret so existing deploys keep working', () => {
+    void it('falls back to the admin secret so existing deploys keep working', () => {
         assert.strictEqual(makerSessionSecret({ ADMIN_JWT_SECRET: 'admin' }), 'admin')
     })
 })
 
-describe('PATCH /api/submissions/:slug requires the owning maker', () => {
+void describe('PATCH /api/submissions/:slug requires the owning maker', () => {
     const saved = {
         MONGODB_URI: process.env.MONGODB_URI,
         MONGODB_DB: process.env.MONGODB_DB,
@@ -175,7 +175,7 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         }
     }
 
-    it('401s a patch with no maker session (negative control)', async () => {
+    void it('401s a patch with no maker session (negative control)', async () => {
         const res = await withEnv(() =>
             submitRouter.request('/submissions/acme', {
                 method: 'PATCH',
@@ -187,7 +187,7 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
     })
 
-    it('401s a patch with a garbage bearer token (negative control)', async () => {
+    void it('401s a patch with a garbage bearer token (negative control)', async () => {
         const res = await withEnv(() =>
             submitRouter.request('/submissions/acme', {
                 method: 'PATCH',
@@ -198,7 +198,7 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         assert.strictEqual(res.status, 401)
     })
 
-    it('checks the maker session before any DB read (source guard)', () => {
+    void it('checks the maker session before any DB read (source guard)', () => {
         const src = readFileSync(new URL('../routes/submit.ts', import.meta.url), 'utf8')
         const start = src.indexOf("router.patch('/submissions/:slug'")
         assert.ok(start > -1, 'the PATCH route must exist')
@@ -211,7 +211,7 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         assert.ok(denyAt < dbAt, 'the 401 must be returned before connectMongo()')
     })
 
-    it('keeps the ownership check before the update (source guard)', () => {
+    void it('keeps the ownership check before the update (source guard)', () => {
         const src = readFileSync(new URL('../routes/submit.ts', import.meta.url), 'utf8')
         const start = src.indexOf("router.patch('/submissions/:slug'")
         const body = src.slice(start)
@@ -221,7 +221,7 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         assert.ok(authzAt < updateAt, 'the ownership check must precede the update')
     })
 
-    it('no longer carries the open free-edit TODO (source guard)', () => {
+    void it('no longer carries the open free-edit TODO (source guard)', () => {
         const src = readFileSync(new URL('../routes/submit.ts', import.meta.url), 'utf8')
         assert.ok(
             !src.includes('require a maker-auth session here'),

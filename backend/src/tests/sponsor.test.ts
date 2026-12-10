@@ -25,44 +25,44 @@ import sponsorRouter, {
 } from '../routes/sponsor'
 import { launchEventVelocity } from '../utils/launch-events'
 
-describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
-    it('prices launch-boost at Rs 2,500', () => {
+void describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
+    void it('prices launch-boost at Rs 2,500', () => {
         assert.strictEqual(SLOT_AMOUNTS_PAISE['launch-boost'], 250000)
     })
 
-    it('prices newsletter at Rs 15,000', () => {
+    void it('prices newsletter at Rs 15,000', () => {
         assert.strictEqual(SLOT_AMOUNTS_PAISE.newsletter, 1500000)
     })
 
-    it('holds capacity at 1/day over a 30d window', () => {
+    void it('holds capacity at 1/day over a 30d window', () => {
         assert.strictEqual(SLOT_CAPACITY_PER_DAY, 1)
         assert.strictEqual(SLOT_WINDOW_DAYS, 30)
     })
 })
 
-describe('slot date validation', () => {
+void describe('slot date validation', () => {
     const now = new Date('2026-09-09T12:00:00.000Z')
 
-    it('accepts today', () => {
+    void it('accepts today', () => {
         assert.strictEqual(isValidSlotDate('2026-09-09', now), true)
     })
 
-    it('accepts the last day of the 30d window', () => {
+    void it('accepts the last day of the 30d window', () => {
         const range = getSlotDateRange(now)
         assert.strictEqual(range.length, 30)
         assert.strictEqual(range[0], '2026-09-09')
         assert.strictEqual(isValidSlotDate(range[29], now), true)
     })
 
-    it('rejects yesterday (past)', () => {
+    void it('rejects yesterday (past)', () => {
         assert.strictEqual(isValidSlotDate('2026-09-08', now), false)
     })
 
-    it('rejects the day after the window', () => {
+    void it('rejects the day after the window', () => {
         assert.strictEqual(isValidSlotDate('2026-10-10', now), false)
     })
 
-    it('rejects bad shapes and calendar overflow', () => {
+    void it('rejects bad shapes and calendar overflow', () => {
         assert.strictEqual(isValidSlotDate('09-09-2026', now), false)
         assert.strictEqual(isValidSlotDate('2026-9-9', now), false)
         assert.strictEqual(isValidSlotDate('not-a-date', now), false)
@@ -70,29 +70,29 @@ describe('slot date validation', () => {
         assert.strictEqual(isValidSlotDate('', now), false)
     })
 
-    it('formats dates as UTC YYYY-MM-DD', () => {
+    void it('formats dates as UTC YYYY-MM-DD', () => {
         assert.strictEqual(formatSlotDate(new Date('2026-09-09T23:59:59.000Z')), '2026-09-09')
     })
 })
 
-describe('sponsorship eligibility (listed + screened, PH rule)', () => {
-    it('admits listed + screened launches', () => {
+void describe('sponsorship eligibility (listed + screened, PH rule)', () => {
+    void it('admits listed + screened launches', () => {
         assert.strictEqual(isEligibleForSponsorship({ listed: true, screened: true }), true)
     })
 
-    it('rejects brand-new/unscreened in every combination', () => {
+    void it('rejects brand-new/unscreened in every combination', () => {
         assert.strictEqual(isEligibleForSponsorship({ listed: false, screened: false }), false)
         assert.strictEqual(isEligibleForSponsorship({ listed: true, screened: false }), false)
         assert.strictEqual(isEligibleForSponsorship({ listed: false, screened: true }), false)
     })
 
-    it('states the listed+screened rule in the eligibility note', () => {
+    void it('states the listed+screened rule in the eligibility note', () => {
         assert.match(ELIGIBILITY_NOTE, /listed \+ screened/)
     })
 })
 
-describe('slot event ingest (impression/click beacon)', () => {
-    it('accepts a valid impression and click payload', () => {
+void describe('slot event ingest (impression/click beacon)', () => {
+    void it('accepts a valid impression and click payload', () => {
         assert.deepStrictEqual(parseSlotEvent({ slot: 'launch-boost', kind: 'impression' }), {
             slot: 'launch-boost',
             kind: 'impression'
@@ -103,7 +103,7 @@ describe('slot event ingest (impression/click beacon)', () => {
         })
     })
 
-    it('rejects bad payloads (negative control)', () => {
+    void it('rejects bad payloads (negative control)', () => {
         assert.strictEqual(parseSlotEvent(null), null)
         assert.strictEqual(parseSlotEvent('launch-boost'), null)
         assert.strictEqual(parseSlotEvent({}), null)
@@ -114,7 +114,7 @@ describe('slot event ingest (impression/click beacon)', () => {
         assert.strictEqual(parseSlotEvent({ slot: 1, kind: 'click' }), null)
     })
 
-    it('strips client-supplied fields — no client time reaches slot_events', () => {
+    void it('strips client-supplied fields — no client time reaches slot_events', () => {
         const parsed = parseSlotEvent({
             slot: 'launch-boost',
             kind: 'impression',
@@ -124,7 +124,7 @@ describe('slot event ingest (impression/click beacon)', () => {
         assert.deepStrictEqual(parsed, { slot: 'launch-boost', kind: 'impression' })
     })
 
-    it('rejects a bad payload at the route with a generic 400 (negative control)', async () => {
+    void it('rejects a bad payload at the route with a generic 400 (negative control)', async () => {
         // The parse gate runs before env/rate-limit/DB, so this is deterministic.
         const res = await sponsorRouter.request('/sponsor/event', {
             method: 'POST',
@@ -135,7 +135,7 @@ describe('slot event ingest (impression/click beacon)', () => {
         assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
     })
 
-    it('stamps server time as the timestamp', () => {
+    void it('stamps server time as the timestamp', () => {
         const parsed = parseSlotEvent({ slot: 'launch-boost', kind: 'click' })
         assert.ok(parsed)
         const now = new Date('2026-10-08T10:00:00.000Z')
@@ -146,7 +146,7 @@ describe('slot event ingest (impression/click beacon)', () => {
     })
 })
 
-describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
+void describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
     function makeOrder(overrides: Partial<SlotOrderDoc> = {}): SlotOrderDoc {
         return {
             orderId: 'spon_ORDER1',
@@ -176,7 +176,7 @@ describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
         return { store, updates }
     }
 
-    it('flips created -> paid exactly once on a matching payment', async () => {
+    void it('flips created -> paid exactly once on a matching payment', async () => {
         const order = makeOrder()
         const { store, updates } = fakeStore(order)
         const first = await markSponsorOrderPaid(store, { orderId: 'spon_ORDER1', amount: 250000, currency: 'INR' })
@@ -190,7 +190,7 @@ describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
         assert.strictEqual(updates.length, 1)
     })
 
-    it('fails closed on an amount mismatch (negative control)', async () => {
+    void it('fails closed on an amount mismatch (negative control)', async () => {
         const order = makeOrder()
         const { store, updates } = fakeStore(order)
         const flipped = await markSponsorOrderPaid(store, { orderId: 'spon_ORDER1', amount: 100, currency: 'INR' })
@@ -199,7 +199,7 @@ describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
         assert.strictEqual(updates.length, 0)
     })
 
-    it('fails closed on a currency mismatch (negative control)', async () => {
+    void it('fails closed on a currency mismatch (negative control)', async () => {
         const order = makeOrder()
         const { store, updates } = fakeStore(order)
         // Amount matches; only the currency differs — still no update issued.
@@ -209,7 +209,7 @@ describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
         assert.strictEqual(updates.length, 0)
     })
 
-    it('does not touch orders that do not exist (entitlement payments are not sponsor orders)', async () => {
+    void it('does not touch orders that do not exist (entitlement payments are not sponsor orders)', async () => {
         const { store, updates } = fakeStore(null)
         const flipped = await markSponsorOrderPaid(store, { orderId: 'order_ENT1', amount: 250000 })
         assert.strictEqual(flipped, false)
@@ -217,11 +217,11 @@ describe('markSponsorOrderPaid (captured payment flips fill/revenue)', () => {
     })
 })
 
-describe('sponsor metrics reflect ingested events and paid flips (A + B)', () => {
+void describe('sponsor metrics reflect ingested events and paid flips (A + B)', () => {
     const now = new Date('2026-10-08T12:00:00.000Z')
     const dates = getSlotDateRange(now)
 
-    it('reports occupancy, revenue, and per-slot CTR from real data', () => {
+    void it('reports occupancy, revenue, and per-slot CTR from real data', () => {
         const events = [
             buildSlotEvent({ slot: 'launch-boost', kind: 'impression' }, now),
             buildSlotEvent({ slot: 'launch-boost', kind: 'impression' }, now),
@@ -245,7 +245,7 @@ describe('sponsor metrics reflect ingested events and paid flips (A + B)', () =>
         // the C3 describe below, where a leak or a lost label actually fails.
     })
 
-    it('counts zero occupancy and zero CTR when nothing was paid or ingested', () => {
+    void it('counts zero occupancy and zero CTR when nothing was paid or ingested', () => {
         const metrics = computeSponsorMetrics({ paidOrders: [], events: [], dates })
         assert.strictEqual(metrics.occupancy, 0)
         assert.strictEqual(metrics.revenuePaise, 0)
@@ -253,7 +253,7 @@ describe('sponsor metrics reflect ingested events and paid flips (A + B)', () =>
         assert.strictEqual(metrics.ctrPerSlot.newsletter.ctr, 0)
     })
 
-    it('excludes paid orders outside the window from occupancy', () => {
+    void it('excludes paid orders outside the window from occupancy', () => {
         const paidOrders = [{ slot: 'launch-boost', date: '2020-01-01', amount: 250000 }]
         const metrics = computeSponsorMetrics({ paidOrders, events: [], dates })
         assert.strictEqual(metrics.occupancy, 0)
@@ -268,7 +268,7 @@ describe('sponsor metrics reflect ingested events and paid flips (A + B)', () =>
 // pin both sides: a paid order yields exactly { title, url }, anything else
 // yields null (zero beacons — a first sponsor's CTR can never be diluted).
 
-describe('boost slot campaign read (arms beacons only for a paid campaign)', () => {
+void describe('boost slot campaign read (arms beacons only for a paid campaign)', () => {
     function makeOrder(overrides: Partial<SlotOrderDoc> = {}): SlotOrderDoc {
         return {
             orderId: 'spon_ORDER1',
@@ -299,7 +299,7 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
         }
     }
 
-    it('returns the paid campaign for the date (happy path)', async () => {
+    void it('returns the paid campaign for the date (happy path)', async () => {
         const read = await getActiveBoostCampaign(fakeStore(makeOrder()), '2026-10-08')
         assert.deepStrictEqual(read, {
             slot: 'launch-boost',
@@ -308,35 +308,35 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
         })
     })
 
-    it('returns campaign null when nothing was paid (empty response)', async () => {
+    void it('returns campaign null when nothing was paid (empty response)', async () => {
         const read = await getActiveBoostCampaign(fakeStore(null), '2026-10-08')
         assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null })
     })
 
-    it('returns campaign null for an unpaid (created) order — abandoned checkouts arm nothing', async () => {
+    void it('returns campaign null for an unpaid (created) order — abandoned checkouts arm nothing', async () => {
         const read = await getActiveBoostCampaign(fakeStore(makeOrder({ status: 'created' })), '2026-10-08')
         assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null })
     })
 
-    it('returns campaign null for another date — yesterday cannot arm today\'s board', async () => {
+    void it('returns campaign null for another date — yesterday cannot arm today\'s board', async () => {
         const read = await getActiveBoostCampaign(fakeStore(makeOrder()), '2026-10-09')
         assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null })
     })
 
-    it('derives the campaign title from the URL host', () => {
+    void it('derives the campaign title from the URL host', () => {
         assert.strictEqual(campaignTitleFromUrl('https://www.example.com/launch'), 'example.com')
         assert.strictEqual(campaignTitleFromUrl('https://whyknot.live/x'), 'whyknot.live')
         // Unparseable input falls back to the raw URL rather than inventing a name.
         assert.strictEqual(campaignTitleFromUrl('not a url'), 'not a url')
     })
 
-    it('rejects a malformed date query with a generic 400 before touching env or DB (negative control)', async () => {
+    void it('rejects a malformed date query with a generic 400 before touching env or DB (negative control)', async () => {
         const res = await sponsorRouter.request('/sponsor/boost?date=nope')
         assert.strictEqual(res.status, 400)
         assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
     })
 
-    it('rejects a date outside the 30d window with a generic 400 (negative control)', async () => {
+    void it('rejects a date outside the 30d window with a generic 400 (negative control)', async () => {
         const res = await sponsorRouter.request('/sponsor/boost?date=2020-01-01')
         assert.strictEqual(res.status, 400)
         assert.deepStrictEqual(await res.json(), { error: 'invalid_date' })
@@ -348,8 +348,8 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
 // themselves (they passed no matter what). Every check here FAILS if a sponsored
 // field leaks into ranking or the Sponsored label disappears.
 
-describe('C3: sponsorship can never move rank or lose its label', () => {
-    it('derives zero sponsored rank-input fields from the real inputs, and counts a leak', () => {
+void describe('C3: sponsorship can never move rank or lose its label', () => {
+    void it('derives zero sponsored rank-input fields from the real inputs, and counts a leak', () => {
         const dates = getSlotDateRange(new Date('2026-10-08T12:00:00.000Z'))
         // Realistic inputs: exactly the fields the boost board's ordering reads.
         const metrics = computeSponsorMetrics({ paidOrders: [], events: [], dates, rankInputs: RANK_INPUT_FIELDS })
@@ -367,7 +367,7 @@ describe('C3: sponsorship can never move rank or lose its label', () => {
         assert.strictEqual(leaked.rankInputFieldsContainingSponsored, 1)
     })
 
-    it('board order follows backing velocity only — a sponsored flag cannot move an entry (negative control)', () => {
+    void it('board order follows backing velocity only — a sponsored flag cannot move an entry (negative control)', () => {
         const now = new Date('2026-10-08T12:00:00.000Z')
         const publishedAt = '2026-10-01T00:00:00.000Z'
         const paidSlow = { slug: 'paid-slow', publishedAt, votes: 4, comments: 0, sponsored: true }
@@ -387,7 +387,7 @@ describe('C3: sponsorship can never move rank or lose its label', () => {
         assert.strictEqual(launchEventVelocity(organicFastFlagOn, now), launchEventVelocity(organicFast, now))
     })
 
-    it('keeps the Sponsored label on the boost surface (label coverage guard)', () => {
+    void it('keeps the Sponsored label on the boost surface (label coverage guard)', () => {
         // No frontend test runner exists, so this reads the two components'
         // sources: BoostSlot must render SponsoredTag, and SponsoredTag must
         // render the neutral label itself. Delete either and this fails —
@@ -405,14 +405,14 @@ describe('C3: sponsorship can never move rank or lose its label', () => {
 // guard pins that the auth check precedes every env and DB read, so the
 // numbers can never reach an unauthenticated client.
 
-describe('sponsor metrics requires admin auth (no public revenue leak)', () => {
-    it('rejects an anonymous metrics request with 401 (negative control)', async () => {
+void describe('sponsor metrics requires admin auth (no public revenue leak)', () => {
+    void it('rejects an anonymous metrics request with 401 (negative control)', async () => {
         const res = await sponsorRouter.request('/sponsor/metrics')
         assert.strictEqual(res.status, 401)
         assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
     })
 
-    it('checks the admin token before any env or DB read (source guard)', () => {
+    void it('checks the admin token before any env or DB read (source guard)', () => {
         const src = readFileSync(new URL('../routes/sponsor.ts', import.meta.url), 'utf8')
         const metricsStart = src.indexOf("router.get('/sponsor/metrics'")
         assert.ok(metricsStart > -1, 'the /sponsor/metrics route must exist')
@@ -433,10 +433,10 @@ describe('sponsor metrics requires admin auth (no public revenue leak)', () => {
 // applies to PAID orders only, and a checkout in flight holds its date for a
 // short window so two sponsors cannot pay for the same date.
 
-describe('slot hold window (in-flight checkout holds, abandoned does not)', () => {
+void describe('slot hold window (in-flight checkout holds, abandoned does not)', () => {
     const now = new Date('2026-10-08T12:00:00.000Z')
 
-    it('holds the date while the checkout is still fresh', () => {
+    void it('holds the date while the checkout is still fresh', () => {
         assert.strictEqual(
             isPendingHoldActive(
                 { status: 'created', createdAt: new Date('2026-10-08T11:50:00.000Z') },
@@ -446,7 +446,7 @@ describe('slot hold window (in-flight checkout holds, abandoned does not)', () =
         )
     })
 
-    it('releases the date once the hold window passes', () => {
+    void it('releases the date once the hold window passes', () => {
         assert.strictEqual(
             isPendingHoldActive(
                 { status: 'created', createdAt: new Date('2026-10-08T11:00:00.000Z') },
@@ -456,7 +456,7 @@ describe('slot hold window (in-flight checkout holds, abandoned does not)', () =
         )
     })
 
-    it('never holds a paid order', () => {
+    void it('never holds a paid order', () => {
         assert.strictEqual(
             isPendingHoldActive(
                 { status: 'paid', createdAt: new Date('2026-10-08T11:50:00.000Z') },
@@ -466,7 +466,7 @@ describe('slot hold window (in-flight checkout holds, abandoned does not)', () =
         )
     })
 
-    it('never holds an order with no creation time (an unknown age must not block forever)', () => {
+    void it('never holds an order with no creation time (an unknown age must not block forever)', () => {
         assert.strictEqual(isPendingHoldActive({ status: 'created' }, now), false)
         assert.strictEqual(
             isPendingHoldActive({ status: 'created', createdAt: 'not-a-date' }, now),
@@ -474,12 +474,12 @@ describe('slot hold window (in-flight checkout holds, abandoned does not)', () =
         )
     })
 
-    it('keeps the hold short (an abandoned checkout must not block long)', () => {
+    void it('keeps the hold short (an abandoned checkout must not block long)', () => {
         assert.ok(SLOT_PENDING_HOLD_MINUTES <= 60)
         assert.strictEqual(SLOT_PENDING_HOLD_MS, SLOT_PENDING_HOLD_MINUTES * 60 * 1000)
     })
 
-    it('applies the same hold to availability and to the order insert (source guard)', () => {
+    void it('applies the same hold to availability and to the order insert (source guard)', () => {
         const src = readFileSync(new URL('../routes/sponsor.ts', import.meta.url), 'utf8')
         const availabilityStart = src.indexOf("router.get('/sponsor/availability'")
         const orderStart = src.indexOf("router.post('/sponsor/order'")
@@ -501,7 +501,7 @@ describe('slot hold window (in-flight checkout holds, abandoned does not)', () =
 // counted in the admin metrics and a human can decide on a refund. It must
 // never be silently dropped, and the slot must never be granted.
 
-describe('sponsor slot conflict (paid, but the date was taken first)', () => {
+void describe('sponsor slot conflict (paid, but the date was taken first)', () => {
     function makeOrder(): SlotOrderDoc {
         return {
             orderId: 'spon_ORDER1',
@@ -516,7 +516,7 @@ describe('sponsor slot conflict (paid, but the date was taken first)', () => {
         }
     }
 
-    it('refuses to grant the slot and marks the order as a conflict', async () => {
+    void it('refuses to grant the slot and marks the order as a conflict', async () => {
         const order = makeOrder()
         const updates: Array<{ filter: Record<string, unknown>; update: Record<string, unknown> }> = []
         const store: SlotOrderStore = {
@@ -547,7 +547,7 @@ describe('sponsor slot conflict (paid, but the date was taken first)', () => {
         )
     })
 
-    it('counts conflicts in the admin metrics', () => {
+    void it('counts conflicts in the admin metrics', () => {
         const metrics = computeSponsorMetrics({
             paidOrders: [],
             events: [],
@@ -557,7 +557,7 @@ describe('sponsor slot conflict (paid, but the date was taken first)', () => {
         assert.strictEqual(metrics.conflicts, 1)
     })
 
-    it('reports zero conflicts when there are none', () => {
+    void it('reports zero conflicts when there are none', () => {
         const metrics = computeSponsorMetrics({ paidOrders: [], events: [], dates: [] })
         assert.strictEqual(metrics.conflicts, 0)
     })
@@ -568,10 +568,10 @@ describe('sponsor slot conflict (paid, but the date was taken first)', () => {
 // is dropped only after it exists. If the partial index cannot be created the
 // old stricter index stays in place rather than leaving no uniqueness at all.
 
-describe('slot_orders uniqueness applies to paid orders only', () => {
+void describe('slot_orders uniqueness applies to paid orders only', () => {
     const src = readFileSync(new URL('../utils/mongo.ts', import.meta.url), 'utf8')
 
-    it('creates a partial unique index on paid orders', () => {
+    void it('creates a partial unique index on paid orders', () => {
         assert.ok(src.includes('partialFilterExpression'), 'a partial index must be created')
         assert.ok(
             src.includes("partialFilterExpression: { status: 'paid' }"),
@@ -579,7 +579,7 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         )
     })
 
-    it('creates the partial index before dropping the legacy one', () => {
+    void it('creates the partial index before dropping the legacy one', () => {
         const createAt = src.indexOf('slot_orders_slot_date_paid')
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(createAt > -1, 'the paid-only index must be created')
@@ -587,7 +587,7 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         assert.ok(createAt < dropAt, 'the paid-only index must exist before the legacy one goes')
     })
 
-    it('keeps the legacy index when the paid-only index cannot be created', () => {
+    void it('keeps the legacy index when the paid-only index cannot be created', () => {
         const guardAt = src.indexOf('if (paidOnlyIndexReady)')
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(guardAt > -1, 'the legacy drop must be guarded')

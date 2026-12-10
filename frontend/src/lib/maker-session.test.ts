@@ -19,35 +19,35 @@ function fakeStorage(): SessionStorage & { map: Map<string, string> } {
     }
 }
 
-describe('maker session key', () => {
-    it('namespaces the key by slug', () => {
+void describe('maker session key', () => {
+    void it('namespaces the key by slug', () => {
         assert.strictEqual(makerSessionKey('acme'), `${MAKER_SESSION_KEY_PREFIX}acme`)
     })
 
-    it('keeps one listing apart from another', () => {
+    void it('keeps one listing apart from another', () => {
         assert.notStrictEqual(makerSessionKey('acme'), makerSessionKey('other'))
     })
 })
 
-describe('maker session storage', () => {
-    it('round-trips a token', () => {
+void describe('maker session storage', () => {
+    void it('round-trips a token', () => {
         const storage = fakeStorage()
         saveMakerSession('acme', 'token-1', storage)
         assert.strictEqual(readMakerSession('acme', storage), 'token-1')
     })
 
-    it('returns null for a listing with no key', () => {
+    void it('returns null for a listing with no key', () => {
         const storage = fakeStorage()
         assert.strictEqual(readMakerSession('acme', storage), null)
     })
 
-    it('keeps the key of one listing out of another', () => {
+    void it('keeps the key of one listing out of another', () => {
         const storage = fakeStorage()
         saveMakerSession('acme', 'token-1', storage)
         assert.strictEqual(readMakerSession('other', storage), null)
     })
 
-    it('survives a storage that refuses to write', () => {
+    void it('survives a storage that refuses to write', () => {
         const broken: SessionStorage = {
             getItem: () => null,
             setItem: () => {
@@ -58,7 +58,7 @@ describe('maker session storage', () => {
         assert.strictEqual(readMakerSession('acme', broken), null)
     })
 
-    it('survives a storage that refuses to read', () => {
+    void it('survives a storage that refuses to read', () => {
         const broken: SessionStorage = {
             getItem: () => {
                 throw new Error('blocked')
@@ -68,7 +68,7 @@ describe('maker session storage', () => {
         assert.strictEqual(readMakerSession('acme', broken), null)
     })
 
-    it('does nothing when there is no storage at all', () => {
+    void it('does nothing when there is no storage at all', () => {
         assert.doesNotThrow(() => saveMakerSession('acme', 'token-1', null))
         assert.strictEqual(readMakerSession('acme', null), null)
     })

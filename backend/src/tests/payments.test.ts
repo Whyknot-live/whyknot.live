@@ -3,8 +3,8 @@ import assert from 'node:assert'
 import crypto from 'node:crypto'
 import { processWebhook, verifyOrderSignature, verifyWebhookSignature, type WebhookEffects } from '../routes/payments'
 
-describe('Razorpay signatures', () => {
-    it('verifies a valid order signature', () => {
+void describe('Razorpay signatures', () => {
+    void it('verifies a valid order signature', () => {
         const secret = 'test_secret_123'
         const orderId = 'order_ABC123'
         const paymentId = 'pay_XYZ789'
@@ -12,18 +12,18 @@ describe('Razorpay signatures', () => {
         assert.strictEqual(verifyOrderSignature(orderId, paymentId, sig, secret), true)
     })
 
-    it('rejects a tampered order signature', () => {
+    void it('rejects a tampered order signature', () => {
         assert.strictEqual(verifyOrderSignature('order_A', 'pay_B', 'deadbeef', 'test_secret_123'), false)
     })
 
-    it('verifies a valid webhook signature', () => {
+    void it('verifies a valid webhook signature', () => {
         const secret = 'whsec_test'
         const raw = JSON.stringify({ event: 'payment.captured' })
         const sig = crypto.createHmac('sha256', secret).update(raw).digest('hex')
         assert.strictEqual(verifyWebhookSignature(raw, sig, secret), true)
     })
 
-    it('rejects a wrong webhook signature', () => {
+    void it('rejects a wrong webhook signature', () => {
         assert.strictEqual(verifyWebhookSignature('{"a":1}', 'wrong', 'whsec_test'), false)
     })
 })
@@ -92,8 +92,8 @@ function makeEffects(seen: Set<string> = new Set()): { effects: WebhookEffects; 
     return { effects, calls }
 }
 
-describe('webhook sponsor slot paid flip', () => {
-    it('flips exactly once on a valid captured webhook', async () => {
+void describe('webhook sponsor slot paid flip', () => {
+    void it('flips exactly once on a valid captured webhook', async () => {
         const { effects, calls } = makeEffects()
         const res = await processWebhook({
             rawBody: capturedRaw,
@@ -115,7 +115,7 @@ describe('webhook sponsor slot paid flip', () => {
         assert.strictEqual(calls.connects, 1)
     })
 
-    it('never flips on an invalid signature (negative control)', async () => {
+    void it('never flips on an invalid signature (negative control)', async () => {
         const { effects, calls } = makeEffects()
         const res = await processWebhook({
             rawBody: capturedRaw,
@@ -132,7 +132,7 @@ describe('webhook sponsor slot paid flip', () => {
         assert.strictEqual(calls.connects, 0)
     })
 
-    it('does not flip twice when Razorpay redelivers the same event', async () => {
+    void it('does not flip twice when Razorpay redelivers the same event', async () => {
         const seen = new Set<string>()
         const first = makeEffects(seen)
         const res1 = await processWebhook({
@@ -157,7 +157,7 @@ describe('webhook sponsor slot paid flip', () => {
         assert.strictEqual(second.calls.flip.length, 0)
     })
 
-    it('stays log-only on payment.authorized — never flips before capture', async () => {
+    void it('stays log-only on payment.authorized — never flips before capture', async () => {
         const authorizedRaw = JSON.stringify({
             event: 'payment.authorized',
             payload: { payment: { entity: { id: 'pay_A', order_id: 'spon_ORDER1', email: 'a@b.co' } } }
@@ -177,7 +177,7 @@ describe('webhook sponsor slot paid flip', () => {
         assert.strictEqual(calls.flip.length, 0)
     })
 
-    it('rejects non-JSON bodies even with a valid signature (negative control)', async () => {
+    void it('rejects non-JSON bodies even with a valid signature (negative control)', async () => {
         const raw = 'not-json'
         const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('hex')
         const { effects, calls } = makeEffects()
@@ -196,8 +196,8 @@ describe('webhook sponsor slot paid flip', () => {
 
 // ---------- Fail closed: no RAZORPAY_WEBHOOK_SECRET outside development ----------
 
-describe('webhook refuses unsigned bodies without a configured secret', () => {
-    it('refuses an unsigned webhook in a non-development context (negative control)', async () => {
+void describe('webhook refuses unsigned bodies without a configured secret', () => {
+    void it('refuses an unsigned webhook in a non-development context (negative control)', async () => {
         const { effects, calls } = makeEffects()
         const res = await processWebhook({
             rawBody: capturedRaw,
@@ -218,7 +218,7 @@ describe('webhook refuses unsigned bodies without a configured secret', () => {
         assert.ok(calls.warn.some((w) => w.includes('RAZORPAY_WEBHOOK_SECRET')))
     })
 
-    it('keeps the unsigned bypass in development (control)', async () => {
+    void it('keeps the unsigned bypass in development (control)', async () => {
         const { effects, calls } = makeEffects()
         const res = await processWebhook({
             rawBody: capturedRaw,
@@ -237,8 +237,8 @@ describe('webhook refuses unsigned bodies without a configured secret', () => {
 
 // ---------- Dedupe durability: a failed side effect must be redeliverable ----------
 
-describe('webhook dedupe key is removed when a side effect fails', () => {
-    it('clears the key on failure so the retry reprocesses the flip', async () => {
+void describe('webhook dedupe key is removed when a side effect fails', () => {
+    void it('clears the key on failure so the retry reprocesses the flip', async () => {
         const seen = new Set<string>()
         const first = makeEffects(seen)
         let flipFails = true

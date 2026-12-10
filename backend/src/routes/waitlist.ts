@@ -155,7 +155,7 @@ router.post('/waitlist', async (c) => {
         })
 
         // Send optional email with position (fire-and-forget)
-        void sendWelcomeEmailIfEnabled(parsed.data.email, position)
+        sendWelcomeEmailIfEnabled(parsed.data.email, position)
 
         return c.json({ ok: true, id: res.insertedId, position })
     } catch (err: unknown) {

@@ -2,8 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { generateScanId } from '../utils/screener'
 
-describe('screener utilities', () => {
-    it('generates unique scan IDs with prefix scan_', () => {
+void describe('screener utilities', () => {
+    void it('generates unique scan IDs with prefix scan_', () => {
         const id1 = generateScanId()
         const id2 = generateScanId()
         assert.ok(id1.startsWith('scan_'))

@@ -28,7 +28,16 @@ function toCsvField(value: unknown): string {
     return '""'
   }
 
-  const asString = String(value)
+  let asString: string
+  if (typeof value === 'string') {
+    asString = value
+  } else if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    asString = String(value)
+  } else if (value instanceof Date) {
+    asString = value.toISOString()
+  } else {
+    asString = JSON.stringify(value)
+  }
   if (asString === '') {
     return '""'
   }

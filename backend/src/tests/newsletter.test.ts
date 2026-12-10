@@ -10,13 +10,13 @@ function entry(name: string, sponsored = false): NewsletterEntry {
     return { name, tagline: `${name} tagline`, url: `https://example.com/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, sponsored }
 }
 
-describe('Newsletter email validation', () => {
-    it('accepts valid emails', () => {
+void describe('Newsletter email validation', () => {
+    void it('accepts valid emails', () => {
         assert.strictEqual(isValidNewsletterEmail('reader@example.com'), true)
         assert.strictEqual(isValidNewsletterEmail('a.b+tag@whyknot.live'), true)
     })
 
-    it('rejects invalid emails', () => {
+    void it('rejects invalid emails', () => {
         assert.strictEqual(isValidNewsletterEmail('not-an-email'), false)
         assert.strictEqual(isValidNewsletterEmail(''), false)
         assert.strictEqual(isValidNewsletterEmail(null), false)
@@ -25,8 +25,8 @@ describe('Newsletter email validation', () => {
     })
 })
 
-describe('Newsletter 5-3-1 assembler', () => {
-    it('assembles 5 rising, 3 deals, 1 underdog', async () => {
+void describe('Newsletter 5-3-1 assembler', () => {
+    void it('assembles 5 rising, 3 deals, 1 underdog', async () => {
         const rising = [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')]
         const deals = [entry('D1'), entry('D2'), entry('D3')]
         const underdog = entry('U1')
@@ -43,7 +43,7 @@ describe('Newsletter 5-3-1 assembler', () => {
         assert.strictEqual(issue.slug, 'issue-4-test')
     })
 
-    it('rejects wrong counts', async () => {
+    void it('rejects wrong counts', async () => {
         await assert.rejects(() => buildIssueFromContent([entry('R1')], [entry('D1'), entry('D2'), entry('D3')], entry('U1')))
         await assert.rejects(() => buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
@@ -53,8 +53,8 @@ describe('Newsletter 5-3-1 assembler', () => {
     })
 })
 
-describe('Newsletter Sponsored label', () => {
-    it('always renders a Sponsored label even with house (unsold) slot', async () => {
+void describe('Newsletter Sponsored label', () => {
+    void it('always renders a Sponsored label even with house (unsold) slot', async () => {
         const issue = await buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
             [entry('D1'), entry('D2'), entry('D3')],
@@ -68,7 +68,7 @@ describe('Newsletter Sponsored label', () => {
         assert.ok(text.includes('Sponsored'), 'text must contain Sponsored label (house slot)')
     })
 
-    it('labels sponsored deals inline', async () => {
+    void it('labels sponsored deals inline', async () => {
         const issue = await buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
             [entry('D1', true), entry('D2'), entry('D3')],
@@ -81,7 +81,7 @@ describe('Newsletter Sponsored label', () => {
         assert.ok(html.includes('Acme'), 'HTML must include paid sponsor name')
     })
 
-    it('escapes untrusted content', async () => {
+    void it('escapes untrusted content', async () => {
         const evil = await buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), { ...entry('R5'), name: '<script>alert(1)</script>' }],
             [entry('D1'), entry('D2'), entry('D3')],
@@ -95,16 +95,16 @@ describe('Newsletter Sponsored label', () => {
     })
 })
 
-describe('Newsletter unsubscribe token round-trip', () => {
+void describe('Newsletter unsubscribe token round-trip', () => {
     const secret = 'fixture-newsletter-secret-123'
 
-    it('verifies a token it created', () => {
+    void it('verifies a token it created', () => {
         const token = createUnsubscribeToken('Reader@Example.com', secret)
         assert.strictEqual(verifyUnsubscribeToken('reader@example.com', token, secret), true)
         assert.strictEqual(verifyUnsubscribeToken('Reader@Example.com', token, secret), true)
     })
 
-    it('rejects tampered tokens and wrong secrets', () => {
+    void it('rejects tampered tokens and wrong secrets', () => {
         const token = createUnsubscribeToken('reader@example.com', secret)
         assert.strictEqual(verifyUnsubscribeToken('reader@example.com', 'deadbeef'.repeat(8), secret), false)
         assert.strictEqual(verifyUnsubscribeToken('other@example.com', token, secret), false)
@@ -112,8 +112,8 @@ describe('Newsletter unsubscribe token round-trip', () => {
     })
 })
 
-describe('Newsletter confirm email', () => {
-    it('renders the confirm link and escapes the address', async () => {
+void describe('Newsletter confirm email', () => {
+    void it('renders the confirm link and escapes the address', async () => {
         const { buildConfirmEmailHtml, buildConfirmEmailText } = await import('../templates/newsletter-confirm')
         const html = buildConfirmEmailHtml({ email: 'reader@example.com', confirmUrl: 'https://www.whyknot.live/newsletter/confirm?token=abc123' })
         assert.ok(html.includes('https://www.whyknot.live/newsletter/confirm?token=abc123'))
@@ -122,7 +122,7 @@ describe('Newsletter confirm email', () => {
         assert.ok(text.includes('https://www.whyknot.live/newsletter/confirm?token=abc123'))
     })
 
-    it('escapes HTML in the address so a crafted email cannot inject markup', async () => {
+    void it('escapes HTML in the address so a crafted email cannot inject markup', async () => {
         const { buildConfirmEmailHtml } = await import('../templates/newsletter-confirm')
         const html = buildConfirmEmailHtml({ email: '"><script>alert(1)</script>@x.com', confirmUrl: 'https://www.whyknot.live/newsletter/confirm?token=abc123' })
         assert.ok(!html.includes('<script>alert(1)</script>'))
@@ -130,7 +130,7 @@ describe('Newsletter confirm email', () => {
     })
 })
 
-describe('sendIssueToSubscribers', () => {
+void describe('sendIssueToSubscribers', () => {
     async function fixtureIssue() {
         return buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
@@ -141,7 +141,7 @@ describe('sendIssueToSubscribers', () => {
         )
     }
 
-    it('sends to every recipient with a per-recipient unsubscribe link', async () => {
+    void it('sends to every recipient with a per-recipient unsubscribe link', async () => {
         const issue = await fixtureIssue()
         const sent: Array<{ to: string; html: string }> = []
         const run = await sendIssueToSubscribers({
@@ -165,7 +165,7 @@ describe('sendIssueToSubscribers', () => {
         assert.ok(!sent[0].html.includes('tok-b'))
     })
 
-    it('records a failing recipient without throwing and flags a paid sponsor', async () => {
+    void it('records a failing recipient without throwing and flags a paid sponsor', async () => {
         const issue = await buildIssueFromContent(
             [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
             [entry('D1'), entry('D2'), entry('D3')],
@@ -192,8 +192,8 @@ describe('sendIssueToSubscribers', () => {
     })
 })
 
-describe('sendNewsletterEmail gating', () => {
-    it('no-ops without RESEND_API_KEY and never throws', async () => {
+void describe('sendNewsletterEmail gating', () => {
+    void it('no-ops without RESEND_API_KEY and never throws', async () => {
         const savedEnable = process.env.ENABLE_EMAIL
         const savedKey = process.env.RESEND_API_KEY
         process.env.ENABLE_EMAIL = '1'
