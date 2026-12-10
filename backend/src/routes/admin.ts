@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { sign, verify } from 'hono/jwt'
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie'
-import type { Filter } from 'mongodb'
+import type { Document, Filter } from 'mongodb'
 import bcrypt from 'bcrypt'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
@@ -209,14 +209,13 @@ router.get('/admin/waitlist', verifyAdminToken, async (c) => {
       filter.interests = interest
     }
 
-    const total = await collection.countDocuments(filter)
-    const cursor = collection
-      .find(filter)
-      .sort({ [sortField]: sortDirection as 1 | -1 })
-
     if (format === 'csv') {
       const exportLimit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? String(CSV_EXPORT_LIMIT), 10) || CSV_EXPORT_LIMIT, CSV_EXPORT_LIMIT))
-      const users = await cursor.limit(exportLimit).toArray()
+      const users = await collection
+        .find(filter)
+        .sort({ [sortField]: sortDirection as 1 | -1 })
+        .limit(exportLimit)
+        .toArray()
       const rows: string[] = ['\uFEFF"Position","Email","Interests","Joined"']
 
       users.forEach((user, index) => {
@@ -241,7 +240,26 @@ router.get('/admin/waitlist', verifyAdminToken, async (c) => {
       })
     }
 
-    const users = await cursor.skip(skip).limit(limit).toArray()
+    const pipeline: Document[] = []
+    if (Object.keys(filter).length > 0) {
+      pipeline.push({ $match: filter })
+    }
+    pipeline.push(
+      { $sort: { [sortField]: sortDirection as 1 | -1 } },
+      {
+        $facet: {
+          total: [{ $count: 'count' }],
+          data: [{ $skip: skip }, { $limit: limit }],
+        },
+      }
+    )
+
+    const [result] = await collection
+      .aggregate<{ total: Array<{ count: number }>; data: WaitlistDoc[] }>(pipeline)
+      .toArray()
+
+    const total = result?.total[0]?.count ?? 0
+    const users = result?.data ?? []
 
     return c.json({
       ok: true,
@@ -277,29 +295,44 @@ router.get('/admin/stats', verifyAdminToken, async (c) => {
   try {
     apiLogger.debug('Fetching admin stats')
 
-    const total = await db.collection('waitlist').countDocuments()
+    const now = Date.now()
+    const yesterday = new Date(now - 24 * 60 * 60 * 1000)
+    const lastWeek = new Date(now - 7 * 24 * 60 * 60 * 1000)
 
-    // Get signups in last 24 hours
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
-    const last24h = await db.collection('waitlist').countDocuments({
-      createdAt: { $gte: yesterday },
-    })
-
-    // Get signups in last 7 days
-    const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const last7days = await db.collection('waitlist').countDocuments({
-      createdAt: { $gte: lastWeek },
-    })
-
-    // Get interest distribution
-    const interestAggregation = await db
-      .collection('waitlist')
-      .aggregate([
-        { $unwind: '$interests' },
-        { $group: { _id: '$interests', count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
+    const [result] = await db
+      .collection<WaitlistDoc>('waitlist')
+      .aggregate<{
+        total: Array<{ count: number }>
+        last24h: Array<{ count: number }>
+        last7days: Array<{ count: number }>
+        interests: Array<{ name: string; count: number }>
+      }>([
+        {
+          $facet: {
+            total: [{ $count: 'count' }],
+            last24h: [
+              { $match: { createdAt: { $gte: yesterday } } },
+              { $count: 'count' },
+            ],
+            last7days: [
+              { $match: { createdAt: { $gte: lastWeek } } },
+              { $count: 'count' },
+            ],
+            interests: [
+              { $unwind: '$interests' },
+              { $group: { _id: '$interests', count: { $sum: 1 } } },
+              { $sort: { count: -1 } },
+              { $project: { _id: 0, name: '$_id', count: 1 } },
+            ],
+          },
+        },
       ])
       .toArray()
+
+    const total = result?.total[0]?.count ?? 0
+    const last24h = result?.last24h[0]?.count ?? 0
+    const last7days = result?.last7days[0]?.count ?? 0
+    const interests = result?.interests ?? []
 
     apiLogger.info('Admin stats fetched', { total, last24h, last7days })
 
@@ -309,10 +342,7 @@ router.get('/admin/stats', verifyAdminToken, async (c) => {
         total,
         last24h,
         last7days,
-        interests: interestAggregation.map((item) => ({
-          name: item._id,
-          count: item.count,
-        })),
+        interests,
       },
     })
   } catch (err) {
@@ -412,8 +442,25 @@ router.get('/admin/claims', verifyAdminToken, async (c) => {
     if (search) filter.makerHandle = { $regex: escapeRegexFragment(search), $options: 'i' }
     if (method) filter.method = method
     if (status) filter.status = status
-    const total = await db.collection<ClaimDoc>('claims').countDocuments(filter)
-    const items = await db.collection<ClaimDoc>('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
+    const pipeline: Document[] = []
+    if (Object.keys(filter).length > 0) {
+      pipeline.push({ $match: filter })
+    }
+    pipeline.push(
+      { $sort: { createdAt: -1 } },
+      {
+        $facet: {
+          total: [{ $count: 'count' }],
+          data: [{ $skip: skip }, { $limit: limit }],
+        },
+      }
+    )
+    const [result] = await db
+      .collection<ClaimDoc>('claims')
+      .aggregate<{ total: Array<{ count: number }>; data: ClaimDoc[] }>(pipeline)
+      .toArray()
+    const total = result?.total[0]?.count ?? 0
+    const items = result?.data ?? []
     return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
   } catch (err) {
     apiLogger.error('Admin claims fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
@@ -461,10 +508,50 @@ router.get('/admin/submissions', verifyAdminToken, async (c) => {
     const status = (c.req.query('status') ?? '').trim()
     const filter: Filter<SubmissionDoc> = {}
     if (status) filter.status = status
-    const total = await db.collection<SubmissionDoc>('submissions').countDocuments(filter)
-    const items = await db.collection<SubmissionDoc>('submissions').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-    const queued = await db.collection<SubmissionDoc>('submissions').countDocuments({ status: 'queued' })
-    return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, queued })
+    const filterStages: Document[] = status ? [{ $match: filter }] : []
+    const [result] = await db
+      .collection<SubmissionDoc>('submissions')
+      .aggregate<{
+        total: Array<{ count: number }>
+        data: SubmissionDoc[]
+        byStatus: Array<{ status: string; count: number }>
+      }>([
+        { $sort: { createdAt: -1 } },
+        {
+          $facet: {
+            total: [...filterStages, { $count: 'count' }],
+            data: [...filterStages, { $skip: skip }, { $limit: limit }],
+            byStatus: [
+              { $group: { _id: '$status', count: { $sum: 1 } } },
+              { $project: { _id: 0, status: '$_id', count: 1 } },
+            ],
+          },
+        },
+      ])
+      .toArray()
+
+    const statusMap = new Map<string, number>()
+    for (const entry of result?.byStatus ?? []) {
+      if (typeof entry.status === 'string') {
+        statusMap.set(entry.status, entry.count)
+      }
+    }
+    const statusCounts = {
+      queued: statusMap.get('queued') ?? 0,
+      approved: statusMap.get('approved') ?? 0,
+      changes_requested: statusMap.get('changes_requested') ?? 0,
+      rejected: statusMap.get('rejected') ?? 0,
+    }
+    const total = result?.total[0]?.count ?? 0
+    const items = result?.data ?? []
+    const queued = statusCounts.queued
+    return c.json({
+      ok: true,
+      data: items,
+      pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+      queued,
+      statusCounts,
+    })
   } catch (err) {
     apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
     return c.json({ error: 'server_error' }, 500)
