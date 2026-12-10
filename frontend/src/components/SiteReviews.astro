@@ -1,0 +1,303 @@
+---
+/* SiteReviews — the reviews a site profile has earned.
+   The cards and the average come from `GET /api/sites/:slug/reviews` in the browser, because a
+   profile page is built once, at build time, and a review written afterwards cannot be in that
+   HTML. Writing needs the maker session this browser already holds from submitting a launch
+   (`lib/maker-session.ts`); there is no sign-in page, and the copy says so rather than promising
+   one. Every number on screen is the server's, never a local count: `lib/reviews.ts`.
+   Server-rendered HTML carries the honest empty line only - a sample review here would be a
+   testimonial nobody wrote. */
+import ReviewStars from './ReviewStars.astro';
+import ReviewCard from './ReviewCard.astro';
+import { MIN_BODY, MAX_BODY } from '../lib/reviews';
+
+interface Props {
+    slug: string;
+    /** The site's name, for the heading's screen-reader context. */
+    siteName?: string;
+}
+
+const { slug, siteName } = Astro.props;
+---
+
+<section class="site-reviews" data-reviews-wrap data-slug={slug} aria-labelledby="profile-reviews">
+    <div class="reviews-head">
+        <h2 id="profile-reviews">Reviews{siteName ? ` of ${siteName}` : ''}</h2>
+        <p class="reviews-summary" data-reviews-summary>No reviews yet</p>
+    </div>
+
+    <div class="reviews-list" data-reviews-list aria-live="polite"></div>
+
+    <form class="reviews-form" data-reviews-form hidden>
+        <h3 class="reviews-form-title">Write a review</h3>
+        <div class="reviews-form-row">
+            <label class="reviews-label" for={`reviews-rating-${slug}`}>Rating</label>
+            <select class="reviews-select" id={`reviews-rating-${slug}`} data-reviews-rating required>
+                <option value="">Choose</option>
+                <option value="5">5 stars</option>
+                <option value="4">4 stars</option>
+                <option value="3">3 stars</option>
+                <option value="2">2 stars</option>
+                <option value="1">1 star</option>
+            </select>
+        </div>
+        <label class="reviews-label" for={`reviews-body-${slug}`}>Your review</label>
+        <textarea
+            class="reviews-textarea"
+            id={`reviews-body-${slug}`}
+            data-reviews-body
+            rows="4"
+            minlength={MIN_BODY}
+            maxlength={MAX_BODY}
+            required
+            placeholder={`Between ${MIN_BODY} and ${MAX_BODY} characters.`}
+        ></textarea>
+        <div class="reviews-form-foot">
+            <span class="reviews-count" data-reviews-count>0 / {MAX_BODY}</span>
+            <button class="btn" type="submit" data-reviews-submit>Post review</button>
+        </div>
+        <p class="reviews-note" data-reviews-note role="status" aria-live="polite"></p>
+    </form>
+
+    <p class="reviews-gate" data-reviews-gate hidden>
+        Reviews are written by makers. <a href="/submit">Submit a launch</a> to write one; the
+        session it creates in this browser is the one used here.
+    </p>
+</section>
+
+<style>
+    .site-reviews {
+        margin-top: var(--space-8);
+    }
+    .reviews-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-2);
+        justify-content: space-between;
+    }
+    .reviews-summary {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+    }
+    .reviews-list {
+        display: grid;
+        gap: var(--space-3);
+        margin-top: var(--space-4);
+    }
+    .reviews-form {
+        margin-top: var(--space-5);
+        padding: var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        display: grid;
+        gap: var(--space-2);
+    }
+    .reviews-form-title {
+        margin: 0;
+        font-size: var(--text-md);
+    }
+    .reviews-form-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+    }
+    .reviews-label {
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+    }
+    .reviews-select,
+    .reviews-textarea {
+        font: inherit;
+        color: var(--color-text);
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-2);
+        max-width: 100%;
+    }
+    .reviews-textarea {
+        width: 100%;
+        resize: vertical;
+        line-height: 1.5;
+    }
+    .reviews-form-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+    }
+    .reviews-count,
+    .reviews-note,
+    .reviews-gate {
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+        margin: 0;
+    }
+    .reviews-note:empty {
+        display: none;
+    }
+    .reviews-gate a {
+        color: var(--color-accent);
+    }
+</style>
+
+<script>
+    import { readSiteReviews, averageLabel, reviewFormProblem, writeReview, MAX_BODY } from '../lib/reviews';
+    import { readAnyMakerSession } from '../lib/maker-session';
+    import { resolveApiBaseUrl } from '../lib/api-base';
+
+    const apiBase = resolveApiBaseUrl();
+
+    function el<T extends HTMLElement>(root: HTMLElement, selector: string): T | null {
+        return root.querySelector<T>(selector);
+    }
+
+    function cardHtml(review: { author: string; handle: string; rating: number; date: string; body: string }): string {
+        // Built by hand so the island stays dependency-free; every field is text, never markup.
+        const when = new Date(review.date);
+        const readable = Number.isNaN(when.getTime())
+            ? review.date
+            : when.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        const stars = '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating);
+        const node = document.createElement('article');
+        node.className = 'review-card';
+        const head = document.createElement('div');
+        head.className = 'review-author-row';
+        const name = document.createElement('span');
+        name.className = 'review-author-name';
+        name.textContent = review.author;
+        const handle = document.createElement('span');
+        handle.className = 'review-author-handle';
+        handle.textContent = `@${review.handle.replace(/^@/, '')}`;
+        const meta = document.createElement('div');
+        meta.append(name, handle);
+        const time = document.createElement('time');
+        time.dateTime = review.date;
+        time.textContent = readable;
+        head.append(meta, time);
+        const rating = document.createElement('p');
+        rating.className = 'review-stars-val';
+        rating.setAttribute('aria-label', `Rated ${review.rating} out of 5 stars`);
+        rating.textContent = stars;
+        const body = document.createElement('p');
+        body.className = 'review-body';
+        body.textContent = review.body;
+        node.append(head, rating, body);
+        return node.outerHTML;
+    }
+
+    for (const wrap of Array.from(document.querySelectorAll<HTMLElement>('[data-reviews-wrap]'))) {
+        if (wrap.dataset.reviewsWired === '1') continue;
+        wrap.dataset.reviewsWired = '1';
+
+        const slug = wrap.dataset.slug ?? '';
+        const list = el<HTMLElement>(wrap, '[data-reviews-list]');
+        const summary = el<HTMLElement>(wrap, '[data-reviews-summary]');
+        const form = el<HTMLFormElement>(wrap, '[data-reviews-form]');
+        const gate = el<HTMLElement>(wrap, '[data-reviews-gate]');
+        const note = el<HTMLElement>(wrap, '[data-reviews-note]');
+        const count = el<HTMLElement>(wrap, '[data-reviews-count]');
+        const bodyField = el<HTMLTextAreaElement>(wrap, '[data-reviews-body]');
+        const ratingField = el<HTMLSelectElement>(wrap, '[data-reviews-rating]');
+        const submit = el<HTMLButtonElement>(wrap, '[data-reviews-submit]');
+        if (!slug || !list || !summary || !form || !gate) continue;
+
+        function say(message: string): void {
+            if (!note) return;
+            note.textContent = message;
+        }
+
+        function paint(served: { average: number | null; count: number; reviews: { author: string; handle: string; rating: number; date: string; body: string }[] }): void {
+            if (!list || !summary) return;
+            summary.textContent = averageLabel(served.average, served.count);
+            list.innerHTML = served.reviews.map((review) => cardHtml(review)).join('');
+        }
+
+        const session = readAnyMakerSession();
+        if (session) {
+            form.hidden = false;
+            gate.hidden = true;
+        } else {
+            form.hidden = true;
+            gate.hidden = false;
+        }
+
+        bodyField?.addEventListener('input', () => {
+            if (count && bodyField) count.textContent = `${bodyField.value.trim().length} / ${MAX_BODY}`;
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!bodyField || !ratingField || !submit) return;
+            const rating = ratingField.value === '' ? null : Number(ratingField.value);
+            const problem = reviewFormProblem(rating, bodyField.value);
+            if (problem) {
+                say(problem);
+                return;
+            }
+            const held = readAnyMakerSession();
+            if (!held) {
+                say('This browser no longer holds a maker session. Submit a launch to write a review.');
+                form.hidden = true;
+                gate.hidden = false;
+                return;
+            }
+            submit.disabled = true;
+            say('Posting…');
+            const result = await writeReview({
+                apiBase,
+                slug,
+                token: held.token,
+                rating: rating as number,
+                body: bodyField.value,
+            });
+            submit.disabled = false;
+            if (result.kind === 'ok') {
+                paint(result.summary);
+                // An editor reads it first, so the page never claims a pending review is live.
+                say(
+                    result.state === 'pending'
+                        ? 'Your review was sent. An editor reads it before it appears.'
+                        : result.created
+                          ? 'Your review is live.'
+                          : 'Your review was updated.',
+                );
+                bodyField.value = '';
+                ratingField.value = '';
+                if (count) count.textContent = `0 / ${MAX_BODY}`;
+                return;
+            }
+            if (result.kind === 'unauthorized') {
+                say('That session has expired. Submit a launch to write a review.');
+                return;
+            }
+            if (result.kind === 'invalid') {
+                say(result.reason);
+                return;
+            }
+            if (result.kind === 'not_found') {
+                say('This profile no longer exists.');
+                return;
+            }
+            if (result.kind === 'unavailable') {
+                say('Reviews are unavailable right now. Nothing was saved.');
+                return;
+            }
+            say('Your review did not save. Please try again.');
+        });
+
+        void (async () => {
+            const result = await readSiteReviews({ apiBase, slug });
+            if (result.kind === 'ok') {
+                paint(result.summary);
+                return;
+            }
+            if (!summary) return;
+            summary.textContent = result.kind === 'unavailable' ? 'Reviews unavailable' : 'Reviews could not load';
+        })();
+    }
+</script>

@@ -51,7 +51,7 @@ const emailId = `newsletter-email-${variant}`;
                 />
                 <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">Check your inbox to confirm. See you Sunday.</p>
+            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">You are on the list.</p>
             <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">Something went wrong. Please try again.</p>
         </section>
     ) : (
@@ -81,13 +81,15 @@ const emailId = `newsletter-email-${variant}`;
                 />
                 <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">Check your inbox to confirm. See you Sunday.</p>
+            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">You are on the list.</p>
             <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 0.75rem">Something went wrong. Please try again.</p>
         </div>
     )
 }
 
 <script>
+    import { subscribeSuccessMessage } from '../lib/newsletter-subscribe';
+
     function initNewsletterForms() {
         const forms = document.querySelectorAll('[data-newsletter-form]');
         forms.forEach((form) => {
@@ -152,17 +154,30 @@ const emailId = `newsletter-email-${variant}`;
                 })
                     .then(async (res) => {
                         if (res.ok) {
-                            show(success, 'Check your inbox to confirm. See you Sunday.');
+                            // The route reports whether the confirmation email actually left. Only
+                            // promise an inbox when it did; otherwise say so plainly.
+                            let emailSent = false;
+                            try {
+                                const body = (await res.json()) as { emailSent?: unknown };
+                                emailSent = body?.emailSent === true;
+                            } catch {
+                                emailSent = false;
+                            }
+                            show(success, subscribeSuccessMessage(emailSent));
                             form.reset();
-                            return;
+                            return true;
                         }
                         if (res.status === 409) {
-                            show(success, "You're already on the list. See you Sunday.");
-                            return;
+                            // The route cannot say whether that row is confirmed or still waiting for
+                            // a mail, so the form claims neither: it repeats only that the address is
+                            // stored ("See you Sunday" was false for a subscriber who never confirmed).
+                            show(success, 'That address is already on the list.');
+                            return true;
                         }
                         if (res.status === 429) show(error, 'Too many tries. Please wait a minute and retry.');
                         else if (res.status === 400) show(error, 'Please enter a valid email address.');
                         else show(error, 'Something went wrong. Please try again.');
+                        return false;
                     })
                     .catch(() => show(error, 'Network error. Check your connection and try again.'))
                     .finally(() => setBusy(false));

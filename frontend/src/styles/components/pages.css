@@ -399,17 +399,16 @@
   color: var(--color-text);
 }
 
-/* Apply gradient style for legal pages' main titles */
+/* Legal pages' main titles: one solid colour, one weight. A gradient headline was
+   the loudest thing on a page whose job is to be plain (5 Dec 2026). */
 .privacy-page .page-title,
 .terms-page .page-title {
-  font-size: clamp(2.5rem, 6vw, 3.5rem);
+  font-size: clamp(2.5rem, 5vw, 3.25rem);
   font-weight: 700;
   line-height: 1.1;
   margin: 0 0 1rem 0;
-  background: linear-gradient(135deg, var(--color-accent-300), var(--color-blue-400));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-text);
+  background: none;
 }
 
 /* Shared container used across pages */
@@ -445,8 +444,13 @@
   border-radius: var(--radius-lg);
   padding: 2rem;
   height: fit-content;
+  /* A grid item stretches to the row by default, which is what stopped this box
+     travelling with the reader. Start-sized, it has somewhere to stick (5 Dec 2026). */
+  align-self: start;
   position: sticky;
   top: 8rem;
+  max-height: calc(100vh - 10rem);
+  overflow-y: auto;
 }
 
 .toc-title {
@@ -510,10 +514,29 @@
 .policy-section strong,
 .terms-section strong { color: var(--color-text); font-weight: 600; }
 
-/* Cookie / contact blocks */
-.cookie-types { display: grid; gap: 1.5rem; margin: 2rem 0; }
-.cookie-type { background: var(--color-surface-container-low); border: 1px solid var(--color-outline-variant); border-radius: var(--radius-md); padding: 1.5rem; }
-.cookie-type h4 { color: var(--color-accent-300); margin-top: 0; }
+/* Cookie table and the note under it */
+.cookie-page .cookie-table {
+  background: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-md);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+.cookie-page .cookie-table th,
+.cookie-page .cookie-table td { border: 0; border-bottom: 1px solid var(--color-outline-variant); }
+.cookie-page .cookie-table tbody tr:last-child th,
+.cookie-page .cookie-table tbody tr:last-child td { border-bottom: 0; }
+.cookie-page .cookie-table th[scope='row'] { color: var(--color-text); white-space: nowrap; }
+/* Policy text keeps a reading measure; the grid column is wider than a line should be. */
+.privacy-page .policy-content { max-width: 46rem; }
+.cookie-note {
+  margin-top: 1.5rem;
+  max-width: 62ch;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: 1.7;
+}
 .contact-info { background: var(--color-surface-container-low); border: 1px solid var(--color-outline-variant); border-radius: var(--radius-lg); padding: 2rem; margin: 2rem 0; }
 .contact-method { margin-bottom: 1rem; line-height: 1.6; }
 .contact-method:last-child { margin-bottom: 0; }
@@ -531,8 +554,7 @@
   .policy-section, .terms-section { margin-bottom: 2.5rem; }
   .policy-section h2, .terms-section h2 { font-size: var(--text-title); }
   .policy-section h3, .terms-section h3 { font-size: 1.1rem; }
-  .cookie-types { gap: 1rem; }
-  .cookie-type, .contact-info { padding: 1rem; }
+  .contact-info { padding: 1rem; }
 }
 
 /* Print */

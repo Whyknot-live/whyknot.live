@@ -502,19 +502,19 @@
     flex-shrink: 0;
 }
 
-.score-ring {
+.report-score-ring .score-ring {
     width: 100%;
     height: 100%;
     transform: rotate(-90deg);
 }
 
-.score-ring-track {
+.report-score-ring .score-ring-track {
     fill: none;
     stroke: var(--color-outline-variant);
     stroke-width: 8;
 }
 
-.score-ring-fill {
+.report-score-ring .score-ring-fill {
     fill: none;
     stroke: var(--color-accent);
     stroke-width: 8;
@@ -522,7 +522,7 @@
     transition: stroke-dashoffset 0.6s ease;
 }
 
-.score-ring-value {
+.report-score-ring .score-ring-value {
     position: absolute;
     inset: 0;
     display: flex;
@@ -531,14 +531,14 @@
     justify-content: center;
 }
 
-.score-ring-num {
+.report-score-ring .score-ring-num {
     font-family: var(--font-display);
     font-size: var(--text-4xl);
     color: var(--color-text);
     line-height: 1;
 }
 
-.score-ring-label {
+.report-score-ring .score-ring-label {
     font-family: var(--font-sans);
     font-size: var(--text-xs);
     color: var(--color-text-muted);

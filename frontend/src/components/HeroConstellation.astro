@@ -27,7 +27,9 @@ const payload = JSON.stringify(
 <div class="cover-bg constellation-bg" data-constellation data-sites={payload} aria-hidden="true">
     <div class="cover-poster constellation-poster" aria-hidden="true"></div>
     <!-- canvas mounted here lazily -->
-    <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
+    {nodes.length > 0 && (
+        <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
+    )}
 </div>
 
 <script>

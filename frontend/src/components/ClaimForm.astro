@@ -3,7 +3,7 @@
    Step 1: pick profile handle + domain. Step 2: method tabs (copy reused
    verbatim from /verify). Step 3: owner email. Step 4: place token, Verify now.
    Calls POST /api/claim/start then POST /api/claim/check, polls status.
-   No <style> blocks: global utility classes only. */
+   No style blocks: global utility classes only. */
 import RadioGroup from './RadioGroup.astro';
 import Tabs from './Tabs.astro';
 
@@ -144,6 +144,8 @@ const { initialHandle = '' } = Astro.props;
 </div>
 
 <script>
+    import { getApiBaseUrl } from '../lib/api-base';
+
     const root = document.querySelector('[data-claim-root]') as HTMLElement | null;
     const form = document.getElementById('claim-form') as HTMLFormElement | null;
     const handleInput = document.getElementById('claim-handle') as HTMLInputElement | null;
@@ -154,8 +156,6 @@ const { initialHandle = '' } = Astro.props;
     const successBox = document.getElementById('claim-success');
     const successText = document.getElementById('claim-success-text');
     const errorBox = document.getElementById('claim-error');
-    import { getApiBaseUrl } from '../lib/api-base';
-
     const errorText = document.getElementById('claim-error-text');
 
     let currentStep = 1;
@@ -312,7 +312,10 @@ const { initialHandle = '' } = Astro.props;
             claimId = data.claimId;
             renderToken(data.token);
             goToStep(4);
-            showSuccess(`Token issued for @${makerHandle}. Place it via ${selectedMethod().toUpperCase()}, then press Verify now.`);
+            const emailStatus = data.emailSent === true
+                ? 'An instruction email was accepted for sending.'
+                : 'Email is unavailable. Copy the token shown here before leaving this page.';
+            showSuccess(`Token issued for @${makerHandle}. ${emailStatus} Place it via ${selectedMethod().toUpperCase()}, then press Verify now.`);
         } catch (error) {
             console.error('Claim start error:', error);
             showError('Network error. Please check your connection and try again.');

@@ -7,6 +7,7 @@ import Icon from './Icon.astro';
 
 export interface Props {
     title: string;
+    level?: 1 | 2;
     eyebrow?: string;
     description?: string;
     href?: string;
@@ -16,7 +17,8 @@ export interface Props {
     aside?: string;
 }
 
-const { title, eyebrow, description, href, linkLabel, index, knot = false, aside } = Astro.props;
+const { title, level = 2, eyebrow, description, href, linkLabel, index, knot = false, aside } = Astro.props;
+const Heading = level === 1 ? 'h1' : 'h2';
 ---
 
 <div class="section-header">
@@ -27,6 +29,7 @@ const { title, eyebrow, description, href, linkLabel, index, knot = false, aside
                     <svg class="knot-tick" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path
                             d="M7 17 C 4 13 5 7 10 6 C 15 5 19 8 18 12 C 17 15 13 16 11 14 C 10 12 11 10 13 10 C 16 10 18 12 19 15"
+                            pathLength="100"
                             fill="none"
                             stroke="currentColor"
                             stroke-width="2"
@@ -38,7 +41,7 @@ const { title, eyebrow, description, href, linkLabel, index, knot = false, aside
                 <span>{eyebrow}</span>
             </p>
         )}
-        <h2>{title}</h2>
+        <Heading>{title}</Heading>
         {description && <p class="section-description">{description}</p>}
         {aside && <p class="hand-note section-aside">{aside}</p>}
     </div>

@@ -1,4 +1,14 @@
 ---
-// Blog ships later. /blog resolves here so existing footer links stay valid.
-return Astro.redirect('/', 302);
+import Layout from '../layouts/Layout.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import EmptyState from '../components/EmptyState.astro';
 ---
+<Layout title="Journal | WhyKnot" description="Notes on independent discovery, site screening and the making of WhyKnot." constrainContent>
+    <section class="section">
+        <SectionHeader level={1} eyebrow="Journal" title="Notes from the directory."
+            description="Independent discovery, technical screening and the decisions behind WhyKnot." />
+        <EmptyState title="No articles published yet" body="Published writing will appear here. Until then, the methodology explains how the directory works."
+            actionHref="/legal/methodology" actionLabel="Read the methodology" />
+        <p><a href="/newsletter#subscribe">Subscribe to the newsletter</a> or <a href="/rss.xml">follow the RSS feed</a>.</p>
+    </section>
+</Layout>

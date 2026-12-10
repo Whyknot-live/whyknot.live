@@ -15,17 +15,17 @@ function hrefFor(p: number): string {
     return p === 1 ? base : `${base}/page/${p}`;
 }
 
-const window_: (number | '…')[] = [];
+const pageWindow: (number | '…')[] = [];
 for (let p = 1; p <= totalPages; p++) {
-    if (p === 1 || p === totalPages || Math.abs(p - page) <= 1) window_.push(p);
-    else if (window_[window_.length - 1] !== '…') window_.push('…');
+    if (p === 1 || p === totalPages || Math.abs(p - page) <= 1) pageWindow.push(p);
+    else if (pageWindow[pageWindow.length - 1] !== '…') pageWindow.push('…');
 }
 ---
 
 {totalPages > 1 && (
     <nav class="pagination" aria-label="Pagination">
         {page > 1 && <a class="page-link" href={hrefFor(page - 1)} rel="prev" aria-label="Previous page"><Icon name="arrow-left" size="sm" /></a>}
-        {window_.map((p) =>
+        {pageWindow.map((p) =>
             p === '…' ? (
                 <span class="page-ellipsis" aria-hidden="true">…</span>
             ) : (

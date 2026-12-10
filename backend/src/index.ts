@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { timeout } from 'hono/timeout'
+import { methodNotAllowed } from 'hono/method-not-allowed'
 import { securityHeaders, rateLimitMiddleware } from './middleware/security'
 import waitlistRouter from './routes/waitlist'
 import adminRouter from './routes/admin'
@@ -13,6 +14,17 @@ import sponsorRouter from './routes/sponsor'
 import claimRouter from './routes/claim'
 import newsletterRouter from './routes/newsletter'
 import screenerRouter from './routes/screener'
+import catalogRouter from './routes/catalog'
+import votesRouter from './routes/votes'
+import commentsRouter from './routes/comments'
+import sitesRouter from './routes/sites'
+import adminSitesRouter from './routes/admin-sites'
+import adminReviewsRouter from './routes/admin-reviews'
+import viewsRouter from './routes/views'
+import statsRouter from './routes/stats'
+import reviewsRouter from './routes/reviews'
+import watchesRouter from './routes/watches'
+import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
 import { connectRedis, disconnectRedis, checkRedisHealth } from './utils/redis'
@@ -20,7 +32,7 @@ import { logger, apiLogger, createRequestTimer } from './utils/logger'
 
 const env = validateEnv()
 
-const app = new Hono()
+export const app = new Hono()
 
 // Request logging middleware with timing
 app.use('*', async (c, next) => {
@@ -63,10 +75,19 @@ logger.info('CORS origins configured', { origins: corsOrigins });
 app.use('/api/*', cors({
     origin: corsOrigins,
     credentials: true,
-    allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
+    // X-Watch-Key is the device key a site watch travels in (routes/watches.ts). It is a
+    // preference holder, not a credential, and it never rides in a cookie or a URL.
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Watch-Key'],
     exposeHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
     maxAge: 86400
+}))
+
+app.use('/api/*', methodNotAllowed({
+    app,
+    onMethodNotAllowed: (c, methods) => c.json({ error: 'method_not_allowed' }, 405, {
+        Allow: methods.join(', '),
+    }),
 }))
 
 // Global rate limiting for API routes
@@ -82,6 +103,21 @@ app.route('/api', sponsorRouter)
 app.route('/api', claimRouter)
 app.route('/api', newsletterRouter)
 app.route('/api', screenerRouter)
+app.route('/api', catalogRouter)
+app.route('/api', votesRouter)
+app.route('/api', commentsRouter)
+app.route('/api', sitesRouter)
+app.route('/api', adminSitesRouter)
+app.route('/api', adminReviewsRouter)
+app.route('/api', viewsRouter)
+app.route('/api', statsRouter)
+app.route('/api', reviewsRouter)
+app.route('/api', watchesRouter)
+app.route('/api', mailRouter)
+
+// The Cloudflare Email Worker relays to /internal/mail, not under /api: it is a machine
+// endpoint with its own constant-time secret, and it must not inherit the browser CORS shape.
+app.route('/', internalMailRouter)
 
 // robots.txt - block all search engine indexing of API
 app.get('/robots.txt', (c) => {
@@ -194,25 +230,28 @@ async function shutdown(signal: string) {
     }
 }
 
-process.on('SIGTERM', () => { void shutdown('SIGTERM') })
-process.on('SIGINT', () => { void shutdown('SIGINT') })
+if (import.meta.main) {
+    process.on('SIGTERM', () => { void shutdown('SIGTERM') })
+    process.on('SIGINT', () => { void shutdown('SIGINT') })
 
-// Start server
-startup().then(() => {
-    if (process.env.NODE_ENV !== 'test') {
-        logger.info('Server started', {
-            host,
-            port,
-            environment: process.env.NODE_ENV || 'development',
-            healthCheck: `http://${host}:${port}/health`
+    // Imports expose the app for request tests without starting database connections.
+    startup().then(() => {
+        if (process.env.NODE_ENV !== 'test') {
+            logger.info('Server started', {
+                host,
+                port,
+                environment: process.env.NODE_ENV || 'development',
+                healthCheck: `http://${host}:${port}/health`
+            })
+        }
+        return undefined
+    }).catch((error) => {
+        logger.error('Failed to start server', {
+            error: error instanceof Error ? error.message : 'Unknown error'
         })
-    }
-}).catch((error) => {
-    logger.error('Failed to start server', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        process.exit(1)
     })
-    process.exit(1)
-})
+}
 
 // Export for Bun server
 export default {

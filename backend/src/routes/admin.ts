@@ -129,8 +129,9 @@ router.post('/admin/login',
   }
 )
 
-// Middleware to verify admin token
-async function verifyAdminToken(c: any, next: any) {
+// Middleware to verify admin token. Exported so the mail reads reuse this one check
+// instead of growing a second, weaker copy of it.
+export async function verifyAdminToken(c: any, next: any) {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
 
@@ -527,7 +528,7 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   const db = getDb()
 
-  const { buildIssueFromContent, sendIssueToSubscribers } = await import('../jobs/send-newsletter')
+  const { buildIssueFromContent, sendIssueToSubscribers, issueArchiveDocument } = await import('../jobs/send-newsletter')
   const { sendNewsletterEmail } = await import('../utils/email')
   const issue = await buildIssueFromContent(
     parsed.data.rising,
@@ -576,14 +577,34 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
     await db.collection('newsletter_sends').insertMany(rows)
   }
 
+  // Publish the issue to the archive. The unique slug index makes a retried
+  // send update the same row instead of adding a second card. A send that
+  // reached nobody publishes nothing: an issue no subscriber received is not
+  // an issue, and the archive is public.
+  if (recipients.length > 0) {
+    await db.collection('newsletter_issues').updateOne(
+      { slug: issue.slug },
+      { $set: issueArchiveDocument(issue, run, new Date()) },
+      { upsert: true }
+    )
+  }
+
   apiLogger.info('Newsletter issue sent', {
     issue: issue.slug,
     recipients: recipients.length,
     sent: run.sent,
     failed: run.failed,
+    skipped: run.skipped,
     sponsor: run.sponsor,
   })
-  return c.json({ ok: true, recipients: recipients.length, sent: run.sent, failed: run.failed, sponsor: run.sponsor })
+  return c.json({
+    ok: true,
+    recipients: recipients.length,
+    sent: run.sent,
+    failed: run.failed,
+    skipped: run.skipped,
+    sponsor: run.sponsor,
+  })
 })
 
 export default router
