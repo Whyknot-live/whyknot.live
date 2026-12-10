@@ -144,6 +144,12 @@ export function isPrivateIp(ip: string): boolean {
     if (mapped?.[1]) {
         return isPrivateIp(mapped[1])
     }
+    const mappedHex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+    if (mappedHex?.[1] && mappedHex?.[2]) {
+        const hi = parseInt(mappedHex[1], 16)
+        const lo = parseInt(mappedHex[2], 16)
+        return isPrivateIp(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`)
+    }
     return false
 }
 

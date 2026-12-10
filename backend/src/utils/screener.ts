@@ -9,11 +9,9 @@
  * Plus Technology Fingerprinting and Prioritized Actionable Findings.
  */
 
-import { lookup } from 'node:dns/promises'
+import { safeFetch, SafeFetchError } from './safe-fetch'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     SCRAPE_TIMEOUT_MS,
     MAX_SCRAPE_BYTES
 } from './submit'
@@ -147,54 +145,45 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     const domain = urlObj.hostname
     const scanId = generateScanId()
 
-    // 1. SSRF & Host Validation
-    if (isBlockedHostname(domain)) {
-        throw new Error('blocked_host')
-    }
-
-    try {
-        const records = await lookup(domain, { all: true })
-        if (!records.length || records.some((r) => isPrivateIp(r.address))) {
-            throw new Error('blocked_host')
-        }
-    } catch (err: unknown) {
-        if (err instanceof Error && err.message === 'blocked_host') throw err
-        throw new Error('dns_unreachable')
-    }
-
-    // 2. Fetch Document & Time TTFB
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS)
+    // 1. SSRF-safe Fetch Document & Time TTFB (per-hop redirect validation)
     let res: Response
     let ttfbMs = 0
     try {
         const fetchStart = Date.now()
-        res = await fetch(normalized, {
-            signal: controller.signal,
-            redirect: 'follow',
+        const result = await safeFetch(normalized, {
+            timeoutMs: SCRAPE_TIMEOUT_MS,
             headers: {
                 'User-Agent': 'WhyKnotScreener/1.0 (+https://whyknot.live/screener)',
                 Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
                 'Accept-Language': 'en-US,en;q=0.9'
             }
         })
+        res = result.response
         ttfbMs = Date.now() - fetchStart
     } catch (err) {
-        clearTimeout(timer)
-        if (err instanceof Error && err.name === 'AbortError') {
-            throw new Error('timeout')
+        if (err instanceof SafeFetchError) {
+            if (err.code === 'blocked_host') {
+                throw new Error('blocked_host', { cause: err })
+            }
+            if (err.code === 'dns_unreachable') {
+                throw new Error('dns_unreachable', { cause: err })
+            }
+            if (err.code === 'timeout') {
+                throw new Error('timeout', { cause: err })
+            }
+            throw new Error('unreachable', { cause: err })
         }
-        throw new Error('unreachable')
-    } finally {
-        clearTimeout(timer)
+        throw new Error('unreachable', { cause: err })
     }
 
     if (!res.ok) {
+        await res.body?.cancel().catch(() => {})
         throw new Error(`http_${res.status}`)
     }
 
     const contentType = res.headers.get('content-type') ?? ''
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+        await res.body?.cancel().catch(() => {})
         throw new Error('not_html')
     }
 
