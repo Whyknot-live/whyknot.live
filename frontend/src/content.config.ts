@@ -77,7 +77,12 @@ const makerSchema = z.object({
   editorMaintained: z.boolean().default(true),
 });
 
-const topicSchema = z.object({ name: z.string(), description: z.string(), count: z.number().int().nonnegative() });
+const topicSchema = z.object({
+  name: z.string(),
+  category: z.string(),
+  description: z.string(),
+  count: z.number().int().nonnegative(),
+});
 const collectionSchema = z.object({ name: z.string(), description: z.string(), count: z.number().int().nonnegative(), siteSlugs: z.array(z.string()).default([]) });
 
 export const collections = {

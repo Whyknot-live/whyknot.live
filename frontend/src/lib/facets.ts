@@ -1,5 +1,5 @@
 /* Facet registry — one config drives every taxonomy route
-   (/categories, /intent, /industries, /styles, /stack, /topics).
+   (/categories, /stack, /topics).
    Route files stay thin wrappers so URLs never churn; all copy and matching
    rules live here. See docs/roadmap P0 (facet collapse). */
 import {
@@ -7,9 +7,9 @@ import {
     getFlatTopics,
     facetTerms,
     sitesForFacet,
+    sitesForTopic,
     stackTerms,
     sitesForStack,
-    slugify,
     type FlatSite,
     type SiteFacetKey,
     type TaxonomyTerm,
@@ -44,7 +44,7 @@ async function facetPaths(
     }));
 }
 
-export const FACETS: Record<'categories' | 'intent' | 'industries' | 'styles' | 'stack' | 'topics', FacetDef> = {
+export const FACETS: Record<'categories' | 'stack' | 'topics', FacetDef> = {
     categories: {
         base: 'categories',
         eyebrow: 'Category',
@@ -56,42 +56,6 @@ export const FACETS: Record<'categories' | 'intent' | 'industries' | 'styles' | 
         crumb: (v) => v,
         emptyTitle: (v) => `No ${v.toLowerCase()} sites yet`,
         paths: () => facetPaths('category'),
-    },
-    intent: {
-        base: 'intent',
-        eyebrow: 'Intent',
-        parentLabel: 'Discover',
-        parentHref: '/discover',
-        heading: (v) => `Websites for ${v}`,
-        pageTitle: (v) => `Websites for ${v} | WhyKnot`,
-        description: (v) => `Exceptional websites picked for one intent: ${v}. Curated, scored, and verified by WhyKnot.`,
-        crumb: (v) => `Intent: ${v}`,
-        emptyTitle: () => 'Nothing here yet',
-        paths: () => facetPaths('intent'),
-    },
-    industries: {
-        base: 'industries',
-        eyebrow: 'Industry',
-        parentLabel: 'Discover',
-        parentHref: '/discover',
-        heading: (v) => `${v} websites`,
-        pageTitle: (v) => `${v} industry websites | WhyKnot`,
-        description: (v) => `Exceptional websites in ${v}: curated, scored, and verified by WhyKnot.`,
-        crumb: (v) => `Industry: ${v}`,
-        emptyTitle: () => 'Nothing here yet',
-        paths: () => facetPaths('industry'),
-    },
-    styles: {
-        base: 'styles',
-        eyebrow: 'Visual style',
-        parentLabel: 'Discover',
-        parentHref: '/discover',
-        heading: (v) => `${v} design`,
-        pageTitle: (v) => `${v} style websites | WhyKnot`,
-        description: (v) => `Websites with exceptional ${v.toLowerCase()} design: curated, scored, and verified by WhyKnot.`,
-        crumb: (v) => `Style: ${v}`,
-        emptyTitle: () => 'Nothing here yet',
-        paths: () => facetPaths('style'),
     },
     stack: {
         base: 'stack',
@@ -128,7 +92,7 @@ export const FACETS: Record<'categories' | 'intent' | 'industries' | 'styles' | 
                 params: { slug: topic.slug },
                 props: {
                     value: topic.name,
-                    sites: sites.filter((site) => slugify(site.category) === topic.slug),
+                    sites: sitesForTopic(sites, topic),
                     description: topic.description,
                 },
             }));

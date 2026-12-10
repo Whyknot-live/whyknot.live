@@ -1,0 +1,42 @@
+---
+/* LaunchTabs — single shared navigation tab bar for every /launches/* board.
+   Omits Upcoming until scheduled launches exist so visitors never hit an
+   empty scheduled shell while browsing. */
+import { getFlatLaunches, isUpcoming } from '../lib/content';
+
+export type LaunchTabId = 'today' | 'week' | 'winners' | 'all' | 'upcoming' | 'month';
+
+export interface Props {
+    active: LaunchTabId;
+    hasUpcoming?: boolean;
+}
+
+const { active, hasUpcoming: hasUpcomingProp } = Astro.props;
+
+let hasUpcoming = hasUpcomingProp;
+if (hasUpcoming === undefined) {
+    const launches = await getFlatLaunches();
+    const now = new Date();
+    hasUpcoming = launches.some((launch) => isUpcoming(launch, now));
+}
+
+const tabs: { id: LaunchTabId; label: string; href: string }[] = [
+    { id: 'today', label: 'Today', href: '/launches' },
+    { id: 'week', label: 'This week', href: '/launches/week' },
+    { id: 'winners', label: 'Winners', href: '/launches/winners' },
+    { id: 'all', label: 'All launches', href: '/launches/rising' },
+    ...(hasUpcoming ? [{ id: 'upcoming' as const, label: 'Upcoming', href: '/launches/upcoming' }] : []),
+];
+---
+
+<div class="tabs" role="navigation" aria-label="Launch boards">
+    {tabs.map((tab) => (
+        <a
+            class="tab"
+            href={tab.href}
+            aria-current={active === tab.id ? 'page' : undefined}
+        >
+            {tab.label}
+        </a>
+    ))}
+</div>

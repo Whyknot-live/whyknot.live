@@ -20,6 +20,7 @@ import FormField from '../components/FormField.astro';
 import StarRating from '../components/StarRating.astro';
 import TimeStamp from '../components/TimeStamp.astro';
 import Tabs from '../components/Tabs.astro';
+import LaunchTabs from '../components/LaunchTabs.astro';
 import Modal from '../components/Modal.astro';
 import Drawer from '../components/Drawer.astro';
 import Toast from '../components/Toast.astro';
@@ -1128,6 +1129,9 @@ const showcaseCollections = (await getCollection('collections'))
  </div>
  <div role="tabpanel" id="demo-tabs-panel-history" aria-labelledby="demo-tabs-tab-history" hidden>
  <p>History panel: sparklines and change notes live here.</p>
+ </div>
+ <div class="ds-mt-4">
+ <LaunchTabs active="today" />
  </div>
  <div class="cluster ds-mt-4">
  <button type="button" class="btn btn-secondary" data-modal-open="demo-modal">Open dialog</button>
