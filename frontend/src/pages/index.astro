@@ -134,21 +134,19 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                 </div>
                 <div class="feature-grid">
                     <article class="card spot-card feature-card" data-reveal>
-                        <a class="site-card-link" href={`/sites/${feature.slug}`} aria-label={`${feature.name}: ${feature.tagline}`}>
-                            <div class="site-shot" data-accent={feature.accent} role="img" aria-label={`Preview placeholder for ${feature.name}`}>
-                                <span class="shot-mono" aria-hidden="true">{featureMono}</span>
-                            </div>
-                            <div class="card-meta-row">
-                                <span class="badge badge-pick">Editor's Pick</span>
-                                <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} />
-                            </div>
-                            <h3>{feature.name}</h3>
-                            <p class="card-tagline">{feature.tagline}</p>
-                            <div class="feature-rings">
-                                <ScoreRing score={feature.score} label="Overall" size="sm" />
-                                <ScoreRing score={feature.performance} label="Perf" size="sm" />
-                            </div>
-                        </a>
+                        <div class="site-shot" data-accent={feature.accent} aria-hidden="true">
+                            <span class="shot-mono">{featureMono}</span>
+                        </div>
+                        <div class="card-meta-row">
+                            <span class="badge badge-pick">Editor's Pick</span>
+                            <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} />
+                        </div>
+                        <h3><a class="site-card-link" href={`/sites/${feature.slug}`}>{feature.name}</a></h3>
+                        <p class="card-tagline">{feature.tagline}</p>
+                        <div class="feature-rings">
+                            <ScoreRing score={feature.score} label="Overall" size="sm" />
+                            <ScoreRing score={feature.performance} label="Perf" size="sm" />
+                        </div>
                     </article>
                     <div class="leaderboard" data-reveal style="--reveal-delay: 120ms">
                         {pickRest.slice(0, 3).map((site) => (

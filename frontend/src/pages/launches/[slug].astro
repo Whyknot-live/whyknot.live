@@ -66,7 +66,7 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
                 </p>
             )}
             <div class="cluster" style="margin-top: var(--space-4)">
-                <BoostButton boosts={launch.votes} slug={launch.slug} />
+                <BoostButton boosts={launch.votes} slug={launch.slug} name={launch.name} />
                 <span class="card-tagline">{launch.comments} comments</span>
                 {launch.url && <a class="btn" href={launch.url}>Visit website</a>}
                 {maker && (

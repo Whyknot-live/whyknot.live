@@ -30,27 +30,25 @@ const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().s
 ---
 
 <article class="card site-card spot-card">
-    <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
-        <div class="site-shot" data-accent={site.accent} role="img" aria-label={`Preview placeholder for ${site.name}`}>
-            <span class="shot-mono" aria-hidden="true">{mono}</span>
-        </div>
+    <div class="site-shot" data-accent={site.accent} aria-hidden="true">
+        <span class="shot-mono">{mono}</span>
+    </div>
+    <div class="card-meta-row">
+        <span>{site.type}</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span>{site.category}</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+    </div>
+    <h3><a class="site-card-link" href={`/sites/${site.slug}`}>{site.name}</a></h3>
+    <p class="card-tagline">{site.tagline}</p>
+    {site.stack.length > 0 && (
         <div class="card-meta-row">
-            <span>{site.type}</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span>{site.category}</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+            {site.stack.slice(0, 3).map((tech) => <TechBadge name={tech} />)}
         </div>
-        <h3>{site.name}</h3>
-        <p class="card-tagline">{site.tagline}</p>
-        {site.stack.length > 0 && (
-            <div class="card-meta-row" aria-label={`Built with ${site.stack.join(', ')}`}>
-                {site.stack.slice(0, 3).map((tech) => <TechBadge name={tech} />)}
-            </div>
-        )}
-        <div class="card-foot">
-            <ScoreRing score={site.score} label="WhyKnot score" size="sm" />
-            <span class="perf-note">Perf <strong>{site.performance}</strong> · {date}</span>
-        </div>
-    </a>
+    )}
+    <div class="card-foot">
+        <ScoreRing score={site.score} label="WhyKnot score" size="sm" />
+        <span class="perf-note">Perf <strong>{site.performance}</strong> · {date}</span>
+    </div>
 </article>

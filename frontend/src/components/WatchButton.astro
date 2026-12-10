@@ -3,12 +3,13 @@
    Features optimistic client-side toggle, localStorage persistence, and count sync. */
 interface Props {
     targetId: string;
+    targetName?: string;
     initialCount?: number;
     initialWatching?: boolean;
     label?: string;
 }
 
-const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } = Astro.props;
+const { targetId, targetName, initialCount = 0, initialWatching = false, label = 'Watch' } = Astro.props;
 ---
 
 <button
@@ -16,16 +17,15 @@ const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } =
     class={`watch-btn ${initialWatching ? 'is-watching' : ''}`}
     data-watch-btn
     data-target-id={targetId}
-    data-count={initialCount}
+    data-watch-initial-count={initialCount}
     aria-pressed={initialWatching ? 'true' : 'false'}
-    aria-label={`${label} updates for this item`}
 >
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
         <circle cx="12" cy="12" r="3"/>
     </svg>
     <span class="watch-label">{label}</span>
-    <span class="watch-count" data-watch-count>{initialCount}</span>
+    <span class="watch-count" data-watch-count>{initialCount}</span>{targetName && <span class="sr-only"> for {targetName}</span>}
 </button>
 
 <script>
@@ -38,7 +38,7 @@ const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } =
 
             const storageKey = `whyknot_watch_${targetId}`;
             const countEl = btn.querySelector('[data-watch-count]');
-            let count = parseInt(btn.dataset.count || '0', 10);
+            let count = parseInt(btn.dataset.watchInitialCount || '0', 10);
 
             // Restore from localStorage if present
             try {
