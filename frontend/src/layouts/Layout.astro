@@ -206,11 +206,29 @@ const currentYear = new Date().getFullYear();
  </footer>
  )}
 
- 	<!-- Cookie Consent Banner -->
-	<CookieConsent />
+ 	<!-- Top-level Dialog Portal (sibling of landmarks, CookieConsent, and Toast) -->
+ 	<div id="wk-dialog-portal" data-dialog-portal></div>
 
-	<!-- Global Toast Notifications -->
-	<Toast />
+ 	<!-- Cookie Consent Banner -->
+ 	<CookieConsent />
+
+ 	<!-- Global Toast Notifications -->
+ 	<Toast />
+
+ 	<script>
+ 		import { initDialogManager } from '../lib/dialog-manager';
+
+ 		function bootDialogManager() {
+ 			initDialogManager();
+ 		}
+
+ 		if (document.readyState === 'loading') {
+ 			document.addEventListener('DOMContentLoaded', bootDialogManager, { once: true });
+ 		} else {
+ 			bootDialogManager();
+ 		}
+ 		document.addEventListener('astro:page-load', bootDialogManager);
+ 	</script>
 
  <!-- Scripts -->
  <script is:inline>
@@ -404,66 +422,49 @@ const currentYear = new Date().getFullYear();
  }
  }
  
-  // Show/hide banner (modal-lite: focus in, trap Tab, restore on hide)
-  let cookieReturnFocus = null;
-  const COOKIE_FOCUSABLE = 'button:not([disabled])';
-
-  function cookieFocusables() {
-  return Array.from(banner.querySelectorAll(COOKIE_FOCUSABLE)).filter(
-  (el) => el.getClientRects().length > 0
-  );
-  }
-
+  // Show/hide banner through the shared dialog controller (inert landmarks, unified Tab trap, Escape)
   function showBanner() {
   if (banner.getAttribute('aria-hidden') === 'false') return;
-  cookieReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  banner.setAttribute('aria-hidden', 'false');
-  banner.removeAttribute('inert');
-  const first = cookieFocusables()[0];
-  if (first) first.focus({ preventScroll: true });
-  }
-
-  function hideBanner(restoreFocus) {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  banner.setAttribute('aria-hidden', 'true');
-  banner.setAttribute('inert', '');
-  if (restoreFocus !== false && cookieReturnFocus && cookieReturnFocus.isConnected) {
-  cookieReturnFocus.focus({ preventScroll: true });
-  }
-  cookieReturnFocus = null;
-  }
-
-  banner.setAttribute('inert', '');
-  banner.addEventListener('keydown', (event) => {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  if (event.key === 'Escape') {
-  event.preventDefault();
+  if (window.WhyKnotDialog && typeof window.WhyKnotDialog.openDialog === 'function') {
+  window.WhyKnotDialog.openDialog({
+  root: banner,
+  panel: banner,
+  kind: 'custom',
+  portal: false,
+  onClose: (reason) => {
+  if (reason === 'escape') {
   saveConsent({
   essential: true,
   analytics: isSwitchOn(analyticsSwitch),
   preferences: isSwitchOn(preferencesSwitch),
   marketing: isSwitchOn(marketingSwitch)
   });
-  hideBanner();
-  return;
   }
-  if (event.key !== 'Tab') return;
-  const items = cookieFocusables();
-  if (items.length === 0) {
-  event.preventDefault();
-  return;
-  }
-  const first = items[0];
-  const last = items[items.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-  event.preventDefault();
-  last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-  event.preventDefault();
-  first.focus();
   }
   });
- 
+  return;
+  }
+  banner.setAttribute('aria-hidden', 'false');
+  banner.removeAttribute('inert');
+  }
+
+  function hideBanner(restoreFocus) {
+  if (banner.getAttribute('aria-hidden') === 'true') return;
+  if (window.WhyKnotDialog && typeof window.WhyKnotDialog.closeDialog === 'function') {
+  window.WhyKnotDialog.closeDialog(banner, {
+  restoreFocus: restoreFocus !== false,
+  reason: 'button'
+  });
+  return;
+  }
+  banner.setAttribute('aria-hidden', 'true');
+  banner.setAttribute('inert', '');
+  }
+
+  if (banner.getAttribute('aria-hidden') !== 'false') {
+  banner.setAttribute('inert', '');
+  }
+
   // Load saved preferences into switches
   function loadPreferences() {
   const consent = getConsent();
@@ -474,6 +475,9 @@ const currentYear = new Date().getFullYear();
   setSwitch(marketingSwitch, consent.marketing || false);
   }
   }
+
+  if (banner.dataset.cookieWired !== 'true') {
+  banner.dataset.cookieWired = 'true';
 
   // Accept all
   if (acceptAllBtn) {
@@ -510,6 +514,7 @@ const currentYear = new Date().getFullYear();
   });
   hideBanner();
   });
+  }
   }
  
  // Global function to open cookie settings
