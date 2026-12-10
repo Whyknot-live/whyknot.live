@@ -7,8 +7,11 @@ import {
     TAGLINE_MAX_LENGTH,
     SLOT_CAPACITY,
     toSlotDateString,
+    earliestSlotDate,
     buildAvailability,
     findNextFreeSlot,
+    isValidSlotDate,
+    resolveRequestedSlot,
     detectStackHints,
     isBlockedHostname,
     isPrivateIp,
@@ -90,6 +93,54 @@ describe('slot dates', () => {
     it('returns null when the whole window is full', () => {
         const counts = { '2026-09-10': 3, '2026-09-11': 9 }
         assert.strictEqual(findNextFreeSlot(counts, '2026-09-10', 2), null)
+    })
+
+    it('validates real calendar dates within the open slot window', () => {
+        assert.strictEqual(isValidSlotDate('2026-09-11', '2026-09-11', 14), true)
+        assert.strictEqual(isValidSlotDate('2026-09-24', '2026-09-11', 14), true)
+        assert.strictEqual(isValidSlotDate('2026-09-10', '2026-09-11', 14), false) // before minDate
+        assert.strictEqual(isValidSlotDate('2026-09-25', '2026-09-11', 14), false) // at end boundary
+        assert.strictEqual(isValidSlotDate('2026-02-30', '2026-02-01', 90), false) // impossible date
+        assert.strictEqual(isValidSlotDate('not-a-date', '2026-09-11', 14), false)
+    })
+
+    it('honors a chosen available slotDate', () => {
+        const counts = { '2026-09-11': 1, '2026-09-14': 2 }
+        assert.deepStrictEqual(
+            resolveRequestedSlot('2026-09-14', counts, '2026-09-11', 90),
+            { ok: true, slotDate: '2026-09-14' }
+        )
+    })
+
+    it('returns 409 slot_full when the chosen slotDate is at capacity', () => {
+        const counts = { '2026-09-11': 0, '2026-09-14': 3 }
+        assert.deepStrictEqual(
+            resolveRequestedSlot('2026-09-14', counts, '2026-09-11', 90),
+            { ok: false, status: 409, error: 'slot_full' }
+        )
+    })
+
+    it('returns 400 invalid_slot_date for dates before earliestSlotDate or invalid dates', () => {
+        assert.deepStrictEqual(
+            resolveRequestedSlot('2026-09-10', {}, '2026-09-11', 90),
+            { ok: false, status: 400, error: 'invalid_slot_date' }
+        )
+        assert.deepStrictEqual(
+            resolveRequestedSlot('2026-02-31', {}, '2026-02-01', 90),
+            { ok: false, status: 400, error: 'invalid_slot_date' }
+        )
+    })
+
+    it('falls back to the next free slot when slotDate is omitted', () => {
+        const counts = { '2026-09-11': 3, '2026-09-12': 0 }
+        assert.deepStrictEqual(
+            resolveRequestedSlot(undefined, counts, '2026-09-11', 90),
+            { ok: true, slotDate: '2026-09-12' }
+        )
+    })
+
+    it('earliestSlotDate returns tomorrow UTC', () => {
+        assert.strictEqual(earliestSlotDate(new Date('2026-12-10T18:00:00.000Z')), '2026-12-11')
     })
 })
 

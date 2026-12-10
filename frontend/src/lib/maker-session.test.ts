@@ -30,9 +30,9 @@ describe('maker session key', () => {
 })
 
 describe('maker session storage', () => {
-    it('round-trips a token', () => {
+    it('round-trips a token and returns true on success', () => {
         const storage = fakeStorage()
-        saveMakerSession('acme', 'token-1', storage)
+        assert.strictEqual(saveMakerSession('acme', 'token-1', storage), true)
         assert.strictEqual(readMakerSession('acme', storage), 'token-1')
     })
 
@@ -47,14 +47,14 @@ describe('maker session storage', () => {
         assert.strictEqual(readMakerSession('other', storage), null)
     })
 
-    it('survives a storage that refuses to write', () => {
+    it('returns false and survives a storage that refuses to write', () => {
         const broken: SessionStorage = {
             getItem: () => null,
             setItem: () => {
                 throw new Error('quota exceeded')
             },
         }
-        assert.doesNotThrow(() => saveMakerSession('acme', 'token-1', broken))
+        assert.strictEqual(saveMakerSession('acme', 'token-1', broken), false)
         assert.strictEqual(readMakerSession('acme', broken), null)
     })
 
@@ -68,8 +68,8 @@ describe('maker session storage', () => {
         assert.strictEqual(readMakerSession('acme', broken), null)
     })
 
-    it('does nothing when there is no storage at all', () => {
-        assert.doesNotThrow(() => saveMakerSession('acme', 'token-1', null))
+    it('returns false when there is no storage at all', () => {
+        assert.strictEqual(saveMakerSession('acme', 'token-1', null), false)
         assert.strictEqual(readMakerSession('acme', null), null)
     })
 })

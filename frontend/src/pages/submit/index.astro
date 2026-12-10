@@ -1,26 +1,18 @@
 ---
-/* /submit — how launching works: the ten stages, what reviewers check, and
-   what makers can expect at each state. Submissions open with accounts;
-   until then this page is the honest contract, not a fake form. */
+/* /submit — 3-step launch submission and editorial review workflow. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SubmitForm from '../../components/SubmitForm.astro';
 
 const title = 'Submit a launch | WhyKnot';
-const description = 'How launching on WhyKnot works: the ten stages from account to public board, and what reviewers check.';
+const description = 'Submit your product in three steps: paste your URL, add launch details, pick an available launch day, and get a live queued launch page immediately.';
 
 const STAGES = [
-    { name: 'Account', detail: 'Makers sign up and create a public profile: the identity behind every launch.' },
-    { name: 'Product information', detail: 'Name, tagline (60 characters), description, maker comment, topics, and gallery assets.' },
-    { name: 'URL', detail: 'The public site. Normalized and validated before anything else runs.' },
-    { name: 'Preflight verification', detail: 'Automated preflight checks: reachable, valid SSL, and measurable performance. Failures get reasons, not silence.' },
-    { name: 'Ownership verification', detail: 'DNS, file, or meta-tag proof that the maker controls the domain.' },
-    { name: 'Assets', detail: 'Screenshots, gallery, and copy that meet the presentation bar.' },
-    { name: 'Launch details', detail: 'Date reservation, first comment draft, and launch-day checklist.' },
-    { name: 'Review', detail: 'Makers confirm every field and preview the public page before submitting.' },
-    { name: 'Submit', detail: 'The launch enters the editorial queue with a visible position.' },
-    { name: 'Editorial status', detail: 'Queued, in review, changes requested, approved, or rejected: always visible, always with reasons.' },
+    { name: 'Paste your URL', detail: 'Enter your live product URL and preview title, meta description, and detected stack hints before continuing.' },
+    { name: 'Launch details', detail: 'Add your product name, a 60-character tagline, up to five topics, your maker handle, and an optional maker story.' },
+    { name: 'Pick your launch day', detail: 'Choose an open UTC launch day from the live schedule. Tomorrow UTC is the earliest slot and reservations lock on submit.' },
+    { name: 'Live page and editorial review', detail: 'Your queued launch page opens immediately at /launches/:slug. Reviewers check usefulness, credibility, novelty, and engagement.' },
 ];
 ---
 
@@ -30,14 +22,14 @@ const STAGES = [
         <SectionHeader
             eyebrow="Makers"
             title="Submit a launch"
-            aside="Ten stages, zero black boxes. A permanent URL from day one."
+            aside="Three steps. Honest queue. A live launch page from day one."
         />
         <SubmitForm />
-        <h2 style="margin-top: var(--space-10)">How review works</h2>
+        <h2 style="margin-top: var(--space-10)">How submission and review work</h2>
         <div class="scan-steps">
             {STAGES.map((stage, i) => (
                 <div class="scan-step" data-reveal>
-                    <span class="step-index">Stage {String(i + 1).padStart(2, '0')}</span>
+                    <span class="step-index">Step {String(i + 1).padStart(2, '0')}</span>
                     <h3>{stage.name}</h3>
                     <p>{stage.detail}</p>
                 </div>
