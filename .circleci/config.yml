@@ -25,6 +25,14 @@ commands:
             - frontend-deps-v1-{{ checksum "frontend/bun.lock" }}
             - frontend-deps-v1-
 
+  restore-admin-cache:
+    description: "Restore admin node_modules cache"
+    steps:
+      - restore_cache:
+          keys:
+            - admin-deps-v1-{{ checksum "admin/bun.lock" }}
+            - admin-deps-v1-
+
 # Define jobs
 jobs:
   # Backend jobs
@@ -159,6 +167,71 @@ jobs:
           paths:
             - frontend/dist
 
+  # Admin jobs
+  admin-install:
+    executor: bun-executor
+    steps:
+      - checkout
+      - restore-admin-cache
+      - run:
+          name: Install admin dependencies
+          command: |
+            cd admin
+            bun install --frozen-lockfile
+      - save_cache:
+          key: admin-deps-v1-{{ checksum "admin/bun.lock" }}
+          paths:
+            - admin/node_modules
+      - persist_to_workspace:
+          root: .
+          paths:
+            - admin/node_modules
+
+  admin-lint:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Lint admin code (oxlint)
+          command: |
+            cd admin
+            bun run lint
+      - run:
+          name: Verify admin design token sync (strict)
+          command: |
+            cd admin
+            bun scripts/sync-tokens.mjs --strict
+
+  admin-typecheck:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: TypeScript 7 type check (admin)
+          command: |
+            cd admin
+            bun run typecheck
+
+  admin-build:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Build admin for production (SSG)
+          command: |
+            cd admin
+            bun run build
+      - persist_to_workspace:
+          root: .
+          paths:
+            - admin/dist
+
   # Security scanning job
   security-scan:
     executor: bun-executor
@@ -173,6 +246,12 @@ jobs:
             bun audit --cwd backend || true
             bun audit --cwd frontend || true
             echo "✓ Security audit complete"
+      - run:
+          name: Run admin security audit
+          command: |
+            echo "Running admin security audit..."
+            bun audit --cwd admin || true
+            echo "✓ Admin security audit complete"
 
   # Deploy to staging environment
   deploy-staging:
@@ -249,6 +328,14 @@ workflows:
                 - /feature\/.*/
                 - /fix\/.*/
 
+      - admin-install:
+          filters:
+            branches:
+              only:
+                - develop
+                - /feature\/.*/
+                - /fix\/.*/
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -270,6 +357,14 @@ workflows:
           requires:
             - frontend-install
 
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -281,6 +376,11 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
 
   # Workflow 2: Staging Deployment
   staging-deployment:
@@ -296,6 +396,11 @@ workflows:
             branches:
               only: staging
 
+      - admin-install:
+          filters:
+            branches:
+              only: staging
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -317,6 +422,14 @@ workflows:
           requires:
             - frontend-install
 
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -329,11 +442,17 @@ workflows:
             - frontend-lint
             - frontend-typecheck
 
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+
       # Deploy to staging (requires build)
       - deploy-staging:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
           filters:
             branches:
               only: staging
@@ -352,6 +471,11 @@ workflows:
             branches:
               only: main
 
+      - admin-install:
+          filters:
+            branches:
+              only: main
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -373,6 +497,14 @@ workflows:
           requires:
             - frontend-install
 
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -385,11 +517,17 @@ workflows:
             - frontend-lint
             - frontend-typecheck
 
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+
       # Security scan (requires build)
       - security-scan:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
           filters:
             branches:
               only: main
@@ -436,6 +574,13 @@ workflows:
             branches:
               ignore: /.*/
 
+      - admin-install:
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
       - backend-lint:
           requires:
             - backend-install
@@ -481,6 +626,24 @@ workflows:
             branches:
               ignore: /.*/
 
+      - admin-lint:
+          requires:
+            - admin-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
       - backend-build:
           requires:
             - backend-lint
@@ -502,13 +665,24 @@ workflows:
             branches:
               ignore: /.*/
 
-      - deploy-production:
+      - admin-build:
           requires:
-            - backend-build
-            - frontend-build
+            - admin-lint
+            - admin-typecheck
           filters:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
+              ignore: /.*/
+
+      - deploy-production:
+          requires:
+            - backend-build
+            - frontend-build
+            - admin-build
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
 

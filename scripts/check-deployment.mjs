@@ -72,6 +72,13 @@ await runCheck('Frontend dependencies installed', async () => {
   }
 });
 
+await runCheck('Admin dependencies installed', async () => {
+  const nodeModulesPath = join(process.cwd(), 'admin', 'node_modules');
+  if (!existsSync(nodeModulesPath)) {
+    throw new Error('Run: cd admin && bun install');
+  }
+});
+
 // Check if backend builds
 await runCheck('Backend TypeScript compiles', async () => {
   try {
@@ -87,6 +94,15 @@ await runCheck('Frontend TypeScript compiles', async () => {
     await execAsync('cd frontend && npm run check');
   } catch (error) {
     throw new Error('Astro check failed');
+  }
+});
+
+// Check if admin builds
+await runCheck('Admin TypeScript compiles', async () => {
+  try {
+    await execAsync('cd admin && bun run typecheck');
+  } catch {
+    throw new Error('Admin TypeScript errors found');
   }
 });
 

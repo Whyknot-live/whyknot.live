@@ -354,10 +354,10 @@ feature/*, fix/*, hotfix/* (working branches)
 5. **Open a Pull Request** to `develop` (not `main`!)
  - Use our PR template
  - All CI checks must pass:
- - ESLint (backend & frontend)
- - TypeScript type checking
+ - Linting (backend, frontend, & admin, including strict admin token sync)
+ - TypeScript type checking (backend, frontend, & admin)
  - Unit tests
- - Build verification
+ - Build verification (backend, frontend, & admin)
  - Request review from maintainers
 
 6. **Address review comments** and push updates
@@ -428,15 +428,21 @@ _(See detailed branching strategy above)_
 ```bash
 # Run all checks locally before pushing
 cd backend
-npm run lint
-npm run typecheck
-npm test
-npm run build
+bun run lint
+bun run typecheck
+bun test
+bun run build
 
-cd../frontend
-npm run lint
-npm run check
-npm run build
+cd ../frontend
+bun run lint
+bun run typecheck
+bun run build
+
+cd ../admin
+bun run lint
+bun scripts/sync-tokens.mjs --strict
+bun run typecheck
+bun run build
 ```
 
 **Write tests for:**
