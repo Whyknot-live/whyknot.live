@@ -912,7 +912,11 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 .field-error { font-size: var(--text-xs); color: var(--color-danger); font-weight: 500; margin: 0; }
 .field input[aria-invalid="true"],
 .field textarea[aria-invalid="true"],
-.field select[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
+.field select[aria-invalid="true"],
+.field button[aria-invalid="true"] {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-danger) 28%, transparent);
+}
 
 /* ---------- Star rating (display) ---------- */
 .stars { display: inline-flex; gap: 0.15ch; font-size: var(--text-base); line-height: 1; }

@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
+import FormField from '../components/FormField.astro';
 
 const title = 'Edit your listing | WhyKnot';
 const description = 'Correct your listing before it reaches review. Only the browser that submitted it holds the key.';
@@ -15,24 +16,28 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 The key to this listing lives in the browser that submitted it.
             </p>
 
-            <p class="form-note" data-edit-status hidden></p>
+            <p class="form-note" data-edit-status role="status" aria-live="polite" hidden></p>
 
-            <form data-edit-form hidden>
+            <form data-edit-form hidden novalidate>
                 <div class="form-group">
-                    <label for="edit-name">Product name</label>
-                    <input type="text" class="form-input" id="edit-name" name="name" required maxlength="120" />
+                    <FormField label="Product name" inputId="edit-name" required>
+                        <input type="text" class="form-input" id="edit-name" name="name" required maxlength="120" />
+                    </FormField>
                 </div>
                 <div class="form-group">
-                    <label for="edit-tagline">Tagline</label>
-                    <input type="text" class="form-input" id="edit-tagline" name="tagline" required maxlength="60" />
+                    <FormField label="Tagline" inputId="edit-tagline" required>
+                        <input type="text" class="form-input" id="edit-tagline" name="tagline" required maxlength="60" />
+                    </FormField>
                 </div>
                 <div class="form-group">
-                    <label for="edit-topics">Topics (comma-separated, up to 5)</label>
-                    <input type="text" class="form-input" id="edit-topics" name="topics" />
+                    <FormField label="Topics (comma-separated, up to 5)" inputId="edit-topics">
+                        <input type="text" class="form-input" id="edit-topics" name="topics" />
+                    </FormField>
                 </div>
                 <div class="form-group">
-                    <label for="edit-story">Maker story</label>
-                    <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
+                    <FormField label="Maker story" inputId="edit-story">
+                        <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
+                    </FormField>
                 </div>
                 <div class="cluster">
                     <button type="submit" class="btn btn-primary" data-edit-save>Save changes</button>
@@ -45,9 +50,17 @@ const description = 'Correct your listing before it reaches review. Only the bro
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { readMakerSession } from '../lib/maker-session';
+    import {
+        announceStatus,
+        bindClearOnInput,
+        clearFieldError,
+        clearStatus,
+        focusFirstInvalid,
+        setFieldError,
+    } from '../lib/form-a11y';
 
     const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
-    const status = document.querySelector('[data-edit-status]');
+    const status = document.querySelector('[data-edit-status]') as HTMLElement | null;
     const intro = document.querySelector('[data-edit-intro]');
     const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
     const apiBase = getApiBaseUrl();
@@ -57,9 +70,8 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
     function say(message: string, tone: 'error' | 'success' | 'note' = 'note') {
         if (!status) return;
-        status.textContent = message;
         status.setAttribute('data-tone', tone);
-        status.hidden = false;
+        announceStatus(status, message, { tone: tone === 'error' ? 'alert' : 'status' });
     }
 
     function field(id: string): HTMLInputElement | HTMLTextAreaElement | null {
@@ -70,6 +82,14 @@ const description = 'Correct your listing before it reaches review. Only the bro
         say(message, 'error');
         if (form) form.hidden = true;
     }
+
+    const nameField = field('edit-name');
+    const taglineField = field('edit-tagline');
+    bindClearOnInput(nameField, () => Boolean(nameField?.value.trim()));
+    bindClearOnInput(taglineField, () => {
+        const val = taglineField?.value.trim() ?? '';
+        return val.length > 0 && val.length <= 60;
+    });
 
     async function loadListing() {
         if (!slug) {
@@ -126,9 +146,30 @@ const description = 'Correct your listing before it reaches review. Only the bro
         const story = field('edit-story');
         if (!name || !tagline || !topics || !story || !token) return;
 
+        clearFieldError(name);
+        clearFieldError(tagline);
+        clearStatus(status);
+
+        const trimmedName = name.value.trim();
+        const trimmedTagline = tagline.value.trim();
+        let hasError = false;
+        if (!trimmedName) {
+            setFieldError(name, 'Give your product a name.');
+            hasError = true;
+        }
+        if (!trimmedTagline || trimmedTagline.length > 60) {
+            setFieldError(tagline, 'Tagline is required and must be 60 characters or fewer.');
+            hasError = true;
+        }
+        if (hasError) {
+            say('Please fix the highlighted fields before saving.', 'error');
+            focusFirstInvalid([name, tagline]);
+            return;
+        }
+
         const payload = {
-            name: name.value.trim(),
-            tagline: tagline.value.trim(),
+            name: trimmedName,
+            tagline: trimmedTagline,
             topics: topics.value
                 .split(',')
                 .map((t) => t.trim())

@@ -4,6 +4,7 @@
    verbatim from /verify). Step 3: owner email. Step 4: place token, Verify now.
    Calls POST /api/claim/start then POST /api/claim/check, polls status.
    No <style> blocks: global utility classes only. */
+import FormField from './FormField.astro';
 import RadioGroup from './RadioGroup.astro';
 import Tabs from './Tabs.astro';
 
@@ -27,13 +28,29 @@ const { initialHandle = '' } = Astro.props;
         <fieldset data-step="1">
             <legend>Which profile are you claiming?</legend>
             <div class="form-group">
-                <label class="form-label" for="claim-handle">Maker handle</label>
-                <input class="form-input" id="claim-handle" name="makerHandle" type="text" required autocomplete="username" placeholder="e.g. ada" value={initialHandle} />
+                <FormField label="Maker handle" inputId="claim-handle" required>
+                    <input class="form-input" id="claim-handle" name="makerHandle" type="text" required autocomplete="username" placeholder="e.g. ada" value={initialHandle} />
+                </FormField>
             </div>
             <div class="form-group">
-                <label class="form-label" for="claim-domain">Your domain</label>
-                <input class="form-input" id="claim-domain" name="domain" type="text" required inputmode="url" autocomplete="url" placeholder="e.g. example.com" />
-                <p class="method-note">The domain you control: the token must resolve there, not on whyknot.live.</p>
+                <FormField
+                    label="Your domain"
+                    inputId="claim-domain"
+                    hint="The domain you control: the token must resolve there, not on whyknot.live."
+                    required
+                >
+                    <input
+                        class="form-input"
+                        id="claim-domain"
+                        name="domain"
+                        type="text"
+                        required
+                        inputmode="url"
+                        autocomplete="url"
+                        placeholder="e.g. example.com"
+                        aria-describedby="claim-domain-hint"
+                    />
+                </FormField>
             </div>
             <div class="cluster">
                 <button type="button" class="btn" data-next="2">Continue</button>
@@ -108,9 +125,23 @@ const { initialHandle = '' } = Astro.props;
         <fieldset data-step="3" hidden>
             <legend>Where should we reach you?</legend>
             <div class="form-group">
-                <label class="form-label" for="claim-email">Owner email</label>
-                <input class="form-input" id="claim-email" name="ownerEmail" type="email" required autocomplete="email" placeholder="you@yourdomain.com" />
-                <p class="method-note">We send the token and review updates here. Reviews are manual (expect a reply within 48 hours).</p>
+                <FormField
+                    label="Owner email"
+                    inputId="claim-email"
+                    hint="We send the token and review updates here. Reviews are manual (expect a reply within 48 hours)."
+                    required
+                >
+                    <input
+                        class="form-input"
+                        id="claim-email"
+                        name="ownerEmail"
+                        type="email"
+                        required
+                        autocomplete="email"
+                        placeholder="you@yourdomain.com"
+                        aria-describedby="claim-email-hint"
+                    />
+                </FormField>
             </div>
             <div class="cluster">
                 <button type="button" class="btn btn-ghost" data-prev="2">Back</button>
@@ -135,16 +166,28 @@ const { initialHandle = '' } = Astro.props;
         </fieldset>
     </form>
 
-    <div class="form-success" id="claim-success" role="status" aria-live="polite">
+    <div class="form-success" id="claim-success" role="status" aria-live="polite" hidden>
         <span id="claim-success-text">Claim started. Check your email for the token.</span>
     </div>
-    <div class="form-error" id="claim-error" role="alert">
+    <div class="form-error" id="claim-error" role="alert" hidden>
         <span id="claim-error-text">Something went wrong. Please try again.</span>
     </div>
 </div>
 
 <script>
-    const root = document.querySelector('[data-claim-root]') as HTMLElement | null;
+    import { getApiBaseUrl } from '../lib/api-base';
+    import {
+        announceStatus,
+        bindClearOnInput,
+        clearFieldError,
+        clearStatus,
+        focusFirstInvalid,
+        focusStepContainer,
+        setFieldError,
+    } from '../lib/form-a11y';
+
+    const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     const form = document.getElementById('claim-form') as HTMLFormElement | null;
     const handleInput = document.getElementById('claim-handle') as HTMLInputElement | null;
     const domainInput = document.getElementById('claim-domain') as HTMLInputElement | null;
@@ -154,8 +197,6 @@ const { initialHandle = '' } = Astro.props;
     const successBox = document.getElementById('claim-success');
     const successText = document.getElementById('claim-success-text');
     const errorBox = document.getElementById('claim-error');
-    import { getApiBaseUrl } from '../lib/api-base';
-
     const errorText = document.getElementById('claim-error-text');
 
     let currentStep = 1;
@@ -187,9 +228,8 @@ const { initialHandle = '' } = Astro.props;
         });
         // Move focus into the new step — the activating Back/Continue button
         // is inside the now-hidden fieldset.
-        const panel = document.querySelector(`[data-step="${step}"]`);
-        const first = panel?.querySelector('input, button');
-        if (first instanceof HTMLElement) first.focus();
+        const panel = document.querySelector(`[data-step="${step}"]`) as HTMLElement | null;
+        focusStepContainer(panel);
     }
 
     function renderToken(token: string) {
@@ -209,27 +249,45 @@ const { initialHandle = '' } = Astro.props;
 
     function showSuccess(message: string) {
         hideMessages();
-        if (successText) successText.textContent = message;
-        successBox?.classList.add('show');
+        announceStatus(successBox, message, { tone: 'status', textEl: successText });
     }
 
     function showError(message: string) {
         hideMessages();
-        if (errorText) errorText.textContent = message;
-        errorBox?.classList.add('show');
+        announceStatus(errorBox, message, { tone: 'alert', textEl: errorText });
     }
 
     function hideMessages() {
-        successBox?.classList.remove('show');
-        errorBox?.classList.remove('show');
+        clearStatus(successBox, { textEl: successText });
+        clearStatus(errorBox, { textEl: errorText });
     }
+
+    bindClearOnInput(handleInput, () => Boolean(handleInput?.value.trim()));
+    bindClearOnInput(domainInput, () => Boolean(domainInput?.value.trim()));
+    bindClearOnInput(emailInput, () => EMAIL_PATTERN.test(emailInput?.value.trim() ?? ''));
 
     document.querySelectorAll('[data-next]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const next = Number((btn as HTMLElement).getAttribute('data-next'));
             if (currentStep === 1) {
-                if (!handleInput?.value.trim()) { showError('Enter your maker handle.'); return; }
-                if (!domainInput?.value.trim()) { showError('Enter the domain you control.'); return; }
+                clearFieldError(handleInput);
+                clearFieldError(domainInput);
+                let firstError: string | null = null;
+                if (!handleInput?.value.trim()) {
+                    const msg = 'Enter your maker handle.';
+                    setFieldError(handleInput, msg);
+                    firstError ??= msg;
+                }
+                if (!domainInput?.value.trim()) {
+                    const msg = 'Enter the domain you control.';
+                    setFieldError(domainInput, msg);
+                    firstError ??= msg;
+                }
+                if (firstError) {
+                    showError(firstError);
+                    focusFirstInvalid([handleInput, domainInput]);
+                    return;
+                }
             }
             hideMessages();
             goToStep(next);
@@ -291,7 +349,22 @@ const { initialHandle = '' } = Astro.props;
         const makerHandle = handleInput?.value.trim() ?? '';
         const domain = domainInput?.value.trim() ?? '';
         const ownerEmail = emailInput?.value.trim() ?? '';
-        if (!makerHandle || !domain || !ownerEmail) { showError('Fill in your handle, domain, and owner email.'); return; }
+        clearFieldError(handleInput);
+        clearFieldError(domainInput);
+        clearFieldError(emailInput);
+        if (!makerHandle || !domain) {
+            if (!makerHandle) setFieldError(handleInput, 'Enter your maker handle.');
+            if (!domain) setFieldError(domainInput, 'Enter the domain you control.');
+            goToStep(1);
+            showError('Fill in your handle, domain, and owner email.');
+            focusFirstInvalid([handleInput, domainInput]);
+            return;
+        }
+        if (!ownerEmail || !EMAIL_PATTERN.test(ownerEmail)) {
+            setFieldError(emailInput, 'Enter a valid owner email address.', { focus: true });
+            showError('Enter a valid owner email address.');
+            return;
+        }
 
         if (startBtn) startBtn.disabled = true;
         hideMessages();
@@ -360,10 +433,9 @@ const { initialHandle = '' } = Astro.props;
             const data = await response.json().catch(() => ({}));
             if (response.ok && data.claim && successText) {
                 const status = String(data.claim.status ?? '');
-                if (status === 'approved') successText.textContent = 'Claim approved. This profile is now maker-owned.';
-                else if (status === 'rejected' && errorText) {
-                    errorBox?.classList.add('show');
-                    errorText.textContent = 'This claim was not approved. Contact us if you think that is a mistake.';
+                if (status === 'approved') showSuccess('Claim approved. This profile is now maker-owned.');
+                else if (status === 'rejected') {
+                    showError('This claim was not approved. Contact us if you think that is a mistake.');
                 }
             }
         } catch {
