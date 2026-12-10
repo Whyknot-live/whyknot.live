@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context, type Next } from 'hono'
 import { z } from 'zod'
 import { sign, verify } from 'hono/jwt'
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie'
@@ -129,14 +129,21 @@ router.post('/admin/login',
   }
 )
 
+const JWT_FORMAT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+
 // Middleware to verify admin token
-async function verifyAdminToken(c: any, next: any) {
+export async function verifyAdminToken(c: Context, next: Next) {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
 
   if (!token) {
     authLogger.debug('Admin token missing')
     return c.json({ error: 'unauthorized' }, 401)
+  }
+
+  if (!JWT_FORMAT_RE.test(token)) {
+    authLogger.warn('Malformed admin token')
+    return c.json({ error: 'invalid_token' }, 401)
   }
 
   const env = validateEnv()
@@ -158,12 +165,14 @@ async function verifyAdminToken(c: any, next: any) {
     authLogger.debug('Admin token verified successfully')
     // Token is valid, proceed
     await next()
-  } catch (err: any) {
-    if (err.name === 'JwtTokenExpired') {
+  } catch (err: unknown) {
+    const errorName = err instanceof Error ? err.name : ''
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+    if (errorName === 'JwtTokenExpired') {
       authLogger.debug('Admin token JWT expired')
       return c.json({ error: 'token_expired' }, 401)
     }
-    authLogger.warn('Invalid admin token', { error: err.message })
+    authLogger.warn('Invalid admin token', { error: errorMessage })
     return c.json({ error: 'invalid_token' }, 401)
   }
 }
