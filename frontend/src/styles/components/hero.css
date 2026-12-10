@@ -284,16 +284,12 @@
    House rules: Caveat only, always tilted, never body copy. */
 .tape-note {
     display: inline-block;
-    background: color-mix(in srgb, #e8d9a8 88%, var(--color-bg));
-    color: #5c4a1f;
+    background: var(--tape-note-bg);
+    color: var(--tape-note-fg);
     padding: 0.45rem 1rem 0.4rem;
     box-shadow: var(--shadow-md);
     transform: rotate(2deg);
     position: relative;
-}
-:root[data-theme="dark"] .tape-note {
-    background: color-mix(in srgb, #e8d9a8 82%, #0c1f1d);
-    color: #6b5830;
 }
 .tape-note::before,
 .tape-note::after {
@@ -302,8 +298,8 @@
     top: -0.6rem;
     width: 2.2rem;
     height: 1.1rem;
-    background: color-mix(in srgb, #efe3b8 72%, transparent);
-    border-inline: 1px dashed color-mix(in srgb, #8a6f3f 40%, transparent);
+    background: var(--tape-strip-bg);
+    border-inline: 1px dashed var(--tape-strip-border);
     opacity: 0.9;
 }
 .tape-note::before { left: 0.6rem; transform: rotate(-8deg); }

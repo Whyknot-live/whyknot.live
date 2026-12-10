@@ -66,6 +66,13 @@ for (const file of collectCss(STYLES_DIR)) {
 // ---------------------------------------------------------------------------
 const WARN_ONLY = true;
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
+// Remediated files must remain free of raw hex colors; any reintroduction fails lint.
+const HEX_RATCHET_FILES = new Set([
+    'src/styles/components/blog.css',
+    'src/styles/components/hero.css',
+    'src/styles/components/pages.css',
+    'src/pages/cookie-policy.astro',
+]);
 // Only these stylesheets may carry a backdrop-filter (overlays where blur aids legibility).
 const BLUR_ALLOWED = new Set(['navigation.css', 'cookie-consent.css', 'dialog.css']);
 // Every family name (or generic/system keyword) that is allowed inside a font-family value.
@@ -118,14 +125,23 @@ function warnSummary(title, hits) {
     if (byFile.size > top.length) console.warn(`        ... and ${byFile.size - top.length} more file(s)`);
 }
 
+const FRONTEND_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const hexHits = [];
+const ratchetHexHits = [];
 const blurHits = [];
 const fontHits = [];
 for (const { file, text } of cssChunks()) {
     const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
     const base = file.split('/').pop();
+    const rel = relative(FRONTEND_ROOT, file).replace(/\\/g, '/');
     if (base !== OWNER) {
-        for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) hexHits.push({ file, value: m[0] });
+        for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) {
+            if (HEX_RATCHET_FILES.has(rel)) {
+                ratchetHexHits.push({ file: rel, value: m[0] });
+            } else {
+                hexHits.push({ file, value: m[0] });
+            }
+        }
     }
     if (!BLUR_ALLOWED.has(base)) {
         for (const m of css.matchAll(/(?<![\w-])backdrop-filter\s*:/g)) blurHits.push({ file, value: m[0] });
@@ -138,13 +154,17 @@ for (const { file, text } of cssChunks()) {
         if (bad.length > 0) fontHits.push({ file, value: bad.join(', ') });
     }
 }
-warnSummary('raw hex colors outside tokens.css', hexHits);
+for (const hit of ratchetHexHits) {
+    console.error(`token-guard: raw hex ${hit.value} in ratcheted file ${hit.file} — use a semantic token from ${OWNER}`);
+    failures += 1;
+}
+warnSummary('raw hex colors outside tokens.css (legacy warn-only)', hexHits);
 warnSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
 warnSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
 if (!WARN_ONLY && hexHits.length + blurHits.length + fontHits.length > 0) failures += 1;
 
 if (failures > 0) {
-    console.error(`\ntoken-guard: ${failures} forbidden token redefinition(s). Move brand values into ${OWNER}.`);
+    console.error(`\ntoken-guard: ${failures} token guardrail violation(s). Move brand values into ${OWNER}.`);
     process.exit(1);
 }
 console.info('token-guard: OK — brand tokens owned solely by tokens.css');

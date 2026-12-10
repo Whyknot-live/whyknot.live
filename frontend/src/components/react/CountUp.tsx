@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { prefersReducedMotion, subscribeReducedMotion } from '../../lib/motion-guard';
 
 interface CountUpProps {
     to: number;
@@ -21,11 +22,22 @@ export const CountUp: React.FC<CountUpProps> = ({
     separator = ',',
     className = ''
 }) => {
+    const reducedMotion = useSyncExternalStore(
+        subscribeReducedMotion,
+        prefersReducedMotion,
+        () => false
+    );
     const [count, setCount] = useState(from);
     const elementRef = useRef<HTMLSpanElement>(null);
     const hasAnimated = useRef(false);
 
     useEffect(() => {
+        if (reducedMotion) {
+            hasAnimated.current = true;
+            return;
+        }
+
+        let rafId: number | null = null;
         const observer = new IntersectionObserver(
             ([entry]) => {
                 if (entry.isIntersecting && !hasAnimated.current) {
@@ -42,13 +54,14 @@ export const CountUp: React.FC<CountUpProps> = ({
                         setCount(currentVal);
 
                         if (progress < 1) {
-                            requestAnimationFrame(animate);
+                            rafId = requestAnimationFrame(animate);
                         } else {
                             setCount(to);
+                            rafId = null;
                         }
                     };
 
-                    requestAnimationFrame(animate);
+                    rafId = requestAnimationFrame(animate);
                 }
             },
             { threshold: 0.2 }
@@ -58,8 +71,13 @@ export const CountUp: React.FC<CountUpProps> = ({
             observer.observe(elementRef.current);
         }
 
-        return () => observer.disconnect();
-    }, [to, from, duration]);
+        return () => {
+            observer.disconnect();
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+            }
+        };
+    }, [to, from, duration, reducedMotion]);
 
     const formatNumber = (val: number) => {
         const fixed = val.toFixed(decimals);
@@ -68,9 +86,11 @@ export const CountUp: React.FC<CountUpProps> = ({
         return decimalPart ? `${withSeparator}.${decimalPart}` : withSeparator;
     };
 
+    const displayedCount = reducedMotion ? to : count;
+
     return (
         <span ref={elementRef} className={`count-up-val ${className}`}>
-            {prefix}{formatNumber(count)}{suffix}
+            {prefix}{formatNumber(displayedCount)}{suffix}
         </span>
     );
 };

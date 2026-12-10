@@ -418,6 +418,8 @@
 .ds-w-70 { width: 70%; }
 .ds-w-92 { width: 92%; }
 .ds-h-7rem { height: 7rem; }
+.ds-token-grid { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ds-tape-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); padding-top: var(--space-3); }
 .type-info {
   font-size: 0.85rem;
   color: var(--color-text-muted);
