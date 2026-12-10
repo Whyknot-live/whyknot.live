@@ -94,10 +94,14 @@ jobs:
           command: |
             cd backend
             bun run build
+            if [ ! -f whyknot-backend ] || [ ! -x whyknot-backend ]; then
+              echo "Error: expected executable binary backend/whyknot-backend was not created" >&2
+              exit 1
+            fi
       - persist_to_workspace:
           root: .
           paths:
-            - backend/dist
+            - backend/whyknot-backend
 
   # Frontend jobs
   frontend-install:
