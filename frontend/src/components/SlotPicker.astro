@@ -11,12 +11,13 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
 ---
 
 <div class="slot-picker" data-slot-picker data-days={days} data-input-name={inputName}>
-    <p class="form-note" data-slot-status>Scanning launch queue availability…</p>
+    <p class="form-note" data-slot-status role="status" aria-live="polite">Scanning launch queue availability…</p>
     <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Available launch dates"></div>
 </div>
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { announceStatus } from '../lib/form-a11y';
 
     interface SlotItem {
         date: string;
@@ -150,15 +151,21 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
                 cards.push(card);
             });
 
-            if (status) {
-                status.textContent = checkedFirst
-                    ? 'Available launch dates: pick your deployment day.'
-                    : 'Current queue is at capacity. Select skip-the-queue below.';
+            if (status instanceof HTMLElement) {
+                announceStatus(
+                    status,
+                    checkedFirst
+                        ? 'Available launch dates: pick your deployment day.'
+                        : 'Current queue is at capacity. Select skip-the-queue below.',
+                    { tone: 'status' },
+                );
             }
         } catch (error) {
             console.error('Slot picker error:', error);
-            if (status) {
-                status.textContent = 'Queue schedule is temporarily offline. Please retry shortly.';
+            if (status instanceof HTMLElement) {
+                announceStatus(status, 'Queue schedule is temporarily offline. Please retry shortly.', {
+                    tone: 'alert',
+                });
             }
         }
     }

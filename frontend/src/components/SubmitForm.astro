@@ -7,6 +7,7 @@
       then POST /api/submit → permanent /launches/:slug URL.
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
    fallback in dev, hard error otherwise. No <style> blocks: global CSS. */
+import FormField from './FormField.astro';
 import SlotPicker from './SlotPicker.astro';
 ---
 <form class="submit-form" id="submit-form" novalidate>
@@ -20,27 +21,26 @@ import SlotPicker from './SlotPicker.astro';
     <fieldset data-step-panel="1">
         <legend>Paste your URL</legend>
         <div class="form-group">
-            <label for="submit-url">Live product URL</label>
-            <input
-                type="url"
-                class="form-input"
-                id="submit-url"
-                name="url"
-                placeholder="https://yourproduct.com"
-                required
-                autocomplete="url"
-            />
-        </div>
-        <div class="cluster">
-            <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
+            <FormField label="Live product URL" inputId="submit-url" required>
+                <input
+                    type="url"
+                    class="form-input"
+                    id="submit-url"
+                    name="url"
+                    placeholder="https://yourproduct.com"
+                    required
+                    autocomplete="url"
+                />
+            </FormField>
         </div>
         <div class="card" data-preview-box hidden>
             <h3 data-preview-title></h3>
             <p class="card-tagline" data-preview-description></p>
             <p class="form-note" data-preview-stack></p>
         </div>
-        <p class="form-note" data-form-error hidden></p>
-        <div class="cluster">
+        <p class="form-error" data-form-error role="alert" hidden></p>
+        <div class="cluster" style="margin-top: var(--space-4)">
+            <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
             <button type="button" class="btn" data-next-step>Continue</button>
         </div>
     </fieldset>
@@ -49,58 +49,65 @@ import SlotPicker from './SlotPicker.astro';
     <fieldset data-step-panel="2" hidden>
         <legend>Launch details</legend>
         <div class="form-group">
-            <label for="submit-name">Product name</label>
-            <input type="text" class="form-input" id="submit-name" name="name" required maxlength="120" />
+            <FormField label="Product name" inputId="submit-name" required>
+                <input type="text" class="form-input" id="submit-name" name="name" required maxlength="120" />
+            </FormField>
         </div>
         <div class="form-group">
-            <label for="submit-tagline">Tagline</label>
-            <input
-                type="text"
-                class="form-input"
-                id="submit-tagline"
-                name="tagline"
-                required
-                maxlength="60"
-                placeholder="What it does, in one line"
-            />
-            <p class="form-note"><span data-tagline-count>0</span>/60 characters</p>
+            <FormField label="Tagline" inputId="submit-tagline" required>
+                <input
+                    type="text"
+                    class="form-input"
+                    id="submit-tagline"
+                    name="tagline"
+                    required
+                    maxlength="60"
+                    placeholder="What it does, in one line"
+                    aria-describedby="submit-tagline-hint"
+                />
+                <p class="field-hint" id="submit-tagline-hint"><span data-tagline-count>0</span>/60 characters</p>
+            </FormField>
         </div>
         <div class="form-group">
-            <label for="submit-topics">Topics (comma-separated, up to 5)</label>
-            <input
-                type="text"
-                class="form-input"
-                id="submit-topics"
-                name="topics"
-                placeholder="ai, productivity, devtools"
-            />
+            <FormField label="Topics (comma-separated, up to 5)" inputId="submit-topics">
+                <input
+                    type="text"
+                    class="form-input"
+                    id="submit-topics"
+                    name="topics"
+                    placeholder="ai, productivity, devtools"
+                />
+            </FormField>
         </div>
         <div class="form-group">
-            <label for="submit-handle">Maker handle</label>
-            <input
-                type="text"
-                class="form-input"
-                id="submit-handle"
-                name="makerHandle"
-                required
-                maxlength="64"
-                placeholder="@you"
-            />
+            <FormField label="Maker handle" inputId="submit-handle" required>
+                <input
+                    type="text"
+                    class="form-input"
+                    id="submit-handle"
+                    name="makerHandle"
+                    required
+                    maxlength="64"
+                    placeholder="@you"
+                />
+            </FormField>
         </div>
         <div class="form-group">
-            <label for="submit-story">Maker story (optional)</label>
-            <textarea
-                class="form-input"
-                id="submit-story"
-                name="story"
-                rows="5"
-                maxlength="5000"
-                placeholder="Why did you build this? What should launch-day visitors try first?"
-            ></textarea>
-            <p class="form-note"><span data-story-count>0</span> words (80–150 recommended, optional).</p>
+            <FormField label="Maker story (optional)" inputId="submit-story">
+                <textarea
+                    class="form-input"
+                    id="submit-story"
+                    name="story"
+                    rows="5"
+                    maxlength="5000"
+                    placeholder="Why did you build this? What should launch-day visitors try first?"
+                    aria-describedby="submit-story-hint"
+                ></textarea>
+                <p class="field-hint" id="submit-story-hint"><span data-story-count>0</span> words (80–150 recommended, optional).</p>
+            </FormField>
         </div>
-        <p class="form-note" data-form-error hidden></p>
-        <div class="cluster">
+        <p class="form-error" data-form-error role="alert" hidden></p>
+        <div class="cluster" style="margin-top: var(--space-4)">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="button" class="btn" data-next-step>Continue</button>
         </div>
@@ -120,15 +127,15 @@ import SlotPicker from './SlotPicker.astro';
                 <a class="btn btn-ghost" href="/pricing">See skip-the-queue pricing</a>
             </div>
         </div>
-        <p class="form-note" data-form-error hidden></p>
-        <div class="cluster">
+        <p class="form-error" data-form-error role="alert" hidden></p>
+        <div class="cluster" style="margin-top: var(--space-4)">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="submit" class="btn btn-primary" id="submit-final-btn">Submit launch</button>
         </div>
     </fieldset>
 
     <!-- Success -->
-    <div class="card" data-success-box hidden>
+    <div class="card" data-success-box role="status" aria-live="polite" hidden>
         <h3>You're in the queue</h3>
         <p class="card-tagline" data-success-text></p>
         <div class="cluster">
@@ -141,10 +148,19 @@ import SlotPicker from './SlotPicker.astro';
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { saveMakerSession } from '../lib/maker-session';
+    import {
+        announceStatus,
+        bindClearOnInput,
+        clearFieldError,
+        clearStatus,
+        focusFirstInvalid,
+        focusStepContainer,
+        setFieldError,
+    } from '../lib/form-a11y';
 
-    const form = document.getElementById('submit-form');
-    const panels = Array.from(document.querySelectorAll('[data-step-panel]'));
-    const dots = Array.from(document.querySelectorAll('[data-step-dot]'));
+    const form = document.getElementById('submit-form') as HTMLFormElement | null;
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-step-panel]'));
+    const dots = Array.from(document.querySelectorAll<HTMLElement>('[data-step-dot]'));
     let currentStep = 1;
     let apiBaseUrl: string | null = null;
     try {
@@ -154,10 +170,13 @@ import SlotPicker from './SlotPicker.astro';
         showStepError(1, 'Submissions are temporarily unavailable. Please try again later.');
     }
 
-    function showStep(n) {
+    function showStep(n: number, moveFocus = true) {
         currentStep = n;
+        let activePanel: HTMLElement | null = null;
         for (const panel of panels) {
-            panel.hidden = panel.dataset.stepPanel !== String(n);
+            const isCurrent = panel.dataset.stepPanel === String(n);
+            panel.hidden = !isCurrent;
+            if (isCurrent) activePanel = panel;
         }
         for (const dot of dots) {
             if (dot.dataset.stepDot === String(n)) {
@@ -166,44 +185,51 @@ import SlotPicker from './SlotPicker.astro';
                 dot.removeAttribute('aria-current');
             }
         }
-    }
-
-    function showStepError(step, message) {
-        const panel = panels.find((p) => p.dataset.stepPanel === String(step));
-        const box = panel ? panel.querySelector('[data-form-error]') : null;
-        if (box) {
-            box.textContent = message;
-            box.hidden = false;
+        if (moveFocus) {
+            focusStepContainer(activePanel);
         }
     }
 
-    function clearStepError(step) {
+    function showStepError(step: number, message: string) {
         const panel = panels.find((p) => p.dataset.stepPanel === String(step));
-        const box = panel ? panel.querySelector('[data-form-error]') : null;
-        if (box) {
-            box.textContent = '';
-            box.hidden = true;
-        }
+        const box = panel ? (panel.querySelector('[data-form-error]') as HTMLElement | null) : null;
+        announceStatus(box, message, { tone: 'alert' });
     }
 
-    function countWords(text) {
+    function clearStepError(step: number) {
+        const panel = panels.find((p) => p.dataset.stepPanel === String(step));
+        const box = panel ? (panel.querySelector('[data-form-error]') as HTMLElement | null) : null;
+        clearStatus(box);
+    }
+
+    function countWords(text: string) {
         return text.trim().split(/\s+/).filter(Boolean).length;
     }
 
-    const urlInput = document.getElementById('submit-url');
-    const nameInput = document.getElementById('submit-name');
-    const taglineInput = document.getElementById('submit-tagline');
+    const urlInput = document.getElementById('submit-url') as HTMLInputElement | null;
+    const nameInput = document.getElementById('submit-name') as HTMLInputElement | null;
+    const taglineInput = document.getElementById('submit-tagline') as HTMLInputElement | null;
     const taglineCount = document.querySelector('[data-tagline-count]');
-    const topicsInput = document.getElementById('submit-topics');
-    const handleInput = document.getElementById('submit-handle');
-    const storyInput = document.getElementById('submit-story');
+    const topicsInput = document.getElementById('submit-topics') as HTMLInputElement | null;
+    const handleInput = document.getElementById('submit-handle') as HTMLInputElement | null;
+    const storyInput = document.getElementById('submit-story') as HTMLTextAreaElement | null;
     const storyCount = document.querySelector('[data-story-count]');
-    const previewBtn = document.getElementById('submit-preview-btn');
-    const previewBox = document.querySelector('[data-preview-box]');
+    const previewBtn = document.getElementById('submit-preview-btn') as HTMLButtonElement | null;
+    const previewBox = document.querySelector('[data-preview-box]') as HTMLElement | null;
     const previewTitle = document.querySelector('[data-preview-title]');
     const previewDescription = document.querySelector('[data-preview-description]');
     const previewStack = document.querySelector('[data-preview-stack]');
-    const finalBtn = document.getElementById('submit-final-btn');
+    const finalBtn = document.getElementById('submit-final-btn') as HTMLButtonElement | null;
+
+    bindClearOnInput(urlInput, () => Boolean(urlInput?.value.trim()), {
+        onClear: () => clearStepError(1),
+    });
+    bindClearOnInput(nameInput, () => Boolean(nameInput?.value.trim()));
+    bindClearOnInput(taglineInput, () => {
+        const val = taglineInput?.value.trim() ?? '';
+        return val.length > 0 && val.length <= 60;
+    });
+    bindClearOnInput(handleInput, () => Boolean(handleInput?.value.trim()));
 
     taglineInput?.addEventListener('input', () => {
         if (taglineCount) taglineCount.textContent = String(taglineInput.value.length);
@@ -214,8 +240,10 @@ import SlotPicker from './SlotPicker.astro';
 
     previewBtn?.addEventListener('click', async () => {
         clearStepError(1);
+        clearFieldError(urlInput);
         const url = urlInput?.value.trim() ?? '';
         if (!url) {
+            setFieldError(urlInput, 'Paste your product URL first.', { focus: true });
             showStepError(1, 'Paste your product URL first.');
             return;
         }
@@ -254,7 +282,9 @@ import SlotPicker from './SlotPicker.astro';
             }
         } catch (error) {
             console.error('Scrape preview error:', error);
-            showStepError(1, error instanceof Error ? error.message : 'Preview failed. Please try again.');
+            const message = error instanceof Error ? error.message : 'Preview failed. Please try again.';
+            setFieldError(urlInput, message, { focus: true });
+            showStepError(1, message);
         } finally {
             previewBtn.disabled = false;
             previewBtn.textContent = orig;
@@ -264,33 +294,49 @@ import SlotPicker from './SlotPicker.astro';
     document.querySelectorAll('[data-next-step]').forEach((btn) => {
         btn.addEventListener('click', () => {
             clearStepError(currentStep);
-            if (currentStep === 1 && !(urlInput?.value.trim())) {
-                showStepError(1, 'Paste your product URL first.');
-                return;
+            if (currentStep === 1) {
+                clearFieldError(urlInput);
+                if (!(urlInput?.value.trim())) {
+                    setFieldError(urlInput, 'Paste your product URL first.', { focus: true });
+                    showStepError(1, 'Paste your product URL first.');
+                    return;
+                }
             }
             if (currentStep === 2) {
+                clearFieldError(nameInput);
+                clearFieldError(taglineInput);
+                clearFieldError(handleInput);
+                let firstError: string | null = null;
                 if (!nameInput?.value.trim()) {
-                    showStepError(2, 'Give your product a name.');
-                    return;
+                    const msg = 'Give your product a name.';
+                    setFieldError(nameInput, msg);
+                    firstError ??= msg;
                 }
                 const tagline = taglineInput?.value.trim() ?? '';
                 if (!tagline || tagline.length > 60) {
-                    showStepError(2, 'Tagline is required and must be 60 characters or fewer.');
-                    return;
+                    const msg = 'Tagline is required and must be 60 characters or fewer.';
+                    setFieldError(taglineInput, msg);
+                    firstError ??= msg;
                 }
                 if (!handleInput?.value.trim()) {
-                    showStepError(2, 'Add your maker handle so voters know who built this.');
+                    const msg = 'Add your maker handle so voters know who built this.';
+                    setFieldError(handleInput, msg);
+                    firstError ??= msg;
+                }
+                if (firstError) {
+                    showStepError(2, firstError);
+                    focusFirstInvalid([nameInput, taglineInput, handleInput]);
                     return;
                 }
             }
-            showStep(Math.min(3, currentStep + 1));
+            showStep(Math.min(3, currentStep + 1), true);
         });
     });
 
     document.querySelectorAll('[data-prev-step]').forEach((btn) => {
         btn.addEventListener('click', () => {
             clearStepError(currentStep);
-            showStep(Math.max(1, currentStep - 1));
+            showStep(Math.max(1, currentStep - 1), true);
         });
     });
 
@@ -318,47 +364,52 @@ import SlotPicker from './SlotPicker.astro';
             makerHandle: handleInput?.value.trim() ?? '',
             story: storyInput?.value.trim() || undefined
         };
-        finalBtn.disabled = true;
-        const orig = finalBtn.textContent;
-        finalBtn.textContent = 'Submitting…';
-        try {
-            const res = await fetch(`${apiBaseUrl}/api/submit`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                if (res.status === 429) throw new Error('Too many requests. Please try again later.');
-                if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
-                if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
-                throw new Error('Submit failed. Please check your details and retry.');
-            }
-            for (const panel of panels) panel.hidden = true;
-            const box = document.querySelector('[data-success-box]');
-            const text = document.querySelector('[data-success-text]');
-            const link = document.querySelector('[data-success-link]');
-            const editLink = document.querySelector('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
-            if (link) link.setAttribute('href', data.url);
-            // The edit token is the maker's own key for this listing. Keep it in
-            // this browser so the maker can correct the listing before review.
-            if (data.editToken && data.slug) {
-                saveMakerSession(data.slug, data.editToken);
-                if (editLink) {
-                    editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
-                    editLink.removeAttribute('hidden');
+        if (finalBtn) {
+            finalBtn.disabled = true;
+            const orig = finalBtn.textContent;
+            finalBtn.textContent = 'Submitting…';
+            try {
+                const res = await fetch(`${apiBaseUrl}/api/submit`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (res.status === 429) throw new Error('Too many requests. Please try again later.');
+                    if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
+                    if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
+                    throw new Error('Submit failed. Please check your details and retry.');
                 }
+                for (const panel of panels) panel.hidden = true;
+                const box = document.querySelector('[data-success-box]') as HTMLElement | null;
+                const text = document.querySelector('[data-success-text]');
+                const link = document.querySelector('[data-success-link]');
+                const editLink = document.querySelector('[data-edit-link]');
+                if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
+                if (link) link.setAttribute('href', data.url);
+                // The edit token is the maker's own key for this listing. Keep it in
+                // this browser so the maker can correct the listing before review.
+                if (data.editToken && data.slug) {
+                    saveMakerSession(data.slug, data.editToken);
+                    if (editLink) {
+                        editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
+                        editLink.removeAttribute('hidden');
+                    }
+                }
+                if (box) {
+                    box.hidden = false;
+                    focusStepContainer(box);
+                }
+            } catch (error) {
+                console.error('Submit error:', error);
+                showStepError(3, error instanceof Error ? error.message : 'Submit failed. Please try again.');
+            } finally {
+                finalBtn.disabled = false;
+                finalBtn.textContent = orig;
             }
-            if (box) box.hidden = false;
-        } catch (error) {
-            console.error('Submit error:', error);
-            showStepError(3, error instanceof Error ? error.message : 'Submit failed. Please try again.');
-        } finally {
-            finalBtn.disabled = false;
-            finalBtn.textContent = orig;
         }
     });
 
-    showStep(1);
+    showStep(1, false);
 </script>

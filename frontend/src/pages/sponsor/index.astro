@@ -6,6 +6,7 @@
 import Layout from '../../layouts/Layout.astro';
 import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import FormField from '../../components/FormField.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
@@ -90,18 +91,16 @@ const TIERS = [
             <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
         </p>
 
-        <form id="sponsor-form" class="card spot-card" style="margin-top: var(--space-4); display: grid; gap: var(--space-3);">
-            <div>
-                <label for="sponsor-email"><strong>Receipt email</strong></label>
+        <form id="sponsor-form" class="card spot-card" style="margin-top: var(--space-4); display: grid; gap: var(--space-3);" novalidate>
+            <FormField label="Receipt email" inputId="sponsor-email" required>
                 <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
-            </div>
-            <div>
-                <label for="sponsor-url"><strong>Launch URL</strong></label>
+            </FormField>
+            <FormField label="Launch URL" inputId="sponsor-url" required>
                 <input id="sponsor-url" name="url" type="url" required placeholder="https://your-launch.whyknot.live/launches/yours" class="form-input" />
-            </div>
+            </FormField>
             <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
-                <div>
-                    <label for="sponsor-slot-btn"><strong>Slot</strong></label>
+                <div class="field">
+                    <label class="field-label" for="sponsor-slot-btn">Slot</label>
                     <Select
                         id="sponsor-slot"
                         name="slot"
@@ -114,8 +113,8 @@ const TIERS = [
                         ]}
                     />
                 </div>
-                <div>
-                    <label for="sponsor-date-btn"><strong>Date</strong></label>
+                <div class="field">
+                    <label class="field-label" for="sponsor-date-btn">Date <span class="field-required" aria-hidden="true"> *</span></label>
                     <Select
                         id="sponsor-date"
                         name="date"
@@ -124,13 +123,14 @@ const TIERS = [
                         value=""
                         options={[{ value: '', label: 'Loading availability…' }]}
                     />
+                    <p class="field-error" id="sponsor-date-error" hidden></p>
                 </div>
             </div>
             <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
+            <p class="form-error" id="sponsor-error" role="alert" hidden></p>
             <div>
                 <button class="btn" id="sponsor-submit" type="submit">Continue to Razorpay</button>
             </div>
-            <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
         </form>
 
         <h2 style="margin-top: var(--space-8)">The money rules</h2>
@@ -152,13 +152,29 @@ const TIERS = [
 </Layout>
 
 <script>
+    import {
+        announceStatus,
+        bindClearOnInput,
+        clearFieldError,
+        clearStatus,
+        focusFirstInvalid,
+        setFieldError,
+    } from '../../lib/form-a11y';
+
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
-    const form = document.getElementById('sponsor-form');
+    const form = document.getElementById('sponsor-form') as HTMLFormElement | null;
+    const emailInput = document.getElementById('sponsor-email') as HTMLInputElement | null;
+    const urlInput = document.getElementById('sponsor-url') as HTMLInputElement | null;
     const slotSel = document.getElementById('sponsor-slot');
     const dateSel = document.getElementById('sponsor-date');
-    const submitBtn = document.getElementById('sponsor-submit');
+    const dateBtn = document.getElementById('sponsor-date-btn') as HTMLButtonElement | null;
+    const dateErrorEl = document.getElementById('sponsor-date-error');
+    const submitBtn = document.getElementById('sponsor-submit') as HTMLButtonElement | null;
     const errEl = document.getElementById('sponsor-error');
+
+    const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+    const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
     function resolveApiBase() {
         const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
@@ -180,10 +196,8 @@ const TIERS = [
         });
     }
 
-    function showError(msg) {
-        if (!errEl) return;
-        errEl.hidden = false;
-        errEl.textContent = msg;
+    function showError(msg: string) {
+        announceStatus(errEl, msg, { tone: 'alert' });
     }
 
     function getSelectValue(el, fallback) {
@@ -268,14 +282,53 @@ const TIERS = [
         }
     }
 
+    bindClearOnInput(emailInput, () => EMAIL_PATTERN.test(emailInput?.value.trim() ?? ''));
+    bindClearOnInput(urlInput, () => Boolean(urlInput?.value.trim()));
+    dateSel?.addEventListener('wk-select-change', () => {
+        if (DATE_PATTERN.test(getDateValue())) {
+            clearFieldError(dateBtn, { errorId: 'sponsor-date-error', errorEl: dateErrorEl });
+        }
+    });
+
     slotSel?.addEventListener('wk-select-change', (e) => {
-        refreshAvailability(e?.detail?.value);
+        refreshAvailability((e as CustomEvent)?.detail?.value);
     });
     refreshAvailability();
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (errEl) errEl.hidden = true;
+        clearStatus(errEl);
+        clearFieldError(emailInput);
+        clearFieldError(urlInput);
+        clearFieldError(dateBtn, { errorId: 'sponsor-date-error', errorEl: dateErrorEl });
+
+        const email = (emailInput?.value ?? '').trim();
+        const url = (urlInput?.value ?? '').trim();
+        const slot = getSlotValue();
+        const date = getDateValue();
+
+        let firstError: string | null = null;
+        if (!email || !EMAIL_PATTERN.test(email)) {
+            const msg = 'A valid email is needed for the receipt.';
+            setFieldError(emailInput, msg);
+            firstError ??= msg;
+        }
+        if (!url) {
+            const msg = 'A launch URL is required.';
+            setFieldError(urlInput, msg);
+            firstError ??= msg;
+        }
+        if (!DATE_PATTERN.test(date)) {
+            const msg = 'Pick an available date first.';
+            setFieldError(dateBtn, msg, { errorId: 'sponsor-date-error', errorEl: dateErrorEl });
+            firstError ??= msg;
+        }
+        if (firstError) {
+            showError(firstError);
+            focusFirstInvalid([emailInput, urlInput, dateBtn]);
+            return;
+        }
+
         const btn = submitBtn;
         const orig = btn?.textContent ?? '';
         if (btn) {
@@ -283,17 +336,6 @@ const TIERS = [
             btn.textContent = 'Starting checkout…';
         }
         try {
-            const email = (document.getElementById('sponsor-email')?.value ?? '').trim();
-            const url = (document.getElementById('sponsor-url')?.value ?? '').trim();
-            const slot = getSlotValue();
-            const date = getDateValue();
-            if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-                throw new Error('A valid email is needed for the receipt.');
-            }
-            if (!url) throw new Error('A launch URL is required.');
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-                throw new Error('Pick an available date first.');
-            }
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/order`, {
                 method: 'POST',

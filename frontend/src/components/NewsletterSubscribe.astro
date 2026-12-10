@@ -20,6 +20,8 @@ const body =
         ? '5 fastest-rising · 3 editor deals · 1 underdog. Every Sunday, from our data.'
         : '5 rising · 3 deals · 1 underdog. Weekly, no spam.');
 const emailId = `newsletter-email-${variant}`;
+const errorId = `${emailId}-error`;
+const successId = `${emailId}-success`;
 ---
 
 {
@@ -28,7 +30,7 @@ const emailId = `newsletter-email-${variant}`;
             <h3 class="newsletter-title" id={`${emailId}-title`}>{title}</h3>
             <p class="newsletter-description">{body}</p>
             <form class="newsletter-form" data-newsletter-form data-source={source} data-query={query} novalidate>
-                <label class="is-hidden" for={emailId}>Email address</label>
+                <label class="sr-only" for={emailId}>Email address</label>
                 <input
                     class="newsletter-input"
                     type="email"
@@ -51,14 +53,14 @@ const emailId = `newsletter-email-${variant}`;
                 />
                 <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">Check your inbox to confirm. See you Sunday.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">Something went wrong. Please try again.</p>
+            <p class="form-success" id={successId} hidden data-nl-success role="status" aria-live="polite" style="margin-top: 1rem"></p>
+            <p class="form-error" id={errorId} hidden data-nl-error role="alert" style="margin-top: 1rem"></p>
         </section>
     ) : (
         <div>
             <p class="newsletter-description" style="margin-bottom: 1rem">{body}</p>
             <form class="newsletter-form" style="margin: 0" data-newsletter-form data-source={source} data-query={query} novalidate>
-                <label class="is-hidden" for={emailId}>Email address</label>
+                <label class="sr-only" for={emailId}>Email address</label>
                 <input
                     class="newsletter-input"
                     type="email"
@@ -81,13 +83,23 @@ const emailId = `newsletter-email-${variant}`;
                 />
                 <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">Check your inbox to confirm. See you Sunday.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 0.75rem">Something went wrong. Please try again.</p>
+            <p class="form-success" id={successId} hidden data-nl-success role="status" aria-live="polite" style="margin-top: 0.75rem"></p>
+            <p class="form-error" id={errorId} hidden data-nl-error role="alert" style="margin-top: 0.75rem"></p>
         </div>
     )
 }
 
 <script>
+    import {
+        announceStatus,
+        bindClearOnInput,
+        clearFieldError,
+        clearStatus,
+        setFieldError,
+    } from '../lib/form-a11y';
+
+    const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     function initNewsletterForms() {
         const forms = document.querySelectorAll('[data-newsletter-form]');
         forms.forEach((form) => {
@@ -99,15 +111,18 @@ const emailId = `newsletter-email-${variant}`;
             const success = form.parentElement?.querySelector('[data-nl-success]') ?? form.querySelector('[data-nl-success]');
             const error = form.parentElement?.querySelector('[data-nl-error]') ?? form.querySelector('[data-nl-error]');
             if (!(email instanceof HTMLInputElement)) return;
+            const successEl = success instanceof HTMLElement ? success : null;
+            const errorEl = error instanceof HTMLElement ? error : null;
 
-            const show = (el: unknown, message?: string) => {
-                if (el instanceof HTMLElement) {
-                    if (message) el.textContent = message;
-                    el.hidden = false;
-                }
+            const showSuccess = (message: string) => {
+                clearFieldError(email, { errorEl, errorId: errorEl?.id });
+                clearStatus(errorEl);
+                announceStatus(successEl, message, { tone: 'status' });
             };
-            const hide = (el: unknown) => {
-                if (el instanceof HTMLElement) el.hidden = true;
+            const showError = (message: string, focusEmail = false) => {
+                clearStatus(successEl);
+                setFieldError(email, message, { errorEl, errorId: errorEl?.id, focus: focusEmail });
+                announceStatus(errorEl, message, { tone: 'alert' });
             };
             const setBusy = (busy: boolean) => {
                 if (submit instanceof HTMLButtonElement) submit.disabled = busy;
@@ -126,14 +141,20 @@ const emailId = `newsletter-email-${variant}`;
                 return (params.get('q') ?? '').trim().slice(0, 200);
             };
 
+            bindClearOnInput(email, () => EMAIL_PATTERN.test(email.value.trim()), {
+                errorEl,
+                errorId: errorEl?.id,
+                onClear: () => clearStatus(errorEl),
+            });
+
             form.addEventListener('submit', (event) => {
                 event.preventDefault();
-                hide(success);
-                hide(error);
+                clearStatus(successEl);
+                clearFieldError(email, { errorEl, errorId: errorEl?.id });
+                clearStatus(errorEl);
                 const value = email.value.trim();
-                if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-                    show(error, 'Please enter a valid email address.');
-                    email.focus();
+                if (!value || !EMAIL_PATTERN.test(value)) {
+                    showError('Please enter a valid email address.', true);
                     return;
                 }
                 setBusy(true);
@@ -152,19 +173,19 @@ const emailId = `newsletter-email-${variant}`;
                 })
                     .then(async (res) => {
                         if (res.ok) {
-                            show(success, 'Check your inbox to confirm. See you Sunday.');
+                            showSuccess('Check your inbox to confirm. See you Sunday.');
                             form.reset();
                             return;
                         }
                         if (res.status === 409) {
-                            show(success, "You're already on the list. See you Sunday.");
+                            showSuccess("You're already on the list. See you Sunday.");
                             return;
                         }
-                        if (res.status === 429) show(error, 'Too many tries. Please wait a minute and retry.');
-                        else if (res.status === 400) show(error, 'Please enter a valid email address.');
-                        else show(error, 'Something went wrong. Please try again.');
+                        if (res.status === 429) showError('Too many tries. Please wait a minute and retry.');
+                        else if (res.status === 400) showError('Please enter a valid email address.', true);
+                        else showError('Something went wrong. Please try again.');
                     })
-                    .catch(() => show(error, 'Network error. Check your connection and try again.'))
+                    .catch(() => showError('Network error. Check your connection and try again.'))
                     .finally(() => setBusy(false));
             });
         });
