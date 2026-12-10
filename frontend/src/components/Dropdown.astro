@@ -29,15 +29,18 @@ const { label, items } = Astro.props;
 </div>
 
 <script>
+    let documentListenersBound = false;
+
+    const closeAll = (except) => {
+        document.querySelectorAll('[data-dropdown].open').forEach((open) => {
+            if (open !== except) {
+                open.classList.remove('open');
+                open.querySelector('[data-dropdown-button]')?.setAttribute('aria-expanded', 'false');
+            }
+        });
+    };
+
     function initDropdowns() {
-        const closeAll = (except) => {
-            document.querySelectorAll('[data-dropdown].open').forEach((open) => {
-                if (open !== except) {
-                    open.classList.remove('open');
-                    open.querySelector('[data-dropdown-button]')?.setAttribute('aria-expanded', 'false');
-                }
-            });
-        };
         document.querySelectorAll('[data-dropdown]:not([data-wired])').forEach((root) => {
             root.setAttribute('data-wired', 'true');
             const button = root.querySelector('[data-dropdown-button]');
@@ -62,6 +65,7 @@ const { label, items } = Astro.props;
                     if (!root.classList.contains('open')) {
                         event.preventDefault();
                         setOpen(true, true);
+                        event.stopPropagation();
                     }
                 }
             });
@@ -100,10 +104,13 @@ const { label, items } = Astro.props;
                 link.addEventListener('click', () => closeAll(null));
             });
         });
-        document.addEventListener('click', () => closeAll(null));
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') closeAll(null);
-        });
+        if (!documentListenersBound) {
+            documentListenersBound = true;
+            document.addEventListener('click', () => closeAll(null));
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') closeAll(null);
+            });
+        }
     }
 
     if (document.readyState === 'loading') {
