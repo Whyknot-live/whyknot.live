@@ -62,7 +62,7 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
         <h3><a href={`/launches/${launch.slug}`}>{launch.name}</a></h3>
         <p class="card-tagline">{launch.tagline}</p>
         <div class="launch-foot">
-            <BoostButton boosts={launch.votes} slug={launch.slug} />
+            <BoostButton boosts={launch.votes} slug={launch.slug} disabled={scheduled} />
             <a class="launch-comments" href={`/launches/${launch.slug}#comments`}>
                 {launch.comments} comment{launch.comments === 1 ? '' : 's'}
             </a>

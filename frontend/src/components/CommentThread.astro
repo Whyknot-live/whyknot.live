@@ -17,9 +17,10 @@ export interface ThreadComment {
 
 export interface Props {
     comments: ThreadComment[];
+    emptyNote?: string;
 }
 
-const { comments } = Astro.props;
+const { comments, emptyNote } = Astro.props;
 ---
 
 {comments.length > 0 ? (
@@ -62,5 +63,5 @@ const { comments } = Astro.props;
         ))}
     </ol>
 ) : (
-    <p class="card-tagline">No comments yet. Thoughtful questions get the best maker replies.</p>
+    <p class="card-tagline">{emptyNote ?? 'No comments yet. Thoughtful questions get the best maker replies.'}</p>
 )}

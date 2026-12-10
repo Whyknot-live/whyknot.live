@@ -11,7 +11,7 @@ import ScoreRing from '../../components/ScoreRing.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import MakerCard from '../../components/MakerCard.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
-import CommentThread from '../../components/CommentThread.astro';
+import CommentThread, { type ThreadComment } from '../../components/CommentThread.astro';
 import CommentForm from '../../components/CommentForm.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
 import {
@@ -33,6 +33,9 @@ const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
 const makerLaunches = launch.makerHandle ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug) : [];
 const related = allLaunches.filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug).slice(0, 2);
+
+const scheduled = launch.status === 'scheduled';
+const threadComments: ThreadComment[] = [];
 
 const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
@@ -66,8 +69,12 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
                 </p>
             )}
             <div class="cluster" style="margin-top: var(--space-4)">
-                <BoostButton boosts={launch.votes} slug={launch.slug} />
-                <span class="card-tagline">{launch.comments} comments</span>
+                <BoostButton boosts={launch.votes} slug={launch.slug} disabled={scheduled} />
+                <a class="launch-comments" href="#comments">
+                    {threadComments.length > 0
+                        ? `${threadComments.length} comment${threadComments.length === 1 ? '' : 's'}`
+                        : 'Discussion'}
+                </a>
                 {launch.url && <a class="btn" href={launch.url}>Visit website</a>}
                 {maker && (
                     <a href={`/maker/${maker.slug}`} class="cluster" style="gap: 0.5rem">
@@ -126,7 +133,10 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
 
             <section aria-labelledby="launch-discussion" id="comments" style="margin-top: var(--space-8)">
                 <h2 id="launch-discussion">Discussion</h2>
-                <CommentThread comments={[]} />
+                <CommentThread
+                    comments={threadComments}
+                    emptyNote="Discussion opens with community accounts. Join the loop for launch day access."
+                />
                 <div style="margin-top: var(--space-4)">
                     <CommentForm />
                 </div>
