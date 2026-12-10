@@ -18,7 +18,8 @@
         "rootDir": ".",
         "types": [
             "astro/client",
-            "node"
+            "node",
+            "bun"
         ],
         "paths": {
             "@/*": [
