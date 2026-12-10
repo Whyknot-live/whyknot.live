@@ -1,8 +1,9 @@
 import 'dotenv/config'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { csrf } from 'hono/csrf'
 import { timeout } from 'hono/timeout'
-import { securityHeaders, rateLimitMiddleware } from './middleware/security'
+import { securityHeaders, rateLimitMiddleware, getCorsOrigins } from './middleware/security'
 import waitlistRouter from './routes/waitlist'
 import adminRouter from './routes/admin'
 import paymentsRouter from './routes/payments'
@@ -52,11 +53,7 @@ app.use('*', timeout(30000))
 app.use('*', securityHeaders)
 
 // CORS for API routes - allow both www and non-www domains, plus admin
-const corsOrigins = process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) ?? ['https://whyknot.live', 'https://www.whyknot.live'];
-// Add localhost only in development environment
-if (process.env.NODE_ENV === 'development') {
-    corsOrigins.push('http://localhost:4321', 'http://127.0.0.1:4321', 'http://localhost:4322', 'http://127.0.0.1:4322');
-}
+const corsOrigins = getCorsOrigins()
 // Log CORS origins at startup for debugging
 logger.info('CORS origins configured', { origins: corsOrigins });
 
@@ -68,6 +65,9 @@ app.use('/api/*', cors({
     exposeHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
     maxAge: 86400
 }))
+
+// CSRF protection for admin routes using the exact CORS origin allowlist
+app.use('/api/admin/*', csrf({ origin: corsOrigins }))
 
 // Global rate limiting for API routes
 app.use('/api/*', rateLimitMiddleware())
