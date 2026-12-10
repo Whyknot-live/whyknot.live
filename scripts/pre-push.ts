@@ -80,6 +80,67 @@ class PrePushValidator {
  }
  }
 
+ private async installWorkspace(): Promise<CheckResult> {
+ this.logSection('Workspace Install');
+
+ return await this.runCommand(
+ 'bun install --frozen-lockfile 2>/dev/null || bun install',
+ this.rootDir,
+ 'Workspace: Install dependencies'
+ );
+ }
+
+ private async checkLaunchEvents(): Promise<CheckResult[]> {
+ this.logSection('Shared Package Checks (@whyknot/launch-events)');
+
+ const pkgDir = path.join(this.rootDir, 'packages', 'launch-events');
+
+ if (!existsSync(pkgDir)) {
+ this.log('[warning] packages/launch-events directory not found, skipping', YELLOW);
+ return [];
+ }
+
+ const checks: CheckResult[] = [];
+
+ // TypeScript type checking
+ checks.push(
+ await this.runCommand(
+ 'bun run typecheck',
+ pkgDir,
+ 'launch-events: TypeScript check'
+ )
+ );
+
+ // Linting
+ checks.push(
+ await this.runCommand(
+ 'bun run lint',
+ pkgDir,
+ 'launch-events: Lint'
+ )
+ );
+
+ // Tests
+ checks.push(
+ await this.runCommand(
+ 'bun test',
+ pkgDir,
+ 'launch-events: Tests'
+ )
+ );
+
+ // Build
+ checks.push(
+ await this.runCommand(
+ 'bun run build',
+ pkgDir,
+ 'launch-events: Build'
+ )
+ );
+
+ return checks;
+ }
+
  private async checkBackend(): Promise<CheckResult[]> {
  this.logSection('Backend Checks');
  
@@ -91,20 +152,6 @@ class PrePushValidator {
  }
 
  const checks: CheckResult[] = [];
-
- // Install dependencies - use install if ci fails
- const installResult = await this.runCommand(
- 'bun install --frozen-lockfile 2>/dev/null || bun install',
- backendDir,
- 'Backend: Install dependencies'
- );
- checks.push(installResult);
- 
- // Skip other checks if install failed
- if (!installResult.success) {
- this.log('[warning] Skipping backend checks due to install failure', YELLOW);
- return checks;
- }
 
  // TypeScript type checking
  checks.push(
@@ -157,26 +204,12 @@ class PrePushValidator {
 
  const checks: CheckResult[] = [];
 
- // Install dependencies - use install if ci fails
- const installResult = await this.runCommand(
- 'bun install --frozen-lockfile 2>/dev/null || bun install',
- frontendDir,
- 'Frontend: Install dependencies'
- );
- checks.push(installResult);
-
- // Skip other checks if install failed
- if (!installResult.success) {
- this.log('[warning] Skipping frontend checks due to install failure', YELLOW);
- return checks;
- }
-
- // Astro type checking
+ // TypeScript / Astro type checking
  checks.push(
  await this.runCommand(
- 'bun run check',
+ 'bun run typecheck',
  frontendDir,
- 'Frontend: Astro check'
+ 'Frontend: TypeScript check'
  )
  );
 
@@ -186,6 +219,15 @@ class PrePushValidator {
  'bun run lint',
  frontendDir,
  'Frontend: Lint'
+ )
+ );
+
+ // Tests
+ checks.push(
+ await this.runCommand(
+ 'bun test',
+ frontendDir,
+ 'Frontend: Tests'
  )
  );
 
@@ -295,12 +337,20 @@ class PrePushValidator {
 
  const startTime = Date.now();
 
+ // Install workspace dependencies first
+ const installResult = await this.installWorkspace();
+ if (!installResult.success) {
+ this.log('[warning] Skipping workspace checks due to install failure', YELLOW);
+ this.results = [installResult];
+ } else {
  // Run all checks
+ const launchEventsResults = await this.checkLaunchEvents();
  const backendResults = await this.checkBackend();
  const frontendResults = await this.checkFrontend();
  const securityResults = await this.securityAudit();
 
- this.results = [...backendResults,...frontendResults,...securityResults];
+ this.results = [installResult, ...launchEventsResults, ...backendResults, ...frontendResults, ...securityResults];
+ }
 
  const totalTime = Date.now() - startTime;
 

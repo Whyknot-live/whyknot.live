@@ -11,7 +11,7 @@ import {
     unansweredCount,
     weekKey,
     weeklyWinners,
-} from './launch-events';
+} from './index';
 
 describe('weekKey', () => {
     it('maps a Monday to week 01 of its year', () => {
