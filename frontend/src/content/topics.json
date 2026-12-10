@@ -1,6 +1,8 @@
 {
-  "design": {"name":"Design","description":"Curated websites and tools for people shaping how things feel.","count":1},
-  "development": {"name":"Development","description":"Tools and references for building on the open web.","count":1},
-  "artificial-intelligence": {"name":"Artificial intelligence","description":"Interfaces, tools, and ideas making AI more useful.","count":1},
-  "productivity": {"name":"Productivity","description":"Thoughtful tools for getting the important things done.","count":1}
+  "artificial-intelligence": {"name":"Artificial intelligence","category":"AI","description":"Interfaces, tools, and ideas making AI more useful.","count":1},
+  "culture": {"name":"Culture","category":"Culture","description":"Interactive stories, archives, and cultural spaces on the open web.","count":1},
+  "design": {"name":"Design","category":"Design","description":"Curated websites and tools for people shaping how things feel.","count":1},
+  "development": {"name":"Development","category":"Development","description":"Tools and references for building on the open web.","count":1},
+  "productivity": {"name":"Productivity","category":"Productivity","description":"Thoughtful tools for getting the important things done.","count":1},
+  "research": {"name":"Research","category":"Research","description":"Essays, libraries, and references built for deeper inquiry.","count":1}
 }

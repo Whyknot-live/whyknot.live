@@ -1,14 +1,18 @@
 ---
-/* /discover — the discovery library front door. SSG grid over the curated
-   collection with client-side category filter + sort. Filter/sort state is
-   ephemeral (shareable taxonomy URLs land with /categories/[slug]). */
+/* /discover — unified discovery library hub. SSG grid over the curated
+   collection with preset view tabs (All, Editor's picks, Verified, Newest),
+   canonical topic chips with live counts, and custom sort control. Active
+   filters sync with URL query parameters (?view=&topic=&sort=) so views are
+   shareable and bookmarkable. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import Select from '../../components/Select.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getCollection } from 'astro:content';
+import Icon from '../../components/Icon.astro';
+import { getFlatSites, getFlatTopics, sitesForTopic, topicSlugForCategory } from '../../lib/content';
+import { DISCOVER_VIEWS } from '../../lib/discover';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
@@ -21,10 +25,12 @@ const schema = {
     url: 'https://www.whyknot.live/discover',
 };
 
-const sites = (await getCollection('sites'))
-    .map((entry) => ({ slug: entry.id, ...entry.data }))
-    .sort((a, b) => b.score - a.score);
-const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
+const [sites, topics] = await Promise.all([getFlatSites(), getFlatTopics()]);
+const topicFilters = topics.map((topic) => ({
+    slug: topic.slug,
+    name: topic.name,
+    count: sitesForTopic(sites, topic).length,
+}));
 ---
 
 <Layout title={title} description={description} schema={schema} constrainContent>
@@ -34,41 +40,68 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
             eyebrow="Discovery library"
             title="Discover exceptional websites"
             aside="Hand-picked, scored on real performance, and verified."
-            href="/search"
-            linkLabel="Search"
         />
-        <div class="filter-bar" role="group" aria-label="Filter and sort sites">
-            <span class="filter-label" id="filter-cat-label">Category</span>
-            <div class="cluster" role="group" aria-labelledby="filter-cat-label" data-category-group>
-                <button type="button" class="chip" data-category="all" data-selected="true" aria-pressed="true">All</button>
-                {categories.map((category) => (
-                    <button type="button" class="chip" data-category={category} data-selected="false" aria-pressed="false">
-                        {category}
+        <div class="discover-toolbar">
+            <div class="tabs" role="tablist" aria-label="Discover views" data-view-tabs>
+                {DISCOVER_VIEWS.map((view, index) => (
+                    <button
+                        type="button"
+                        role="tab"
+                        id={`discover-view-${view.id}`}
+                        class="tab"
+                        data-view-tab={view.id}
+                        aria-selected={index === 0 ? 'true' : 'false'}
+                        tabindex={index === 0 ? '0' : '-1'}
+                    >
+                        {view.label}
                     </button>
                 ))}
             </div>
-            <label class="filter-label" for="discover-sort-btn">Sort</label>
-            <Select
-                id="discover-sort"
-                name="sort"
-                label="Sort discoveries"
-                value="score"
-                data-sort
-                options={[
-                    { value: 'score', label: 'WhyKnot score' },
-                    { value: 'performance', label: 'Performance' },
-                    { value: 'newest', label: 'Newest' },
-                ]}
-            />
-            <span class="filter-label" aria-live="polite" data-result-count>{sites.length} sites</span>
+            <a class="btn btn-ghost discover-search-link" href="/search">
+                Search <Icon name="arrow-right" size="sm" />
+            </a>
+        </div>
+        <div class="filter-bar" role="group" aria-label="Filter and sort sites">
+            <div class="filter-bar-topics">
+                <span class="filter-label" id="filter-topic-label">Topic</span>
+                <div class="cluster" role="group" aria-labelledby="filter-topic-label" data-topic-group>
+                    <button type="button" class="chip" data-topic="all" data-selected="true" aria-pressed="true">
+                        <span>All</span>
+                        <span class="chip-count" data-topic-count="all">({sites.length})</span>
+                    </button>
+                    {topicFilters.map((topic) => (
+                        <button type="button" class="chip" data-topic={topic.slug} data-selected="false" aria-pressed="false">
+                            <span>{topic.name}</span>
+                            <span class="chip-count" data-topic-count={topic.slug}>({topic.count})</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <div class="filter-bar-controls">
+                <label class="filter-label" for="discover-sort-btn">Sort</label>
+                <Select
+                    id="discover-sort"
+                    name="sort"
+                    label="Sort discoveries"
+                    value="score"
+                    data-sort
+                    options={[
+                        { value: 'score', label: 'WhyKnot score' },
+                        { value: 'performance', label: 'Performance' },
+                        { value: 'newest', label: 'Newest' },
+                    ]}
+                />
+                <span class="filter-label" aria-live="polite" data-result-count>{sites.length} sites</span>
+            </div>
         </div>
         <div class="card-grid" data-cols="3" data-site-grid>
             {sites.map((site) => (
                 <div
                     data-site-card
-                    data-category={site.category}
+                    data-topic={topicSlugForCategory(site.category, topics)}
                     data-score={site.score}
                     data-performance={site.performance}
+                    data-verified={String(site.verified)}
                     data-published={site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)}
                 >
                     <SiteCard site={site} />
@@ -77,10 +110,10 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
         </div>
         <div data-empty hidden>
             <EmptyState
-                title="No sites in this category yet"
-                body="Curation is ongoing. Try another category or check back soon."
-                actionHref="/collections"
-                actionLabel="Browse collections"
+                title="No sites match this filter"
+                body="Try another view or topic filter to explore the full curated catalog."
+                actionHref="/discover"
+                actionLabel="Reset filters"
                 note="knot a dead end: try another thread."
                 punSeed="discover-empty"
             />
@@ -92,58 +125,183 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
 </Layout>
 
 <script>
+    import {
+        matchesDiscoverView,
+        normalizeDiscoverSort,
+        normalizeDiscoverView,
+        parseDiscoverParams,
+        serializeDiscoverParams,
+        type DiscoverSort,
+        type DiscoverView,
+    } from '../../lib/discover';
+
     function initDiscover() {
         const grid = document.querySelector('[data-site-grid]');
-        const group = document.querySelector('[data-category-group]');
+        const viewTablist = document.querySelector('[data-view-tabs]');
+        const topicGroup = document.querySelector('[data-topic-group]');
         const sort = document.querySelector('[data-sort]');
         const empty = document.querySelector('[data-empty]');
         const count = document.querySelector('[data-result-count]');
-        if (!(grid instanceof HTMLElement) || !(group instanceof HTMLElement)) return;
+        if (!(grid instanceof HTMLElement) || !(topicGroup instanceof HTMLElement)) return;
 
-        const cards = [...grid.querySelectorAll('[data-site-card]')];
-        let active = 'all';
+        const cards = [...grid.querySelectorAll<HTMLElement>('[data-site-card]')];
+        const viewTabs = viewTablist instanceof HTMLElement
+            ? [...viewTablist.querySelectorAll<HTMLButtonElement>('[data-view-tab]')]
+            : [];
+        const topicChips = [...topicGroup.querySelectorAll<HTMLButtonElement>('[data-topic]')];
+        const validTopics = new Set(
+            topicChips
+                .map((chip) => chip.getAttribute('data-topic') ?? '')
+                .filter((slug) => slug !== '' && slug !== 'all'),
+        );
 
-        const apply = (sortOverride) => {
-            const sortKey =
-                typeof sortOverride === 'string' && sortOverride
-                    ? sortOverride
-                    : sort instanceof HTMLElement
-                      ? (sort.dataset.value ?? 'score')
-                      : 'score';
+        const state = parseDiscoverParams(window.location.search, validTopics);
+
+        const syncSortUi = (nextSort: DiscoverSort) => {
+            if (!(sort instanceof HTMLElement)) return;
+            sort.setAttribute('data-value', nextSort);
+            const options = [...sort.querySelectorAll<HTMLElement>('[data-select-option]')];
+            let nextLabel = '';
+            options.forEach((option) => {
+                const isSelected = option.getAttribute('data-value') === nextSort;
+                option.setAttribute('aria-selected', String(isSelected));
+                if (isSelected) {
+                    nextLabel = option.getAttribute('data-label') ?? option.textContent?.trim() ?? '';
+                }
+            });
+            const valueSlot = sort.querySelector('[data-select-value]');
+            if (valueSlot && nextLabel) valueSlot.textContent = nextLabel;
+        };
+
+        const syncControls = () => {
+            viewTabs.forEach((tab) => {
+                const selected = tab.getAttribute('data-view-tab') === state.view;
+                tab.setAttribute('aria-selected', String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+            });
+            topicChips.forEach((chip) => {
+                const selected = (chip.getAttribute('data-topic') ?? 'all') === state.topic;
+                chip.setAttribute('data-selected', String(selected));
+                chip.setAttribute('aria-pressed', String(selected));
+            });
+            syncSortUi(state.sort);
+        };
+
+        const syncUrl = () => {
+            const qs = serializeDiscoverParams(state);
+            const nextUrl = `${window.location.pathname}${qs}${window.location.hash}`;
+            if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
+                window.history.replaceState(null, '', nextUrl);
+            }
+        };
+
+        const apply = (pushUrl = true) => {
+            syncControls();
+            if (pushUrl) syncUrl();
+
+            const viewMatches = cards.filter((card) =>
+                matchesDiscoverView(
+                    {
+                        score: Number(card.getAttribute('data-score') ?? 0),
+                        verified: card.getAttribute('data-verified') === 'true',
+                    },
+                    state.view,
+                ),
+            );
+
+            // Update topic chip counts to reflect the active view preset.
+            const topicCounts = new Map<string, number>();
+            for (const card of viewMatches) {
+                const slug = card.getAttribute('data-topic') ?? '';
+                if (slug) topicCounts.set(slug, (topicCounts.get(slug) ?? 0) + 1);
+            }
+            const allCountEl = topicGroup.querySelector('[data-topic-count="all"]');
+            if (allCountEl) allCountEl.textContent = `(${viewMatches.length})`;
+            for (const slug of validTopics) {
+                const countEl = topicGroup.querySelector(`[data-topic-count="${slug}"]`);
+                if (countEl) countEl.textContent = `(${topicCounts.get(slug) ?? 0})`;
+            }
+
+            const viewSet = new Set(viewMatches);
             const visible = cards.filter((card) => {
-                const show = active === 'all' || card.getAttribute('data-category') === active;
+                const inView = viewSet.has(card);
+                const inTopic = state.topic === 'all' || card.getAttribute('data-topic') === state.topic;
+                const show = inView && inTopic;
                 card.hidden = !show;
                 return show;
             });
+
             visible.sort((a, b) => {
-                if (sortKey === 'performance') return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
-                if (sortKey === 'newest')
-                    return new Date(b.getAttribute('data-published') ?? '').valueOf() - new Date(a.getAttribute('data-published') ?? '').valueOf();
+                if (state.sort === 'performance') {
+                    return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
+                }
+                if (state.sort === 'newest') {
+                    return (
+                        new Date(b.getAttribute('data-published') ?? '').valueOf() -
+                        new Date(a.getAttribute('data-published') ?? '').valueOf()
+                    );
+                }
                 return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score'));
             });
             visible.forEach((card) => grid.appendChild(card));
+
             if (empty instanceof HTMLElement) empty.hidden = visible.length > 0;
             if (count) count.textContent = `${visible.length} site${visible.length === 1 ? '' : 's'}`;
         };
 
-        group.querySelectorAll('[data-category]').forEach((chip) => {
-            chip.addEventListener('click', () => {
-                active = chip.getAttribute('data-category') ?? 'all';
-                group.querySelectorAll('[data-category]').forEach((other) => {
-                    const selected = other === chip;
-                    other.setAttribute('data-selected', String(selected));
-                    other.setAttribute('aria-pressed', String(selected));
+        if (!grid.hasAttribute('data-discover-wired')) {
+            grid.setAttribute('data-discover-wired', 'true');
+
+            const selectView = (nextView: DiscoverView) => {
+                const prevView = state.view;
+                state.view = nextView;
+                if (nextView === 'newest') {
+                    state.sort = 'newest';
+                } else if (prevView === 'newest' && state.sort === 'newest') {
+                    state.sort = 'score';
+                }
+                apply(true);
+            };
+
+            viewTabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => {
+                    selectView(normalizeDiscoverView(tab.getAttribute('data-view-tab')));
                 });
-                apply();
+                tab.addEventListener('keydown', (event) => {
+                    let next = index;
+                    if (event.key === 'ArrowRight') next = (index + 1) % viewTabs.length;
+                    else if (event.key === 'ArrowLeft') next = (index - 1 + viewTabs.length) % viewTabs.length;
+                    else if (event.key === 'Home') next = 0;
+                    else if (event.key === 'End') next = viewTabs.length - 1;
+                    else return;
+                    event.preventDefault();
+                    const target = viewTabs[next];
+                    if (target) {
+                        selectView(normalizeDiscoverView(target.getAttribute('data-view-tab')));
+                        target.focus();
+                    }
+                });
             });
-        });
-        if (sort instanceof HTMLElement)
-            sort.addEventListener('wk-select-change', (event) => {
-                const detail = event instanceof CustomEvent ? event.detail : null;
-                const next = detail && typeof detail.value === 'string' ? detail.value : undefined;
-                apply(next);
+
+            topicChips.forEach((chip) => {
+                chip.addEventListener('click', () => {
+                    const nextTopic = chip.getAttribute('data-topic') ?? 'all';
+                    state.topic = nextTopic === 'all' || validTopics.has(nextTopic) ? nextTopic : 'all';
+                    apply(true);
+                });
             });
-        apply();
+
+            if (sort instanceof HTMLElement) {
+                sort.addEventListener('wk-select-change', (event) => {
+                    const detail = event instanceof CustomEvent ? event.detail : null;
+                    const next = detail && typeof detail.value === 'string' ? detail.value : undefined;
+                    state.sort = normalizeDiscoverSort(next, state.view);
+                    apply(true);
+                });
+            }
+        }
+
+        apply(false);
     }
 
     if (document.readyState === 'loading') {

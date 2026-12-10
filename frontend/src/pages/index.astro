@@ -83,7 +83,7 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                     {topics.slice(0, 5).map((topic) => (
                         <a class="chip" href={`/topics/${topic.slug}`}>{topic.name}</a>
                     ))}
-                    <a class="chip chip-all" href="/discover">All topics <Icon name="arrow-right" size="sm" /></a>
+                    <a class="chip chip-all" href="/topics">All topics <Icon name="arrow-right" size="sm" /></a>
                 </div>
             </div>
         </div>
@@ -128,7 +128,7 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                         eyebrow="Curated"
                         title="The top shelf"
                         aside="Picked by editors who still remember when the web was fun."
-                        href="/editors-picks"
+                        href="/discover?view=picks"
                         linkLabel="All picks"
                     />
                 </div>
@@ -157,7 +157,7 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                                 <span class="leaderboard-main"><strong>{site.name}</strong><span>{site.tagline}</span></span>
                             </a>
                         ))}
-                        <a class="leaderboard-row" href="/editors-picks">
+                        <a class="leaderboard-row" href="/discover?view=picks">
                             <span class="leaderboard-main"><strong>All editor's picks <Icon name="arrow-right" size="sm" /></strong><span>Every 90+ site in one place</span></span>
                         </a>
                     </div>
@@ -176,13 +176,13 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
                     eyebrow="Feed"
                     title="Trending right now"
                     aside="No sponsored boost buttons. Your VC check can't buy taste."
-                    href="/trending"
+                    href="/discover"
                     linkLabel="Full ranking"
                 />
             </div>
             <div class="rail" data-reveal style="--reveal-delay: 100ms">
                 {rail.map((site) => <SiteCard site={site} />)}
-                <a class="rail-end" href="/trending">Full ranking <Icon name="arrow-right" size="sm" /></a>
+                <a class="rail-end" href="/discover">Full ranking <Icon name="arrow-right" size="sm" /></a>
             </div>
         </div>
     </section>

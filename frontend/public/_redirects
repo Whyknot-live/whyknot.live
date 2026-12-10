@@ -6,6 +6,18 @@ https://whyknot.live/* https://www.whyknot.live/:splat 301!
 http://whyknot.live/* https://www.whyknot.live/:splat 301!
 http://www.whyknot.live/* https://www.whyknot.live/:splat 301!
 
+# Legacy discovery listing routes consolidated into /discover presets
+/trending         /discover?view=all&sort=score  308
+/trending/        /discover?view=all&sort=score  308
+/rising           /discover?view=newest          308
+/rising/          /discover?view=newest          308
+/new              /discover?view=newest          308
+/new/             /discover?view=newest          308
+/verified         /discover?view=verified        308
+/verified/        /discover?view=verified        308
+/editors-picks    /discover?view=picks           308
+/editors-picks/   /discover?view=picks           308
+
 # Screener reports are minted live at scan time (scan_<id>), so their ids are
 # unknown at build. Serve the single prerendered shell for any report id; the
 # page reads the id from the URL and fetches the audit client-side. A rewrite

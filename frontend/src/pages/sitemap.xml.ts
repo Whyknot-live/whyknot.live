@@ -1,7 +1,7 @@
 // XML sitemap: static pages plus every content-driven public URL.
 // /search is intentionally excluded (noindex). Filter/sort states create no URLs.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, facetTerms, stackTerms } from '../lib/content';
-import { weeklyWinners } from '../lib/launch-events';
+import { isUpcoming, weeklyWinners } from '../lib/launch-events';
 import newsletterSeed from '../content/newsletter.json';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -16,17 +16,13 @@ interface SitemapEntry {
 const STATIC_PAGES: SitemapEntry[] = [
     { url: '/', lastmod: today, changefreq: 'weekly', priority: '1.0' },
     { url: '/discover', lastmod: today, changefreq: 'daily', priority: '0.9' },
-    { url: '/trending', lastmod: today, changefreq: 'daily', priority: '0.8' },
-    { url: '/rising', lastmod: today, changefreq: 'daily', priority: '0.8' },
-    { url: '/new', lastmod: today, changefreq: 'daily', priority: '0.8' },
-    { url: '/editors-picks', lastmod: today, changefreq: 'weekly', priority: '0.8' },
     { url: '/collections', lastmod: today, changefreq: 'weekly', priority: '0.8' },
     { url: '/topics', lastmod: today, changefreq: 'weekly', priority: '0.7' },
+    { url: '/screener', lastmod: today, changefreq: 'weekly', priority: '0.8' },
     { url: '/launches', lastmod: today, changefreq: 'daily', priority: '0.8' },
     { url: '/launches/week', lastmod: today, changefreq: 'daily', priority: '0.6' },
     { url: '/launches/rising', lastmod: today, changefreq: 'daily', priority: '0.6' },
     { url: '/launches/month', lastmod: today, changefreq: 'daily', priority: '0.6' },
-    { url: '/launches/upcoming', lastmod: today, changefreq: 'daily', priority: '0.6' },
     { url: '/launches/winners', lastmod: today, changefreq: 'weekly', priority: '0.6' },
     { url: '/sponsor', lastmod: today, changefreq: 'monthly', priority: '0.6' },
     { url: '/newsletter', lastmod: today, changefreq: 'weekly', priority: '0.7' },
@@ -34,7 +30,6 @@ const STATIC_PAGES: SitemapEntry[] = [
     { url: '/maker/claim', lastmod: today, changefreq: 'monthly', priority: '0.6' },
     { url: '/submit', lastmod: today, changefreq: 'monthly', priority: '0.6' },
     { url: '/verify', lastmod: today, changefreq: 'monthly', priority: '0.6' },
-    { url: '/verified', lastmod: today, changefreq: 'weekly', priority: '0.7' },
     { url: '/pricing', lastmod: today, changefreq: 'monthly', priority: '0.7' },
     { url: '/about', lastmod: today, changefreq: 'monthly', priority: '0.8' },
     { url: '/contact', lastmod: today, changefreq: 'monthly', priority: '0.7' },
@@ -70,6 +65,10 @@ export async function GET({ site }: { site?: URL }) {
     }
     for (const collection of collections) {
         pages.push({ url: `/collections/${collection.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.7' });
+    }
+    const now = new Date();
+    if (launches.some((launch) => isUpcoming(launch, now))) {
+        pages.push({ url: '/launches/upcoming', lastmod: today, changefreq: 'daily', priority: '0.6' });
     }
     for (const launch of launches) {
         pages.push({ url: `/launches/${launch.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.8' });

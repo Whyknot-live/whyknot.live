@@ -4,6 +4,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchTabs from '../../components/LaunchTabs.astro';
 import { getFlatLaunches, launchVelocity } from '../../lib/content';
 
 const title = 'Rising launches | WhyKnot';
@@ -18,14 +19,7 @@ const board = [...launches].sort((a, b) => launchVelocity(b, now) - launchVeloci
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Rising' }]} />
         <SectionHeader eyebrow="Launch board" title="Rising" description={description} />
-        <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches">Today</a>
-            <a class="tab" href="/launches/week">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising" aria-current="page">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
-        </div>
+        <LaunchTabs active="all" />
         <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
             {board.map((launch) => <LaunchCard launch={launch} />)}
         </div>
