@@ -51,13 +51,13 @@
 }
 
 .cookie-link {
-  color: var(--color-accent-300);
+  color: var(--color-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .cookie-link:hover {
-  color: var(--color-accent-200);
+  color: var(--color-link-hover);
 }
 
 /* Cookie Options - Compact Grid */

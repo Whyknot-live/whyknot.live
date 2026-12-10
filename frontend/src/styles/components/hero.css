@@ -293,7 +293,7 @@
 }
 :root[data-theme="dark"] .tape-note {
     background: color-mix(in srgb, #e8d9a8 82%, #0c1f1d);
-    color: #6b5830;
+    color: var(--color-text-inverse);
 }
 .tape-note::before,
 .tape-note::after {

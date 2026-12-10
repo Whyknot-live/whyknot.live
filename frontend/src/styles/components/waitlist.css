@@ -83,7 +83,7 @@
     font-family: var(--font-mono);
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--color-accent);
+    color: var(--color-accent-text);
     margin-bottom: var(--space-4);
 }
 
