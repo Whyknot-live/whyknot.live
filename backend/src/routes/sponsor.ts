@@ -9,6 +9,7 @@ import { getClientAddress } from '../utils/request'
 import { verify } from 'hono/jwt'
 import { getCookie } from 'hono/cookie'
 import { apiLogger } from '../utils/logger'
+import { LocalRateLimiter } from '../utils/local-rate-limiter'
 
 // Sponsored slots (P1): sell attention, never rank (C3). Razorpay-first, INR-only (C1).
 // Inventory lives OUTSIDE the ranked grid — BoostSlot renders SponsoredTag and
@@ -401,30 +402,14 @@ export function buildSlotEvent(input: SlotEventInput, now: Date = new Date()): S
 // Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
 // configured, in-memory otherwise). Separate from the shared /api limiter so
 // impressions cannot starve other API calls from the same visitor.
-type LocalRateEntry = { count: number; expiresAt: number }
-const recentEvents = new Map<string, LocalRateEntry>()
 const EVENT_WINDOW = 60 * 1000 // 1 minute
 const EVENT_MAX_PER_WINDOW = 30
 const EVENT_MAX_TRACKED_IPS = 1000
-
-function pruneEventRecent(now: number) {
-    for (const [key, entry] of recentEvents) {
-        if (entry.expiresAt <= now) {
-            recentEvents.delete(key)
-        }
-    }
-    if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recentEvents.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [key] of entries) {
-        recentEvents.delete(key)
-        if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
+const eventLocalLimiter = new LocalRateLimiter({
+    windowMs: EVENT_WINDOW,
+    maxRequests: EVENT_MAX_PER_WINDOW,
+    maxKeys: EVENT_MAX_TRACKED_IPS
+})
 
 async function enforceEventRateLimit(c: Context): Promise<Response | null> {
     const env = validateEnv()
@@ -451,22 +436,11 @@ async function enforceEventRateLimit(c: Context): Promise<Response | null> {
         }
     }
 
-    const now = Date.now()
-    pruneEventRecent(now)
-    const entry = recentEvents.get(key)
-    if (!entry || entry.expiresAt <= now) {
-        const resetAt = now + EVENT_WINDOW
-        recentEvents.set(key, { count: 1, expiresAt: resetAt })
-        c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-        c.header('X-RateLimit-Remaining', String(EVENT_MAX_PER_WINDOW - 1))
-        c.header('X-RateLimit-Reset', String(resetAt))
-        return null
-    }
-    entry.count += 1
+    const localResult = eventLocalLimiter.check(key)
     c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(Math.max(0, EVENT_MAX_PER_WINDOW - entry.count)))
-    c.header('X-RateLimit-Reset', String(entry.expiresAt))
-    if (entry.count > EVENT_MAX_PER_WINDOW) {
+    c.header('X-RateLimit-Remaining', String(localResult.remaining))
+    c.header('X-RateLimit-Reset', String(localResult.resetAt))
+    if (!localResult.allowed) {
         apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'sponsor-event' })
         return c.json({ error: 'rate_limited' }, 429)
     }

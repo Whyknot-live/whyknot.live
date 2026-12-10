@@ -7,6 +7,7 @@ import { sendWelcomeEmailIfEnabled } from '../utils/email'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { LocalRateLimiter } from '../utils/local-rate-limiter'
 
 const router = new Hono()
 
@@ -26,48 +27,16 @@ const schema = z.object({
 })
 
 // Local in-memory rate limit state used when Redis is unavailable
-type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
 const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
 const MAX_TRACKED_IPS = 1000
+const localLimiter = new LocalRateLimiter({
+    windowMs: WINDOW,
+    maxRequests: MAX_PER_WINDOW,
+    maxKeys: MAX_TRACKED_IPS
+})
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
-function pruneRecent(now: number) {
-    for (const [ip, entry] of recent) {
-        if (entry.expiresAt <= now) {
-            recent.delete(ip)
-        }
-    }
-    if (recent.size <= MAX_TRACKED_IPS) {
-        return
-    }
-    // Drop oldest windows to maintain an upper bound
-    const entries = Array.from(recent.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [ip] of entries) {
-        recent.delete(ip)
-        if (recent.size <= MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
-
-function applyLocalRateLimit(ip: string, now: number) {
-    pruneRecent(now)
-    const entry = recent.get(ip)
-    if (!entry || entry.expiresAt <= now) {
-        recent.set(ip, { count: 1, expiresAt: now + WINDOW })
-        return { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: now + WINDOW }
-    }
-    entry.count += 1
-    return {
-        allowed: entry.count <= MAX_PER_WINDOW,
-        remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
-        resetAt: entry.expiresAt
-    }
-}
 
 router.post('/waitlist', async (c) => {
     const body = await c.req.json()
@@ -113,8 +82,7 @@ router.post('/waitlist', async (c) => {
 
     // In-memory rate limiting (fallback or when Redis not configured)
     if (!useRedis) {
-        const now = Date.now()
-        const localResult = applyLocalRateLimit(ip, now)
+        const localResult = localLimiter.check(ip)
         c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
         c.header('X-RateLimit-Remaining', String(localResult.remaining))
         c.header('X-RateLimit-Reset', String(localResult.resetAt))
