@@ -1,12 +1,12 @@
 ---
 /* CommentForm — posts to the community API once auth lands. Until then it
-   renders honestly disabled with a sign-in path instead of a dead form. */
+   renders honestly disabled with a loop waitlist path instead of a dead form. */
 export interface Props {
     postTo?: string;
     signInHref?: string;
 }
 
-const { postTo, signInHref = '/account/signin' } = Astro.props;
+const { postTo, signInHref = '/#waitlist' } = Astro.props;
 const live = Boolean(postTo);
 ---
 
@@ -19,9 +19,14 @@ const live = Boolean(postTo);
 ) : (
     <div class="comment-form" data-comment-form>
         <label class="field-label" for="comment-body-disabled">Join the discussion</label>
-        <textarea id="comment-body-disabled" disabled placeholder="Sign in to comment…"></textarea>
+        <textarea
+            id="comment-body-disabled"
+            disabled
+            aria-disabled="true"
+            placeholder="Community accounts open soon. Join the loop to comment on launches."
+        ></textarea>
         <div class="cluster">
-            <a class="btn" href={signInHref}>Sign in to comment</a>
+            <a class="btn" href={signInHref}>Join the loop</a>
         </div>
     </div>
 )}

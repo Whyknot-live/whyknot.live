@@ -1,31 +1,39 @@
 ---
 /* BoostButton — community backing control in WhyKnot's own language.
-   Static in SSG: renders the server count and wires to the backing API once
-   auth lands (data hooks reserved). Paid promotion is always "Sponsored" and
-   never uses this control. */
+   Static in SSG: renders disabled with an explicit pre-auth status note until
+   community accounts open and the backing API is wired (`live={true}`).
+   Paid promotion is always "Sponsored" and never uses this control. */
 export interface Props {
     boosts: number;
     slug: string;
     boosted?: boolean;
+    live?: boolean;
 }
 
-const { boosts, slug, boosted = false } = Astro.props;
+const { boosts, slug, boosted = false, live = false } = Astro.props;
+const formattedCount = boosts.toLocaleString('en-US');
+const preAuthStatus = 'Backing opens with community accounts';
 ---
 
-<button
-    type="button"
-    class="boost-button"
-    data-boost
-    data-launch={slug}
-    data-boosted={String(boosted)}
-    aria-pressed={boosted ? 'true' : 'false'}
-    aria-label={`Boost ${slug}: sign in to boost`}
-    title="Sign in to boost this launch"
->
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-        <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
-        <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
-    </svg>
-    <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
-    <span>Boost</span>
-</button>
+<span class="boost-control">
+    <button
+        type="button"
+        class="boost-button"
+        data-boost
+        data-launch={slug}
+        data-boosted={String(live && boosted)}
+        disabled={!live}
+        aria-disabled={!live ? 'true' : undefined}
+        aria-pressed={live ? (boosted ? 'true' : 'false') : undefined}
+        aria-label={live ? `Boost ${slug}` : `${formattedCount} boosts for ${slug}. ${preAuthStatus}`}
+        title={live ? 'Boost this launch' : preAuthStatus}
+    >
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
+            <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
+        </svg>
+        <span class="boost-count" data-boost-count>{formattedCount}</span>
+        <span>Boost</span>
+    </button>
+    {!live && <span class="boost-status">{preAuthStatus}</span>}
+</span>

@@ -16,7 +16,8 @@ const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } =
     class={`watch-btn ${initialWatching ? 'is-watching' : ''}`}
     data-watch-btn
     data-target-id={targetId}
-    data-count={initialCount}
+    data-initial-count={initialCount}
+    data-initial-watching={String(initialWatching)}
     aria-pressed={initialWatching ? 'true' : 'false'}
     aria-label={`${label} updates for this item`}
 >
@@ -29,6 +30,8 @@ const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } =
 </button>
 
 <script>
+    import { computeWatchCount, resolveInitialWatching } from '../lib/watch-state';
+
     function initWatchButtons() {
         document.querySelectorAll('[data-watch-btn]:not([data-watch-wired])').forEach((el) => {
             el.setAttribute('data-watch-wired', 'true');
@@ -38,33 +41,37 @@ const { targetId, initialCount = 0, initialWatching = false, label = 'Watch' } =
 
             const storageKey = `whyknot_watch_${targetId}`;
             const countEl = btn.querySelector('[data-watch-count]');
-            let count = parseInt(btn.dataset.count || '0', 10);
+            const initialCount = Math.max(0, parseInt(btn.dataset.initialCount || '0', 10) || 0);
+            const initialWatching = btn.dataset.initialWatching === 'true';
 
-            // Restore from localStorage if present
+            let storedValue: string | null = null;
             try {
-                if (localStorage.getItem(storageKey) === 'true') {
-                    btn.classList.add('is-watching');
-                    btn.setAttribute('aria-pressed', 'true');
-                }
+                storedValue = localStorage.getItem(storageKey);
             } catch {
                 // storage disabled
             }
 
+            let watching = resolveInitialWatching(initialWatching, storedValue);
+
+            function render() {
+                btn.classList.toggle('is-watching', watching);
+                btn.setAttribute('aria-pressed', watching ? 'true' : 'false');
+                if (countEl) {
+                    countEl.textContent = String(computeWatchCount(initialCount, initialWatching, watching));
+                }
+            }
+
+            render();
+
             btn.addEventListener('click', () => {
-                const wasWatching = btn.classList.contains('is-watching');
-                const isNowWatching = !wasWatching;
-
-                btn.classList.toggle('is-watching', isNowWatching);
-                btn.setAttribute('aria-pressed', isNowWatching ? 'true' : 'false');
-
-                count = Math.max(0, count + (isNowWatching ? 1 : -1));
-                if (countEl) countEl.textContent = String(count);
+                watching = !watching;
+                render();
 
                 try {
-                    if (isNowWatching) {
-                        localStorage.setItem(storageKey, 'true');
-                    } else {
+                    if (watching === initialWatching) {
                         localStorage.removeItem(storageKey);
+                    } else {
+                        localStorage.setItem(storageKey, String(watching));
                     }
                 } catch {
                     // storage disabled
