@@ -7,7 +7,7 @@ This project uses CircleCI for continuous integration and deployment with a **pr
 - **Automated Testing**: Runs linting, type checking, and unit tests on every push
 - **Build Verification**: Ensures both backend and frontend build successfully
 - **Multi-Branch Workflows**: Different CI/CD pipelines for `develop`, `staging`, and `main` branches
-- **Security Scanning**: Automated security checks before production deployment
+- **Security Scanning**: Automated `bun audit --audit-level=high` checks across `backend/`, `frontend/`, and `admin/` in all four workflows
 - **Manual Production Approval**: Requires manual approval before deploying to production
 
  **See also**: [BRANCHING_STRATEGY.md](../BRANCHING_STRATEGY.md) for complete branching model details.
@@ -35,7 +35,14 @@ Runs on **feature/fix branches** and **develop branch** for continuous integrati
  │ │
 ┌─────────────────▼───────────────┐ ┌───▼────────────────┐
 │ backend-build │ │ frontend-build │
-└─────────────────────────────────┘ └────────────────────┘
+└─────────────────┬───────────────┘ └───┬────────────────┘
+ │ │
+ └──────────┬────────────┘
+ │
+ ┌──────────▼───────────┐
+ │ security-scan │
+ │ (Audit deps) │
+ └──────────────────────┘
 ```
 
 **Purpose**: Validate code quality and ensure builds succeed before merging to `develop`.
@@ -64,6 +71,11 @@ Runs on the **staging branch** for pre-production testing.
 └─────────────────┬───────────────┘ └───┬────────────────┘
  │ │
  └──────────┬────────────┘
+ │
+ ┌──────────▼───────────┐
+ │ security-scan │
+ │ (Audit deps) │
+ └──────────┬───────────┘
  │
  ┌──────────▼───────────┐
  │ deploy-staging │
@@ -126,9 +138,9 @@ Runs when you push a version tag (e.g., `v1.0.0`, `v2.1.3`).
 
 **Triggered by**: Tags matching `v*` pattern
 
-- Runs all checks and builds
-- Automatically prepares release (no manual approval)
-- Only triggers on tags matching `v*.*.*` pattern
+- Runs all checks, builds, and `security-scan` before `deploy-production`
+- Automatically deploys release (no manual approval)
+- Only triggers on tags matching `v*` pattern
 
 **Example**:
 ```bash
@@ -194,10 +206,10 @@ git push origin v1.0.0
 ### Release Jobs
 
 #### `security-scan`
-- **Runs on**: `staging` and `main` branches only
-- Runs `npm audit` to check for security vulnerabilities
-- Scans both backend and frontend dependencies
-- Fails build if high-severity vulnerabilities found
+- **Runs on**: All four workflows (`development`, `staging-deployment`, `production-deployment`, and `tagged-release`)
+- Runs `bun audit --audit-level=high` across `backend/`, `frontend/`, and `admin/`
+- Audits all three packages and fails the build if any package has high-severity vulnerabilities or if `bun audit` fails
+- Required before `deploy-staging`, `hold-for-production`, and `deploy-production`
 
 #### `hold-production`
 - **Type**: Manual Approval
