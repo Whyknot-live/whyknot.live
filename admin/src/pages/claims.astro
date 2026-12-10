@@ -1,15 +1,17 @@
 ---
 /* Admin claims review queue (P1 maker-claim).
-   Copies the dashboard.astro filter/table pattern: method + status filters,
-   search by handle, paginated table, approve/reject actions.
-   NOTE (integrator patch): the backend endpoints below do not exist yet:
-   add GET /api/admin/claims (list w/ method/status/search/page/limit +
-   medianReviewTimeMs in stats) and POST /api/admin/claims/:id
-   {decision: 'approved' | 'rejected'} behind verifyAdminToken in admin.ts. */
+   Defaults to status='verified' (ready for manual review), displays expandable
+   checkLog verification evidence, collects an optional reviewer note with inline
+   confirmation, disables both action buttons once decided, and reports outcomes
+   via inline status banners without window.alert(). */
 import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Claims review queue" description="WhyKnot maker-claim manual review">
+  <style is:global>
+    @import "../styles/submissions.css";
+    @import "../styles/claims.css";
+  </style>
   <div class="admin-container">
     <div class="floating-particles" aria-hidden="true">
       <div class="particle particle-1"></div>
@@ -27,10 +29,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <p>Maker-claim manual review · SLA 48 hours</p>
     </div>
 
+    <div id="notice" class="review-notice" role="status" aria-live="polite" style="display: none;"></div>
+
     <div id="statsContainer" class="stats-grid" style="display: none;">
       <div class="stat-card">
-        <div class="stat-label">Pending review</div>
-        <div class="stat-value" id="statPending">-</div>
+        <div class="stat-label">Ready for review</div>
+        <div class="stat-value" id="statVerified">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Open claims</div>
+        <div class="stat-value" id="statOpen">-</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Median review time</div>
@@ -67,8 +75,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <div class="filter-field">
           <select id="statusFilter">
             <option value="">All statuses</option>
+            <option value="verified" selected>Verified (ready for review)</option>
             <option value="pending">Pending</option>
-            <option value="verified">Verified (token OK)</option>
             <option value="failed">Failed</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
@@ -110,29 +118,81 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     </div>
 
     <div id="emptyState" class="empty-state" style="display: none;">
-      <h3>No claims yet</h3>
-      <p>When makers start claims, they will appear here for manual review.</p>
+      <h3 id="emptyTitle">No claims waiting for review</h3>
+      <p id="emptyText">Switch the status filter to inspect pending, failed, or decided claims.</p>
     </div>
   </div>
 
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return isAuth;
     });
+
+    type ClaimDecision = 'approved' | 'rejected';
+
+    type CheckLogEntry = {
+      at: string;
+      ok: boolean;
+      detail: string;
+    };
+
+    type ClaimRow = {
+      claimId?: string;
+      _id?: string;
+      makerHandle?: string;
+      domain?: string;
+      method?: string;
+      ownerEmail?: string;
+      status?: string;
+      checkLog?: CheckLogEntry[];
+      checks?: number;
+      reviewerNote?: string | null;
+      createdAt?: string;
+    };
+
+    const STATUS_LABELS: Record<string, string> = {
+      verified: 'Verified',
+      pending: 'Pending',
+      failed: 'Failed',
+      approved: 'Approved',
+      rejected: 'Rejected',
+    };
+
+    const STATUS_BADGE_CLASS: Record<string, string> = {
+      verified: 'is-verified',
+      pending: 'is-pending',
+      failed: 'is-failed',
+      approved: 'is-approved',
+      rejected: 'is-rejected',
+    };
 
     let currentPage = 1;
     const limit = 50;
     let totalPages = 1;
     let currentSearch = '';
     let currentMethod = '';
-    let currentStatus = 'pending';
+    let currentStatus = 'verified';
     let searchTimeout: number | undefined;
 
+    let activeReview: {
+      tr: HTMLTableRowElement;
+      claim: ClaimRow;
+      decision: ClaimDecision;
+      input: HTMLInputElement;
+      confirmBtn: HTMLButtonElement;
+      cancelBtn: HTMLButtonElement;
+      trigger: HTMLButtonElement;
+    } | null = null;
+
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
+    const notice = document.getElementById('notice') as HTMLDivElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+    const emptyTitle = document.getElementById('emptyTitle') as HTMLHeadingElement;
+    const emptyText = document.getElementById('emptyText') as HTMLParagraphElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
     const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
@@ -146,6 +206,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     logoutBtn.addEventListener('click', async () => {
       await window.adminAPI.logout();
     });
+
+    function showNotice(message: string, kind: 'success' | 'error') {
+      notice.textContent = message;
+      notice.className = `review-notice review-notice--${kind}`;
+      notice.style.display = 'block';
+    }
 
     function formatDate(dateString: string): string {
       return new Date(dateString).toLocaleDateString('en-US', {
@@ -167,14 +233,165 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
+    function claimKey(claim: ClaimRow): string {
+      return String(claim.claimId ?? claim['_id'] ?? '');
+    }
+
+    function closeReviewRow(restoreFocus = false) {
+      if (!activeReview) return;
+      const { tr, trigger } = activeReview;
+      activeReview = null;
+      tr.remove();
+      if (restoreFocus && trigger.isConnected) trigger.focus();
+    }
+
+    function setReviewBusy(busy: boolean) {
+      if (!activeReview) return;
+      activeReview.input.disabled = busy;
+      activeReview.cancelBtn.disabled = busy;
+      activeReview.confirmBtn.disabled = busy;
+      activeReview.confirmBtn.textContent = busy
+        ? 'Saving…'
+        : activeReview.decision === 'approved'
+          ? 'Confirm approve'
+          : 'Confirm reject';
+    }
+
+    function toggleCheckLogRow(row: HTMLTableRowElement, claim: ClaimRow, toggleBtn: HTMLButtonElement) {
+      const id = claimKey(claim);
+      const existing = tableBody.querySelector<HTMLTableRowElement>(`tr.checklog-row[data-claim-id="${CSS.escape(id)}"]`);
+      if (existing) {
+        existing.remove();
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        return;
+      }
+
+      const entries = Array.isArray(claim.checkLog) ? claim.checkLog : [];
+      const logRow = document.createElement('tr');
+      logRow.className = 'checklog-row';
+      logRow.dataset.claimId = id;
+
+      const td = document.createElement('td');
+      td.colSpan = 8;
+
+      const heading = document.createElement('p');
+      heading.className = 'checklog-heading';
+      heading.textContent = `Verification check log (${entries.length})`;
+      td.appendChild(heading);
+
+      if (entries.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'cell-sub';
+        empty.textContent = 'No automated verification checks recorded yet.';
+        td.appendChild(empty);
+      } else {
+        const list = document.createElement('ul');
+        list.className = 'checklog-list';
+        entries.forEach((entry) => {
+          const item = document.createElement('li');
+          item.className = 'checklog-entry';
+
+          const pill = document.createElement('span');
+          pill.className = `checklog-pill ${entry.ok ? 'checklog-pill--ok' : 'checklog-pill--fail'}`;
+          pill.textContent = entry.ok ? 'Pass' : 'Fail';
+
+          const time = document.createElement('span');
+          time.className = 'checklog-time';
+          time.textContent = entry.at ? formatDate(entry.at) : '-';
+
+          const detail = document.createElement('code');
+          detail.className = 'checklog-detail';
+          detail.textContent = entry.detail || 'unknown';
+
+          item.append(pill, time, detail);
+          list.appendChild(item);
+        });
+        td.appendChild(list);
+      }
+
+      logRow.appendChild(td);
+      row.insertAdjacentElement('afterend', logRow);
+      toggleBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    function openReviewRow(row: HTMLTableRowElement, claim: ClaimRow, decision: ClaimDecision, trigger: HTMLButtonElement) {
+      closeReviewRow();
+
+      const tr = document.createElement('tr');
+      tr.className = 'reason-row';
+      const td = document.createElement('td');
+      td.colSpan = 8;
+
+      const form = document.createElement('div');
+      form.className = 'reason-form';
+
+      const handle = claim.makerHandle ? `@${claim.makerHandle}` : 'this claim';
+      const domain = claim.domain ? ` (${claim.domain})` : '';
+
+      const label = document.createElement('label');
+      label.className = 'filter-label';
+      label.htmlFor = 'claimNoteInput';
+      label.textContent = decision === 'approved'
+        ? `Approve ${handle}${domain} — optional reviewer note`
+        : `Reject ${handle}${domain} — optional reviewer note`;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = 'claimNoteInput';
+      input.className = 'reason-input';
+      input.maxLength = 500;
+      input.placeholder = 'Optional note stored with this review decision (500 characters max)';
+
+      const actions = document.createElement('div');
+      actions.className = 'reason-actions';
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = `action-btn ${decision === 'approved' ? 'action-btn--approve' : 'action-btn--reject'}`;
+      confirmBtn.textContent = decision === 'approved' ? 'Confirm approve' : 'Confirm reject';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'action-btn';
+      cancelBtn.textContent = 'Cancel';
+
+      actions.append(confirmBtn, cancelBtn);
+      form.append(label, input, actions);
+      td.appendChild(form);
+      tr.appendChild(td);
+
+      const id = claimKey(claim);
+      const existingLogRow = tableBody.querySelector<HTMLTableRowElement>(`tr.checklog-row[data-claim-id="${CSS.escape(id)}"]`);
+      (existingLogRow ?? row).insertAdjacentElement('afterend', tr);
+
+      activeReview = { tr, claim, decision, input, confirmBtn, cancelBtn, trigger };
+
+      confirmBtn.addEventListener('click', () => {
+        void submitDecision(claim, decision, input.value.trim());
+      });
+      cancelBtn.addEventListener('click', () => {
+        closeReviewRow(true);
+      });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeReviewRow(true);
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          void submitDecision(claim, decision, input.value.trim());
+        }
+      });
+
+      input.focus();
+    }
+
     async function loadStats() {
       try {
-        // Integrator patch: GET /api/admin/claims?stats=1 returns
-        // { ok, stats: { pending, approved, medianReviewTimeMs } }
         const response = await window.adminAPI.fetch('/admin/claims?stats=1');
         const data = await response.json();
         if (data.ok && data.stats) {
-          document.getElementById('statPending')!.textContent = Number(data.stats.pending ?? 0).toLocaleString();
+          document.getElementById('statVerified')!.textContent = Number(data.stats.verified ?? 0).toLocaleString();
+          document.getElementById('statOpen')!.textContent = Number(data.stats.open ?? data.stats.pending ?? 0).toLocaleString();
           document.getElementById('statMedian')!.textContent = formatDuration(data.stats.medianReviewTimeMs);
           document.getElementById('statApproved')!.textContent = Number(data.stats.approved ?? 0).toLocaleString();
           statsContainer.style.display = 'grid';
@@ -196,7 +413,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         if (currentMethod) params.set('method', currentMethod);
         if (currentStatus) params.set('status', currentStatus);
 
-        // Integrator patch: GET /api/admin/claims list endpoint.
         const response = await window.adminAPI.fetch(`/admin/claims?${params.toString()}`);
         const data = await response.json();
         if (!data.ok) throw new Error('Failed to load claims');
@@ -207,17 +423,26 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         prevBtn.disabled = currentPage <= 1;
         nextBtn.disabled = currentPage >= totalPages;
         tableBody.innerHTML = '';
+        closeReviewRow();
         controlPanel.style.display = 'grid';
 
-        if (!Array.isArray(data.data) || data.data.length === 0) {
+        const items: ClaimRow[] = Array.isArray(data.data) ? data.data : [];
+        if (items.length === 0) {
           loadingState.style.display = 'none';
+          emptyTitle.textContent = currentStatus
+            ? `No ${STATUS_LABELS[currentStatus]?.toLowerCase() ?? currentStatus} claims`
+            : 'No claims yet';
+          emptyText.textContent = currentStatus
+            ? 'Switch the status filter to inspect other claim states.'
+            : 'When makers start claims, they will appear here for manual review.';
           emptyState.style.display = 'block';
           updateResultCount(0, 0);
           return;
         }
 
-        data.data.forEach((claim: any) => {
+        items.forEach((claim) => {
           const row = document.createElement('tr');
+          row.dataset.claimId = claimKey(claim);
 
           const handleCell = document.createElement('td');
           const handleStrong = document.createElement('strong');
@@ -237,61 +462,101 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           emailCell.textContent = claim.ownerEmail ?? '';
 
           const statusCell = document.createElement('td');
-          statusCell.textContent = claim.status ?? '';
+          const statusKey = claim.status ?? 'pending';
+          const statusBadge = document.createElement('span');
+          statusBadge.className = `status-badge ${STATUS_BADGE_CLASS[statusKey] ?? 'is-pending'}`;
+          statusBadge.textContent = STATUS_LABELS[statusKey] ?? statusKey;
+          statusCell.appendChild(statusBadge);
+          if (claim.reviewerNote) {
+            const noteEl = document.createElement('div');
+            noteEl.className = 'cell-sub';
+            noteEl.textContent = claim.reviewerNote;
+            statusCell.appendChild(noteEl);
+          }
 
           const checksCell = document.createElement('td');
-          checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
+          const logCount = Array.isArray(claim.checkLog) ? claim.checkLog.length : (claim.checks ?? 0);
+          const logBtn = document.createElement('button');
+          logBtn.type = 'button';
+          logBtn.className = 'checklog-toggle';
+          logBtn.setAttribute('aria-expanded', 'false');
+          logBtn.textContent = logCount === 1 ? '1 check' : `${logCount} checks`;
+          logBtn.addEventListener('click', () => {
+            toggleCheckLogRow(row, claim, logBtn);
+          });
+          checksCell.appendChild(logBtn);
 
           const dateCell = document.createElement('td');
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
+          const isDecided = statusKey === 'approved' || statusKey === 'rejected';
           const actionsCell = document.createElement('td');
+          const actionGroup = document.createElement('div');
+          actionGroup.className = 'action-group';
+
           const approveBtn = document.createElement('button');
           approveBtn.type = 'button';
-          approveBtn.className = 'control-button';
+          approveBtn.className = 'action-btn action-btn--approve';
           approveBtn.textContent = 'Approve';
-          approveBtn.disabled = claim.status === 'approved';
-          approveBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'approved', approveBtn); });
+          approveBtn.disabled = isDecided;
+          approveBtn.addEventListener('click', () => {
+            openReviewRow(row, claim, 'approved', approveBtn);
+          });
+
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
-          rejectBtn.className = 'control-button';
+          rejectBtn.className = 'action-btn action-btn--reject';
           rejectBtn.textContent = 'Reject';
-          rejectBtn.disabled = claim.status === 'rejected';
-          rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
-          actionsCell.appendChild(approveBtn);
-          actionsCell.appendChild(rejectBtn);
+          rejectBtn.disabled = isDecided;
+          rejectBtn.addEventListener('click', () => {
+            openReviewRow(row, claim, 'rejected', rejectBtn);
+          });
+
+          actionGroup.append(approveBtn, rejectBtn);
+          actionsCell.appendChild(actionGroup);
 
           row.append(handleCell, domainCell, methodCell, emailCell, statusCell, checksCell, dateCell, actionsCell);
           tableBody.appendChild(row);
         });
 
-        updateResultCount(data.pagination.total ?? 0, data.data.length);
+        updateResultCount(data.pagination.total ?? 0, items.length);
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
       } catch (error) {
         console.error('Failed to load claims:', error);
-        loadingState.textContent = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+        loadingState.style.display = 'none';
+        showNotice('Failed to load claims. Check the API connection and try again.', 'error');
       }
     }
 
-    async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
-      btn.disabled = true;
-      const original = btn.textContent;
-      btn.textContent = 'Saving…';
+    async function submitDecision(claim: ClaimRow, decision: ClaimDecision, note: string) {
+      const id = claimKey(claim);
+      setReviewBusy(true);
       try {
-        // Integrator patch: POST /api/admin/claims/:id { decision }
+        const payload: { decision: ClaimDecision; note?: string } = { decision };
+        if (note) payload.note = note;
         const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}`, {
           method: 'POST',
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
+        if (response.status === 409) {
+          closeReviewRow();
+          showNotice(`Claim for @${claim.makerHandle ?? id} was already decided.`, 'error');
+          await Promise.all([loadStats(), loadClaims(currentPage)]);
+          return;
+        }
+        if (!response.ok || data.ok === false) {
+          throw new Error(data.error ?? 'decision_failed');
+        }
+        closeReviewRow();
+        const verb = decision === 'approved' ? 'Approved' : 'Rejected';
+        showNotice(`${verb} claim for @${claim.makerHandle ?? id} (${claim.domain ?? ''}).`, 'success');
         await Promise.all([loadStats(), loadClaims(currentPage)]);
       } catch (error) {
         console.error('Claim decision failed:', error);
-        alert('Unable to save the decision. Please try again.');
-        btn.disabled = false;
-        btn.textContent = original;
+        showNotice('Unable to save the decision. Please try again.', 'error');
+        setReviewBusy(false);
       }
     }
 
@@ -305,7 +570,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
     methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
     statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
-    statusFilter.value = 'pending';
+    statusFilter.value = 'verified';
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {
       console.error('Claims initialization error:', error);

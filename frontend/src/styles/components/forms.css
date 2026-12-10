@@ -377,3 +377,169 @@
 .slot-card-badge.is-full {
   color: var(--color-text-muted);
 }
+
+/* ClaimForm wizard (token-only; light + dark) */
+.claim-form .claim-progress {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+  gap: var(--space-3);
+  align-items: center;
+  font-size: var(--text-ui);
+}
+
+.claim-form .claim-progress li {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+}
+
+.claim-form .claim-progress li[aria-current="step"] {
+  background: color-mix(in srgb, var(--color-accent-400) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent-400) 45%, var(--color-border));
+  color: var(--color-text);
+  padding: var(--space-1) var(--space-3);
+  font-weight: 600;
+}
+
+.claim-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.claim-form legend {
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+
+.claim-form .claim-step-actions {
+  margin-top: var(--space-4);
+}
+
+.claim-form .claim-summary {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-ui);
+  color: var(--color-text-muted);
+}
+
+.claim-form .claim-summary strong {
+  color: var(--color-text);
+}
+
+.claim-form .claim-domain-pill {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem var(--space-1-5);
+}
+
+.claim-form .claim-session-notice {
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-text);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-ui);
+  margin-bottom: var(--space-5);
+}
+
+.claim-form .claim-verify-table-wrap {
+  margin-bottom: var(--space-5);
+}
+
+.claim-form .claim-verify-table {
+  min-width: 0;
+}
+
+.claim-form .claim-verify-table th {
+  width: 9rem;
+  color: var(--color-text-muted);
+  background: var(--color-surface-alt);
+  font-weight: 600;
+  border-right: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.claim-form .claim-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.claim-form .claim-code-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  word-break: break-all;
+}
+
+.claim-form .claim-copy-btn {
+  flex-shrink: 0;
+}
+
+.claim-form .claim-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.claim-form .claim-reset-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast);
+}
+
+.claim-form .claim-reset-btn:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.claim-form .claim-reset-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
+.claim-form .claim-check-hint {
+  margin-top: var(--space-3);
+  margin-bottom: 0;
+}
+
+.claim-form .form-success,
+.claim-form .form-error {
+  display: none;
+  margin-top: var(--space-4);
+}
+
+.claim-form .form-success.show,
+.claim-form .form-error.show {
+  display: flex;
+}
+
+@media (max-width: 480px) {
+  .claim-form .claim-verify-table th {
+    width: auto;
+  }
+}

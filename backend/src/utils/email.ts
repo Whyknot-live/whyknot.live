@@ -1,5 +1,10 @@
 import { Resend } from 'resend'
 import { generateWaitlistWelcomeEmail, generateWaitlistWelcomeText } from '../templates/waitlist-welcome'
+import {
+  buildClaimVerificationEmailHtml,
+  buildClaimVerificationEmailText,
+} from '../templates/claim-verification'
+import type { ClaimMethod } from './verify-checks'
 import { emailLogger } from './logger'
 
 /**
@@ -161,3 +166,90 @@ export function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): vo
         }
     })()
 }
+
+export interface ClaimVerificationEmailParams {
+  makerHandle: string
+  domain: string
+  method: ClaimMethod
+  token: string
+}
+
+/**
+ * Send transactional claim verification token + placement instructions via Resend.
+ * Never throws — email failures must never block POST /api/claim/start.
+ */
+export async function sendClaimVerificationEmail(
+  email: string,
+  params: ClaimVerificationEmailParams
+): Promise<NewsletterEmailResult> {
+  if (process.env.ENABLE_EMAIL !== '1') {
+    emailLogger.debug('Email disabled, skipping claim verification send', { email })
+    return { ok: false, reason: 'disabled' }
+  }
+  const apiKey = process.env.RESEND_API_KEY
+  if (!apiKey) {
+    emailLogger.warn('RESEND_API_KEY not configured, skipping claim verification send', { email })
+    return { ok: false, reason: 'no_key' }
+  }
+  const siteBase = getSiteBase().replace(/\/+$/, '')
+  const resumeUrl = `${siteBase}/maker/claim?handle=${encodeURIComponent(params.makerHandle)}`
+  try {
+    const resend = new Resend(apiKey)
+    const { data, error } = await resend.emails.send({
+      from: process.env.EMAIL_FROM || 'whyknot.live <noreply@whyknot.live>',
+      to: [email],
+      subject: `Verify your WhyKnot claim for @${params.makerHandle}`,
+      html: buildClaimVerificationEmailHtml({ ...params, resumeUrl }),
+      text: buildClaimVerificationEmailText({ ...params, resumeUrl }),
+      replyTo: process.env.EMAIL_REPLY_TO,
+      tags: [
+        { name: 'category', value: 'claim' },
+        { name: 'type', value: 'verification' },
+      ],
+    })
+    if (error) {
+      emailLogger.error('Claim verification email rejected by Resend', {
+        email,
+        makerHandle: params.makerHandle,
+        error: error.message,
+      })
+      return { ok: false, reason: 'rejected', error: error.message }
+    }
+    emailLogger.info('Claim verification email sent', {
+      email,
+      makerHandle: params.makerHandle,
+      emailId: data?.id,
+    })
+    return { ok: true }
+  } catch (err) {
+    emailLogger.error('Claim verification email send error', {
+      email,
+      makerHandle: params.makerHandle,
+      error: err instanceof Error ? err.message : 'Unknown error',
+    })
+    return {
+      ok: false,
+      reason: 'error',
+      error: err instanceof Error ? err.message : 'Unknown error',
+    }
+  }
+}
+
+/**
+ * Fire-and-forget wrapper for sending maker-claim verification emails.
+ */
+export function sendClaimVerificationEmailIfEnabled(
+  email: string,
+  params: ClaimVerificationEmailParams
+): void {
+  void sendClaimVerificationEmail(email, params).then((result) => {
+    if (!result.ok && result.reason !== 'disabled') {
+      emailLogger.warn('Claim verification email not delivered', {
+        email,
+        makerHandle: params.makerHandle,
+        reason: result.reason,
+      })
+    }
+  })
+}
+
