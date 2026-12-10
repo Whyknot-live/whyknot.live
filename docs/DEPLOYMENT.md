@@ -124,18 +124,21 @@ change, plus `bun test` for backend changes.
 
 The public site and the API only deploy when their `checksPass` trigger is satisfied, and a
 check has to report for that to happen. **If no CI reports anything, they wait forever** — a push
-looks like it did nothing. That is exactly what happened after the repository moved to the
-`Whyknot-live` org: GitHub Actions stopped running for the repo and CircleCI reported nothing,
-so both services sat on old builds while the admin (which deploys on `commit`) went live.
+looks like it did nothing. That is what happened after the repository moved to the `Whyknot-live`
+org: GitHub Actions stopped running for the repo and CircleCI reported nothing, so both services
+sat on old builds while the admin (which deploys on `commit`) went live.
 
-Two ways out, and the second is the more honest one:
+The repository now includes a unified GitHub Actions CI workflow at `.github/workflows/ci.yml`
+that runs `frontend`, `backend`, and `admin` checks in parallel and reports a final `ci-status`
+aggregator check on every `pull_request` and on `push` to `main`, `develop`, and `staging`.
 
-1. Set those two services to auto-deploy on `commit`, like the admin.
-2. Fix CI so a check actually reports: GitHub Actions enabled for the org repository
-   (Settings -> Actions -> General -> "Enable Actions"), and the CircleCI project pointed at the
-   new repository path. Then `checksPass` means something again.
+To keep `checksPass` auto-deploys working for `whyknot.live` and `whyknot.live-backend`:
 
-Until that is sorted, trigger the two deploys by hand.
+1. Verify GitHub Actions is enabled for the `Whyknot-live` organization repository
+   (Settings -> Actions -> General -> "Enable Actions") so `.github/workflows/ci.yml` executes
+   and reports status checks on pushes to `main`.
+2. If you need a deploy while Actions is disabled or unavailable, trigger the two services by hand
+   from the Render dashboard (or switch them to auto-deploy on `commit`, like the admin).
 
 ## Reading the build log
 
