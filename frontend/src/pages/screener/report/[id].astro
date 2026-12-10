@@ -90,6 +90,12 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import {
+        clampScore,
+        formatScoreValueText,
+        getScoreBand,
+        getScoreBandLabel,
+    } from '../../../lib/score-band';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
@@ -162,16 +168,43 @@ export async function getStaticPaths() {
             ['SEO', audit.scores.seo],
         ];
         if (barsEl) {
-            for (const [label, value] of bars) {
-                const row = el('div', 'report-bar-row');
-                row.appendChild(el('span', 'report-bar-label', label));
-                const track = el('div', 'report-bar-track');
-                const fill = el('div', 'report-bar-fill');
-                fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+            barsEl.textContent = '';
+            for (const [label, rawValue] of bars) {
+                const score = clampScore(rawValue);
+                const band = getScoreBand(score);
+                const bandLabel = getScoreBandLabel(band);
+
+                const bar = el('div', 'score-bar');
+                bar.dataset.band = band;
+
+                const row = el('div', 'score-bar-row');
+                row.appendChild(el('span', 'score-bar-name', label));
+
+                const meta = el('span', 'score-bar-meta');
+                meta.appendChild(el('span', 'score-bar-band', bandLabel));
+
+                const val = el('span', 'score-bar-val', `${score} `);
+                val.appendChild(el('span', 'score-bar-scale', '/ 100'));
+                meta.appendChild(val);
+
+                row.appendChild(meta);
+                bar.appendChild(row);
+
+                const track = el('div', 'score-bar-track');
+                track.setAttribute('role', 'meter');
+                track.setAttribute('aria-label', label);
+                track.setAttribute('aria-valuemin', '0');
+                track.setAttribute('aria-valuemax', '100');
+                track.setAttribute('aria-valuenow', String(score));
+                track.setAttribute('aria-valuetext', formatScoreValueText(score));
+
+                const fill = el('div', 'score-bar-fill');
+                fill.style.width = `${score}%`;
+                fill.setAttribute('aria-hidden', 'true');
                 track.appendChild(fill);
-                row.appendChild(track);
-                row.appendChild(el('span', 'report-bar-value', String(value)));
-                barsEl.appendChild(row);
+
+                bar.appendChild(track);
+                barsEl.appendChild(bar);
             }
         }
 

@@ -1,6 +1,13 @@
 ---
 /* ScoreBars — labeled category meters with honest null states. Shared by
    site profiles, audit reports, and launch evidence panels. */
+import {
+    clampScore,
+    formatScoreValueText,
+    getScoreBand,
+    getScoreBandLabel,
+} from '../lib/score-band';
+
 export interface ScoreRow {
     name: string;
     value: number | null;
@@ -11,33 +18,49 @@ export interface Props {
 }
 
 const { rows } = Astro.props;
-
-function band(value: number): 'good' | 'soso' | 'poor' {
-    if (value >= 90) return 'good';
-    if (value >= 50) return 'soso';
-    return 'poor';
-}
 ---
 
 <div class="profile-bars">
-    {rows.map((row) =>
-        row.value === null ? (
-            <div class="score-bar">
+    {rows.map((row) => {
+        if (row.value === null) {
+            return (
+                <div class="score-bar">
+                    <div class="score-bar-row">
+                        <span class="score-bar-name">{row.name}</span>
+                        <span class="score-bar-val">Awaiting scan</span>
+                    </div>
+                </div>
+            );
+        }
+
+        const score = clampScore(row.value);
+        const band = getScoreBand(score);
+        const bandLabel = getScoreBandLabel(band);
+        const valueText = formatScoreValueText(score);
+
+        return (
+            <div class="score-bar" data-band={band}>
                 <div class="score-bar-row">
                     <span class="score-bar-name">{row.name}</span>
-                    <span class="score-bar-val">Awaiting scan</span>
+                    <span class="score-bar-meta">
+                        <span class="score-bar-band">{bandLabel}</span>
+                        <span class="score-bar-val">
+                            {score} <span class="score-bar-scale">/ 100</span>
+                        </span>
+                    </span>
+                </div>
+                <div
+                    class="score-bar-track"
+                    role="meter"
+                    aria-label={row.name}
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={score}
+                    aria-valuetext={valueText}
+                >
+                    <div class="score-bar-fill" style={`width: ${score}%`} aria-hidden="true"></div>
                 </div>
             </div>
-        ) : (
-            <div class="score-bar" data-band={band(row.value)}>
-                <div class="score-bar-row">
-                    <span class="score-bar-name">{row.name}</span>
-                    <span class="score-bar-val">{row.value}</span>
-                </div>
-                <div class="score-bar-track">
-                    <div class="score-bar-fill" style={`width: ${row.value}%`}></div>
-                </div>
-            </div>
-        ),
-    )}
+        );
+    })}
 </div>
