@@ -151,6 +151,8 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
       })();
     </script>
 
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
     <!-- Section nav: hidden by default, un-hidden below on every route except
          the login screen, so unauthenticated visitors never see it. -->
     <nav id="adminNav" class="admin-nav" aria-label="Admin sections" hidden>
@@ -178,6 +180,22 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
       })();
     </script>
 
-    <slot />
+    <main id="main-content" tabindex="-1">
+      <slot />
+      <div
+        id="a11yStatusRegion"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+      <div
+        id="a11yAlertRegion"
+        class="sr-only"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+      ></div>
+    </main>
   </body>
 </html>

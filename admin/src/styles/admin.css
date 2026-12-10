@@ -20,6 +20,70 @@ body {
   flex-direction: column;
 }
 
+#main-content {
+  flex: 1;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+#main-content:focus-visible {
+  outline: 2px solid var(--color-accent-300);
+  outline-offset: -2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100%;
+  left: 0.75rem;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  z-index: 1000;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: nowrap;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--color-accent-600);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+  border: 2px solid var(--color-accent-200);
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.4);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 /* ========================= */
 /* LOGIN PAGE STYLES */
 /* ========================= */
@@ -634,6 +698,13 @@ body {
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.25), rgba(47, 221, 204, 0.2));
 }
 
+.control-button[aria-pressed="true"],
+.control-button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--color-accent-600);
+  border-color: var(--color-accent-700);
+  color: #ffffff;
+}
+
 .control-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -874,6 +945,10 @@ body {
   font-size: 1.5rem;
   margin-bottom: 0.5rem;
   color: var(--color-text);
+}
+
+.empty-state .control-button {
+  margin-top: 1rem;
 }
 
 /* ========================= */

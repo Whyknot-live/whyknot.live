@@ -77,25 +77,32 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="control-actions">
-        <span id="resultCount" class="result-count">&nbsp;</span>
+        <span id="resultCount" class="result-count" role="status" aria-live="polite">&nbsp;</span>
       </div>
     </div>
 
-    <div id="loadingState" class="loading">Loading claims…</div>
+    <div id="loadingState" class="loading" role="status" aria-live="polite">Loading claims…</div>
+
+    <div id="errorState" class="empty-state" role="alert" style="display: none;">
+      <h3>Could not load claims</h3>
+      <p id="errorDetail">Failed to load claims. Please try again.</p>
+      <button id="retryBtn" class="control-button" type="button">Retry</button>
+    </div>
 
     <div id="tableContainer" style="display: none;">
       <div class="data-table-container">
         <table class="data-table">
+          <caption class="sr-only">Maker claims review queue</caption>
           <thead>
             <tr>
-              <th>Handle</th>
-              <th>Domain</th>
-              <th>Method</th>
-              <th>Owner email</th>
-              <th>Status</th>
-              <th>Checks</th>
-              <th>Created</th>
-              <th>Actions</th>
+              <th scope="col">Handle</th>
+              <th scope="col">Domain</th>
+              <th scope="col">Method</th>
+              <th scope="col">Owner email</th>
+              <th scope="col">Status</th>
+              <th scope="col">Checks</th>
+              <th scope="col">Created</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -104,19 +111,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       <div class="pagination" id="pagination">
         <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
+        <span class="pagination-info" id="pageInfo" role="status" aria-live="polite">Page 1</span>
         <button id="nextBtn">Next</button>
       </div>
     </div>
 
-    <div id="emptyState" class="empty-state" style="display: none;">
+    <div id="emptyState" class="empty-state" role="status" aria-live="polite" tabindex="-1" style="display: none;">
       <h3>No claims yet</h3>
       <p>When makers start claims, they will appear here for manual review.</p>
     </div>
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
+    import { announceError, announceStatus, captureRowFocus, restoreRowFocus } from '../lib/admin-a11y';
+
+    void window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
     });
 
@@ -130,6 +139,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
@@ -187,9 +199,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     async function loadClaims(page = 1) {
       try {
+        errorState.style.display = 'none';
         loadingState.style.display = 'flex';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
+        announceStatus('Loading claims...');
 
         const params = new URLSearchParams({ page: String(page), limit: String(limit) });
         if (currentSearch) params.set('search', currentSearch);
@@ -213,11 +227,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           loadingState.style.display = 'none';
           emptyState.style.display = 'block';
           updateResultCount(0, 0);
+          announceStatus('No claims found.');
           return;
         }
 
         data.data.forEach((claim: any) => {
           const row = document.createElement('tr');
+          const claimId = String(claim.claimId ?? claim._id ?? '');
+          const handleLabel = claim.makerHandle ? `@${claim.makerHandle}` : (claim.domain || 'claim');
+          row.dataset.rowKey = claimId || handleLabel;
 
           const handleCell = document.createElement('td');
           const handleStrong = document.createElement('strong');
@@ -250,14 +268,20 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';
           approveBtn.textContent = 'Approve';
+          approveBtn.setAttribute('aria-label', `Approve ${handleLabel}`);
           approveBtn.disabled = claim.status === 'approved';
-          approveBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'approved', approveBtn); });
+          approveBtn.addEventListener('click', () => {
+            void decideClaim(claimId, 'approved', approveBtn, handleLabel, row.dataset.rowKey);
+          });
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
           rejectBtn.className = 'control-button';
           rejectBtn.textContent = 'Reject';
+          rejectBtn.setAttribute('aria-label', `Reject ${handleLabel}`);
           rejectBtn.disabled = claim.status === 'rejected';
-          rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
+          rejectBtn.addEventListener('click', () => {
+            void decideClaim(claimId, 'rejected', rejectBtn, handleLabel, row.dataset.rowKey);
+          });
           actionsCell.appendChild(approveBtn);
           actionsCell.appendChild(rejectBtn);
 
@@ -268,13 +292,27 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         updateResultCount(data.pagination.total ?? 0, data.data.length);
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
+        announceStatus(`Showing ${resultCount.textContent}.`);
       } catch (error) {
         console.error('Failed to load claims:', error);
-        loadingState.textContent = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+        loadingState.style.display = 'none';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+        const message = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+        errorDetail.textContent = message;
+        errorState.style.display = 'block';
+        announceError(message);
       }
     }
 
-    async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
+    async function decideClaim(
+      id: string,
+      decision: 'approved' | 'rejected',
+      btn: HTMLButtonElement,
+      handleLabel: string,
+      rowKey?: string,
+    ) {
+      const focusSnapshot = captureRowFocus(tableBody, rowKey);
       btn.disabled = true;
       const original = btn.textContent;
       btn.textContent = 'Saving…';
@@ -287,24 +325,29 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
         await Promise.all([loadStats(), loadClaims(currentPage)]);
+        restoreRowFocus(tableBody, focusSnapshot, { emptyState });
+        announceStatus(`${decision === 'approved' ? 'Approved' : 'Rejected'} claim for ${handleLabel}.`);
       } catch (error) {
         console.error('Claim decision failed:', error);
+        announceError('Unable to save the decision. Please try again.');
         alert('Unable to save the decision. Please try again.');
         btn.disabled = false;
         btn.textContent = original;
+        btn.focus();
       }
     }
 
-    prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
-    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });
+    prevBtn.addEventListener('click', () => { if (currentPage > 1) void loadClaims(currentPage - 1); });
+    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) void loadClaims(currentPage + 1); });
+    retryBtn.addEventListener('click', () => { void loadClaims(currentPage); });
 
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
       if (searchTimeout) window.clearTimeout(searchTimeout);
-      searchTimeout = window.setTimeout(() => { loadClaims(1); }, 300);
+      searchTimeout = window.setTimeout(() => { void loadClaims(1); }, 300);
     });
-    methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
-    statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
+    methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; void loadClaims(1); });
+    statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; void loadClaims(1); });
     statusFilter.value = 'pending';
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {

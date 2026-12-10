@@ -65,12 +65,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="control-actions">
-        <span id="resultCount" class="result-count">&nbsp;</span>
+        <span id="resultCount" class="result-count" role="status" aria-live="polite">&nbsp;</span>
         <button id="refreshBtn" class="control-button" type="button">Refresh</button>
       </div>
     </div>
 
-    <div id="loadingState" class="loading">Loading submissions…</div>
+    <div id="loadingState" class="loading" role="status" aria-live="polite">Loading submissions…</div>
 
     <div id="errorState" class="empty-state" role="alert" style="display: none;">
       <h3>Could not load submissions</h3>
@@ -81,16 +81,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     <div id="tableContainer" style="display: none;">
       <div class="data-table-container">
         <table class="data-table">
+          <caption class="sr-only">Site submissions review queue</caption>
           <thead>
             <tr>
-              <th>Site</th>
-              <th>URL</th>
-              <th>Maker</th>
-              <th>Topics</th>
-              <th>Status</th>
-              <th>Slot date</th>
-              <th>Created</th>
-              <th>Actions</th>
+              <th scope="col">Site</th>
+              <th scope="col">URL</th>
+              <th scope="col">Maker</th>
+              <th scope="col">Topics</th>
+              <th scope="col">Status</th>
+              <th scope="col">Slot date</th>
+              <th scope="col">Created</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -99,19 +100,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       <div class="pagination" id="pagination">
         <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
+        <span class="pagination-info" id="pageInfo" role="status" aria-live="polite">Page 1</span>
         <button id="nextBtn">Next</button>
       </div>
     </div>
 
-    <div id="emptyState" class="empty-state" style="display: none;">
+    <div id="emptyState" class="empty-state" role="status" aria-live="polite" tabindex="-1" style="display: none;">
       <h3 id="emptyTitle">No submissions yet</h3>
       <p id="emptyText">When makers submit a site, it lands here for review.</p>
     </div>
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
+    import { announceError, announceStatus, captureRowFocus, restoreRowFocus } from '../lib/admin-a11y';
+
+    void window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
       return isAuth;
     });
@@ -204,6 +207,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       notice.textContent = message;
       notice.className = `review-notice review-notice--${kind}`;
       notice.style.display = 'block';
+      if (kind === 'error') {
+        announceError(message);
+      } else {
+        announceStatus(message);
+      }
     }
 
     function hideNotice() {
@@ -259,6 +267,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       btn.type = 'button';
       btn.className = `action-btn action-btn--${kind}`;
       btn.textContent = label;
+      const siteName = sub.name || sub.slug;
+      const accessibleName = decision === 'changes_requested'
+        ? `${label} for ${siteName}`
+        : `${label} ${siteName}`;
+      btn.setAttribute('aria-label', accessibleName);
       btn.disabled = sub.status === decision;
       btn.addEventListener('click', () => {
         if (decision === 'approved') {
@@ -273,6 +286,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function renderRow(sub: SubmissionRow): HTMLTableRowElement {
       const row = document.createElement('tr');
       row.dataset.slug = sub.slug;
+      row.dataset.rowKey = sub.slug;
 
       const siteCell = document.createElement('td');
       const nameStrong = document.createElement('strong');
@@ -348,6 +362,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         loadingState.style.display = 'flex';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
+        announceStatus('Loading submissions...');
 
         const params = new URLSearchParams({ page: String(page), limit: String(limit) });
         if (currentStatus) params.set('status', currentStatus);
@@ -371,6 +386,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           setEmptyState();
           emptyState.style.display = 'block';
           updateResultCount(0, 0);
+          announceStatus(emptyTitle.textContent || 'No submissions found.');
           return;
         }
 
@@ -379,13 +395,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         updateResultCount(data.pagination.total ?? 0, items.length);
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
+        announceStatus(`Showing ${resultCount.textContent}.`);
       } catch (error) {
         console.error('Failed to load submissions:', error);
         loadingState.style.display = 'none';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
-        errorDetail.textContent = 'The review queue failed to load. Check the API and retry.';
+        const message = 'The review queue failed to load. Check the API and retry.';
+        errorDetail.textContent = message;
         errorState.style.display = 'block';
+        announceError(message);
       }
     }
 
@@ -435,7 +454,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         : 'Optional note kept with the review (500 characters max)';
 
       const error = document.createElement('p');
+      error.id = 'reasonError';
       error.className = 'reason-error';
+      error.setAttribute('role', 'alert');
       error.textContent = 'Add a reason so the maker knows what to change.';
       error.hidden = true;
 
@@ -460,6 +481,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       input.focus();
 
       cancelBtn.addEventListener('click', () => closeReasonRow(true));
+      input.addEventListener('input', () => {
+        if (input.value.trim().length > 0) {
+          error.hidden = true;
+          input.removeAttribute('aria-invalid');
+          input.removeAttribute('aria-describedby');
+        }
+      });
       input.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeReasonRow(true);
       });
@@ -468,16 +496,22 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const reason = activeReason.input.value.trim();
         if (activeReason.decision === 'changes_requested' && reason.length === 0) {
           activeReason.error.hidden = false;
+          activeReason.input.setAttribute('aria-invalid', 'true');
+          activeReason.input.setAttribute('aria-describedby', 'reasonError');
+          announceError(activeReason.error.textContent || 'Add a reason so the maker knows what to change.');
           activeReason.input.focus();
           return;
         }
         activeReason.error.hidden = true;
+        activeReason.input.removeAttribute('aria-invalid');
+        activeReason.input.removeAttribute('aria-describedby');
         setReasonBusy(true);
         void decide(sub, activeReason.decision, reason || undefined);
       });
     }
 
     async function decide(sub: SubmissionRow, decision: Decision, reason?: string): Promise<void> {
+      const focusSnapshot = captureRowFocus(tableBody, sub.slug);
       hideNotice();
       try {
         const body: { decision: Decision; reason?: string } = { decision };
@@ -491,8 +525,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
         closeReasonRow();
         const newStatus = STATUS_LABELS[data.status ?? decision] ?? decision;
-        showNotice(`${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`, 'success');
+        const outcomeMessage = `${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`;
         await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+        restoreRowFocus(tableBody, focusSnapshot, { emptyState });
+        showNotice(outcomeMessage, 'success');
       } catch (error) {
         console.error('Submission decision failed:', error);
         showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
