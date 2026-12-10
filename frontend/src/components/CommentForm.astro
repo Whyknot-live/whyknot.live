@@ -6,7 +6,7 @@ export interface Props {
     signInHref?: string;
 }
 
-const { postTo, signInHref = '/account/signin' } = Astro.props;
+const { postTo, signInHref = '/#waitlist' } = Astro.props;
 const live = Boolean(postTo);
 ---
 
@@ -19,9 +19,9 @@ const live = Boolean(postTo);
 ) : (
     <div class="comment-form" data-comment-form>
         <label class="field-label" for="comment-body-disabled">Join the discussion</label>
-        <textarea id="comment-body-disabled" disabled placeholder="Sign in to comment…"></textarea>
+        <textarea id="comment-body-disabled" disabled placeholder="Discussion opens with community accounts."></textarea>
         <div class="cluster">
-            <a class="btn" href={signInHref}>Sign in to comment</a>
+            <a class="btn" href={signInHref}>Join the loop to comment</a>
         </div>
     </div>
 )}

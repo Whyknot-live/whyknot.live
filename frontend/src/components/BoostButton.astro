@@ -1,15 +1,19 @@
 ---
 /* BoostButton — community backing control in WhyKnot's own language.
-   Static in SSG: renders the server count and wires to the backing API once
-   auth lands (data hooks reserved). Paid promotion is always "Sponsored" and
-   never uses this control. */
+   Persists boosts locally on this device via localStorage (`whyknot_boost_<slug>`)
+   and syncs across duplicate buttons on the page until community accounts open.
+   Paid promotion is always "Sponsored" and never uses this control. */
+import { boostAriaLabel, boostTitle } from '../lib/boost-state';
+
 export interface Props {
     boosts: number;
     slug: string;
     boosted?: boolean;
+    disabled?: boolean;
 }
 
-const { boosts, slug, boosted = false } = Astro.props;
+const { boosts, slug, boosted = false, disabled = false } = Astro.props;
+const initialBoosted = disabled ? false : boosted;
 ---
 
 <button
@@ -17,10 +21,13 @@ const { boosts, slug, boosted = false } = Astro.props;
     class="boost-button"
     data-boost
     data-launch={slug}
-    data-boosted={String(boosted)}
-    aria-pressed={boosted ? 'true' : 'false'}
-    aria-label={`Boost ${slug}: sign in to boost`}
-    title="Sign in to boost this launch"
+    data-boosted={String(initialBoosted)}
+    data-base-boosts={String(boosts)}
+    data-initial-boosted={String(initialBoosted)}
+    disabled={disabled || undefined}
+    aria-pressed={initialBoosted ? 'true' : 'false'}
+    aria-label={boostAriaLabel(slug, initialBoosted, disabled)}
+    title={boostTitle(initialBoosted, disabled)}
 >
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
         <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
@@ -29,3 +36,100 @@ const { boosts, slug, boosted = false } = Astro.props;
     <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
     <span>Boost</span>
 </button>
+
+<script>
+    import {
+        boostToastMessage,
+        readBoostState,
+        syncBoostTarget,
+        toggleBoostForSlug,
+        type BoostButtonTarget,
+    } from '../lib/boost-state';
+
+    type ToastWindow = Window & {
+        WhyKnotToast?: { show: (message: string, tone?: string) => void };
+    };
+
+    function createTarget(btn: HTMLButtonElement): BoostButtonTarget | null {
+        const slug = btn.dataset.launch;
+        if (!slug) return null;
+
+        const baseBoosts = Number.parseInt(btn.dataset.baseBoosts ?? '0', 10);
+        const initialBoosted = btn.dataset.initialBoosted === 'true';
+        const countEl = btn.querySelector<HTMLElement>('[data-boost-count]');
+
+        return {
+            slug,
+            baseBoosts: Number.isNaN(baseBoosts) ? 0 : baseBoosts,
+            initialBoosted,
+            get boosted() {
+                return btn.dataset.boosted === 'true';
+            },
+            set boosted(value: boolean) {
+                btn.dataset.boosted = String(value);
+            },
+            get disabled() {
+                return btn.disabled;
+            },
+            setBoosted(value: boolean) {
+                btn.dataset.boosted = String(value);
+                btn.setAttribute('aria-pressed', value ? 'true' : 'false');
+            },
+            setCountText(text: string) {
+                if (countEl) countEl.textContent = text;
+            },
+            setAriaLabel(label: string) {
+                btn.setAttribute('aria-label', label);
+            },
+            setTitle(title: string) {
+                btn.setAttribute('title', title);
+            },
+        };
+    }
+
+    function collectBoostTargets(): BoostButtonTarget[] {
+        const targets: BoostButtonTarget[] = [];
+        document.querySelectorAll<HTMLButtonElement>('[data-boost]').forEach((btn) => {
+            const target = createTarget(btn);
+            if (target) targets.push(target);
+        });
+        return targets;
+    }
+
+    function initBoostButtons() {
+        document.querySelectorAll<HTMLButtonElement>('[data-boost]:not([data-boost-wired])').forEach((btn) => {
+            btn.setAttribute('data-boost-wired', 'true');
+            const target = createTarget(btn);
+            if (!target) return;
+
+            if (!target.disabled) {
+                const stored = readBoostState(target.slug);
+                if (stored !== null) {
+                    syncBoostTarget(target, stored);
+                }
+            }
+
+            btn.addEventListener('click', () => {
+                if (btn.disabled) return;
+                const liveTarget = createTarget(btn);
+                if (!liveTarget) return;
+
+                const result = toggleBoostForSlug(liveTarget, collectBoostTargets());
+                if (!result.changed) return;
+
+                const toast = boostToastMessage(result.boosted);
+                const win = window as ToastWindow;
+                if (win.WhyKnotToast && typeof win.WhyKnotToast.show === 'function') {
+                    win.WhyKnotToast.show(toast.message, toast.tone);
+                }
+            });
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBoostButtons);
+    } else {
+        initBoostButtons();
+    }
+    document.addEventListener('astro:page-load', initBoostButtons);
+</script>

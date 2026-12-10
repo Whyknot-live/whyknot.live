@@ -1047,7 +1047,7 @@ const showcaseCollections = (await getCollection('collections'))
  <h3 class="ds-mt-8">Launch cards</h3>
  <div class="card-grid" data-cols="2">
  {showcaseLaunches.map((launch) => <LaunchCard launch={launch} />)}
- <div class="card"><BoostButton boosts={182} slug="context-canvas" /><p class="card-tagline">Standalone backing control (static in SSG, wires to the backing API with auth).</p></div>
+ <div class="card"><BoostButton boosts={182} slug="context-canvas" /><p class="card-tagline">Standalone backing control (persists locally on this device and syncs once community accounts open).</p></div>
  </div>
  <h3 class="ds-mt-8">Maker + collections</h3>
  <div class="card-grid" data-cols="3">
