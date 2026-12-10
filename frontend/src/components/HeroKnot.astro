@@ -37,39 +37,103 @@ const {
 const egg = pun ?? knotPun(punSeed);
 ---
 
-<figure
-    class="hero-knot knot"
-    data-knot
-    data-size={size}
-    data-tone={tone}
-    data-static={isStatic ? "true" : undefined}
-    data-webgl={!isStatic ? "true" : undefined}
-    role={interactive ? "button" : undefined}
-    tabindex={interactive ? "0" : undefined}
-    aria-label={interactive ? `${label}. Activate to pull the string.` : label}
-    title={interactive ? "Pull gently to untangle" : undefined}
->
-    <svg class="knot-poster" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <path
-            class="knot-thread knot-thread--shadow"
-            d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
-            fill="none"
-        />
-        <path
-            class="knot-thread"
-            d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
-            fill="none"
-        />
-        <circle class="knot-end" cx="158" cy="142" r="5" />
-    </svg>
-    <figcaption class="knot-meta">
-        {caption && <span class="knot-caption" data-scramble>{caption}</span>}
-        <span class="knot-egg hand-note" data-knot-egg hidden>{egg}</span>
-    </figcaption>
-    {note && <span class="hand-note knot-note">{note}</span>}
-</figure>
+{!isStatic ? (
+    <div class="hero-knot-shell">
+        <figure
+            class="hero-knot knot"
+            data-knot
+            data-size={size}
+            data-tone={tone}
+            data-webgl="true"
+            role={interactive ? "button" : undefined}
+            tabindex={interactive ? "0" : undefined}
+            aria-label={interactive ? `${label}. Activate to pull the string.` : label}
+            title={interactive ? "Pull gently to untangle" : undefined}
+        >
+            <svg class="knot-poster" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+                <path
+                    class="knot-thread knot-thread--shadow"
+                    d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                    fill="none"
+                />
+                <path
+                    class="knot-thread"
+                    d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                    fill="none"
+                />
+                <circle class="knot-end" cx="158" cy="142" r="5" />
+            </svg>
+            <figcaption class="knot-meta">
+                {caption && <span class="knot-caption" data-scramble>{caption}</span>}
+                <span class="knot-egg hand-note" data-knot-egg hidden>{egg}</span>
+            </figcaption>
+            {note && <span class="hand-note knot-note">{note}</span>}
+        </figure>
+        <button
+            type="button"
+            class="hero-motion-toggle hero-motion-toggle--corner"
+            data-knot-toggle
+            aria-pressed="false"
+            aria-label="Pause background animation"
+            hidden
+        >
+            <svg class="hero-motion-toggle__icon" data-icon-pause width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+                <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+            </svg>
+            <svg class="hero-motion-toggle__icon" data-icon-play width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden>
+                <path d="M4 2.75a.75.75 0 0 1 1.13-.65l8.25 4.75a.75.75 0 0 1 0 1.3l-8.25 4.75A.75.75 0 0 1 4 12.25v-9.5Z" />
+            </svg>
+            <span data-toggle-label>Pause animation</span>
+        </button>
+    </div>
+) : (
+    <figure
+        class="hero-knot knot"
+        data-knot
+        data-size={size}
+        data-tone={tone}
+        data-static="true"
+        role={interactive ? "button" : undefined}
+        tabindex={interactive ? "0" : undefined}
+        aria-label={interactive ? `${label}. Activate to pull the string.` : label}
+        title={interactive ? "Pull gently to untangle" : undefined}
+    >
+        <svg class="knot-poster" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+            <path
+                class="knot-thread knot-thread--shadow"
+                d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                fill="none"
+            />
+            <path
+                class="knot-thread"
+                d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                fill="none"
+            />
+            <circle class="knot-end" cx="158" cy="142" r="5" />
+        </svg>
+        <figcaption class="knot-meta">
+            {caption && <span class="knot-caption" data-scramble>{caption}</span>}
+            <span class="knot-egg hand-note" data-knot-egg hidden>{egg}</span>
+        </figcaption>
+        {note && <span class="hand-note knot-note">{note}</span>}
+    </figure>
+)}
 
 <script>
+    import { getReducedMotion, subscribeReducedMotion } from "../lib/motion";
+
+    function syncKnotToggle(button: HTMLButtonElement | null, paused: boolean) {
+        if (!button) return;
+        button.setAttribute("aria-pressed", String(paused));
+        button.setAttribute("aria-label", paused ? "Play background animation" : "Pause background animation");
+        const pauseIcon = button.querySelector("[data-icon-pause]");
+        const playIcon = button.querySelector("[data-icon-play]");
+        const label = button.querySelector("[data-toggle-label]");
+        if (pauseIcon instanceof Element) pauseIcon.toggleAttribute("hidden", paused);
+        if (playIcon instanceof Element) playIcon.toggleAttribute("hidden", !paused);
+        if (label) label.textContent = paused ? "Play animation" : "Pause animation";
+    }
     async function initKnots() {
         document.querySelectorAll("[data-knot]").forEach((mount) => {
             if (!(mount instanceof HTMLElement)) return;
@@ -97,7 +161,7 @@ const egg = pun ?? knotPun(punSeed);
                 const win = window as unknown as { WhyKnotToast?: { show: (msg: string, tone?: string) => void } };
                 win.WhyKnotToast?.show('The knot yields. A hidden thread untangled.', 'success');
             }
-            if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            if (!getReducedMotion()) {
                 mount.animate(
                     [
                         { transform: "rotate(0deg)" },
@@ -118,15 +182,25 @@ const egg = pun ?? knotPun(punSeed);
         });
     }
 
-    async function mountWebGL(mount) {
+    async function mountWebGL(mount: HTMLElement) {
+        if (mount.hasAttribute("data-knot-mounted")) return;
         // Poster stays for reduced motion, data-saver, or WebGL absence.
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const connection = navigator.connection;
+        if (getReducedMotion()) {
+            const unsubWait = subscribeReducedMotion((reduced) => {
+                if (!reduced) {
+                    unsubWait();
+                    void mountWebGL(mount);
+                }
+            });
+            return;
+        }
+        const connection = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
         if (connection && connection.saveData === true) return;
         if (!("WebGLRenderingContext" in window)) return;
         // At most two live knots per page — the rest stay hand-tied posters.
         const live = document.querySelectorAll('[data-knot="live"]').length;
         if (live >= 2) return;
+        mount.setAttribute("data-knot-mounted", "true");
 
         let started = false;
         const start = async () => {
@@ -190,6 +264,7 @@ const egg = pun ?? knotPun(punSeed);
                 renderer.setSize(width, height, false);
                 camera.aspect = width / height;
                 camera.updateProjectionMatrix();
+                renderer.render(scene, camera);
             };
             resize();
             const resizeObserver = new ResizeObserver(resize);
@@ -205,7 +280,12 @@ const egg = pun ?? knotPun(punSeed);
 
             let currentX = 0;
             let currentY = 0;
-            renderer.setAnimationLoop(() => {
+            let userPaused = false;
+            let systemReduced = getReducedMotion();
+            const toggleCandidate = mount.parentElement?.querySelector("[data-knot-toggle]");
+            const toggleButton = toggleCandidate instanceof HTMLButtonElement ? toggleCandidate : null;
+
+            const renderFrame = () => {
                 if (!visible || document.hidden) return;
                 knot.rotation.x += 0.0016;
                 knot.rotation.y += 0.0022;
@@ -216,7 +296,35 @@ const egg = pun ?? knotPun(punSeed);
                 scene.rotation.y = currentX;
                 scene.rotation.x = currentY;
                 renderer.render(scene, camera);
+            };
+
+            const syncPlayback = () => {
+                const paused = userPaused || systemReduced;
+                if (paused) {
+                    renderer.setAnimationLoop(null);
+                    mount.setAttribute("data-motion-state", "paused");
+                } else {
+                    renderer.setAnimationLoop(renderFrame);
+                    mount.setAttribute("data-motion-state", "playing");
+                }
+                syncKnotToggle(toggleButton, paused);
+            };
+
+            if (toggleButton) {
+                toggleButton.hidden = false;
+                toggleButton.addEventListener("click", () => {
+                    userPaused = !userPaused;
+                    syncPlayback();
+                });
+            }
+
+            subscribeReducedMotion((reduced) => {
+                systemReduced = reduced;
+                syncPlayback();
             });
+
+            renderFrame();
+            syncPlayback();
         };
 
         if ("IntersectionObserver" in window) {

@@ -1169,8 +1169,8 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 @supports (animation-timeline: view()) {
     [data-view-rise] { animation: view-rise linear both; animation-timeline: view(); animation-range: entry 5% cover 35%; }
     @keyframes view-rise {
-        from { opacity: 0.2; transform: translateY(28px); }
-        to { opacity: 1; transform: none; }
+        from { transform: translateY(28px); }
+        to { transform: none; }
     }
 }
 /* Blur-in (JS adds .is-visible via the shared observer contract) */
@@ -1341,6 +1341,15 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 @media (min-width: 768px) { .stat-band { grid-template-columns: repeat(4, 1fr); } }
 
 /* Marquee ticker. */
+.marquee-shell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-bg) 70%, var(--color-surface));
+    padding-inline-end: clamp(0.75rem, 2.5vw, 1.5rem);
+}
 .marquee {
     overflow: hidden;
     position: relative;
@@ -1351,6 +1360,17 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     -webkit-mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
 }
+.marquee-shell .marquee {
+    flex: 1 1 auto;
+    min-width: 0;
+    border-top: 0;
+    border-bottom: 0;
+    background: transparent;
+}
+.marquee-motion-toggle {
+    flex: 0 0 auto;
+    position: static;
+}
 .marquee-track {
     display: flex;
     gap: var(--space-3);
@@ -1360,7 +1380,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     will-change: transform;
 }
 .marquee:hover .marquee-track,
-.marquee:focus-within .marquee-track { animation-play-state: paused; }
+.marquee:focus-within .marquee-track,
+.marquee.marquee--paused .marquee-track { animation-play-state: paused; }
 @keyframes marquee-scroll { to { transform: translateX(-50%); } }
 
 
@@ -1390,9 +1411,41 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     html.js [data-reveal],
     html.js [data-split] .ch,
     html.js [data-blur] { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
+    [data-view-rise],
+    .scroll-progress { animation: none !important; transform: none !important; }
     .shine-text, .gradient-text--alpha, .marquee-track, .terminal-scanbar, .terminal-caret::after { animation: none !important; }
     .knot-egg { animation: none !important; }
     .hand-note { transform: none !important; }
+}
+:root[data-motion="reduced"] .skeleton::after,
+:root[data-motion="reduced"] .verify-badge[data-state="pending"] .verify-dot,
+:root[data-motion="reduced"] .score-ring .ring-value {
+    animation: none !important;
+    transition: none !important;
+}
+:root[data-motion="reduced"].js [data-reveal],
+:root[data-motion="reduced"].js [data-split] .ch,
+:root[data-motion="reduced"].js [data-blur] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+}
+:root[data-motion="reduced"] [data-view-rise],
+:root[data-motion="reduced"] .scroll-progress {
+    animation: none !important;
+    transform: none !important;
+}
+:root[data-motion="reduced"] .shine-text,
+:root[data-motion="reduced"] .gradient-text--alpha,
+:root[data-motion="reduced"] .marquee-track,
+:root[data-motion="reduced"] .terminal-scanbar,
+:root[data-motion="reduced"] .terminal-caret::after,
+:root[data-motion="reduced"] .knot-egg {
+    animation: none !important;
+}
+:root[data-motion="reduced"] .hand-note {
+    transform: none !important;
 }
 
 /* ---------- Handwritten voice + the Knot (house signature) ----------

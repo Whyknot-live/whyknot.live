@@ -84,6 +84,16 @@ const currentYear = new Date().getFullYear();
  }
  
  document.documentElement.setAttribute('data-theme', theme);
+
+ const savedMotion = localStorage.getItem('motion');
+ const systemPrefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let motion;
+ if (savedMotion === 'reduced' || savedMotion === 'full') {
+ motion = savedMotion;
+ } else {
+ motion = systemPrefersReducedMotion ? 'reduced' : 'full';
+ }
+ document.documentElement.setAttribute('data-motion', motion);
  })();
  </script>
  
@@ -251,16 +261,42 @@ const currentYear = new Date().getFullYear();
  });
  }
 
+ // Shared reduced-motion check (matches frontend/src/lib/motion.ts)
+ function isReducedMotion() {
+ return (
+ document.documentElement.getAttribute('data-motion') === 'reduced' ||
+ window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ );
+ }
+
+ function initMotionPreferenceSync() {
+ if (document.documentElement.hasAttribute('data-motion-sync')) return;
+ document.documentElement.setAttribute('data-motion-sync', 'true');
+ const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+ const applySystemMotion = (prefersReduced) => {
+ const savedMotion = localStorage.getItem('motion');
+ if (savedMotion !== 'reduced' && savedMotion !== 'full') {
+ document.documentElement.setAttribute('data-motion', prefersReduced ? 'reduced' : 'full');
+ }
+ };
+ applySystemMotion(mql.matches);
+ mql.addEventListener('change', (e) => {
+ applySystemMotion(e.matches);
+ });
+ }
+
  // Smooth scroll for anchor links
  function initSmoothScroll() {
- document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+ document.querySelectorAll('a[href^="#"]:not([data-smooth-scroll-bound])').forEach(anchor => {
+ anchor.setAttribute('data-smooth-scroll-bound', 'true');
  anchor.addEventListener('click', function (e) {
  const href = (e.currentTarget && e.currentTarget.getAttribute && e.currentTarget.getAttribute('href')) || '';
+ if (!href || href === '#') return;
  const target = document.querySelector(href);
  if (target) {
  e.preventDefault();
  target.scrollIntoView({
- behavior: 'smooth',
+ behavior: isReducedMotion() ? 'auto' : 'smooth',
  block: 'start'
  });
  }
@@ -528,7 +564,7 @@ const currentYear = new Date().getFullYear();
   // Motion system: split headlines, reveal on scroll, count-up stats, card spotlight.
   // All decorative: content is fully visible without JS or under reduced motion.
   function initMotion() {
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = isReducedMotion();
 
   // Split-text headlines (plain-text elements only)
   document.querySelectorAll('[data-split]:not([data-split-done])').forEach((el) => {
@@ -603,7 +639,7 @@ const currentYear = new Date().getFullYear();
 
   // Scroll FX: blur-in reveals, magnetic controls, scramble labels.
   function initScrollFX() {
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = isReducedMotion();
   const finePointer = window.matchMedia('(pointer: fine)').matches;
 
   const blurObserver = new IntersectionObserver((entries, observer) => {
@@ -701,6 +737,7 @@ const currentYear = new Date().getFullYear();
   // Initialize all systems
   function init() {
   initThemeSystem();
+  initMotionPreferenceSync();
   initSmoothScroll();
   initExternalLinks();
   initPerformanceMonitoring();
@@ -720,6 +757,7 @@ const currentYear = new Date().getFullYear();
   // Re-initialize theme system on Astro page transitions
   document.addEventListener('astro:page-load', () => {
   initThemeSystem();
+  initMotionPreferenceSync();
   initSmoothScroll();
   initExternalLinks();
   initCookieConsent();

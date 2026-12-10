@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from './useReducedMotion';
 
 interface SplitRevealProps {
     text: string;
@@ -15,10 +16,13 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
     delayMs = 0,
     staggerMs = 30
 }) => {
+    const reducedMotion = useReducedMotion();
     const [isVisible, setIsVisible] = useState(false);
     const elementRef = useRef<HTMLElement>(null);
 
     useEffect(() => {
+        if (reducedMotion) return;
+
         const observer = new IntersectionObserver(
             ([entry]) => {
                 if (entry.isIntersecting) {
@@ -34,9 +38,10 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
         }
 
         return () => observer.disconnect();
-    }, []);
+    }, [reducedMotion]);
 
     const words = text.split(' ');
+    const shown = reducedMotion || isVisible;
 
     return (
         <Tag
@@ -49,10 +54,12 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
                     <span
                         style={{
                             display: 'inline-block',
-                            transform: isVisible ? 'translateY(0)' : 'translateY(110%)',
-                            opacity: isVisible ? 1 : 0,
-                            transition: `transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s ease`,
-                            transitionDelay: `${delayMs + wordIndex * staggerMs}ms`
+                            transform: shown ? 'translateY(0)' : 'translateY(110%)',
+                            opacity: shown ? 1 : 0,
+                            transition: reducedMotion
+                                ? 'none'
+                                : 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s ease',
+                            transitionDelay: reducedMotion ? '0ms' : `${delayMs + wordIndex * staggerMs}ms`
                         }}
                     >
                         {word}
