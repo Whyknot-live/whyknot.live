@@ -349,182 +349,6 @@ const currentYear = new Date().getFullYear();
  }
  }
 
- // Cookie consent system
- function initCookieConsent() {
- const CONSENT_KEY = 'whyknot_cookie_consent';
- const banner = document.getElementById('cookie-consent-banner');
- 
- if (!banner) return;
- 
-  const analyticsSwitch = document.getElementById('cookie-analytics');
-  const preferencesSwitch = document.getElementById('cookie-preferences');
-  const marketingSwitch = document.getElementById('cookie-marketing');
-  const essentialSwitch = document.getElementById('cookie-essential');
-  const acceptAllBtn = document.getElementById('cookie-accept-all');
-  const rejectAllBtn = document.getElementById('cookie-reject-all');
-  const saveBtn = document.getElementById('cookie-save');
-
-  // Switch helpers (custom role="switch" buttons expose state via aria-checked)
-  function isSwitchOn(el) {
-  return el ? el.getAttribute('aria-checked') === 'true' : false;
-  }
-
-  function setSwitch(el, on) {
-  if (el) el.setAttribute('aria-checked', on ? 'true' : 'false');
-  }
- 
- // Check existing consent
- function hasConsent() {
- try {
- const consent = localStorage.getItem(CONSENT_KEY);
- return consent !== null;
- } catch {
- return false;
- }
- }
- 
- // Get saved consent state
- function getConsent() {
- try {
- const consent = localStorage.getItem(CONSENT_KEY);
- return consent ? JSON.parse(consent) : null;
- } catch {
- return null;
- }
- }
- 
- // Save consent and dispatch event
- function saveConsent(consent) {
- try {
- consent.timestamp = Date.now();
- localStorage.setItem(CONSENT_KEY, JSON.stringify(consent));
- window.dispatchEvent(new CustomEvent('cookie-consent-update', { detail: consent }));
- } catch {
- // Ignore localStorage errors
- }
- }
- 
-  // Show/hide banner (modal-lite: focus in, trap Tab, restore on hide)
-  let cookieReturnFocus = null;
-  const COOKIE_FOCUSABLE = 'button:not([disabled])';
-
-  function cookieFocusables() {
-  return Array.from(banner.querySelectorAll(COOKIE_FOCUSABLE)).filter(
-  (el) => el.getClientRects().length > 0
-  );
-  }
-
-  function showBanner() {
-  if (banner.getAttribute('aria-hidden') === 'false') return;
-  cookieReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  banner.setAttribute('aria-hidden', 'false');
-  banner.removeAttribute('inert');
-  const first = cookieFocusables()[0];
-  if (first) first.focus({ preventScroll: true });
-  }
-
-  function hideBanner(restoreFocus) {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  banner.setAttribute('aria-hidden', 'true');
-  banner.setAttribute('inert', '');
-  if (restoreFocus !== false && cookieReturnFocus && cookieReturnFocus.isConnected) {
-  cookieReturnFocus.focus({ preventScroll: true });
-  }
-  cookieReturnFocus = null;
-  }
-
-  banner.setAttribute('inert', '');
-  banner.addEventListener('keydown', (event) => {
-  if (banner.getAttribute('aria-hidden') === 'true') return;
-  if (event.key === 'Escape') {
-  event.preventDefault();
-  saveConsent({
-  essential: true,
-  analytics: isSwitchOn(analyticsSwitch),
-  preferences: isSwitchOn(preferencesSwitch),
-  marketing: isSwitchOn(marketingSwitch)
-  });
-  hideBanner();
-  return;
-  }
-  if (event.key !== 'Tab') return;
-  const items = cookieFocusables();
-  if (items.length === 0) {
-  event.preventDefault();
-  return;
-  }
-  const first = items[0];
-  const last = items[items.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-  event.preventDefault();
-  last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-  event.preventDefault();
-  first.focus();
-  }
-  });
- 
-  // Load saved preferences into switches
-  function loadPreferences() {
-  const consent = getConsent();
-  setSwitch(essentialSwitch, true);
-  if (consent) {
-  setSwitch(analyticsSwitch, consent.analytics || false);
-  setSwitch(preferencesSwitch, consent.preferences || false);
-  setSwitch(marketingSwitch, consent.marketing || false);
-  }
-  }
-
-  // Accept all
-  if (acceptAllBtn) {
-  acceptAllBtn.addEventListener('click', () => {
-  setSwitch(essentialSwitch, true);
-  setSwitch(analyticsSwitch, true);
-  setSwitch(preferencesSwitch, true);
-  setSwitch(marketingSwitch, true);
-  saveConsent({ essential: true, analytics: true, preferences: true, marketing: true });
-  hideBanner();
-  });
-  }
-
-  // Reject all (except essential)
-  if (rejectAllBtn) {
-  rejectAllBtn.addEventListener('click', () => {
-  setSwitch(essentialSwitch, true);
-  setSwitch(analyticsSwitch, false);
-  setSwitch(preferencesSwitch, false);
-  setSwitch(marketingSwitch, false);
-  saveConsent({ essential: true, analytics: false, preferences: false, marketing: false });
-  hideBanner();
-  });
-  }
-
-  // Save preferences
-  if (saveBtn) {
-  saveBtn.addEventListener('click', () => {
-  saveConsent({
-  essential: true,
-  analytics: isSwitchOn(analyticsSwitch),
-  preferences: isSwitchOn(preferencesSwitch),
-  marketing: isSwitchOn(marketingSwitch)
-  });
-  hideBanner();
-  });
-  }
- 
- // Global function to open cookie settings
- window.openCookieSettings = function() {
- loadPreferences();
- showBanner();
- };
- 
- // Initial check - show banner if no consent
- if (!hasConsent()) {
- // Small delay to allow page to render
- setTimeout(showBanner, 500);
- }
- }
-
   // Motion system: split headlines, reveal on scroll, count-up stats, card spotlight.
   // All decorative: content is fully visible without JS or under reduced motion.
   function initMotion() {
@@ -704,7 +528,6 @@ const currentYear = new Date().getFullYear();
   initSmoothScroll();
   initExternalLinks();
   initPerformanceMonitoring();
-  initCookieConsent();
   initMotion();
   initScrollFX();
   initKnotEggs();
@@ -722,7 +545,6 @@ const currentYear = new Date().getFullYear();
   initThemeSystem();
   initSmoothScroll();
   initExternalLinks();
-  initCookieConsent();
   		initMotion();
 		initScrollFX();
 		initKnotEggs();
