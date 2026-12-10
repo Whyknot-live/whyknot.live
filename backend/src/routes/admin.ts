@@ -8,10 +8,15 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
+import { requireAdminOrigin, requireAdminJsonContentType } from '../middleware/security'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
 
 const router = new Hono()
+
+// Enforce trusted Origin and JSON Content-Type on all state-changing admin routes
+// before rate limiting, authentication, or handler execution.
+router.use('/admin/*', requireAdminOrigin, requireAdminJsonContentType)
 
 const loginSchema = z.object({
   password: z.string().min(1),
@@ -107,14 +112,14 @@ router.post('/admin/login',
       env.ADMIN_JWT_SECRET
     )
 
-    // Set token as HttpOnly cookie for security
-    // Use sameSite: 'None' for cross-origin (admin.whyknot.live -> api.whyknot.live)
-    // Use sameSite: 'Strict' for localhost (same origin)
+    // Set token as HttpOnly cookie for security.
+    // admin.whyknot.live and api.whyknot.live share the same eTLD+1 site (whyknot.live)
+    // over HTTPS in production, so SameSite=Strict works without cross-site cookie delivery.
     const isProduction = process.env.NODE_ENV === 'production'
     setCookie(c, 'adminToken', token, {
       httpOnly: true,
-      secure: isProduction, // Required when sameSite is 'None'
-      sameSite: isProduction ? 'None' : 'Strict', // 'None' for cross-origin in prod
+      secure: isProduction,
+      sameSite: 'Strict',
       maxAge: 60 * 60 * 24, // 24 hours
       path: '/',
     })
@@ -366,7 +371,7 @@ router.post('/admin/logout', verifyAdminToken, async (c) => {
   deleteCookie(c, 'adminToken', {
     path: '/',
     secure: isProduction,
-    sameSite: isProduction ? 'None' : 'Strict',
+    sameSite: 'Strict',
   })
   authLogger.info('Admin logout successful')
   return c.json({ ok: true })

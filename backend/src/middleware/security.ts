@@ -148,3 +148,81 @@ export function rateLimitMiddleware(options: {
       return next()
    })
 }
+
+const ADMIN_MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * Resolve the configured CORS origin allowlist from environment variables.
+ * Shared between CORS, Hono CSRF, and admin Origin enforcement middleware.
+ */
+export function getCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+   const configured = env.CORS_ORIGIN
+      ?.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+
+   const origins = configured && configured.length > 0
+      ? [...configured]
+      : ['https://whyknot.live', 'https://www.whyknot.live']
+
+   // Add localhost only in development environment
+   if (env.NODE_ENV === 'development') {
+      origins.push(
+         'http://localhost:4321',
+         'http://127.0.0.1:4321',
+         'http://localhost:4322',
+         'http://127.0.0.1:4322'
+      )
+   }
+
+   return origins
+}
+
+/**
+ * Enforce an allowlisted Origin header on all state-changing admin routes.
+ * Complements Hono's csrf() middleware (which only inspects simple form/text content types)
+ * so untrusted or missing Origin headers are always rejected with 403 regardless of Content-Type.
+ */
+export const requireAdminOrigin = createMiddleware(async (c, next) => {
+   if (!ADMIN_MUTATING_METHODS.has(c.req.method.toUpperCase())) {
+      return next()
+   }
+
+   const origin = c.req.header('origin')
+   const allowedOrigins = getCorsOrigins()
+
+   if (!origin || !allowedOrigins.includes(origin)) {
+      securityLogger.warn('Rejected admin request with untrusted or missing Origin', {
+         method: c.req.method,
+         path: c.req.path,
+         origin: origin ?? null
+      })
+      return c.json({ error: 'forbidden_origin' }, 403)
+   }
+
+   return next()
+})
+
+/**
+ * Require Content-Type: application/json on all state-changing admin routes.
+ * Blocks cross-site simple POST requests using text/plain, form-urlencoded, or multipart bodies.
+ */
+export const requireAdminJsonContentType = createMiddleware(async (c, next) => {
+   if (!ADMIN_MUTATING_METHODS.has(c.req.method.toUpperCase())) {
+      return next()
+   }
+
+   const contentType = c.req.header('content-type')
+   const mediaType = contentType?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+
+   if (mediaType !== 'application/json') {
+      securityLogger.warn('Rejected admin request with non-JSON Content-Type', {
+         method: c.req.method,
+         path: c.req.path,
+         contentType: contentType ?? null
+      })
+      return c.json({ error: 'unsupported_media_type' }, 415)
+   }
+
+   return next()
+})
