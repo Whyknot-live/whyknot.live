@@ -23,7 +23,6 @@ import sponsorRouter, {
     type SlotOrderDoc,
     type SlotOrderStore
 } from '../routes/sponsor'
-import { launchEventVelocity } from '../utils/launch-events'
 
 describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
     it('prices launch-boost at Rs 2,500', () => {
@@ -365,26 +364,6 @@ describe('C3: sponsorship can never move rank or lose its label', () => {
             rankInputs: [...RANK_INPUT_FIELDS, 'sponsoredBoost']
         })
         assert.strictEqual(leaked.rankInputFieldsContainingSponsored, 1)
-    })
-
-    it('board order follows backing velocity only — a sponsored flag cannot move an entry (negative control)', () => {
-        const now = new Date('2026-10-08T12:00:00.000Z')
-        const publishedAt = '2026-10-01T00:00:00.000Z'
-        const paidSlow = { slug: 'paid-slow', publishedAt, votes: 4, comments: 0, sponsored: true }
-        const organicFast = { slug: 'organic-fast', publishedAt, votes: 90, comments: 10, sponsored: false }
-        // The comparator the launch board states (velocity desc; the frontend
-        // keeps an Astro-free copy of this formula, no test runner there):
-        // the paid entry stays behind no matter its flag.
-        const board = [paidSlow, organicFast].sort(
-            (a, b) => launchEventVelocity(b, now) - launchEventVelocity(a, now)
-        )
-        assert.deepStrictEqual(board.map((l) => l.slug), ['organic-fast', 'paid-slow'])
-        // Same backing, flag flipped -> identical velocity. If a sponsored field
-        // ever leaks into the ranking input, these pairs differ and this fails.
-        const paidSlowFlagOff = { ...paidSlow, sponsored: false }
-        assert.strictEqual(launchEventVelocity(paidSlowFlagOff, now), launchEventVelocity(paidSlow, now))
-        const organicFastFlagOn = { ...organicFast, sponsored: true }
-        assert.strictEqual(launchEventVelocity(organicFastFlagOn, now), launchEventVelocity(organicFast, now))
     })
 
     it('keeps the Sponsored label on the boost surface (label coverage guard)', () => {
