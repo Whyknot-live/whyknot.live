@@ -623,7 +623,7 @@ cd backend
 npm test
 
 # Debug specific test
-node --import tsx --test src/tests/schema.test.ts
+bun test src/tests/schema.test.ts
 ```
 
 ### Cache Issues

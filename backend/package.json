@@ -23,24 +23,19 @@
     "dotenv": "^18.0.10",
     "hono": "^4.13.18",
     "mongodb": "^7.8.0",
-    "nodemailer": "^10.5.0",
     "razorpay": "^2.9.8",
     "redis": "^6.3.1",
     "resend": "^6.38.0",
-    "socks": "^2.8.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^26.6.6",
-    "@types/nodemailer": "^8.0.2",
     "oxlint": "^1.93.0",
     "oxlint-tsgolint": "^7.0.2006",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "follow-redirects": "^1.16.3",
-    "ip-address": "^10.7.6"
+    "follow-redirects": "^1.16.3"
   }
 }
