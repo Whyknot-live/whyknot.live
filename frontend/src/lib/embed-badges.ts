@@ -142,3 +142,145 @@ export function buildRankBadgeHtml(input: EmbedLaunchInput, opts: EmbedOptions =
     const inner = `<span class="wk-embed-accent">#${input.rank}</span><span class="wk-embed-muted">on WhyKnot</span>`
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'launches', input.slug)}${inner}</a>`
 }
+
+export const BADGE_THEMES: readonly EmbedTheme[] = ['light', 'dark', 'auto'] as const
+export const BADGE_SIZES: readonly EmbedSize[] = ['sm', 'md', 'lg'] as const
+
+export interface BadgeCatalogSite {
+    slug: string
+    name: string
+    score: number
+    verified: boolean
+}
+
+export interface BadgeCatalogLaunch {
+    slug: string
+    name: string
+    rank: number
+    badge?: string
+}
+
+export interface BadgeCatalog {
+    sites: BadgeCatalogSite[]
+    launches: BadgeCatalogLaunch[]
+}
+
+export interface BadgeCard {
+    id: 'score' | 'verified' | 'editors-pick' | 'rank'
+    title: string
+    blurb: string
+    snippets: Record<string, string>
+}
+
+export interface ResolvedBadgesState {
+    site?: BadgeCatalogSite
+    launch?: BadgeCatalogLaunch
+    missingSiteSlug?: string
+    missingLaunchSlug?: string
+    usingExample: boolean
+    contextName: string
+    cards: BadgeCard[]
+}
+
+function buildCardSnippets(build: (opts: EmbedOptions) => string): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const theme of BADGE_THEMES) {
+        for (const size of BADGE_SIZES) {
+            out[`${theme}-${size}`] = build({ theme, size })
+        }
+    }
+    return out
+}
+
+function appendSiteCards(cards: BadgeCard[], site: BadgeCatalogSite): void {
+    cards.push({
+        id: 'score',
+        title: 'Score badge',
+        blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
+        snippets: buildCardSnippets((opts) =>
+            buildScoreBadgeHtml({ slug: site.slug, name: site.name, score: site.score }, opts),
+        ),
+    })
+    if (site.verified) {
+        cards.push({
+            id: 'verified',
+            title: 'Verified badge',
+            blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
+            snippets: buildCardSnippets((opts) =>
+                buildVerifiedBadgeHtml({ slug: site.slug, name: site.name }, opts),
+            ),
+        })
+    }
+}
+
+function appendLaunchCards(cards: BadgeCard[], launch: BadgeCatalogLaunch): void {
+    if (launch.badge === "Editor's Pick") {
+        cards.push({
+            id: 'editors-pick',
+            title: "Editor's Pick badge",
+            blurb: 'The editorial pick, linked back to your launch page.',
+            snippets: buildCardSnippets((opts) =>
+                buildEditorsPickBadgeHtml(
+                    { slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge },
+                    opts,
+                ),
+            ),
+        })
+    }
+    cards.push({
+        id: 'rank',
+        title: 'Rank badge',
+        blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
+        snippets: buildCardSnippets((opts) =>
+            buildRankBadgeHtml(
+                { slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge },
+                opts,
+            ),
+        ),
+    })
+}
+
+/**
+ * Resolves `?slug=` and `?launch=` query parameters against the serialized
+ * catalog, falling back to example site/launch records when neither matches.
+ */
+export function resolveBadgeSelection(catalog: BadgeCatalog, search: string): ResolvedBadgesState {
+    const params = new URLSearchParams(search)
+    const siteSlug = params.get('slug')?.trim() ?? ''
+    const launchSlug = params.get('launch')?.trim() ?? ''
+
+    const site = siteSlug ? catalog.sites.find((s) => s.slug === siteSlug) : undefined
+    const launch = launchSlug ? catalog.launches.find((l) => l.slug === launchSlug) : undefined
+
+    const missingSiteSlug = siteSlug && !site ? siteSlug : undefined
+    const missingLaunchSlug = launchSlug && !launch ? launchSlug : undefined
+
+    const cards: BadgeCard[] = []
+    if (site) appendSiteCards(cards, site)
+    if (launch) appendLaunchCards(cards, launch)
+
+    const usingExample = cards.length === 0
+    if (usingExample) {
+        const exampleSite = catalog.sites[0]
+        const exampleLaunch =
+            catalog.launches.find((l) => l.badge === "Editor's Pick") ?? catalog.launches[0]
+        if (exampleSite) appendSiteCards(cards, exampleSite)
+        if (exampleLaunch) appendLaunchCards(cards, exampleLaunch)
+    }
+
+    const contextName =
+        site && launch && site.name !== launch.name
+            ? `${site.name} & ${launch.name}`
+            : (site?.name ?? launch?.name ?? '')
+
+    return {
+        site,
+        launch,
+        missingSiteSlug,
+        missingLaunchSlug,
+        usingExample,
+        contextName,
+        cards,
+    }
+}
+

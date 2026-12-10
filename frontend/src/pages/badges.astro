@@ -8,121 +8,40 @@ import Breadcrumbs from '../components/Breadcrumbs.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import { getFlatSites, getFlatLaunches } from '../lib/content';
 import {
-    buildEditorsPickBadgeHtml,
-    buildRankBadgeHtml,
-    buildScoreBadgeHtml,
-    buildVerifiedBadgeHtml,
-    type EmbedOptions,
+    BADGE_SIZES,
+    BADGE_THEMES,
+    resolveBadgeSelection,
+    type BadgeCatalog,
 } from '../lib/embed-badges';
 
 const title = 'Embed badges — put WhyKnot on your site';
 const description =
     'Copy-paste badges that link back to your WhyKnot profile. Zero JavaScript, light and dark, three sizes. Score and rank only — never for sale.';
 
-const siteSlug = Astro.url.searchParams.get('slug') ?? '';
-const launchSlug = Astro.url.searchParams.get('launch') ?? '';
-
 const sites = await getFlatSites();
 const launches = await getFlatLaunches();
-const site = siteSlug ? sites.find((s) => s.id === siteSlug) : undefined;
-const launch = launchSlug ? launches.find((l) => l.id === launchSlug) : undefined;
 
-const exampleSite = sites[0];
-const exampleLaunch = launches.find((l) => l.badge === "Editor's Pick") ?? launches[0];
+const catalog: BadgeCatalog = {
+    sites: sites.map((s) => ({
+        slug: s.slug,
+        name: s.name,
+        score: s.score,
+        verified: Boolean(s.verified),
+    })),
+    launches: launches.map((l) => ({
+        slug: l.slug,
+        name: l.name,
+        rank: l.rank,
+        badge: l.badge,
+    })),
+};
 
-const THEMES = ['light', 'dark', 'auto'] as const;
-const SIZES = ['sm', 'md', 'lg'] as const;
-
-interface BadgeCard {
-    id: string
-    title: string
-    blurb: string
-    snippets: Record<string, string> // key: `${theme}-${size}`
-}
-
-function cardSnippets(build: (opts: EmbedOptions) => string): Record<string, string> {
-    const out: Record<string, string> = {}
-    for (const theme of THEMES) {
-        for (const size of SIZES) {
-            out[`${theme}-${size}`] = build({ theme, size })
-        }
-    }
-    return out
-}
-
-const cards: BadgeCard[] = []
-if (site) {
-    cards.push({
-        id: 'score',
-        title: 'Score badge',
-        blurb: `Your live WhyKnot score, linked back to your profile. Updates when the audit does.`,
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.id, name: site.name, score: site.score }, opts)),
-    })
-    if (site.verified) {
-        cards.push({
-            id: 'verified',
-            title: 'Verified badge',
-            blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.id, name: site.name }, opts)),
-        })
-    }
-}
-if (launch) {
-    if (launch.badge === "Editor's Pick") {
-        cards.push({
-            id: 'editors-pick',
-            title: "Editor's Pick badge",
-            blurb: 'The editorial pick, linked back to your launch page.',
-            snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-        })
-    }
-    cards.push({
-        id: 'rank',
-        title: 'Rank badge',
-        blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
-        snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-    })
-}
-
-const usingExample = cards.length === 0
-if (usingExample) {
-    cards.push({
-        id: 'score',
-        title: 'Score badge',
-        blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: exampleSite.id, name: exampleSite.name, score: exampleSite.score }, opts)),
-    })
-    if (exampleSite.verified) {
-        cards.push({
-            id: 'verified',
-            title: 'Verified badge',
-            blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: exampleSite.id, name: exampleSite.name }, opts)),
-        })
-    }
-    if (exampleLaunch) {
-        if (exampleLaunch.badge === "Editor's Pick") {
-            cards.push({
-                id: 'editors-pick',
-                title: "Editor's Pick badge",
-                blurb: 'The editorial pick, linked back to your launch page.',
-                snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
-            })
-        }
-        cards.push({
-            id: 'rank',
-            title: 'Rank badge',
-            blurb: `Your board rank (#${exampleLaunch.rank}), linked back to your launch page.`,
-            snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
-        })
-    }
-}
-
-const contextName = site?.name ?? launch?.name ?? ''
+const initial = resolveBadgeSelection(catalog, '');
+const serializedCatalog = JSON.stringify(catalog).replace(/</g, '\\u003c');
 ---
 
 <Layout title={title} description={description} constrainContent>
-    <div class="container section">
+    <div class="container section" data-badges-root>
         <Breadcrumbs trail={[{ label: 'Badges' }]} />
         <SectionHeader
             eyebrow="Badges that travel"
@@ -130,67 +49,56 @@ const contextName = site?.name ?? launch?.name ?? ''
             aside="Zero JavaScript. Light and dark. Three sizes. Score and rank only — never for sale."
         />
 
-        {siteSlug && !site && (
-            <div class="empty-state" role="alert">
-                <h3>No site with that slug</h3>
-                <p>Check the link from your profile and try again.</p>
-            </div>
-        )}
-        {launchSlug && !launch && (
-            <div class="empty-state" role="alert">
-                <h3>No launch with that slug</h3>
-                <p>Check the link from your launch page and try again.</p>
-            </div>
-        )}
+        <div data-badge-alerts></div>
 
-        {usingExample && (
-            <p class="badge-example-note">
-                Showing an <strong>example</strong> so you can see every variant. Add
-                <code>?slug=your-site-slug</code> (from your site profile) or
-                <code>?launch=your-launch-slug</code> (from your launch page) to see your own badges.
-            </p>
-        )}
-        {!usingExample && contextName && (
-            <p class="badge-example-note">Badges for <strong>{contextName}</strong> — each links back to your profile with embed tracking.</p>
-        )}
+        <p class="badge-example-note" data-badge-note>
+            Showing an <strong>example</strong> so you can see every variant. Add
+            <code>?slug=your-site-slug</code> (from your site profile) or
+            <code>?launch=your-launch-slug</code> (from your launch page) to see your own badges.
+        </p>
 
-        {cards.map((card) => (
-            <section class="badge-card" aria-labelledby={`badge-${card.id}-title`} data-badge-card data-card-id={card.id}>
-                <h2 id={`badge-${card.id}-title`}>{card.title}</h2>
-                <p>{card.blurb}</p>
+        <div data-badge-cards>
+            {initial.cards.map((card) => {
+                const defaultSnippet = card.snippets['auto-md'] ?? '';
+                return (
+                    <section class="badge-card" aria-labelledby={`badge-${card.id}-title`} data-badge-card data-card-id={card.id}>
+                        <h2 id={`badge-${card.id}-title`}>{card.title}</h2>
+                        <p>{card.blurb}</p>
 
-                <div class="badge-config" role="group" aria-label={`Variants for ${card.title}`}>
-                    <span class="badge-config-label">Theme</span>
-                    {THEMES.map((theme) => (
-                        <button
-                            type="button"
-                            class="badge-variant-btn"
-                            data-variant-theme={theme}
-                            aria-pressed={theme === 'auto'}
-                        >
-                            {theme === 'auto' ? 'Auto' : theme === 'light' ? 'Light' : 'Dark'}
-                        </button>
-                    ))}
-                    <span class="badge-config-label">Size</span>
-                    {SIZES.map((size) => (
-                        <button
-                            type="button"
-                            class="badge-variant-btn"
-                            data-variant-size={size}
-                            aria-pressed={size === 'md'}
-                        >
-                            {size === 'sm' ? 'Small' : size === 'md' ? 'Medium' : 'Large'}
-                        </button>
-                    ))}
-                </div>
+                        <div class="badge-config" role="group" aria-label={`Variants for ${card.title}`}>
+                            <span class="badge-config-label">Theme</span>
+                            {BADGE_THEMES.map((theme) => (
+                                <button
+                                    type="button"
+                                    class="badge-variant-btn"
+                                    data-variant-theme={theme}
+                                    aria-pressed={theme === 'auto'}
+                                >
+                                    {theme === 'auto' ? 'Auto' : theme === 'light' ? 'Light' : 'Dark'}
+                                </button>
+                            ))}
+                            <span class="badge-config-label">Size</span>
+                            {BADGE_SIZES.map((size) => (
+                                <button
+                                    type="button"
+                                    class="badge-variant-btn"
+                                    data-variant-size={size}
+                                    aria-pressed={size === 'md'}
+                                >
+                                    {size === 'sm' ? 'Small' : size === 'md' ? 'Medium' : 'Large'}
+                                </button>
+                            ))}
+                        </div>
 
-                <div class="badge-preview" data-preview></div>
+                        <div class="badge-preview" data-preview set:html={defaultSnippet} />
 
-                <pre class="badge-code"><code data-code></code></pre>
+                        <pre class="badge-code"><code data-code>{defaultSnippet}</code></pre>
 
-                <button type="button" class="btn badge-copy" data-copy>Copy snippet</button>
-            </section>
-        ))}
+                        <button type="button" class="btn badge-copy" data-copy>Copy snippet</button>
+                    </section>
+                );
+            })}
+        </div>
 
         <section aria-labelledby="badge-how">
             <h2 id="badge-how">How embedding works</h2>
@@ -203,18 +111,121 @@ const contextName = site?.name ?? launch?.name ?? ''
         </section>
     </div>
 
-    <script is:inline define:vars={{ cards }}>
-        // Variant picker: show/hide pre-rendered snippets, copy to clipboard.
-        // Snippets are pre-rendered server-side; this only toggles and copies.
-        document.querySelectorAll('[data-badge-card]').forEach((cardEl) => {
-            const card = cards.find((c) => c.id === cardEl.getAttribute('data-card-id'));
-            if (!card) return;
+    <script type="application/json" id="badge-catalog-data" set:html={serializedCatalog}></script>
 
+    <script>
+        import {
+            BADGE_SIZES,
+            BADGE_THEMES,
+            resolveBadgeSelection,
+            type BadgeCard,
+            type BadgeCatalog,
+            type EmbedSize,
+            type EmbedTheme,
+        } from '../lib/embed-badges';
+
+        const THEME_LABELS: Record<EmbedTheme, string> = {
+            light: 'Light',
+            dark: 'Dark',
+            auto: 'Auto',
+        };
+
+        const SIZE_LABELS: Record<EmbedSize, string> = {
+            sm: 'Small',
+            md: 'Medium',
+            lg: 'Large',
+        };
+
+        function createAlert(headingText: string, bodyText: string): HTMLDivElement {
+            const alert = document.createElement('div');
+            alert.className = 'empty-state';
+            alert.setAttribute('role', 'alert');
+
+            const heading = document.createElement('h3');
+            heading.textContent = headingText;
+
+            const body = document.createElement('p');
+            body.textContent = bodyText;
+
+            alert.append(heading, body);
+            return alert;
+        }
+
+        function createCardElement(card: BadgeCard): HTMLElement {
+            const section = document.createElement('section');
+            section.className = 'badge-card';
+            section.setAttribute('aria-labelledby', `badge-${card.id}-title`);
+            section.setAttribute('data-badge-card', '');
+            section.setAttribute('data-card-id', card.id);
+
+            const heading = document.createElement('h2');
+            heading.id = `badge-${card.id}-title`;
+            heading.textContent = card.title;
+
+            const blurb = document.createElement('p');
+            blurb.textContent = card.blurb;
+
+            const config = document.createElement('div');
+            config.className = 'badge-config';
+            config.setAttribute('role', 'group');
+            config.setAttribute('aria-label', `Variants for ${card.title}`);
+
+            const themeLabel = document.createElement('span');
+            themeLabel.className = 'badge-config-label';
+            themeLabel.textContent = 'Theme';
+            config.append(themeLabel);
+
+            for (const theme of BADGE_THEMES) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'badge-variant-btn';
+                btn.setAttribute('data-variant-theme', theme);
+                btn.setAttribute('aria-pressed', String(theme === 'auto'));
+                btn.textContent = THEME_LABELS[theme];
+                config.append(btn);
+            }
+
+            const sizeLabel = document.createElement('span');
+            sizeLabel.className = 'badge-config-label';
+            sizeLabel.textContent = 'Size';
+            config.append(sizeLabel);
+
+            for (const size of BADGE_SIZES) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'badge-variant-btn';
+                btn.setAttribute('data-variant-size', size);
+                btn.setAttribute('aria-pressed', String(size === 'md'));
+                btn.textContent = SIZE_LABELS[size];
+                config.append(btn);
+            }
+
+            const preview = document.createElement('div');
+            preview.className = 'badge-preview';
+            preview.setAttribute('data-preview', '');
+
+            const pre = document.createElement('pre');
+            pre.className = 'badge-code';
+            const code = document.createElement('code');
+            code.setAttribute('data-code', '');
+            pre.append(code);
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn badge-copy';
+            copyBtn.setAttribute('data-copy', '');
+            copyBtn.textContent = 'Copy snippet';
+
+            section.append(heading, blurb, config, preview, pre, copyBtn);
+            return section;
+        }
+
+        function wireCard(cardEl: Element, card: BadgeCard): void {
             const preview = cardEl.querySelector('[data-preview]');
             const code = cardEl.querySelector('[data-code]');
             const copyBtn = cardEl.querySelector('[data-copy]');
-            let theme = 'auto';
-            let size = 'md';
+            let theme: EmbedTheme = 'auto';
+            let size: EmbedSize = 'md';
 
             const render = () => {
                 const snippet = card.snippets[`${theme}-${size}`] ?? '';
@@ -224,39 +235,109 @@ const contextName = site?.name ?? launch?.name ?? ''
 
             cardEl.querySelectorAll('[data-variant-theme]').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    theme = btn.getAttribute('data-variant-theme') ?? 'auto';
-                    cardEl.querySelectorAll('[data-variant-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+                    theme = (btn.getAttribute('data-variant-theme') as EmbedTheme | null) ?? 'auto';
+                    cardEl
+                        .querySelectorAll('[data-variant-theme]')
+                        .forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
                     render();
                 });
             });
+
             cardEl.querySelectorAll('[data-variant-size]').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    size = btn.getAttribute('data-variant-size') ?? 'md';
-                    cardEl.querySelectorAll('[data-variant-size]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+                    size = (btn.getAttribute('data-variant-size') as EmbedSize | null) ?? 'md';
+                    cardEl
+                        .querySelectorAll('[data-variant-size]')
+                        .forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
                     render();
                 });
             });
 
             if (copyBtn) {
-                copyBtn.addEventListener('click', async () => {
+                copyBtn.addEventListener('click', () => {
                     const snippet = card.snippets[`${theme}-${size}`] ?? '';
-                    try {
-                        await navigator.clipboard.writeText(snippet);
+                    const markCopied = () => {
                         copyBtn.textContent = 'Copied';
-                    } catch {
+                        window.setTimeout(() => {
+                            copyBtn.textContent = 'Copy snippet';
+                        }, 2000);
+                    };
+
+                    if (navigator.clipboard?.writeText) {
+                        navigator.clipboard
+                            .writeText(snippet)
+                            .then(markCopied)
+                            .catch(() => {
+                                const ta = document.createElement('textarea');
+                                ta.value = snippet;
+                                document.body.appendChild(ta);
+                                ta.select();
+                                document.execCommand('copy');
+                                ta.remove();
+                                markCopied();
+                            });
+                    } else {
                         const ta = document.createElement('textarea');
                         ta.value = snippet;
                         document.body.appendChild(ta);
                         ta.select();
                         document.execCommand('copy');
                         ta.remove();
-                        copyBtn.textContent = 'Copied';
+                        markCopied();
                     }
-                    setTimeout(() => { copyBtn.textContent = 'Copy snippet'; }, 2000);
                 });
             }
 
             render();
-        });
+        }
+
+        const catalogEl = document.getElementById('badge-catalog-data');
+        const root = document.querySelector('[data-badges-root]');
+
+        if (catalogEl?.textContent && root) {
+            const catalog = JSON.parse(catalogEl.textContent) as BadgeCatalog;
+            const state = resolveBadgeSelection(catalog, window.location.search);
+
+            const alertsEl = root.querySelector('[data-badge-alerts]');
+            if (alertsEl) {
+                alertsEl.replaceChildren();
+                if (state.missingSiteSlug) {
+                    alertsEl.append(
+                        createAlert('No site with that slug', 'Check the link from your profile and try again.'),
+                    );
+                }
+                if (state.missingLaunchSlug) {
+                    alertsEl.append(
+                        createAlert('No launch with that slug', 'Check the link from your launch page and try again.'),
+                    );
+                }
+            }
+
+            const noteEl = root.querySelector('[data-badge-note]');
+            if (noteEl && !state.usingExample && state.contextName) {
+                noteEl.replaceChildren();
+                noteEl.append('Badges for ');
+                const strong = document.createElement('strong');
+                strong.textContent = state.contextName;
+                noteEl.append(strong, '. Each links back to your profile with embed tracking.');
+            }
+
+            const cardsContainer = root.querySelector('[data-badge-cards]');
+            if (cardsContainer) {
+                if (!state.usingExample) {
+                    cardsContainer.replaceChildren();
+                    for (const card of state.cards) {
+                        const cardEl = createCardElement(card);
+                        cardsContainer.append(cardEl);
+                        wireCard(cardEl, card);
+                    }
+                } else {
+                    cardsContainer.querySelectorAll('[data-badge-card]').forEach((cardEl) => {
+                        const card = state.cards.find((c) => c.id === cardEl.getAttribute('data-card-id'));
+                        if (card) wireCard(cardEl, card);
+                    });
+                }
+            }
+        }
     </script>
 </Layout>

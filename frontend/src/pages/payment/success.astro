@@ -3,15 +3,16 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 
-const plan = Astro.url.searchParams.get('plan') ?? 'Verified';
+const staticDescription =
+    'Receipt sent by email with GST invoice. Entitlement is active. Claim your profile or submit your launch.';
 ---
 <Layout title="Payment successful | WhyKnot" description="Your WhyKnot payment succeeded. Receipt sent by email.">
-    <div class="container section">
+    <div class="container section" data-payment-success>
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Success' }]} />
         <SectionHeader
             eyebrow="Payment successful"
             title="You're in."
-            description={`Plan: ${plan}. Receipt sent by email with GST invoice. Entitlement is active. Claim your profile or submit your launch.`}
+            description={staticDescription}
         />
         <div class="card-grid" data-cols="2">
             <a class="card spot-card" href="/submit">
@@ -24,4 +25,15 @@ const plan = Astro.url.searchParams.get('plan') ?? 'Verified';
             </a>
         </div>
     </div>
+
+    <script>
+        import { resolvePaymentSuccess } from '../../lib/payment-result';
+
+        const root = document.querySelector('[data-payment-success]');
+        if (root) {
+            const { description } = resolvePaymentSuccess(window.location.search);
+            const copy = root.querySelector('.section-description');
+            if (copy) copy.textContent = description;
+        }
+    </script>
 </Layout>
