@@ -20,7 +20,7 @@ export const VERIFY_TOKEN_RE = /^[0-9a-f]{32}$/
 export const DOMAIN_RE = /^(?=.{1,253}\.?$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\.?$/i
 
 const FETCH_TIMEOUT_MS = 5000
-const MAX_BODY_BYTES = 1024 * 1024 // 1MB cap for homepage fetches
+export const MAX_BODY_BYTES = 1024 * 1024 // 1MB cap for verification fetches
 const VERIFY_USER_AGENT = 'whyknot-verify/1.0'
 
 export type CheckResult = { ok: boolean; detail: string }
@@ -178,6 +178,54 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   })
 }
 
+/**
+ * Read a Response body as UTF-8 text up to a hard byte cap, cancelling the
+ * underlying stream as soon as `maxBytes` is reached.
+ */
+export async function readCappedText(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    return ''
+  }
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    if (maxBytes <= 0) {
+      return ''
+    }
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) {
+        break
+      }
+      if (!value || value.byteLength === 0) {
+        continue
+      }
+      const remaining = maxBytes - total
+      if (value.byteLength >= remaining) {
+        chunks.push(value.byteLength === remaining ? value : value.subarray(0, remaining))
+        total += remaining
+        break
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } finally {
+    try {
+      await reader.cancel()
+    } catch {
+      // Reader already closed — nothing to do.
+    }
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(merged)
+}
+
 /** DNS TXT method: look for an exact `whyknot-verify=TOKEN` TXT record. */
 export async function checkDnsTxt(domain: string, token: string): Promise<CheckResult> {
   const host = normalizeDomain(domain)
@@ -222,12 +270,14 @@ export async function checkFile(domainOrUrl: string, token: string): Promise<Che
       headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,text/plain,*/*' },
     })
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {})
       return { ok: false, detail: 'redirect_not_followed' }
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       return { ok: false, detail: `file_http_${response.status}` }
     }
-    const body = await response.text()
+    const body = await readCappedText(response, MAX_BODY_BYTES)
     return matchFileBody(body, token)
       ? { ok: true, detail: 'file_match' }
       : { ok: false, detail: 'file_token_not_found' }
@@ -260,13 +310,14 @@ export async function checkMeta(domainOrUrl: string, token: string): Promise<Che
       headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
     })
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {})
       return { ok: false, detail: 'redirect_not_followed' }
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       return { ok: false, detail: `meta_http_${response.status}` }
     }
-    const raw = await response.text()
-    const html = raw.length > MAX_BODY_BYTES ? raw.slice(0, MAX_BODY_BYTES) : raw
+    const html = await readCappedText(response, MAX_BODY_BYTES)
     return matchMetaHtml(html, token)
       ? { ok: true, detail: 'meta_match' }
       : { ok: false, detail: 'meta_token_not_found' }
