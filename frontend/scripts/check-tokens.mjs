@@ -148,3 +148,133 @@ if (failures > 0) {
     process.exit(1);
 }
 console.info('token-guard: OK — brand tokens owned solely by tokens.css');
+
+// ---------------------------------------------------------------------------
+// Primitive selector collision guard
+// ---------------------------------------------------------------------------
+// Extracts bare top-level class selectors owned by primitives.css and fails
+// when any stylesheet imported after primitives.css redefines them without a
+// scoped parent selector (which silently overrides shared primitives).
+const COMPONENTS_DIR = fileURLToPath(new URL('../src/styles/components/', import.meta.url));
+const PRIMITIVES_OWNER = 'primitives.css';
+const COMPONENTS_INDEX = 'index.css';
+// Pre-existing showcase overrides in design-system.css reported as warnings
+// until refactored; all other stylesheets (including screener.css) must stay clean.
+const LEGACY_PRIMITIVE_COLLISIONS = new Map([
+    ['design-system.css', new Set(['.tabs', '.tab'])],
+]);
+
+function extractRuleSelectors(css) {
+    const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [];
+    let buf = '';
+    let depth = 0;
+    const atStack = [];
+    let quote = null;
+
+    for (let i = 0; i < cleaned.length; i += 1) {
+        const ch = cleaned[i];
+        if (quote) {
+            if (ch === '\\') {
+                buf += ch + (cleaned[i + 1] ?? '');
+                i += 1;
+            } else {
+                if (ch === quote) quote = null;
+                buf += ch;
+            }
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            buf += ch;
+            continue;
+        }
+        if (ch === '{') {
+            const sel = buf.trim();
+            buf = '';
+            if (sel.startsWith('@')) {
+                atStack.push(sel);
+            } else if (
+                atStack.length === depth &&
+                !atStack.some((r) => /^@(?:-webkit-)?keyframes\b/i.test(r))
+            ) {
+                for (const part of sel.split(',')) {
+                    const trimmed = part.trim();
+                    if (trimmed) selectors.push(trimmed);
+                }
+            }
+            depth += 1;
+        } else if (ch === '}') {
+            buf = '';
+            depth = Math.max(0, depth - 1);
+            if (atStack.length > depth) atStack.pop();
+        } else if (ch === ';' && atStack.length === depth) {
+            buf = '';
+        } else {
+            buf += ch;
+        }
+    }
+    return selectors;
+}
+
+function getLaterComponentStylesheets() {
+    const indexPath = join(COMPONENTS_DIR, COMPONENTS_INDEX);
+    const indexRaw = readFileSync(indexPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const imported = [...indexRaw.matchAll(/@import\s+['"]\.\/([^'"]+)['"]\s*;/g)].map((m) => m[1]);
+    const primIndex = imported.indexOf(PRIMITIVES_OWNER);
+    const beforePrimitives = new Set(primIndex >= 0 ? imported.slice(0, primIndex + 1) : [PRIMITIVES_OWNER]);
+    beforePrimitives.add(COMPONENTS_INDEX);
+
+    const later = primIndex >= 0 ? imported.slice(primIndex + 1) : [];
+    const seen = new Set(later);
+    for (const name of readdirSync(COMPONENTS_DIR).sort()) {
+        if (!name.endsWith('.css') || beforePrimitives.has(name) || seen.has(name)) continue;
+        later.push(name);
+    }
+    return later;
+}
+
+const primitivesCss = readFileSync(join(COMPONENTS_DIR, PRIMITIVES_OWNER), 'utf8');
+const primitiveClasses = new Set();
+for (const sel of extractRuleSelectors(primitivesCss)) {
+    const match = sel.match(/^\.([a-zA-Z_-][a-zA-Z0-9_-]*)$/);
+    if (match) primitiveClasses.add(`.${match[1]}`);
+}
+
+let collisionFailures = 0;
+const legacyCollisionHits = [];
+for (const filename of getLaterComponentStylesheets()) {
+    const filePath = join(COMPONENTS_DIR, filename);
+    const css = readFileSync(filePath, 'utf8');
+    const legacyAllowed = LEGACY_PRIMITIVE_COLLISIONS.get(filename) ?? new Set();
+    const reported = new Set();
+
+    for (const sel of extractRuleSelectors(css)) {
+        const match = sel.match(/^\.([a-zA-Z_-][a-zA-Z0-9_-]*)(?=$|[:.[\s>+~])/);
+        if (!match) continue;
+        const cls = `.${match[1]}`;
+        if (!primitiveClasses.has(cls)) continue;
+
+        if (legacyAllowed.has(cls)) {
+            legacyCollisionHits.push({ file: filePath, value: cls });
+            continue;
+        }
+        const key = `${filename}:${cls}`;
+        if (reported.has(key)) continue;
+        reported.add(key);
+        console.error(
+            `primitive-guard: ${relative(process.cwd(), filePath)} redefines ${cls} (owned by ${PRIMITIVES_OWNER}) without a scoped parent`
+        );
+        collisionFailures += 1;
+    }
+}
+
+warnSummary(`legacy ${PRIMITIVES_OWNER} selector collisions`, legacyCollisionHits);
+
+if (collisionFailures > 0) {
+    console.error(
+        `\nprimitive-guard: ${collisionFailures} unscoped selector collision(s) with ${PRIMITIVES_OWNER}. Scope feature selectors with a feature prefix or parent class.`
+    );
+    process.exit(1);
+}
+console.info(`primitive-guard: OK — no unscoped collisions with ${PRIMITIVES_OWNER}`);

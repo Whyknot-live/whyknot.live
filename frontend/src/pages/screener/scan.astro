@@ -21,15 +21,15 @@ const steps = [
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
-            <ol class="scan-steps" id="scan-steps">
+            <ol class="screener-scan-steps" id="scan-steps">
                 {steps.map((s) => (
-                    <li class="scan-step" data-step={s.id}>
-                        <span class="scan-step-dot" aria-hidden="true"></span>
-                        <div class="scan-step-body">
-                            <span class="scan-step-name">{s.name}</span>
-                            <span class="scan-step-desc">{s.desc}</span>
+                    <li class="screener-scan-step" data-step={s.id}>
+                        <span class="screener-scan-step-dot" aria-hidden="true"></span>
+                        <div class="screener-scan-step-body">
+                            <span class="screener-scan-step-name">{s.name}</span>
+                            <span class="screener-scan-step-desc">{s.desc}</span>
                         </div>
-                        <span class="scan-step-status" data-status>Waiting</span>
+                        <span class="screener-scan-step-status" data-status>Waiting</span>
                     </li>
                 ))}
             </ol>
