@@ -4,14 +4,18 @@ import { z } from 'zod'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
+  MAX_BODY_BYTES,
   VERIFY_TOKEN_RE,
   buildExpectedValue,
+  checkFile,
+  checkMeta,
   isBlockedHostname,
   isPrivateIp,
   isPrivateIpv4,
   matchFileBody,
   matchMetaHtml,
   normalizeDomain,
+  readCappedText,
   verificationFilePath,
 } from '../utils/verify-checks'
 
@@ -134,5 +138,160 @@ describe('Claim meta matcher', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+})
+
+function createTrackedStream(
+  chunks: Uint8Array[],
+  stats: { bytesPulled: number; cancelled: boolean }
+): ReadableStream<Uint8Array> {
+  let index = 0
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (index >= chunks.length) {
+          controller.close()
+          return
+        }
+        const chunk = chunks[index]!
+        index += 1
+        stats.bytesPulled += chunk.byteLength
+        controller.enqueue(chunk)
+      },
+      cancel() {
+        stats.cancelled = true
+      },
+    },
+    { highWaterMark: 0 }
+  )
+}
+
+describe('Claim streaming byte cap', () => {
+  it('returns empty string when response.body is null', async () => {
+    const response = new Response(null, { status: 204 })
+    const text = await readCappedText(response, MAX_BODY_BYTES)
+    assert.strictEqual(text, '')
+  })
+
+  it('truncates the boundary chunk and cancels the stream at maxBytes', async () => {
+    const stats = { bytesPulled: 0, cancelled: false }
+    const encoder = new TextEncoder()
+    const stream = createTrackedStream(
+      [encoder.encode('hello '), encoder.encode('world!'), encoder.encode('extra')],
+      stats
+    )
+    const text = await readCappedText(new Response(stream), 9)
+    assert.strictEqual(text, 'hello wor')
+    assert.strictEqual(stats.cancelled, true)
+    assert.strictEqual(stats.bytesPulled, 12)
+  })
+
+  it('handles multi-byte UTF-8 characters across chunk and cap boundaries without throwing', async () => {
+    const emoji = new TextEncoder().encode('😀') // 4 bytes: F0 9F 98 80
+    // Split across two chunks within the cap
+    const splitStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(emoji.subarray(0, 2))
+        controller.enqueue(emoji.subarray(2))
+        controller.close()
+      },
+    })
+    assert.strictEqual(await readCappedText(new Response(splitStream), 10), '😀')
+
+    // Truncated mid-codepoint at the cap boundary
+    const truncatedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(emoji)
+        controller.close()
+      },
+    })
+    const decoded = await readCappedText(new Response(truncatedStream), 2)
+    assert.strictEqual(decoded, '\uFFFD')
+  })
+
+  it('caps checkFile streaming reads at MAX_BODY_BYTES and ignores tokens past the cap', async () => {
+    const chunkSize = 64 * 1024
+    const totalChunks = 96 // 6 MB of 'A'
+    const filler = new Uint8Array(chunkSize).fill(0x41)
+    const suffix = new TextEncoder().encode(buildExpectedValue(TOKEN))
+    const chunks = [...Array.from({ length: totalChunks }, () => filler), suffix]
+    const stats = { bytesPulled: 0, cancelled: false }
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(createTrackedStream(chunks, stats), { status: 200 })) as typeof fetch
+    try {
+      const result = await checkFile('https://verify-test.invalid', TOKEN)
+      assert.strictEqual(result.ok, false)
+      assert.strictEqual(result.detail, 'file_token_not_found')
+      assert.strictEqual(stats.cancelled, true)
+      assert.ok(
+        stats.bytesPulled <= MAX_BODY_BYTES + chunkSize,
+        `expected bytesPulled (${stats.bytesPulled}) <= ${MAX_BODY_BYTES + chunkSize}`
+      )
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('caps checkMeta streaming reads at MAX_BODY_BYTES and ignores tokens past the cap', async () => {
+    const chunkSize = 64 * 1024
+    const totalChunks = 96 // 6 MB of 'A'
+    const filler = new Uint8Array(chunkSize).fill(0x41)
+    const suffix = new TextEncoder().encode(`<meta name="whyknot-verify" content="${TOKEN}">`)
+    const chunks = [...Array.from({ length: totalChunks }, () => filler), suffix]
+    const stats = { bytesPulled: 0, cancelled: false }
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(createTrackedStream(chunks, stats), { status: 200 })) as typeof fetch
+    try {
+      const result = await checkMeta('https://verify-test.invalid', TOKEN)
+      assert.strictEqual(result.ok, false)
+      assert.strictEqual(result.detail, 'meta_token_not_found')
+      assert.strictEqual(stats.cancelled, true)
+      assert.ok(
+        stats.bytesPulled <= MAX_BODY_BYTES + chunkSize,
+        `expected bytesPulled (${stats.bytesPulled}) <= ${MAX_BODY_BYTES + chunkSize}`
+      )
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('still matches checkFile and checkMeta when the token appears within MAX_BODY_BYTES', async () => {
+    const chunkSize = 64 * 1024
+    const filler = new Uint8Array(chunkSize).fill(0x41)
+    const filePrefix = new TextEncoder().encode(`${buildExpectedValue(TOKEN)}\n`)
+    const metaPrefix = new TextEncoder().encode(
+      `<head><meta name="whyknot-verify" content="${TOKEN}"></head>`
+    )
+
+    const originalFetch = globalThis.fetch
+    try {
+      const fileStats = { bytesPulled: 0, cancelled: false }
+      globalThis.fetch = (async () =>
+        new Response(
+          createTrackedStream([filePrefix, ...Array.from({ length: 32 }, () => filler)], fileStats),
+          { status: 200 }
+        )) as typeof fetch
+      const fileRes = await checkFile('https://verify-test.invalid', TOKEN)
+      assert.deepStrictEqual(fileRes, { ok: true, detail: 'file_match' })
+      assert.strictEqual(fileStats.cancelled, true)
+      assert.ok(fileStats.bytesPulled <= MAX_BODY_BYTES + chunkSize)
+
+      const metaStats = { bytesPulled: 0, cancelled: false }
+      globalThis.fetch = (async () =>
+        new Response(
+          createTrackedStream([metaPrefix, ...Array.from({ length: 32 }, () => filler)], metaStats),
+          { status: 200 }
+        )) as typeof fetch
+      const metaRes = await checkMeta('https://verify-test.invalid', TOKEN)
+      assert.deepStrictEqual(metaRes, { ok: true, detail: 'meta_match' })
+      assert.strictEqual(metaStats.cancelled, true)
+      assert.ok(metaStats.bytesPulled <= MAX_BODY_BYTES + chunkSize)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 })
