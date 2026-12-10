@@ -253,3 +253,50 @@ export function findNextFreeSlot(
     }
     return null
 }
+
+/** True when slotDate is a real YYYY-MM-DD calendar date inside [minDate, minDate + maxDays). */
+export function isValidSlotDate(slotDate: string, minDate: string, maxDays = 90): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
+        return false
+    }
+    const parsed = new Date(`${slotDate}T00:00:00.000Z`)
+    if (Number.isNaN(parsed.getTime()) || toSlotDateString(parsed) !== slotDate) {
+        return false
+    }
+    const min = new Date(`${minDate}T00:00:00.000Z`)
+    const max = new Date(min.getTime() + maxDays * 24 * 60 * 60 * 1000)
+    return parsed.getTime() >= min.getTime() && parsed.getTime() < max.getTime()
+}
+
+export type SlotResolution =
+    | { ok: true; slotDate: string }
+    | { ok: false; status: 400 | 409 | 503; error: 'invalid_slot_date' | 'slot_full' | 'no_slots' }
+
+/**
+ * Resolve the launch slot to reserve.
+ * When a maker selects a specific slotDate, validate it is within the open
+ * window and has remaining capacity (returning 409 slot_full if filled).
+ * When omitted, fall back to the earliest available slot.
+ */
+export function resolveRequestedSlot(
+    requestedDate: string | undefined,
+    counts: Record<string, number>,
+    minDate: string,
+    maxDays = 90
+): SlotResolution {
+    if (requestedDate !== undefined) {
+        if (!isValidSlotDate(requestedDate, minDate, maxDays)) {
+            return { ok: false, status: 400, error: 'invalid_slot_date' }
+        }
+        const taken = counts[requestedDate] ?? 0
+        if (taken >= SLOT_CAPACITY) {
+            return { ok: false, status: 409, error: 'slot_full' }
+        }
+        return { ok: true, slotDate: requestedDate }
+    }
+    const next = findNextFreeSlot(counts, minDate, maxDays)
+    if (!next) {
+        return { ok: false, status: 503, error: 'no_slots' }
+    }
+    return { ok: true, slotDate: next }
+}

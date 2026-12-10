@@ -28,12 +28,14 @@ export function saveMakerSession(
     slug: string,
     token: string,
     storage: SessionStorage | null = browserStorage()
-): void {
-    if (!storage) return;
+): boolean {
+    if (!storage) return false;
     try {
         storage.setItem(makerSessionKey(slug), token);
+        return true;
     } catch {
         // Private mode or a full quota: the listing still works, editing does not.
+        return false;
     }
 }
 

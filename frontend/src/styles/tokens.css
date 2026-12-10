@@ -519,6 +519,11 @@ section p {
     box-shadow: var(--shadow-sm);
 }
 
+/* Ensure the HTML hidden attribute always overrides flex/grid display rules */
+[hidden] {
+    display: none !important;
+}
+
 /* Cards - solid surfaces, hairline border, shadow tokens (no backdrop blur) */
 .card {
     background: var(--color-surface);

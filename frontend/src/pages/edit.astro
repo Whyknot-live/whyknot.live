@@ -9,31 +9,42 @@ const description = 'Correct your listing before it reaches review. Only the bro
 <Layout title={title} description={description} noindex constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Edit listing' }]} />
-        <div class="card">
+        <div class="card submit-success-card">
             <h1>Edit your listing</h1>
             <p class="card-tagline" data-edit-intro>
                 The key to this listing lives in the browser that submitted it.
             </p>
 
-            <p class="form-note" data-edit-status hidden></p>
+            <div class="edit-loading" data-edit-loading hidden>
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>Loading your listing…</span>
+            </div>
+
+            <p class="edit-status-banner" data-edit-status role="status" hidden></p>
 
             <form data-edit-form hidden>
                 <div class="form-group">
-                    <label for="edit-name">Product name</label>
+                    <label class="form-label" for="edit-name">Product name</label>
                     <input type="text" class="form-input" id="edit-name" name="name" required maxlength="120" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-tagline">Tagline</label>
+                    <label class="form-label" for="edit-tagline">Tagline</label>
                     <input type="text" class="form-input" id="edit-tagline" name="tagline" required maxlength="60" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-topics">Topics (comma-separated, up to 5)</label>
+                    <label class="form-label" for="edit-topics">Topics (comma-separated, up to 5)</label>
                     <input type="text" class="form-input" id="edit-topics" name="topics" />
                 </div>
                 <div class="form-group">
-                    <label for="edit-story">Maker story</label>
+                    <label class="form-label" for="edit-story">Maker story</label>
                     <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
                 </div>
+
+                <div class="edit-inline-error" data-edit-save-error role="alert" hidden>
+                    <span data-edit-save-error-text></span>
+                    <button type="button" class="btn btn-ghost" data-edit-retry>Retry</button>
+                </div>
+
                 <div class="cluster">
                     <button type="submit" class="btn btn-primary" data-edit-save>Save changes</button>
                 </div>
@@ -46,11 +57,21 @@ const description = 'Correct your listing before it reaches review. Only the bro
     import { getApiBaseUrl } from '../lib/api-base';
     import { readMakerSession } from '../lib/maker-session';
 
-    const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
-    const status = document.querySelector('[data-edit-status]');
-    const intro = document.querySelector('[data-edit-intro]');
-    const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
-    const apiBase = getApiBaseUrl();
+    const form = document.querySelector<HTMLFormElement>('[data-edit-form]');
+    const status = document.querySelector<HTMLElement>('[data-edit-status]');
+    const loading = document.querySelector<HTMLElement>('[data-edit-loading]');
+    const intro = document.querySelector<HTMLElement>('[data-edit-intro]');
+    const save = document.querySelector<HTMLButtonElement>('[data-edit-save]');
+    const saveErrorBox = document.querySelector<HTMLElement>('[data-edit-save-error]');
+    const saveErrorText = document.querySelector<HTMLElement>('[data-edit-save-error-text]');
+    const retryBtn = document.querySelector<HTMLButtonElement>('[data-edit-retry]');
+
+    let apiBase: string | null = null;
+    try {
+        apiBase = getApiBaseUrl();
+    } catch {
+        apiBase = null;
+    }
 
     const slug = new URLSearchParams(window.location.search).get('slug')?.trim() ?? '';
     const token = slug ? readMakerSession(slug) : null;
@@ -62,11 +83,30 @@ const description = 'Correct your listing before it reaches review. Only the bro
         status.hidden = false;
     }
 
+    function clearStatus() {
+        if (!status) return;
+        status.textContent = '';
+        status.hidden = true;
+    }
+
+    function showTransientSaveError(message: string) {
+        clearStatus();
+        if (saveErrorText) saveErrorText.textContent = message;
+        if (saveErrorBox) saveErrorBox.hidden = false;
+    }
+
+    function clearTransientSaveError() {
+        if (saveErrorText) saveErrorText.textContent = '';
+        if (saveErrorBox) saveErrorBox.hidden = true;
+    }
+
     function field(id: string): HTMLInputElement | HTMLTextAreaElement | null {
         return document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
     }
 
     function fail(message: string) {
+        if (loading) loading.hidden = true;
+        clearTransientSaveError();
         say(message, 'error');
         if (form) form.hidden = true;
     }
@@ -82,6 +122,11 @@ const description = 'Correct your listing before it reaches review. Only the bro
             );
             return;
         }
+        if (!apiBase) {
+            fail('Editing is temporarily unavailable. Try again in a minute.');
+            return;
+        }
+        if (loading) loading.hidden = false;
         // Load the current listing so the maker edits real values, not guesses.
         // The key travels with the read: the maker story is only returned to
         // the maker who submitted it, so the form can never save over a story
@@ -108,15 +153,20 @@ const description = 'Correct your listing before it reaches review. Only the bro
             if (topics) topics.value = Array.isArray(data.topics) ? data.topics.join(', ') : '';
             if (story) story.value = data.story ?? '';
             if (intro) {
-                intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'}.`;
+                intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'} (UTC).`;
             }
+            if (loading) loading.hidden = true;
             if (form) form.hidden = false;
         } catch {
             fail('The listing could not be loaded. Try again in a minute.');
         }
     }
 
-    loadListing();
+    void loadListing();
+
+    retryBtn?.addEventListener('click', () => {
+        form?.requestSubmit();
+    });
 
     form?.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -124,7 +174,10 @@ const description = 'Correct your listing before it reaches review. Only the bro
         const tagline = field('edit-tagline');
         const topics = field('edit-topics');
         const story = field('edit-story');
-        if (!name || !tagline || !topics || !story || !token) return;
+        if (!name || !tagline || !topics || !story || !token || !apiBase) return;
+
+        clearTransientSaveError();
+        clearStatus();
 
         const payload = {
             name: name.value.trim(),
@@ -150,11 +203,12 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json().catch(() => ({}));
+            await res.json().catch(() => ({}));
             if (res.ok) {
                 say('Saved. The listing now reads as you wrote it.', 'success');
                 return;
             }
+            // Terminal errors: session invalid, wrong listing, missing, or already locked.
             if (res.status === 401) {
                 fail('This browser no longer holds a valid key for the listing.');
                 return;
@@ -171,13 +225,14 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 fail('This listing has left the queue, so edits are closed.');
                 return;
             }
+            // Transient errors: keep the form and unsaved text intact with Retry.
             if (res.status === 429) {
-                fail('Too many attempts. Try again in a minute.');
+                showTransientSaveError('Too many save attempts. Your edits are still here — retry in a moment.');
                 return;
             }
-            fail('The change was not saved. Try again in a minute.');
+            showTransientSaveError('The change was not saved. Your edits are still here — retry when ready.');
         } catch {
-            fail('The change was not saved. Try again in a minute.');
+            showTransientSaveError('Network error while saving. Your edits are still here — retry when ready.');
         } finally {
             if (save) {
                 save.disabled = false;

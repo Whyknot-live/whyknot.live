@@ -1,0 +1,215 @@
+---
+/* /launches/live — prerendered dynamic shell for newly submitted queued launches.
+   Static published launches stay prerendered at /launches/[slug].astro.
+   Unmatched /launches/* requests rewrite here via public/_redirects (HTTP 200)
+   and hydrate from GET /api/submissions/:slug. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+
+const title = 'Queued Launch | WhyKnot';
+const description = 'Live queued launch page on WhyKnot.';
+---
+
+<Layout title={title} description={description} noindex constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Queued launch' }]} />
+
+        <div class="card submit-success-card" id="launch-loading">
+            <div class="edit-loading">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>Loading launch details…</span>
+            </div>
+        </div>
+
+        <div class="card submit-success-card" id="launch-empty" hidden>
+            <h1>Launch not found</h1>
+            <p class="card-tagline">
+                No queued or published launch matches this URL. It may have been removed or the link may be misspelled.
+            </p>
+            <div class="cluster">
+                <a class="btn btn-primary" href="/launches">Browse launches</a>
+                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
+            </div>
+        </div>
+
+        <article id="launch-body" hidden>
+            <div class="card-meta-row">
+                <span class="badge badge-info" id="launch-status">Queued</span>
+                <span class="card-tagline" id="launch-slot-date"></span>
+            </div>
+            <h1 id="launch-name" style="margin: var(--space-3) 0 0"></h1>
+            <p class="profile-tagline" id="launch-tagline"></p>
+            <div class="cluster" id="launch-topics" style="margin-top: var(--space-3)"></div>
+            <div class="cluster" style="margin-top: var(--space-4)">
+                <a class="btn btn-primary" id="launch-visit" href="#" target="_blank" rel="noopener noreferrer" hidden>
+                    Visit website
+                </a>
+                <a class="btn btn-ghost" id="launch-edit" href="/edit" hidden>Edit your listing</a>
+                <span class="card-tagline" id="launch-maker"></span>
+            </div>
+
+            <section aria-labelledby="live-launch-story" style="margin-top: var(--space-8)">
+                <h2 id="live-launch-story">Maker story</h2>
+                <div class="card submit-success-card" id="launch-story-card" hidden>
+                    <p id="launch-story-text"></p>
+                </div>
+                <p class="card-tagline" id="launch-story-empty">
+                    This launch is queued for editorial review. The maker story publishes on launch day.
+                </p>
+            </section>
+
+            <section aria-labelledby="live-launch-evidence" style="margin-top: var(--space-8)">
+                <h2 id="live-launch-evidence">Audit evidence</h2>
+                <p class="card-tagline">
+                    Evidence attaches during editorial review. This launch is currently in the queue.
+                </p>
+            </section>
+        </article>
+    </div>
+</Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import { readMakerSession } from '../../lib/maker-session';
+
+    interface SubmissionView {
+        slug: string;
+        name: string;
+        tagline: string;
+        topics: string[];
+        makerHandle: string;
+        slotDate: string;
+        status: string;
+        url: string;
+        story?: string;
+    }
+
+    const loadingEl = document.getElementById('launch-loading');
+    const emptyEl = document.getElementById('launch-empty');
+    const bodyEl = document.getElementById('launch-body');
+    const statusEl = document.getElementById('launch-status');
+    const slotDateEl = document.getElementById('launch-slot-date');
+    const nameEl = document.getElementById('launch-name');
+    const taglineEl = document.getElementById('launch-tagline');
+    const topicsEl = document.getElementById('launch-topics');
+    const visitEl = document.getElementById('launch-visit') as HTMLAnchorElement | null;
+    const editEl = document.getElementById('launch-edit') as HTMLAnchorElement | null;
+    const makerEl = document.getElementById('launch-maker');
+    const storyCard = document.getElementById('launch-story-card');
+    const storyText = document.getElementById('launch-story-text');
+    const storyEmpty = document.getElementById('launch-story-empty');
+
+    function extractSlug(): string {
+        const parts = window.location.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2 && parts[0] === 'launches') {
+            const candidate = parts[1] ?? '';
+            if (candidate && candidate !== 'live') {
+                return decodeURIComponent(candidate);
+            }
+        }
+        return '';
+    }
+
+    function safeExternalUrl(raw: string): string | null {
+        try {
+            const parsed = new URL(raw);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                return parsed.toString();
+            }
+        } catch {
+            // ignore invalid url
+        }
+        return null;
+    }
+
+    function formatStatus(status: string): string {
+        if (!status) return 'Queued';
+        return status.charAt(0).toUpperCase() + status.slice(1).replace(/[_-]+/g, ' ');
+    }
+
+    function showEmpty() {
+        if (loadingEl) loadingEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = false;
+    }
+
+    function render(data: SubmissionView, hasMakerSession: boolean) {
+        if (loadingEl) loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = false;
+
+        document.title = `${data.name} | WhyKnot launches`;
+        if (statusEl) statusEl.textContent = formatStatus(data.status);
+        if (slotDateEl) slotDateEl.textContent = `Launch day: ${data.slotDate} (UTC)`;
+        if (nameEl) nameEl.textContent = data.name;
+        if (taglineEl) taglineEl.textContent = data.tagline;
+        if (makerEl) makerEl.textContent = data.makerHandle ? `Maker: ${data.makerHandle}` : '';
+
+        if (topicsEl) {
+            topicsEl.textContent = '';
+            for (const topic of data.topics ?? []) {
+                const chip = document.createElement('span');
+                chip.className = 'badge';
+                chip.textContent = topic;
+                topicsEl.appendChild(chip);
+            }
+        }
+
+        const safeUrl = safeExternalUrl(data.url);
+        if (visitEl && safeUrl) {
+            visitEl.href = safeUrl;
+            visitEl.hidden = false;
+        }
+
+        if (editEl && hasMakerSession && data.status === 'queued') {
+            editEl.href = `/edit?slug=${encodeURIComponent(data.slug)}`;
+            editEl.hidden = false;
+        }
+
+        if (data.story && data.story.trim().length > 0) {
+            if (storyText) storyText.textContent = data.story;
+            if (storyCard) storyCard.hidden = false;
+            if (storyEmpty) storyEmpty.hidden = true;
+        }
+    }
+
+    async function load() {
+        const slug = extractSlug();
+        if (!slug) {
+            showEmpty();
+            return;
+        }
+
+        let apiBase = '';
+        try {
+            apiBase = getApiBaseUrl();
+        } catch {
+            showEmpty();
+            return;
+        }
+
+        const token = readMakerSession(slug);
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers.Authorization = `Bearer ${token}`;
+        }
+
+        try {
+            const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`, { headers });
+            if (!res.ok) {
+                showEmpty();
+                return;
+            }
+            const data = (await res.json()) as SubmissionView;
+            if (!data || !data.slug) {
+                showEmpty();
+                return;
+            }
+            render(data, Boolean(token));
+        } catch {
+            showEmpty();
+        }
+    }
+
+    void load();
+</script>
