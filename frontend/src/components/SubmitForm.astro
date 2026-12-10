@@ -3,11 +3,35 @@
    1: paste URL → POST /api/scrape-preview (title/meta/stack hints).
    2: details: name, tagline (≤60ch live counter), topics, maker handle,
       story (80–150 words recommended, optional).
-   3: slot picker (SlotPicker) + paid-skip upsell note linking /pricing,
-      then POST /api/submit → permanent /launches/:slug URL.
+   3: launch speed (Free queue ₹0, Fast-track ₹1,299, Skip the queue ₹2,499) +
+      14-day SlotPicker + inline Razorpay INR checkout or free POST /api/submit.
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
    fallback in dev, hard error otherwise. No <style> blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
+
+const SPEED_OPTIONS = [
+    {
+        value: 'free',
+        title: 'Free queue',
+        price: '₹0',
+        pricePaise: 0,
+        description: 'Standard daily queue. Open dates only.'
+    },
+    {
+        value: 'fast_track',
+        title: 'Fast-track',
+        price: '₹1,299',
+        pricePaise: 129900,
+        description: 'Priority review within 7 days.'
+    },
+    {
+        value: 'skip_queue',
+        title: 'Skip the queue',
+        price: '₹2,499',
+        pricePaise: 249900,
+        description: 'Exact launch day, even on full dates.'
+    }
+] as const;
 ---
 <form class="submit-form" id="submit-form" novalidate>
     <ol class="submit-steps">
@@ -106,22 +130,65 @@ import SlotPicker from './SlotPicker.astro';
         </div>
     </fieldset>
 
-    <!-- Step 3: slot + paid skip -->
-    <fieldset data-step-panel="3" hidden>
+    <!-- Step 3: launch speed + slot picker + inline Razorpay checkout -->
+    <fieldset data-step-panel="3" class="submit-slot-panel" hidden>
         <legend>Pick your launch day</legend>
+
+        <div
+            class="launch-speed-group"
+            role="radiogroup"
+            aria-label="Launch speed"
+            data-launch-speed-group
+            data-value="free"
+        >
+            {SPEED_OPTIONS.map((option, index) => (
+                <button
+                    type="button"
+                    role="radio"
+                    aria-checked={index === 0 ? 'true' : 'false'}
+                    tabindex={index === 0 ? '0' : '-1'}
+                    class={['launch-speed-card', index === 0 ? 'is-selected' : ''].filter(Boolean).join(' ')}
+                    data-speed-option
+                    data-speed-value={option.value}
+                    data-speed-price={option.price}
+                >
+                    <span class="launch-speed-top">
+                        <span class="launch-speed-title">{option.title}</span>
+                        <span class="launch-speed-price">{option.price}</span>
+                    </span>
+                    <span class="launch-speed-desc">{option.description}</span>
+                </button>
+            ))}
+        </div>
+
         <SlotPicker days={14} />
-        <div class="card spot-card" data-tone="accent">
-            <h3>In a hurry?</h3>
-            <p class="card-tagline">
-                Skip the free queue and launch on the day you choose. Rejected launches are
-                auto-refunded: stated up front, no fine print.
+
+        <div class="submit-checkout-strip" data-checkout-strip>
+            <div class="submit-receipt-field" data-receipt-field hidden>
+                <label class="form-label" for="submit-receipt-email">Receipt email</label>
+                <input
+                    type="email"
+                    class="form-input"
+                    id="submit-receipt-email"
+                    name="receiptEmail"
+                    placeholder="founder@yourproduct.com"
+                    autocomplete="email"
+                />
+            </div>
+
+            <p class="submit-policy-note" data-policy-note>
+                Rejected launches are auto-refunded. Stated up front, no fine print. Paid skip never affects score or rank.
             </p>
-            <div class="cluster">
-                <a class="btn btn-ghost" href="/pricing">See skip-the-queue pricing</a>
+
+            <div class="submit-total-box">
+                <span class="submit-total-label" data-checkout-summary-label>Selected slot</span>
+                <span class="submit-total-value" data-checkout-summary-text>Select a launch day</span>
             </div>
         </div>
-        <p class="form-note" data-form-error hidden></p>
-        <div class="cluster">
+
+        <p class="form-note submit-step-error" data-form-error role="alert" hidden></p>
+
+        <div class="submit-action-bar">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="submit" class="btn btn-primary" id="submit-final-btn">Submit launch</button>
         </div>
@@ -129,12 +196,12 @@ import SlotPicker from './SlotPicker.astro';
 
     <!-- Success -->
     <div class="card" data-success-box hidden>
-        <h3>You're in the queue</h3>
+        <h3>Launch reserved</h3>
         <p class="card-tagline" data-success-text></p>
         <div class="cluster">
             <a class="btn btn-primary" data-success-link href="/launches">View your launch page</a>
             <a class="btn btn-ghost" data-edit-link href="/edit" hidden>Edit your listing</a>
-            <a class="btn btn-ghost" href="/pricing">Skip the queue instead</a>
+            <a class="btn btn-ghost" data-skip-upsell-link href="/pricing#launch-acceleration">Compare launch options</a>
         </div>
     </div>
 </form>
@@ -142,9 +209,47 @@ import SlotPicker from './SlotPicker.astro';
     import { getApiBaseUrl } from '../lib/api-base';
     import { saveMakerSession } from '../lib/maker-session';
 
-    const form = document.getElementById('submit-form');
-    const panels = Array.from(document.querySelectorAll('[data-step-panel]'));
-    const dots = Array.from(document.querySelectorAll('[data-step-dot]'));
+    type LaunchSpeedTier = 'free' | 'fast_track' | 'skip_queue';
+
+    declare global {
+        interface Window {
+            Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+        }
+    }
+
+    const TIER_META: Record<LaunchSpeedTier, { label: string; priceText: string; isPaid: boolean }> = {
+        free: { label: 'Free queue', priceText: '₹0', isPaid: false },
+        fast_track: { label: 'Fast-track', priceText: '₹1,299', isPaid: true },
+        skip_queue: { label: 'Skip the queue', priceText: '₹2,499', isPaid: true }
+    };
+
+    function formatIsoHuman(isoDate: string): string {
+        try {
+            const parts = isoDate.split('-');
+            if (parts.length === 3) {
+                const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+                return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            }
+        } catch {
+            // fallback
+        }
+        return isoDate;
+    }
+
+    function loadRazorpaySdk(): Promise<boolean> {
+        return new Promise((resolve, reject) => {
+            if (window.Razorpay) return resolve(true);
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.onload = () => resolve(true);
+            script.onerror = () => reject(new Error('Payment gateway could not be loaded. Please retry.'));
+            document.head.appendChild(script);
+        });
+    }
+
+    const form = document.getElementById('submit-form') as HTMLFormElement | null;
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-step-panel]'));
+    const dots = Array.from(document.querySelectorAll<HTMLElement>('[data-step-dot]'));
     let currentStep = 1;
     let apiBaseUrl: string | null = null;
     try {
@@ -154,7 +259,7 @@ import SlotPicker from './SlotPicker.astro';
         showStepError(1, 'Submissions are temporarily unavailable. Please try again later.');
     }
 
-    function showStep(n) {
+    function showStep(n: number) {
         currentStep = n;
         for (const panel of panels) {
             panel.hidden = panel.dataset.stepPanel !== String(n);
@@ -168,42 +273,148 @@ import SlotPicker from './SlotPicker.astro';
         }
     }
 
-    function showStepError(step, message) {
+    function showStepError(step: number, message: string) {
         const panel = panels.find((p) => p.dataset.stepPanel === String(step));
-        const box = panel ? panel.querySelector('[data-form-error]') : null;
+        const box = panel ? (panel.querySelector('[data-form-error]') as HTMLElement | null) : null;
         if (box) {
             box.textContent = message;
             box.hidden = false;
         }
     }
 
-    function clearStepError(step) {
+    function clearStepError(step: number) {
         const panel = panels.find((p) => p.dataset.stepPanel === String(step));
-        const box = panel ? panel.querySelector('[data-form-error]') : null;
+        const box = panel ? (panel.querySelector('[data-form-error]') as HTMLElement | null) : null;
         if (box) {
             box.textContent = '';
             box.hidden = true;
         }
     }
 
-    function countWords(text) {
+    function countWords(text: string): number {
         return text.trim().split(/\s+/).filter(Boolean).length;
     }
 
-    const urlInput = document.getElementById('submit-url');
-    const nameInput = document.getElementById('submit-name');
-    const taglineInput = document.getElementById('submit-tagline');
+    const urlInput = document.getElementById('submit-url') as HTMLInputElement | null;
+    const nameInput = document.getElementById('submit-name') as HTMLInputElement | null;
+    const taglineInput = document.getElementById('submit-tagline') as HTMLInputElement | null;
     const taglineCount = document.querySelector('[data-tagline-count]');
-    const topicsInput = document.getElementById('submit-topics');
-    const handleInput = document.getElementById('submit-handle');
-    const storyInput = document.getElementById('submit-story');
+    const topicsInput = document.getElementById('submit-topics') as HTMLInputElement | null;
+    const handleInput = document.getElementById('submit-handle') as HTMLInputElement | null;
+    const storyInput = document.getElementById('submit-story') as HTMLTextAreaElement | null;
     const storyCount = document.querySelector('[data-story-count]');
-    const previewBtn = document.getElementById('submit-preview-btn');
-    const previewBox = document.querySelector('[data-preview-box]');
+    const receiptEmailInput = document.getElementById('submit-receipt-email') as HTMLInputElement | null;
+    const receiptField = document.querySelector<HTMLElement>('[data-receipt-field]');
+    const summaryLabel = document.querySelector<HTMLElement>('[data-checkout-summary-label]');
+    const summaryText = document.querySelector<HTMLElement>('[data-checkout-summary-text]');
+    const previewBtn = document.getElementById('submit-preview-btn') as HTMLButtonElement | null;
+    const previewBox = document.querySelector<HTMLElement>('[data-preview-box]');
     const previewTitle = document.querySelector('[data-preview-title]');
     const previewDescription = document.querySelector('[data-preview-description]');
     const previewStack = document.querySelector('[data-preview-stack]');
-    const finalBtn = document.getElementById('submit-final-btn');
+    const finalBtn = document.getElementById('submit-final-btn') as HTMLButtonElement | null;
+    const speedGroup = document.querySelector<HTMLElement>('[data-launch-speed-group]');
+    const speedOptions = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-speed-option]'));
+    const slotPicker = document.querySelector<HTMLElement>('[data-slot-picker]');
+
+    let selectedTier: LaunchSpeedTier = 'free';
+    let selectedSlotDate = slotPicker?.dataset.value ?? '';
+    let selectedSlotLabel = slotPicker?.dataset.label ?? '';
+
+    function updateStep3Summary() {
+        const meta = TIER_META[selectedTier];
+        const dateDisplay = selectedSlotLabel || (selectedSlotDate ? formatIsoHuman(selectedSlotDate) : '');
+
+        if (receiptField) {
+            receiptField.hidden = !meta.isPaid;
+        }
+        if (summaryLabel) {
+            summaryLabel.textContent = meta.isPaid ? 'Razorpay total' : 'Selected slot';
+        }
+        if (summaryText) {
+            if (!dateDisplay) {
+                summaryText.textContent = meta.isPaid
+                    ? `Select a launch day · ${meta.priceText} one-time`
+                    : 'Select a launch day · ₹0 free queue';
+            } else if (meta.isPaid) {
+                summaryText.textContent = `${dateDisplay} · ${meta.priceText} one-time`;
+            } else {
+                summaryText.textContent = `${dateDisplay} · ₹0 free queue`;
+            }
+        }
+        if (finalBtn && !finalBtn.disabled) {
+            if (!dateDisplay) {
+                finalBtn.textContent = meta.isPaid ? `Pay ${meta.priceText} and reserve` : 'Submit launch';
+            } else if (meta.isPaid) {
+                finalBtn.textContent = `Pay ${meta.priceText} and reserve ${dateDisplay}`;
+            } else {
+                finalBtn.textContent = `Reserve ${dateDisplay}`;
+            }
+        }
+    }
+
+    function selectTier(tier: LaunchSpeedTier, moveFocus = false) {
+        selectedTier = tier;
+        if (speedGroup) {
+            speedGroup.dataset.value = tier;
+        }
+        speedOptions.forEach((btn) => {
+            const on = btn.dataset.speedValue === tier;
+            btn.classList.toggle('is-selected', on);
+            btn.setAttribute('aria-checked', String(on));
+            btn.tabIndex = on ? 0 : -1;
+            if (on && moveFocus) btn.focus();
+        });
+        slotPicker?.dispatchEvent(new CustomEvent('wk-slot-mode', { detail: { mode: tier } }));
+        clearStepError(3);
+        updateStep3Summary();
+    }
+
+    speedOptions.forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+            const val = btn.dataset.speedValue as LaunchSpeedTier | undefined;
+            if (val) selectTier(val, false);
+        });
+        btn.addEventListener('keydown', (event) => {
+            let nextIdx = -1;
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                nextIdx = (idx + 1) % speedOptions.length;
+            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                nextIdx = (idx - 1 + speedOptions.length) % speedOptions.length;
+            } else if (event.key === 'Home') {
+                event.preventDefault();
+                nextIdx = 0;
+            } else if (event.key === 'End') {
+                event.preventDefault();
+                nextIdx = speedOptions.length - 1;
+            }
+            if (nextIdx >= 0) {
+                const nextVal = speedOptions[nextIdx]?.dataset.speedValue as LaunchSpeedTier | undefined;
+                if (nextVal) selectTier(nextVal, true);
+            }
+        });
+    });
+
+    slotPicker?.addEventListener('wk-radio-change', (event) => {
+        const detail = (event as CustomEvent<{ value?: string; label?: string; userInitiated?: boolean }>).detail;
+        selectedSlotDate = detail?.value ?? slotPicker.dataset.value ?? '';
+        selectedSlotLabel = detail?.label ?? slotPicker.dataset.label ?? '';
+        if (detail?.userInitiated !== false) {
+            clearStepError(3);
+        }
+        updateStep3Summary();
+    });
+
+    // Honor ?tier=fast_track or ?tier=skip_queue when linked from /pricing.
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialTier = urlParams.get('tier');
+    if (initialTier === 'fast_track' || initialTier === 'skip_queue' || initialTier === 'free') {
+        selectTier(initialTier, false);
+    } else {
+        updateStep3Summary();
+    }
 
     taglineInput?.addEventListener('input', () => {
         if (taglineCount) taglineCount.textContent = String(taglineInput.value.length);
@@ -294,23 +505,46 @@ import SlotPicker from './SlotPicker.astro';
         });
     });
 
-    form?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        clearStepError(3);
-        if (!apiBaseUrl) {
-            showStepError(3, 'Submissions are temporarily unavailable. Please try again later.');
-            return;
+    function showSuccessCard(data: {
+        slotDate: string;
+        url: string;
+        slug?: string;
+        editToken?: string;
+        isPaid?: boolean;
+    }) {
+        for (const panel of panels) panel.hidden = true;
+        const box = document.querySelector<HTMLElement>('[data-success-box]');
+        const text = document.querySelector('[data-success-text]');
+        const link = document.querySelector('[data-success-link]');
+        const editLink = document.querySelector('[data-edit-link]');
+        const skipUpsellLink = document.querySelector<HTMLElement>('[data-skip-upsell-link]');
+        const humanDate = formatIsoHuman(data.slotDate);
+        if (text) {
+            text.textContent = data.isPaid
+                ? `Launch day reserved: ${humanDate} (${data.slotDate}). Payment verified with auto-refund if rejected. Your page is live at ${data.url} from day one.`
+                : `Launch day reserved: ${humanDate} (${data.slotDate}). Your page is live at ${data.url} from day one.`;
         }
-        // Note: the free queue date is auto-assigned server-side to the next
-        // free day — the picker above (SlotPicker, role=radiogroup) shows live
-        // queue depth and is informational only. Paid skip (see /pricing) is
-        // the only way to choose an exact day in P1.
+        if (link) link.setAttribute('href', data.url);
+        if (skipUpsellLink && data.isPaid) {
+            skipUpsellLink.hidden = true;
+        }
+        if (data.editToken && data.slug) {
+            saveMakerSession(data.slug, data.editToken);
+            if (editLink) {
+                editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
+                editLink.removeAttribute('hidden');
+            }
+        }
+        if (box) box.hidden = false;
+    }
+
+    function buildBasePayload() {
         const topics = (topicsInput?.value ?? '')
             .split(',')
             .map((t) => t.trim())
             .filter(Boolean)
             .slice(0, 5);
-        const payload = {
+        return {
             url: urlInput?.value.trim() ?? '',
             name: nameInput?.value.trim() ?? '',
             tagline: taglineInput?.value.trim() ?? '',
@@ -318,45 +552,174 @@ import SlotPicker from './SlotPicker.astro';
             makerHandle: handleInput?.value.trim() ?? '',
             story: storyInput?.value.trim() || undefined
         };
+    }
+
+    form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearStepError(3);
+        if (!apiBaseUrl) {
+            showStepError(3, 'Submissions are temporarily unavailable. Please try again later.');
+            return;
+        }
+
+        const chosenDate = selectedSlotDate || slotPicker?.dataset.value || '';
+        if (!chosenDate) {
+            showStepError(3, 'Select a launch day before submitting.');
+            return;
+        }
+
+        const basePayload = buildBasePayload();
+        const isPaid = TIER_META[selectedTier].isPaid;
+
+        if (!finalBtn) return;
+
+        if (!isPaid) {
+            finalBtn.disabled = true;
+            finalBtn.textContent = 'Reserving slot…';
+            try {
+                const res = await fetch(`${apiBaseUrl}/api/submit`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...basePayload, slotDate: chosenDate })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (res.status === 409 && data.error === 'slot_taken') {
+                        const nextDate = typeof data.nextAvailableDate === 'string' ? data.nextAvailableDate : '';
+                        slotPicker?.dispatchEvent(
+                            new CustomEvent('wk-slot-refresh', { detail: { preferredDate: nextDate || undefined } })
+                        );
+                        const nextText = nextDate
+                            ? ` Next open date: ${formatIsoHuman(nextDate)} (${nextDate}).`
+                            : ' Switch to Fast-track or Skip the queue to reserve a priority slot.';
+                        throw new Error(`That launch day just filled up.${nextText} Availability has been refreshed.`);
+                    }
+                    if (res.status === 429) throw new Error('Too many requests. Please try again later.');
+                    if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
+                    if (data.error === 'invalid_slot_date') throw new Error('That launch date is outside the open booking window.');
+                    if (data.error === 'no_slots') throw new Error('No free launch days left. Choose Fast-track or Skip the queue above.');
+                    throw new Error('Submit failed. Please check your details and retry.');
+                }
+                showSuccessCard({
+                    slotDate: data.slotDate,
+                    url: data.url,
+                    slug: data.slug,
+                    editToken: data.editToken,
+                    isPaid: false
+                });
+            } catch (error) {
+                console.error('Submit error:', error);
+                showStepError(3, error instanceof Error ? error.message : 'Submit failed. Please try again.');
+            } finally {
+                finalBtn.disabled = false;
+                updateStep3Summary();
+            }
+            return;
+        }
+
+        // Paid inline Razorpay checkout (Fast-track or Skip the queue)
+        const receiptEmail = receiptEmailInput?.value.trim() ?? '';
+        if (!receiptEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(receiptEmail)) {
+            showStepError(3, 'Enter a valid receipt email for Razorpay checkout.');
+            receiptEmailInput?.focus();
+            return;
+        }
+
         finalBtn.disabled = true;
-        const orig = finalBtn.textContent;
-        finalBtn.textContent = 'Submitting…';
+        finalBtn.textContent = 'Initializing Razorpay…';
         try {
-            const res = await fetch(`${apiBaseUrl}/api/submit`, {
+            await loadRazorpaySdk();
+            const orderRes = await fetch(`${apiBaseUrl}/api/payments/launch-order`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({
+                    ...basePayload,
+                    email: receiptEmail,
+                    plan: selectedTier,
+                    slotDate: chosenDate
+                })
             });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                if (res.status === 429) throw new Error('Too many requests. Please try again later.');
-                if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
-                if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
-                throw new Error('Submit failed. Please check your details and retry.');
-            }
-            for (const panel of panels) panel.hidden = true;
-            const box = document.querySelector('[data-success-box]');
-            const text = document.querySelector('[data-success-text]');
-            const link = document.querySelector('[data-success-link]');
-            const editLink = document.querySelector('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
-            if (link) link.setAttribute('href', data.url);
-            // The edit token is the maker's own key for this listing. Keep it in
-            // this browser so the maker can correct the listing before review.
-            if (data.editToken && data.slug) {
-                saveMakerSession(data.slug, data.editToken);
-                if (editLink) {
-                    editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
-                    editLink.removeAttribute('hidden');
+            const orderData = await orderRes.json().catch(() => ({}));
+            if (!orderRes.ok) {
+                if (orderRes.status === 503 && orderData.error === 'payments_not_configured') {
+                    throw new Error('Online payments are temporarily unavailable. Use the free queue or retry shortly.');
                 }
+                if (orderRes.status === 409 && orderData.error === 'already_submitted') {
+                    throw new Error('This URL is already in the queue.');
+                }
+                if (orderRes.status === 409 && orderData.error === 'slot_taken') {
+                    slotPicker?.dispatchEvent(new CustomEvent('wk-slot-refresh'));
+                    throw new Error('Priority slots for that day are currently full. Choose another date.');
+                }
+                throw new Error('Could not start Razorpay checkout. Please check your details and retry.');
             }
-            if (box) box.hidden = false;
+            if (!window.Razorpay) {
+                throw new Error('Payment gateway unavailable. Please retry.');
+            }
+
+            const tierLabel = TIER_META[selectedTier].label;
+            const humanDate = formatIsoHuman(chosenDate);
+            const rzp = new window.Razorpay({
+                key: orderData.keyId,
+                amount: orderData.amount,
+                currency: orderData.currency,
+                order_id: orderData.orderId,
+                name: 'WhyKnot',
+                description: `${tierLabel} launch slot (${humanDate})`,
+                prefill: { email: receiptEmail },
+                theme: { color: '#20c5b5' },
+                handler: async (resp: Record<string, string>) => {
+                    finalBtn.disabled = true;
+                    finalBtn.textContent = 'Verifying payment…';
+                    try {
+                        const verifyRes = await fetch(`${apiBaseUrl}/api/payments/verify`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                email: receiptEmail,
+                                plan: selectedTier,
+                                razorpay_order_id: resp.razorpay_order_id,
+                                razorpay_payment_id: resp.razorpay_payment_id,
+                                razorpay_signature: resp.razorpay_signature
+                            })
+                        });
+                        const verifyData = await verifyRes.json().catch(() => ({}));
+                        if (!verifyRes.ok) {
+                            throw new Error('Payment verification failed. Contact support with your receipt email.');
+                        }
+                        showSuccessCard({
+                            slotDate: verifyData.slotDate || chosenDate,
+                            url: verifyData.url || `/launches/${verifyData.slug}`,
+                            slug: verifyData.slug,
+                            editToken: verifyData.editToken,
+                            isPaid: true
+                        });
+                    } catch (verifyErr) {
+                        console.error('Payment verify error:', verifyErr);
+                        showStepError(
+                            3,
+                            verifyErr instanceof Error
+                                ? verifyErr.message
+                                : 'Payment verification failed. Please contact support.'
+                        );
+                    } finally {
+                        finalBtn.disabled = false;
+                        updateStep3Summary();
+                    }
+                },
+                modal: {
+                    ondismiss: () => {
+                        finalBtn.disabled = false;
+                        updateStep3Summary();
+                    }
+                }
+            });
+            rzp.open();
         } catch (error) {
-            console.error('Submit error:', error);
-            showStepError(3, error instanceof Error ? error.message : 'Submit failed. Please try again.');
-        } finally {
+            console.error('Launch skip checkout error:', error);
+            showStepError(3, error instanceof Error ? error.message : 'Checkout failed. Please try again.');
             finalBtn.disabled = false;
-            finalBtn.textContent = orig;
+            updateStep3Summary();
         }
     });
 

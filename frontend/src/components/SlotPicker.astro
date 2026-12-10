@@ -1,7 +1,8 @@
 ---
-/* SlotPicker — calendar grid fed by GET /api/slots/availability.
+/* SlotPicker — 14-day UTC calendar grid fed by GET /api/slots/availability.
    Props: inputName (radio group name), days (window size, max 60).
-   Full days render disabled; the first available day is pre-checked.
+   Supports launch speed modes via data-mode / wk-slot-mode ('free' | 'fast_track' | 'skip_queue')
+   and live availability refresh via wk-slot-refresh.
    Uses getApiBaseUrl from shared resolver. */
 interface Props {
     inputName?: string;
@@ -10,13 +11,18 @@ interface Props {
 const { inputName = 'slotDate', days = 14 } = Astro.props;
 ---
 
-<div class="slot-picker" data-slot-picker data-days={days} data-input-name={inputName}>
-    <p class="form-note" data-slot-status>Scanning launch queue availability…</p>
-    <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Available launch dates"></div>
+<div class="slot-picker" data-slot-picker data-days={days} data-input-name={inputName} data-mode="free">
+    <div class="slot-picker-header">
+        <p class="slot-picker-heading">Select your launch day (UTC)</p>
+        <p class="slot-picker-status" data-slot-status>Scanning launch queue availability…</p>
+    </div>
+    <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Select your launch day (UTC)"></div>
 </div>
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+
+    type LaunchSpeedMode = 'free' | 'fast_track' | 'skip_queue';
 
     interface SlotItem {
         date: string;
@@ -24,73 +30,184 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
         available: number;
     }
 
-    function formatSlotDate(isoDate: string): string {
+    function parseUtcParts(isoDate: string): { weekday: string; monthDay: string; full: string } {
         try {
             const parts = isoDate.split('-');
             if (parts.length === 3) {
                 const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-                return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                const weekday = d.toLocaleDateString('en-US', { weekday: 'short' });
+                const monthDay = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                return { weekday, monthDay, full: `${weekday}, ${monthDay}` };
             }
         } catch {
             // fallback
         }
-        return isoDate;
+        return { weekday: '', monthDay: isoDate, full: isoDate };
     }
 
-    async function hydrateSlotPicker(root: Element) {
-        const status = root.querySelector('[data-slot-status]');
-        const options = root.querySelector('[data-slot-options]');
-        const inputName = (root as HTMLElement).dataset.inputName || 'slotDate';
-        const days = (root as HTMLElement).dataset.days || '14';
+    function isSlotEligible(slot: SlotItem, index: number, mode: LaunchSpeedMode): boolean {
+        if (mode === 'skip_queue') return true;
+        if (mode === 'fast_track') return slot.available > 0 || index < 7;
+        return slot.available > 0;
+    }
+
+    function initSlotPicker(root: Element) {
+        if (root.hasAttribute('data-slot-wired')) return;
+        root.setAttribute('data-slot-wired', 'true');
+
+        const host = root as HTMLElement;
+        const status = host.querySelector('[data-slot-status]');
+        const options = host.querySelector('[data-slot-options]');
+        const inputName = host.dataset.inputName || 'slotDate';
+        const days = host.dataset.days || '14';
 
         if (!options) return;
 
-        try {
-            const apiBase = getApiBaseUrl();
-            const res = await fetch(`${apiBase}/api/slots/availability?days=${encodeURIComponent(days)}`);
-            if (!res.ok) throw new Error('availability failed');
-            const slots: SlotItem[] = await res.json();
-            if (!Array.isArray(slots) || slots.length === 0) throw new Error('no slots');
+        let currentSlots: SlotItem[] = [];
+        let cards: HTMLButtonElement[] = [];
 
-            options.textContent = '';
-            let checkedFirst = false;
-            const cards: HTMLButtonElement[] = [];
+        const getMode = (): LaunchSpeedMode => {
+            const m = host.dataset.mode;
+            if (m === 'fast_track' || m === 'skip_queue') return m;
+            return 'free';
+        };
 
-            const choose = (card: HTMLButtonElement, moveFocus: boolean) => {
-                if (card.disabled) return;
-                // Re-clicking the selected card is a no-op (no duplicate event).
-                if (card.getAttribute('aria-checked') === 'true') {
-                    if (moveFocus && document.activeElement !== card) card.focus();
-                    return;
-                }
-                cards.forEach((other) => {
-                    const on = other === card;
-                    other.classList.toggle('is-selected', on);
-                    other.setAttribute('aria-checked', String(on));
-                    other.tabIndex = on ? 0 : -1;
-                });
-                (root as HTMLElement).dataset.value = card.value;
+        const updateCardBadge = (card: HTMLButtonElement, slot: SlotItem, selected: boolean, mode: LaunchSpeedMode) => {
+            const badge = card.querySelector('.slot-card-badge');
+            if (!badge) return;
+            const isFull = slot.available <= 0;
+            const isPriority = selected && mode !== 'free' && isFull;
+            badge.classList.toggle('is-full', isFull && !isPriority);
+            badge.classList.toggle('is-priority', isPriority);
+            if (isPriority) {
+                badge.textContent = 'Priority slot';
+            } else if (isFull) {
+                badge.textContent = 'Full';
+            } else {
+                badge.textContent = `${slot.available} left`;
+            }
+        };
+
+        const emitSelection = (slot: SlotItem | null, userInitiated: boolean) => {
+            const mode = getMode();
+            if (!slot) {
+                host.dataset.value = '';
+                host.dataset.label = '';
                 options.dispatchEvent(
-                    new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: inputName, value: card.value } })
+                    new CustomEvent('wk-radio-change', {
+                        bubbles: true,
+                        detail: { name: inputName, value: '', label: '', available: 0, isPriority: false, userInitiated }
+                    })
                 );
-                if (moveFocus) card.focus();
-            };
+                return;
+            }
+            const formatted = parseUtcParts(slot.date);
+            host.dataset.value = slot.date;
+            host.dataset.label = formatted.full;
+            options.dispatchEvent(
+                new CustomEvent('wk-radio-change', {
+                    bubbles: true,
+                    detail: {
+                        name: inputName,
+                        value: slot.date,
+                        label: formatted.full,
+                        available: slot.available,
+                        isPriority: mode !== 'free' && slot.available <= 0,
+                        userInitiated
+                    }
+                })
+            );
+        };
 
-            const enabledCards = () => cards.filter((card) => !card.disabled);
+        const choose = (card: HTMLButtonElement, moveFocus: boolean, forceEmit = false, userInitiated = true) => {
+            if (card.disabled) return;
+            const alreadySelected = card.getAttribute('aria-checked') === 'true';
+            if (alreadySelected && !forceEmit) {
+                if (moveFocus && document.activeElement !== card) card.focus();
+                return;
+            }
+            const mode = getMode();
+            cards.forEach((other, idx) => {
+                const on = other === card;
+                other.classList.toggle('is-selected', on);
+                other.setAttribute('aria-checked', String(on));
+                other.tabIndex = on ? 0 : -1;
+                if (currentSlots[idx]) {
+                    updateCardBadge(other, currentSlots[idx], on, mode);
+                }
+            });
+            const selectedIdx = cards.indexOf(card);
+            emitSelection(selectedIdx >= 0 ? currentSlots[selectedIdx] : null, userInitiated);
+            if (moveFocus) card.focus();
+        };
 
-            const move = (current: HTMLButtonElement, delta: number) => {
-                const enabled = enabledCards();
-                if (enabled.length === 0) return;
-                const at = enabled.indexOf(current);
-                const base = at === -1 ? (delta > 0 ? -1 : 0) : at;
-                choose(enabled[(base + delta + enabled.length) % enabled.length], true);
-            };
+        const enabledCards = () => cards.filter((card) => !card.disabled);
 
-            const jump = (which: string) => {
-                const enabled = enabledCards();
-                if (enabled.length === 0) return;
-                choose(which === 'first' ? enabled[0] : enabled[enabled.length - 1], true);
-            };
+        const move = (current: HTMLButtonElement, delta: number) => {
+            const enabled = enabledCards();
+            if (enabled.length === 0) return;
+            const at = enabled.indexOf(current);
+            const base = at === -1 ? (delta > 0 ? -1 : 0) : at;
+            choose(enabled[(base + delta + enabled.length) % enabled.length], true);
+        };
+
+        const jump = (which: string) => {
+            const enabled = enabledCards();
+            if (enabled.length === 0) return;
+            choose(which === 'first' ? enabled[0] : enabled[enabled.length - 1], true);
+        };
+
+        const applyMode = (preferredDate?: string) => {
+            const mode = getMode();
+            const currentVal = preferredDate || host.dataset.value || '';
+            let targetCard: HTMLButtonElement | null = null;
+            let firstEligible: HTMLButtonElement | null = null;
+
+            cards.forEach((card, idx) => {
+                const slot = currentSlots[idx];
+                if (!slot) return;
+                const eligible = isSlotEligible(slot, idx, mode);
+                card.disabled = !eligible;
+                card.classList.toggle('is-disabled', !eligible);
+                if (eligible) {
+                    card.removeAttribute('aria-disabled');
+                    if (!firstEligible) firstEligible = card;
+                    if (card.value === currentVal) targetCard = card;
+                } else {
+                    card.setAttribute('aria-disabled', 'true');
+                    card.classList.remove('is-selected');
+                    card.setAttribute('aria-checked', 'false');
+                    card.tabIndex = -1;
+                }
+            });
+
+            const chosen = targetCard ?? firstEligible;
+            if (chosen) {
+                choose(chosen, false, true, false);
+                if (status) {
+                    if (mode === 'skip_queue') {
+                        status.textContent = 'All dates unlocked for priority launch reservation.';
+                    } else if (mode === 'fast_track') {
+                        status.textContent = 'Open dates and next 7 days unlocked for Fast-track review.';
+                    } else {
+                        status.textContent = 'Open free queue dates shown below.';
+                    }
+                }
+            } else {
+                cards.forEach((card, idx) => {
+                    if (currentSlots[idx]) updateCardBadge(card, currentSlots[idx], false, mode);
+                });
+                emitSelection(null, false);
+                if (status) {
+                    status.textContent = 'Free queue is at capacity for these dates. Choose Fast-track or Skip the queue above.';
+                }
+            }
+        };
+
+        const renderSlots = (slots: SlotItem[], preferredDate?: string) => {
+            currentSlots = slots;
+            options.textContent = '';
+            cards = [];
 
             slots.forEach((slot) => {
                 const card = document.createElement('button');
@@ -100,21 +217,6 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
                 card.value = slot.date;
                 card.tabIndex = -1;
                 card.setAttribute('aria-checked', 'false');
-
-                const isFull = slot.available <= 0;
-                if (isFull) {
-                    card.classList.add('is-disabled');
-                    card.disabled = true;
-                    card.setAttribute('aria-disabled', 'true');
-                }
-
-                if (!isFull && !checkedFirst) {
-                    card.classList.add('is-selected');
-                    card.setAttribute('aria-checked', 'true');
-                    card.tabIndex = 0;
-                    checkedFirst = true;
-                    (root as HTMLElement).dataset.value = slot.date;
-                }
 
                 card.addEventListener('click', () => {
                     choose(card, false);
@@ -136,34 +238,64 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
                     }
                 });
 
+                const parts = parseUtcParts(slot.date);
+
+                const weekdaySpan = document.createElement('span');
+                weekdaySpan.className = 'slot-card-weekday';
+                weekdaySpan.textContent = parts.weekday;
+
                 const dateSpan = document.createElement('span');
                 dateSpan.className = 'slot-card-date';
-                dateSpan.textContent = formatSlotDate(slot.date);
+                dateSpan.textContent = parts.monthDay;
 
                 const badge = document.createElement('span');
-                badge.className = `slot-card-badge ${isFull ? 'is-full' : ''}`;
-                badge.textContent = isFull ? 'Full' : `${slot.available} left`;
+                badge.className = 'slot-card-badge';
 
+                card.appendChild(weekdaySpan);
                 card.appendChild(dateSpan);
                 card.appendChild(badge);
                 options.appendChild(card);
                 cards.push(card);
             });
 
-            if (status) {
-                status.textContent = checkedFirst
-                    ? 'Available launch dates: pick your deployment day.'
-                    : 'Current queue is at capacity. Select skip-the-queue below.';
+            applyMode(preferredDate);
+        };
+
+        const fetchAvailability = async (preferredDate?: string) => {
+            try {
+                const apiBase = getApiBaseUrl();
+                const res = await fetch(`${apiBase}/api/slots/availability?days=${encodeURIComponent(days)}`);
+                if (!res.ok) throw new Error('availability failed');
+                const slots: SlotItem[] = await res.json();
+                if (!Array.isArray(slots) || slots.length === 0) throw new Error('no slots');
+                renderSlots(slots, preferredDate);
+            } catch (error) {
+                console.error('Slot picker error:', error);
+                if (status) {
+                    status.textContent = 'Queue schedule is temporarily offline. Please retry shortly.';
+                }
             }
-        } catch (error) {
-            console.error('Slot picker error:', error);
-            if (status) {
-                status.textContent = 'Queue schedule is temporarily offline. Please retry shortly.';
+        };
+
+        host.addEventListener('wk-slot-mode', (event) => {
+            const detail = (event as CustomEvent<{ mode?: LaunchSpeedMode }>).detail;
+            if (detail?.mode) {
+                host.dataset.mode = detail.mode;
+                if (currentSlots.length > 0) {
+                    applyMode();
+                }
             }
-        }
+        });
+
+        host.addEventListener('wk-slot-refresh', (event) => {
+            const detail = (event as CustomEvent<{ preferredDate?: string }>).detail;
+            void fetchAvailability(detail?.preferredDate);
+        });
+
+        void fetchAvailability();
     }
 
     document.querySelectorAll('[data-slot-picker]').forEach((root) => {
-        void hydrateSlotPicker(root);
+        initSlotPicker(root);
     });
 </script>

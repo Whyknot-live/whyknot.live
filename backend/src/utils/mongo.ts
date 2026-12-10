@@ -61,6 +61,14 @@ export async function connectMongo(uri: string, dbName: string) {
             { orderId: 1 },
             { unique: true, background: true }
         )
+        await db.collection('launch_skip_orders').createIndex(
+            { orderId: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('launch_skip_orders').createIndex(
+            { slotDate: 1, status: 1, createdAt: 1 },
+            { background: true }
+        )
         await db.collection('payment_events').createIndex(
             { key: 1 },
             { unique: true, background: true }
