@@ -14,9 +14,8 @@ import {
     normalizeUrl,
     slugify,
     TAGLINE_MAX_LENGTH,
-    toSlotDateString,
     earliestSlotDate,
-    findNextFreeSlot
+    resolveFreeSlotDate
 } from '../utils/submit'
 
 const router = new Hono()
@@ -35,7 +34,8 @@ const submitSchema = z.object({
     tagline: z.string().trim().min(1).max(TAGLINE_MAX_LENGTH),
     topics: z.array(topicSchema).max(MAX_TOPICS).default([]),
     makerHandle: z.string().trim().min(1).max(MAX_HANDLE_LENGTH),
-    story: z.string().trim().max(MAX_STORY_LENGTH).optional()
+    story: z.string().trim().max(MAX_STORY_LENGTH).optional(),
+    slotDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 })
 
 const patchSchema = z
@@ -220,13 +220,21 @@ router.post('/submit', async (c) => {
             slug = `${base}-${attempt}`
         }
 
-        // Auto-assign the next free launch day.
-        const today = toSlotDateString(new Date())
-        const counts = await slotCounts(db, today)
-        const slotDate = findNextFreeSlot(counts, earliestSlotDate(), 90)
-        if (!slotDate) {
-            return c.json({ error: 'no_slots' }, 503)
+        // Honor the maker's chosen slotDate (returning 409 slot_taken if full)
+        // or auto-assign the next free launch day when slotDate is omitted.
+        const earliest = earliestSlotDate()
+        const counts = await slotCounts(db, earliest)
+        const resolution = resolveFreeSlotDate(counts, parsed.data.slotDate)
+        if (!resolution.ok) {
+            if (resolution.error === 'slot_taken') {
+                return c.json(
+                    { error: 'slot_taken', nextAvailableDate: resolution.nextAvailableDate },
+                    409
+                )
+            }
+            return c.json({ error: resolution.error }, resolution.status)
         }
+        const slotDate = resolution.slotDate
 
         const now = new Date()
         await db.collection('submissions').insertOne({

@@ -54,6 +54,51 @@ const TIERS = [
     },
 ];
 
+const LAUNCH_ACCELERATION = [
+    {
+        name: 'Free queue',
+        price: '₹0',
+        period: 'standard queue',
+        blurb: 'Standard daily queue. Open dates only.',
+        features: [
+            'Choose any open date in the 14-day schedule',
+            'Permanent launch URL from day one',
+            'Full ten-stage editorial review'
+        ],
+        cta: 'Submit on free queue',
+        href: '/submit?tier=free',
+        featured: false,
+    },
+    {
+        name: 'Fast-track',
+        price: '₹1,299',
+        period: 'one-time',
+        blurb: 'Priority review within 7 days.',
+        features: [
+            'Priority editorial review within 7 days',
+            'Exact launch day reservation inside /submit',
+            'Auto-refunded if the launch is rejected'
+        ],
+        cta: 'Book Fast-track',
+        href: '/submit?tier=fast_track',
+        featured: false,
+    },
+    {
+        name: 'Skip the queue',
+        price: '₹2,499',
+        period: 'one-time',
+        blurb: 'Exact launch day, even on full dates.',
+        features: [
+            'Reserve any target date, even on full days',
+            '15-minute checkout hold via Razorpay INR',
+            'Auto-refunded if the launch is rejected'
+        ],
+        cta: 'Skip the queue',
+        href: '/submit?tier=skip_queue',
+        featured: true,
+    },
+];
+
 const ENTITLEMENTS = [
     ['Discovery, profiles, public reports', 'Yes', 'Yes', 'Yes', 'Yes'],
     ['Claimed profile', 'No', 'Yes', 'Yes', 'Yes'],
@@ -103,6 +148,35 @@ const FAQS = [
                 </article>
             ))}
         </div>
+
+        <section id="launch-acceleration" style="margin-top: var(--space-10)">
+            <SectionHeader
+                eyebrow="Launch scheduling"
+                title="Launch acceleration"
+                aside="Reserve an exact launch day inside /submit. Auto-refunded if rejected."
+            />
+            <div class="card-grid" data-cols="3">
+                {LAUNCH_ACCELERATION.map((option) => (
+                    <article class="card spot-card" data-tone={option.featured ? 'accent' : undefined}>
+                        <div class="card-meta-row">
+                            <h3 style="margin: 0">{option.name}</h3>
+                            {option.featured && <span class="badge badge-pick">Any date</span>}
+                        </div>
+                        <p><strong style="font-size: var(--text-2xl)">{option.price}</strong> <span class="card-tagline">{option.period}</span></p>
+                        <p class="card-tagline">{option.blurb}</p>
+                        <ul>
+                            {option.features.map((feature) => <li>{feature}</li>)}
+                        </ul>
+                        <div class="card-foot">
+                            <a class={option.featured ? 'btn btn-primary' : 'btn'} href={option.href}>{option.cta}</a>
+                        </div>
+                    </article>
+                ))}
+            </div>
+            <p class="card-tagline" style="margin-top: var(--space-3)">
+                Paid launch scheduling reserves a launch day only. It never affects scores, ranks, or badges.
+            </p>
+        </section>
 
         <h2 style="margin-top: var(--space-10)">Compare everything</h2>
         <div class="table-scroll">

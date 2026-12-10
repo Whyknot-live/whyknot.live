@@ -4,9 +4,25 @@ import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
-import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
+import {
+    getRazorpay,
+    getSubscriptionPlanId,
+    isLaunchSkipPlan,
+    isPaymentsConfigured,
+    LAUNCH_SKIP_PLANS,
+    PLANS,
+    type LaunchSkipPlan
+} from '../utils/razorpay'
 import { deletePaymentEvent, grantEntitlement, getEntitlement, recordPaymentEvent } from '../utils/entitlements'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
+import { makerSessionSecret } from './submit'
+import { signMakerSession } from '../utils/maker-session'
+import {
+    isValidLaunchSlotDate,
+    normalizeUrl,
+    slugify,
+    TAGLINE_MAX_LENGTH
+} from '../utils/submit'
 import { apiLogger } from '../utils/logger'
 
 const router = new Hono()
@@ -14,6 +30,179 @@ const router = new Hono()
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
 const emailSchema = z.string().email().max(254)
+
+// A launch skip checkout in flight holds its priority slot for 15 minutes
+// (modeled on sponsor.ts pending slot holds).
+export const LAUNCH_SKIP_HOLD_MINUTES = 15
+export const LAUNCH_SKIP_HOLD_MS = LAUNCH_SKIP_HOLD_MINUTES * 60 * 1000
+export const PRIORITY_SLOT_CAPACITY_PER_DAY = 3
+export const LAUNCH_SKIP_REFUND_POLICY = 'auto_refund_if_rejected'
+
+export function isLaunchSkipHoldActive(
+    doc: { status?: string; createdAt?: Date | string | null },
+    now: Date = new Date()
+): boolean {
+    if (doc.status !== 'created') return false
+    if (!doc.createdAt) return false
+    const created = doc.createdAt instanceof Date ? doc.createdAt : new Date(doc.createdAt)
+    const createdMs = created.getTime()
+    if (Number.isNaN(createdMs)) return false
+    return now.getTime() - createdMs < LAUNCH_SKIP_HOLD_MS
+}
+
+export type LaunchSkipSubmissionDraft = {
+    url: string
+    urlNormalized: string
+    name: string
+    tagline: string
+    topics: string[]
+    makerHandle: string
+    story: string
+}
+
+export type LaunchSkipOrderDoc = {
+    orderId: string
+    email: string
+    plan: LaunchSkipPlan
+    slotDate: string
+    amount: number
+    currency: string
+    status: 'created' | 'paid' | 'superseded'
+    refundPolicy: string
+    submission: LaunchSkipSubmissionDraft
+    submissionSlug?: string
+    paymentId?: string
+    holdExpiresAt: Date
+    createdAt: Date
+    paidAt?: Date
+}
+
+export interface LaunchSkipOrderStore {
+    findOne(filter: Record<string, unknown>): Promise<LaunchSkipOrderDoc | null>
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>
+    ): Promise<{ matchedCount: number }>
+}
+
+export interface LaunchSkipSubmissionStore {
+    findOne(filter: Record<string, unknown>): Promise<{ slug?: string; slotDate?: string; paymentOrderId?: string } | null>
+    insertOne(doc: Record<string, unknown>): Promise<unknown>
+}
+
+export type FinalizeLaunchSkipResult =
+    | { found: false }
+    | { found: true; ok: false; reason: 'amount_mismatch' | 'currency_mismatch' | 'already_submitted' }
+    | {
+          found: true
+          ok: true
+          alreadyPaid: boolean
+          slug: string
+          slotDate: string
+          makerHandle: string
+          plan: LaunchSkipPlan
+          refundPolicy: string
+      }
+
+/**
+ * Idempotent finalization for launch skip orders, shared by POST /payments/verify
+ * and POST /payments/webhook. Validates amount/currency, inserts the submission on
+ * the reserved priority date with refund-if-rejected recorded, and marks the order paid.
+ * Paid skip never influences scores, ranks, or badges (C3).
+ */
+export async function finalizeLaunchSkipOrder(
+    stores: {
+        orders: LaunchSkipOrderStore
+        submissions: LaunchSkipSubmissionStore
+    },
+    input: { orderId: string; paymentId?: string; amount?: number; currency?: string }
+): Promise<FinalizeLaunchSkipResult> {
+    const orderDoc = await stores.orders.findOne({ orderId: input.orderId })
+    if (!orderDoc) return { found: false }
+
+    if (typeof input.amount === 'number' && input.amount !== orderDoc.amount) {
+        apiLogger.warn('launch skip payment amount mismatch', { orderId: input.orderId })
+        return { found: true, ok: false, reason: 'amount_mismatch' }
+    }
+    if (typeof input.currency === 'string' && input.currency !== orderDoc.currency) {
+        apiLogger.warn('launch skip payment currency mismatch', { orderId: input.orderId })
+        return { found: true, ok: false, reason: 'currency_mismatch' }
+    }
+
+    if (orderDoc.status === 'paid' && orderDoc.submissionSlug) {
+        return {
+            found: true,
+            ok: true,
+            alreadyPaid: true,
+            slug: orderDoc.submissionSlug,
+            slotDate: orderDoc.slotDate,
+            makerHandle: orderDoc.submission.makerHandle,
+            plan: orderDoc.plan,
+            refundPolicy: orderDoc.refundPolicy
+        }
+    }
+
+    const existingByUrl = await stores.submissions.findOne({
+        urlNormalized: orderDoc.submission.urlNormalized
+    })
+    let slug: string
+    if (existingByUrl && existingByUrl.slug) {
+        if (existingByUrl.paymentOrderId && existingByUrl.paymentOrderId !== orderDoc.orderId) {
+            return { found: true, ok: false, reason: 'already_submitted' }
+        }
+        slug = String(existingByUrl.slug)
+    } else {
+        const base = slugify(orderDoc.submission.name) || 'launch'
+        slug = base
+        for (let attempt = 2; ; attempt += 1) {
+            const clash = await stores.submissions.findOne({ slug })
+            if (!clash) break
+            slug = `${base}-${attempt}`
+        }
+        const now = new Date()
+        await stores.submissions.insertOne({
+            url: orderDoc.submission.url,
+            urlNormalized: orderDoc.submission.urlNormalized,
+            name: orderDoc.submission.name,
+            slug,
+            tagline: orderDoc.submission.tagline,
+            topics: orderDoc.submission.topics,
+            makerHandle: orderDoc.submission.makerHandle,
+            story: orderDoc.submission.story,
+            status: 'queued',
+            slotDate: orderDoc.slotDate,
+            launchTier: orderDoc.plan,
+            paymentOrderId: orderDoc.orderId,
+            paymentId: input.paymentId ?? null,
+            refundPolicy: orderDoc.refundPolicy,
+            createdAt: now,
+            updatedAt: now
+        })
+    }
+
+    await stores.orders.updateOne(
+        { orderId: orderDoc.orderId },
+        {
+            $set: {
+                status: 'paid',
+                paidAt: new Date(),
+                paymentId: input.paymentId ?? orderDoc.paymentId ?? null,
+                submissionSlug: slug
+            }
+        }
+    )
+
+    return {
+        found: true,
+        ok: true,
+        alreadyPaid: false,
+        slug,
+        slotDate: orderDoc.slotDate,
+        makerHandle: orderDoc.submission.makerHandle,
+        plan: orderDoc.plan,
+        refundPolicy: orderDoc.refundPolicy
+    }
+}
 
 function timingSafeEqualHex(a: string, b: string): boolean {
     const ba = Buffer.from(a, 'utf8')
@@ -40,6 +229,8 @@ router.get('/payments/config', (c) => {
         keyId: env.RAZORPAY_KEY_ID ?? '',
         currency: env.RAZORPAY_CURRENCY ?? 'INR',
         verifiedAmountPaise: PLANS.verified.amountPaise,
+        fastTrackAmountPaise: PLANS.fast_track.amountPaise,
+        skipQueueAmountPaise: PLANS.skip_queue.amountPaise,
         proPlanConfigured: Boolean(env.RAZORPAY_PLAN_PRO_ID),
         teamPlanConfigured: Boolean(env.RAZORPAY_PLAN_TEAM_ID)
     })
@@ -94,6 +285,132 @@ router.post('/payments/create-order', async (c) => {
     }
 })
 
+const launchOrderSchema = z.object({
+    email: emailSchema,
+    plan: z.enum(LAUNCH_SKIP_PLANS),
+    slotDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
+    url: z.string().trim().min(1).max(2048),
+    name: z.string().trim().min(1).max(120),
+    tagline: z.string().trim().min(1).max(TAGLINE_MAX_LENGTH),
+    topics: z.array(z.string().trim().min(1).max(48)).max(5).default([]),
+    makerHandle: z.string().trim().min(1).max(64),
+    story: z.string().trim().max(5000).optional()
+})
+
+// One-time INR Razorpay order for Fast-track (INR 1,299) or Skip the queue (INR 2,499)
+// with a 15-minute pending slot hold.
+router.post('/payments/launch-order', async (c) => {
+    if (!isPaymentsConfigured()) {
+        return c.json({ error: 'payments_not_configured' }, 503)
+    }
+    const body = await c.req.json().catch(() => null)
+    const parsed = launchOrderSchema.safeParse(body)
+    if (!parsed.success) {
+        return c.json({ error: 'invalid_request' }, 400)
+    }
+    if (!isValidLaunchSlotDate(parsed.data.slotDate)) {
+        return c.json({ error: 'invalid_slot_date' }, 400)
+    }
+    let normalized: string
+    try {
+        normalized = normalizeUrl(parsed.data.url)
+    } catch {
+        return c.json({ error: 'invalid_url' }, 400)
+    }
+
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    try {
+        const db = getDb()
+        const urlNormalized = normalized.toLowerCase()
+        const emailLower = parsed.data.email.toLowerCase()
+
+        const existingSubmission = await db.collection('submissions').findOne({ urlNormalized })
+        if (existingSubmission) {
+            return c.json({ error: 'already_submitted' }, 409)
+        }
+
+        const ordersCol = db.collection<LaunchSkipOrderDoc>('launch_skip_orders')
+        // Allow the same maker to supersede their own abandoned pending checkout.
+        await ordersCol.updateMany(
+            {
+                email: emailLower,
+                'submission.urlNormalized': urlNormalized,
+                status: 'created'
+            },
+            { $set: { status: 'superseded' } }
+        )
+
+        const now = new Date()
+        const holdCutoff = new Date(now.getTime() - LAUNCH_SKIP_HOLD_MS)
+        const activePriorityCount = await ordersCol.countDocuments({
+            slotDate: parsed.data.slotDate,
+            $or: [
+                { status: 'paid' },
+                { status: 'created', createdAt: { $gte: holdCutoff } }
+            ]
+        })
+        if (activePriorityCount >= PRIORITY_SLOT_CAPACITY_PER_DAY) {
+            return c.json({ error: 'slot_taken' }, 409)
+        }
+
+        const planConfig = PLANS[parsed.data.plan]
+        const currency = env.RAZORPAY_CURRENCY ?? 'INR'
+        const rzp = getRazorpay()
+        const receipt = `lsk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const order = await (rzp.orders as any).create({
+            amount: planConfig.amountPaise,
+            currency,
+            receipt,
+            notes: {
+                email: emailLower,
+                plan: parsed.data.plan,
+                slotDate: parsed.data.slotDate,
+                url: normalized,
+                refundPolicy: LAUNCH_SKIP_REFUND_POLICY
+            }
+        })
+
+        const holdExpiresAt = new Date(now.getTime() + LAUNCH_SKIP_HOLD_MS)
+        await ordersCol.insertOne({
+            orderId: order.id,
+            email: emailLower,
+            plan: parsed.data.plan,
+            slotDate: parsed.data.slotDate,
+            amount: order.amount,
+            currency: order.currency,
+            status: 'created',
+            refundPolicy: LAUNCH_SKIP_REFUND_POLICY,
+            submission: {
+                url: normalized,
+                urlNormalized,
+                name: parsed.data.name,
+                tagline: parsed.data.tagline,
+                topics: parsed.data.topics,
+                makerHandle: parsed.data.makerHandle,
+                story: parsed.data.story ?? ''
+            },
+            holdExpiresAt,
+            createdAt: now
+        })
+
+        return c.json({
+            orderId: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            keyId: env.RAZORPAY_KEY_ID,
+            slotDate: parsed.data.slotDate,
+            plan: parsed.data.plan,
+            holdExpiresAt: holdExpiresAt.toISOString(),
+            refundPolicy: LAUNCH_SKIP_REFUND_POLICY
+        })
+    } catch (err) {
+        apiLogger.error('launch-order failed', { error: err instanceof Error ? err.message : 'Unknown' })
+        return c.json({ error: 'server_error' }, 500)
+    }
+})
+
 const createSubSchema = z.object({
     email: emailSchema,
     plan: z.enum(['pro', 'team'])
@@ -139,7 +456,7 @@ router.post('/payments/create-subscription', async (c) => {
 
 const verifySchema = z.object({
     email: emailSchema,
-    plan: z.enum(['verified', 'pro', 'team']),
+    plan: z.enum(['verified', 'pro', 'team', 'fast_track', 'skip_queue']),
     razorpay_order_id: z.string().min(1).optional(),
     razorpay_payment_id: z.string().min(1),
     razorpay_signature: z.string().min(1),
@@ -176,16 +493,24 @@ router.post('/payments/verify', async (c) => {
         apiLogger.warn('payment verify signature mismatch', { email: parsed.data.email })
         return c.json({ error: 'invalid_signature' }, 400)
     }
+
+    const plan = parsed.data.plan
+    let fetchedOrderAmount: number | undefined
+    let fetchedOrderCurrency: string | undefined
+
     // Server-side order check: order must exist and match the plan amount.
-    if (razorpay_order_id && parsed.data.plan === 'verified') {
+    if (razorpay_order_id && (plan === 'verified' || isLaunchSkipPlan(plan))) {
+        const expectedAmount = PLANS[plan].amountPaise
         try {
             const rzp = getRazorpay()
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const order = await (rzp.orders as any).fetch(razorpay_order_id)
-            if (order?.amount !== PLANS.verified.amountPaise || order?.currency !== (env.RAZORPAY_CURRENCY ?? 'INR')) {
+            if (order?.amount !== expectedAmount || order?.currency !== (env.RAZORPAY_CURRENCY ?? 'INR')) {
                 apiLogger.warn('payment verify amount mismatch', { orderId: razorpay_order_id })
                 return c.json({ error: 'amount_mismatch' }, 400)
             }
+            fetchedOrderAmount = order.amount
+            fetchedOrderCurrency = order.currency
         } catch (err) {
             apiLogger.error('payment verify order fetch failed', { error: err instanceof Error ? err.message : 'Unknown' })
             return c.json({ error: 'server_error' }, 500)
@@ -198,12 +523,51 @@ router.post('/payments/verify', async (c) => {
         subscriptionId: razorpay_subscription_id,
         type: 'verify',
         status: 'verified',
-        raw: { email: parsed.data.email, plan: parsed.data.plan }
+        raw: { email: parsed.data.email, plan }
     })
+
+    if (isLaunchSkipPlan(plan)) {
+        if (!razorpay_order_id) {
+            return c.json({ error: 'invalid_request' }, 400)
+        }
+        const db = getDb()
+        const finalized = await finalizeLaunchSkipOrder(
+            {
+                orders: db.collection<LaunchSkipOrderDoc>('launch_skip_orders'),
+                submissions: db.collection('submissions')
+            },
+            {
+                orderId: razorpay_order_id,
+                paymentId: razorpay_payment_id,
+                amount: fetchedOrderAmount,
+                currency: fetchedOrderCurrency
+            }
+        )
+        if (!finalized.found) {
+            return c.json({ error: 'order_not_found' }, 404)
+        }
+        if (!finalized.ok) {
+            return c.json({ error: finalized.reason }, finalized.reason === 'already_submitted' ? 409 : 400)
+        }
+        const editToken = await signMakerSession(
+            { slug: finalized.slug, makerHandle: finalized.makerHandle },
+            makerSessionSecret(env)
+        )
+        return c.json({
+            ok: true,
+            slug: finalized.slug,
+            slotDate: finalized.slotDate,
+            url: `/launches/${finalized.slug}`,
+            editToken,
+            plan: finalized.plan,
+            refundPolicy: finalized.refundPolicy
+        })
+    }
+
     if (isNew) {
         await grantEntitlement({
             email: parsed.data.email,
-            tier: parsed.data.plan,
+            tier: plan,
             razorpayPaymentId: razorpay_payment_id,
             razorpayOrderId: razorpay_order_id,
             razorpaySubscriptionId: razorpay_subscription_id
@@ -278,6 +642,13 @@ export type WebhookEffects = {
     }) => Promise<unknown>
     // Marks the matching slot_orders row paid (no-op for entitlement orders).
     markSlotOrderPaid: (input: { orderId: string; amount?: number; currency?: string }) => Promise<unknown>
+    // Finalizes a launch_skip_orders row into a queued submission on its reserved date.
+    finalizeLaunchSkipOrder?: (input: {
+        orderId: string
+        paymentId?: string
+        amount?: number
+        currency?: string
+    }) => Promise<unknown>
     // Removes the payment_events dedupe key so a redelivery reprocesses after a
     // failed side effect (idempotent effects make the replay safe).
     deletePaymentEvent: (key: string) => Promise<unknown>
@@ -342,7 +713,9 @@ export async function processWebhook(input: {
     try {
         // payment.authorized arrives before payment.captured and may be out of order — log only.
         // Grant on capture / subscription charge. Never expose internals.
-        if ((event === 'payment.captured' || event === 'order.paid') && email) {
+        const paymentPlanNote = payment?.notes?.plan ?? ''
+        const isSkipPayment = isLaunchSkipPlan(paymentPlanNote)
+        if ((event === 'payment.captured' || event === 'order.paid') && email && !isSkipPayment) {
             await effects.grantEntitlement({ email, tier: 'verified', razorpayPaymentId: paymentId, razorpayOrderId: orderId })
         }
         if (event === 'subscription.charged' && email && subscription?.id) {
@@ -353,6 +726,14 @@ export async function processWebhook(input: {
         // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
         if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
             await effects.markSlotOrderPaid({ orderId, amount: payment?.amount, currency: payment?.currency })
+            if (effects.finalizeLaunchSkipOrder) {
+                await effects.finalizeLaunchSkipOrder({
+                    orderId,
+                    paymentId,
+                    amount: payment?.amount,
+                    currency: payment?.currency
+                })
+            }
         }
     } catch (err) {
         // The dedupe key was committed BEFORE the side effects, so returning the
@@ -392,6 +773,14 @@ router.post('/payments/webhook', async (c) => {
                 grantEntitlement,
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
+                finalizeLaunchSkipOrder: (input) =>
+                    finalizeLaunchSkipOrder(
+                        {
+                            orders: getDb().collection<LaunchSkipOrderDoc>('launch_skip_orders'),
+                            submissions: getDb().collection('submissions')
+                        },
+                        input
+                    ),
                 deletePaymentEvent,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }

@@ -7,6 +7,7 @@
  */
 
 export const SLOT_CAPACITY = 3
+export const MAX_SLOT_WINDOW_DAYS = 60
 export const TAGLINE_MAX_LENGTH = 60
 export const SCRAPE_TIMEOUT_MS = 5000
 export const MAX_SCRAPE_BYTES = 1024 * 1024 // 1MB cap (C2: own scrape code only)
@@ -218,6 +219,66 @@ export function toSlotDateString(date: Date): string {
 /** Tomorrow (UTC) — the earliest day a fresh submission can launch. */
 export function earliestSlotDate(from: Date = new Date()): string {
     return toSlotDateString(new Date(from.getTime() + 24 * 60 * 60 * 1000))
+}
+
+/**
+ * Validates that a requested launch date is a real calendar YYYY-MM-DD
+ * within [earliestSlotDate(from), earliestSlotDate(from) + MAX_SLOT_WINDOW_DAYS].
+ */
+export function isValidLaunchSlotDate(dateStr: string, from: Date = new Date()): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return false
+    }
+    const parsed = new Date(`${dateStr}T00:00:00.000Z`)
+    if (Number.isNaN(parsed.valueOf())) {
+        return false
+    }
+    if (toSlotDateString(parsed) !== dateStr) {
+        return false
+    }
+    const minDate = new Date(`${earliestSlotDate(from)}T00:00:00.000Z`)
+    const maxDate = new Date(minDate.getTime() + MAX_SLOT_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+    return parsed >= minDate && parsed <= maxDate
+}
+
+export type FreeSlotResolution =
+    | { ok: true; slotDate: string }
+    | { ok: false; status: 400; error: 'invalid_slot_date' }
+    | { ok: false; status: 409; error: 'slot_taken'; nextAvailableDate: string | null }
+    | { ok: false; status: 503; error: 'no_slots' }
+
+/**
+ * Resolves a free-queue launch date:
+ * - When requestedDate is provided, validates range and checks free capacity.
+ *   Returns 409 slot_taken + nextAvailableDate if full rather than silently reassigning.
+ * - When requestedDate is omitted, auto-assigns the next open free date.
+ */
+export function resolveFreeSlotDate(
+    counts: Record<string, number>,
+    requestedDate: string | undefined,
+    from: Date = new Date()
+): FreeSlotResolution {
+    const start = earliestSlotDate(from)
+    if (requestedDate !== undefined) {
+        if (!isValidLaunchSlotDate(requestedDate, from)) {
+            return { ok: false, status: 400, error: 'invalid_slot_date' }
+        }
+        const taken = counts[requestedDate] ?? 0
+        if (taken >= SLOT_CAPACITY) {
+            return {
+                ok: false,
+                status: 409,
+                error: 'slot_taken',
+                nextAvailableDate: findNextFreeSlot(counts, start, 90)
+            }
+        }
+        return { ok: true, slotDate: requestedDate }
+    }
+    const autoDate = findNextFreeSlot(counts, start, 90)
+    if (!autoDate) {
+        return { ok: false, status: 503, error: 'no_slots' }
+    }
+    return { ok: true, slotDate: autoDate }
 }
 
 export function buildAvailability(
