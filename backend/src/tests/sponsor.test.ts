@@ -16,9 +16,11 @@ import sponsorRouter, {
     getActiveBoostCampaign,
     getSlotDateRange,
     isEligibleForSponsorship,
+    isHttpUrl,
     isPendingHoldActive,
     isValidSlotDate,
     markSponsorOrderPaid,
+    orderSchema,
     parseSlotEvent,
     type SlotOrderDoc,
     type SlotOrderStore
@@ -340,6 +342,124 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
         const res = await sponsorRouter.request('/sponsor/boost?date=2020-01-01')
         assert.strictEqual(res.status, 400)
         assert.deepStrictEqual(await res.json(), { error: 'invalid_date' })
+    })
+
+    it('returns campaign null when a stored paid row contains a non-HTTP URI', async () => {
+        for (const unsafeUrl of [
+            'data:text/plain,SCHEME_MARKER',
+            'javascript:alert(1)',
+            '  JAVASCRIPT:alert(1)',
+            'DATA:text/plain,SCHEME_MARKER',
+            'vbscript:msgbox(1)',
+            'ftp://example.com/file'
+        ]) {
+            const read = await getActiveBoostCampaign(fakeStore(makeOrder({ url: unsafeUrl })), '2026-10-08')
+            assert.deepStrictEqual(
+                read,
+                { slot: 'launch-boost', campaign: null },
+                `expected campaign: null for stored non-HTTP URL: ${unsafeUrl}`
+            )
+        }
+    })
+
+    it('accepts stored paid rows with http:// and https:// URLs', async () => {
+        const httpRead = await getActiveBoostCampaign(
+            fakeStore(makeOrder({ url: 'http://example.com/launch' })),
+            '2026-10-08'
+        )
+        assert.deepStrictEqual(httpRead, {
+            slot: 'launch-boost',
+            campaign: { title: 'example.com', url: 'http://example.com/launch' }
+        })
+    })
+})
+
+describe('sponsor URL scheme enforcement (http/https only)', () => {
+    const validBase = {
+        email: 'sponsor@example.com',
+        slot: 'launch-boost' as const,
+        date: formatSlotDate(new Date())
+    }
+
+    it('accepts http:// and https:// URLs in isHttpUrl and orderSchema', () => {
+        for (const safeUrl of [
+            'https://example.com',
+            'https://www.example.com/launch?ref=whyknot#top',
+            'http://example.com/promo',
+            'HTTPS://example.com/upper-scheme'
+        ]) {
+            assert.strictEqual(isHttpUrl(safeUrl), true, `expected isHttpUrl to accept ${safeUrl}`)
+            const parsed = orderSchema.safeParse({ ...validBase, url: safeUrl })
+            assert.strictEqual(parsed.success, true, `expected orderSchema to accept ${safeUrl}`)
+        }
+    })
+
+    it('rejects non-HTTP schemes including uppercase and whitespace-padded variants', () => {
+        for (const unsafeUrl of [
+            'data:text/plain,SCHEME_MARKER',
+            'DATA:text/plain,SCHEME_MARKER',
+            '  data:text/plain,SCHEME_MARKER',
+            'javascript:alert(1)',
+            'JAVASCRIPT:alert(1)',
+            '  javascript:alert(1)',
+            'vbscript:msgbox(1)',
+            'ftp://example.com/file',
+            'file:///etc/passwd',
+            'not-a-url'
+        ]) {
+            assert.strictEqual(isHttpUrl(unsafeUrl), false, `expected isHttpUrl to reject ${unsafeUrl}`)
+            const parsed = orderSchema.safeParse({ ...validBase, url: unsafeUrl })
+            assert.strictEqual(parsed.success, false, `expected orderSchema to reject ${unsafeUrl}`)
+        }
+    })
+
+    it('rejects non-HTTP URIs at POST /sponsor/order with HTTP 400 invalid_request', async () => {
+        const envKeys = [
+            'MONGODB_URI',
+            'MONGODB_DB',
+            'ADMIN_PASSWORD_HASH',
+            'ADMIN_JWT_SECRET',
+            'RAZORPAY_KEY_ID',
+            'RAZORPAY_KEY_SECRET'
+        ] as const
+        const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]))
+        process.env.MONGODB_URI = 'mongodb://localhost:27017'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+        process.env.ADMIN_JWT_SECRET = 'x'.repeat(32)
+        process.env.RAZORPAY_KEY_ID = 'rzp_test_12345'
+        process.env.RAZORPAY_KEY_SECRET = 'rzp_secret_12345'
+
+        try {
+            for (const unsafeUrl of [
+                'data:text/plain,SCHEME_MARKER',
+                'javascript:alert(1)',
+                '  DATA:text/plain,SCHEME_MARKER'
+            ]) {
+                const res = await sponsorRouter.request('/sponsor/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...validBase, url: unsafeUrl })
+                })
+                assert.strictEqual(res.status, 400, `expected 400 for ${unsafeUrl}`)
+                assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
+            }
+        } finally {
+            for (const k of envKeys) {
+                if (saved[k] === undefined) {
+                    delete process.env[k]
+                } else {
+                    process.env[k] = saved[k]
+                }
+            }
+        }
+    })
+
+    it('guards BoostSlot.astro against assigning non-HTTP URLs to href (source guard)', () => {
+        const slotSrc = readFileSync(new URL('../../../frontend/src/components/BoostSlot.astro', import.meta.url), 'utf8')
+        assert.match(slotSrc, /protocol === 'http:' \|\| protocol === 'https:'/)
+        assert.match(slotSrc, /if \(link && isHttpUrl\(campaign\.url\)\)/)
+        assert.match(slotSrc, /safeBoostHref\(href\)/)
     })
 })
 
