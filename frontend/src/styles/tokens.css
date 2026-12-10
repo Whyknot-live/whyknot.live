@@ -460,14 +460,6 @@ header.site-header p.tagline {
     opacity: .9;
 }
 
-main.site-main {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 2.6rem 0 4rem;
-    flex: 1;
-}
-
 /* Global containers and section utilities for modern full-width layouts */
 .container,
 .content-container {

@@ -4,10 +4,16 @@
 /* Base Layout */
 .site-main {
   min-height: 100vh;
+  margin: 0;
   padding-top: 6rem; /* Account for fixed navigation */
+  padding-bottom: 4rem;
   flex: 1;
   width: 100%;
   max-width: none;
+}
+
+.site-main:has(> .hero-cover-section) {
+  padding-top: 0;
 }
 
 .content-container {

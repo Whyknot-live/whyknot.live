@@ -318,9 +318,28 @@
     text-align: center;
 }
 @media (max-width: 959px) {
+    .hero-cover-section {
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: flex-start;
+        padding-top: max(5.5rem, 11vh);
+    }
+    .hero-cover-scrim {
+        background: linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--color-bg) 20%, transparent) 0%,
+            transparent 28%,
+            color-mix(in srgb, var(--color-bg) 68%, transparent) 48%,
+            color-mix(in srgb, var(--color-bg) 88%, transparent) 66%,
+            var(--color-bg) 100%
+        );
+    }
     .hero-tape {
-        position: static;
+        position: relative;
+        top: auto;
+        right: auto;
         display: block;
+        margin-inline: clamp(1rem, 4vw, 2rem);
         margin-bottom: 1rem;
         max-width: 30ch;
     }
