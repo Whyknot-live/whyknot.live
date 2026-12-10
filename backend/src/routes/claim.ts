@@ -40,11 +40,11 @@ export type ClaimDoc = {
   reviewedAt?: Date
 }
 
-const startSchema = z.object({
+export const startSchema = z.object({
   makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
   domain: z.string().trim().min(1).max(253),
   method: z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]]),
-  ownerEmail: z.string().trim().email().max(EMAIL_MAX_LENGTH),
+  ownerEmail: z.string().trim().pipe(z.email().max(EMAIL_MAX_LENGTH)),
 })
 
 const checkSchema = z.object({
@@ -134,8 +134,8 @@ router.post('/claim/start', async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = startSchema.safeParse(body)
   if (!parsed.success) {
-    apiLogger.debug('Invalid claim start submission', { errors: parsed.error.format() })
-    return c.json({ error: 'invalid_request', details: parsed.error.flatten() }, 400)
+    apiLogger.debug('Invalid claim start submission', { errors: z.treeifyError(parsed.error) })
+    return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400)
   }
 
   const domain = normalizeDomain(parsed.data.domain)

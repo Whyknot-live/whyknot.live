@@ -180,7 +180,7 @@ router.post('/submit', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = submitSchema.safeParse(body)
     if (!parsed.success) {
-        apiLogger.debug('Invalid submit payload', { errors: parsed.error.format() })
+        apiLogger.debug('Invalid submit payload', { errors: z.treeifyError(parsed.error) })
         return c.json({ error: 'invalid_request' }, 400)
     }
 

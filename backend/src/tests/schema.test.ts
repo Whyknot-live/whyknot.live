@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 // Simple schema validation tests
 describe('Waitlist Schema', () => {
- const schema = z.object({ email: z.string().email() })
+ const schema = z.object({ email: z.email() })
 
  it('should accept valid email', () => {
  const result = schema.safeParse({ email: 'test@example.com' })

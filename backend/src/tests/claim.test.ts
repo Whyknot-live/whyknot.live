@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { z } from 'zod'
+import claimRouter, { startSchema } from '../routes/claim'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -134,5 +135,90 @@ describe('Claim meta matcher', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+})
+
+describe('Claim start schema and HTTP 400 validation', () => {
+  it('trims surrounding whitespace on ownerEmail before email validation', () => {
+    const parsed = startSchema.safeParse({
+      makerHandle: 'alice_dev',
+      domain: 'example.com',
+      method: 'dns',
+      ownerEmail: '  user@example.com  ',
+    })
+    assert.strictEqual(parsed.success, true)
+    if (parsed.success) {
+      assert.strictEqual(parsed.data.ownerEmail, 'user@example.com')
+    }
+  })
+
+  it('rejects invalid padded ownerEmail and overlong email addresses', () => {
+    const invalid = startSchema.safeParse({
+      makerHandle: 'alice_dev',
+      domain: 'example.com',
+      method: 'dns',
+      ownerEmail: '  not-an-email  ',
+    })
+    assert.strictEqual(invalid.success, false)
+
+    const tooLong = startSchema.safeParse({
+      makerHandle: 'alice_dev',
+      domain: 'example.com',
+      method: 'dns',
+      ownerEmail: `${'a'.repeat(245)}@example.com`,
+    })
+    assert.strictEqual(tooLong.success, false)
+  })
+
+  it('returns HTTP 400 with flattened formErrors and fieldErrors on invalid POST /claim/start', async () => {
+    const keys = [
+      'MONGODB_URI',
+      'MONGODB_DB',
+      'ADMIN_PASSWORD_HASH',
+      'ADMIN_JWT_SECRET',
+      'USE_REDIS_RATE_LIMIT',
+    ] as const
+    const prev: Partial<Record<(typeof keys)[number], string | undefined>> = {}
+    for (const k of keys) {
+      prev[k] = process.env[k]
+    }
+    process.env.MONGODB_URI = 'mongodb://localhost:27017'
+    process.env.MONGODB_DB = 'whyknot_test'
+    process.env.ADMIN_PASSWORD_HASH = '$2b$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    process.env.ADMIN_JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long'
+    delete process.env.USE_REDIS_RATE_LIMIT
+
+    try {
+      const res = await claimRouter.request('/claim/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: '',
+          domain: 'example.com',
+          method: 'dns',
+          ownerEmail: 'not-an-email',
+        }),
+      })
+      assert.strictEqual(res.status, 400)
+      const body = (await res.json()) as {
+        error: string
+        details: { formErrors: string[]; fieldErrors: Record<string, string[] | undefined> }
+      }
+      assert.strictEqual(body.error, 'invalid_request')
+      assert.ok(Array.isArray(body.details.formErrors))
+      assert.strictEqual(body.details.formErrors.length, 0)
+      assert.ok(Array.isArray(body.details.fieldErrors.ownerEmail))
+      assert.ok((body.details.fieldErrors.ownerEmail?.length ?? 0) > 0)
+      assert.ok(Array.isArray(body.details.fieldErrors.makerHandle))
+      assert.ok((body.details.fieldErrors.makerHandle?.length ?? 0) > 0)
+    } finally {
+      for (const k of keys) {
+        if (prev[k] === undefined) {
+          delete process.env[k]
+        } else {
+          process.env[k] = prev[k]
+        }
+      }
+    }
   })
 })

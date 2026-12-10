@@ -91,7 +91,7 @@ const router = new Hono()
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-const emailSchema = z.string().email().max(254)
+const emailSchema = z.email().max(254)
 
 export type SlotOrderDoc = {
     orderId: string
@@ -285,7 +285,7 @@ const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.url().max(2048)
 })
 
 router.post('/sponsor/order', async (c) => {
