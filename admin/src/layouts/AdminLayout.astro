@@ -19,7 +19,7 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -31,10 +31,11 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
     <style is:global>
       @import "../styles/admin.css";
       @import "../styles/admin-nav.css";
+      @import "../styles/admin-select.css";
     </style>
   </head>
   <body>
-    <!-- Theme initialization script -->
+    <!-- Theme initialization script (runs before first paint to prevent theme flash) -->
     <script is:inline>
       (function () {
         const savedTheme = localStorage.getItem("theme");
@@ -55,7 +56,7 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
 
     <!-- Admin API initialization - must run before page scripts -->
     <script is:inline>
-      (function() {
+      (function () {
         function isLocalhostOrigin(origin) {
           try {
             const url = new URL(origin);
@@ -63,20 +64,15 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
               return true;
             }
             return url.hostname.startsWith("127.") || url.hostname === "[::1]";
-          } catch (e) {
+          } catch (_e) {
             return false;
           }
         }
 
         function resolveApiBaseUrl() {
-          // For development, use localhost with port 9000
           if (isLocalhostOrigin(window.location.origin)) {
             return "http://localhost:9000/api";
           }
-          
-          // In production, always use the custom API domain
-          // The Render subdomain (api-whyknot-live.onrender.com) redirects to the custom domain,
-          // which breaks CORS. So we always use the custom domain directly.
           return "https://api.whyknot.live/api";
         }
 
@@ -90,12 +86,11 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
           throw error;
         }
 
-        // Global admin utilities
         window.adminAPI = {
           baseURL: adminBaseURL,
 
           getToken() {
-            return null; // Cookie-based auth, no token
+            return null;
           },
 
           setToken() {
@@ -106,32 +101,37 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
             // No-op for cookie-based auth
           },
 
-          // Check if authenticated by verifying with backend (graceful - no 401 errors)
           isAuthenticated() {
             return fetch(`${this.baseURL}/admin/check`, {
               method: "GET",
-              credentials: "include"
+              credentials: "include",
             })
               .then((response) => {
                 if (!response.ok) return false;
                 return response.json();
               })
-              .then((data) => data && data.authenticated === true)
+              .then((data) => Boolean(data && data.authenticated === true))
               .catch(() => false);
           },
 
           fetch(endpoint, options = {}) {
             const headers = Object.assign(
               { "Content-Type": "application/json" },
-              options.headers || {}
+              options.headers || {},
             );
 
-            return fetch(this.baseURL + endpoint, Object.assign({}, options, {
-              headers: headers,
-              credentials: "include"
-            })).then((response) => {
+            return fetch(
+              this.baseURL + endpoint,
+              Object.assign({}, options, {
+                headers: headers,
+                credentials: "include",
+              }),
+            ).then((response) => {
               if (response.status === 401) {
-                window.location.href = "/";
+                const currentPath =
+                  window.location.pathname + window.location.search;
+                const nextParam = encodeURIComponent(currentPath);
+                window.location.href = `/?expired=1&next=${nextParam}`;
                 throw new Error("Unauthorized");
               }
               return response;
@@ -141,40 +141,149 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
           logout() {
             return this.fetch("/admin/logout", { method: "POST" })
               .catch(() => {
-                // Ignore errors
+                // Ignore errors on logout
               })
               .then(() => {
                 window.location.href = "/";
+                return undefined;
               });
-          }
+          },
         };
       })();
     </script>
 
-    <!-- Section nav: hidden by default, un-hidden below on every route except
-         the login screen, so unauthenticated visitors never see it. -->
-    <nav id="adminNav" class="admin-nav" aria-label="Admin sections" hidden>
-      <a href="/dashboard">Dashboard</a>
-      <a href="/claims">Claims</a>
-      <a href="/submissions">Submissions</a>
-    </nav>
+    <!-- Unified top navigation bar: stays hidden on login and until auth is verified -->
+    <header id="adminNav" class="admin-nav" hidden>
+      <div class="admin-nav-inner">
+        <div class="admin-nav-left">
+          <a class="admin-brand" href="/dashboard">
+            <span class="admin-brand-mark" aria-hidden="true">
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                focusable="false"
+              >
+                <path
+                  d="M9 23 C 5 17 6 9 13 8 C 20 7 25 11 24 16 C 23 20 17 21 15 19 C 13 16 15 13 17 13 C 21 13 24 16 25 20"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M13 10 C 10 12 8 16 10 19 C 12 22 17 22 20 18"
+                  stroke="var(--color-accent-400, #20c5b5)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  opacity="0.9"
+                />
+              </svg>
+            </span>
+            <span>WhyKnot</span>
+          </a>
+
+          <nav class="admin-nav-links" aria-label="Admin sections">
+            <a href="/dashboard">Dashboard</a>
+            <a href="/claims">Claims</a>
+            <a href="/submissions">Submissions</a>
+          </nav>
+        </div>
+
+        <div class="admin-nav-actions">
+          <button
+            type="button"
+            id="themeToggle"
+            class="admin-theme-toggle"
+            data-theme-toggle
+            aria-label="Toggle color theme"
+            aria-pressed="false"
+          >
+            <span class="admin-theme-icon admin-theme-icon--sun" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <circle cx="12" cy="12" r="4.2"></circle>
+                <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"></path>
+              </svg>
+            </span>
+            <span class="admin-theme-icon admin-theme-icon--moon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"></path>
+                <circle cx="17.4" cy="5.6" r="1.2" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+          </button>
+
+          <button type="button" id="navLogoutBtn" class="admin-logout-btn">
+            Logout
+          </button>
+        </div>
+      </div>
+    </header>
 
     <script is:inline>
       (function () {
+        function syncThemeButtons() {
+          const isDark =
+            document.documentElement.getAttribute("data-theme") === "dark";
+          document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
+            btn.setAttribute("aria-pressed", String(isDark));
+          });
+        }
+
+        function wireThemeToggles() {
+          syncThemeButtons();
+          document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
+            if (btn.hasAttribute("data-theme-wired")) return;
+            btn.setAttribute("data-theme-wired", "true");
+            btn.addEventListener("click", () => {
+              const current =
+                document.documentElement.getAttribute("data-theme") === "dark"
+                  ? "dark"
+                  : "light";
+              const next = current === "dark" ? "light" : "dark";
+              document.documentElement.setAttribute("data-theme", next);
+              localStorage.setItem("theme", next);
+              syncThemeButtons();
+            });
+          });
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", wireThemeToggles);
+        } else {
+          wireThemeToggles();
+        }
+
         const path = window.location.pathname
           .replace(/\/index\.html$/, "")
           .replace(/\.html$/, "")
           .replace(/\/$/, "");
-        if (path === "" || path === "/") return; // login route
+        if (path === "" || path === "/") return;
+
         const nav = document.getElementById("adminNav");
         if (!nav) return;
-        const links = nav.querySelectorAll("a");
+
+        const links = nav.querySelectorAll(".admin-nav-links a");
         for (let i = 0; i < links.length; i++) {
           if (links[i].getAttribute("href") === path) {
             links[i].setAttribute("aria-current", "page");
           }
         }
-        nav.hidden = false;
+
+        const logoutBtn = document.getElementById("navLogoutBtn");
+        if (logoutBtn) {
+          logoutBtn.addEventListener("click", () => {
+            void window.adminAPI.logout();
+          });
+        }
+
+        window.adminAPI.isAuthenticated().then((isAuth) => {
+          if (isAuth) {
+            nav.hidden = false;
+          }
+        });
       })();
     </script>
 

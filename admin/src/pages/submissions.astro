@@ -1,12 +1,6 @@
 ---
 /* Admin submissions review queue (P1 submit flow).
-   Copies claims.astro exactly: auth gate, stats cards, filter controls,
-   paginated table, loading/empty/error states, decision buttons that call the
-   backend and reload so the outcome is visible in the refreshed row.
-   Endpoints (backend/src/routes/admin.ts):
-     GET  /api/admin/submissions?page&limit&status -> { ok, data, pagination, queued }
-     POST /api/admin/submissions/:slug { decision, reason? } -> { ok, status }
-   Decisions: approved | changes_requested | rejected. */
+   Loads paginated rows and all four status counts in one GET /api/admin/submissions call. */
 import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
@@ -14,48 +8,78 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <style is:global>
     @import "../styles/submissions.css";
   </style>
-  <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
 
-    <button id="logoutBtn" class="logout-btn">Logout</button>
-
+  <main class="admin-container">
     <div class="admin-header">
-      <h1><span class="gradient-text">Submissions</span> review queue</h1>
+      <h1>Submissions review queue</h1>
       <p>Submit to launch · approve, request changes, or reject</p>
     </div>
 
     <div id="notice" class="review-notice" role="status" aria-live="polite" style="display: none;"></div>
 
-    <div id="statsContainer" class="stats-grid" style="display: none;">
+    <!-- 4-Item Queue Summary Strip -->
+    <section aria-label="Queue summary" id="statsContainer" class="stats-grid" style="display: none;">
       <div class="stat-card">
-        <div class="stat-label">Queued</div>
-        <div class="stat-value" id="statQueued">-</div>
+        <div class="stat-card-body">
+          <div class="stat-label">Queued</div>
+          <div class="stat-value" id="statQueued">-</div>
+        </div>
+        <span class="stat-pill stat-pill--queued">Active</span>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Approved</div>
-        <div class="stat-value" id="statApproved">-</div>
+        <div class="stat-card-body">
+          <div class="stat-label">Approved</div>
+          <div class="stat-value" id="statApproved">-</div>
+        </div>
+        <span class="stat-pill stat-pill--approved">Live</span>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Changes requested</div>
-        <div class="stat-value" id="statChanges">-</div>
+        <div class="stat-card-body">
+          <div class="stat-label">Changes requested</div>
+          <div class="stat-value" id="statChanges">-</div>
+        </div>
+        <span class="stat-pill stat-pill--changes">Pending</span>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Rejected</div>
-        <div class="stat-value" id="statRejected">-</div>
+        <div class="stat-card-body">
+          <div class="stat-label">Rejected</div>
+          <div class="stat-value" id="statRejected">-</div>
+        </div>
+        <span class="stat-pill stat-pill--rejected">Closed</span>
       </div>
-    </div>
+    </section>
 
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
-      <div class="filter-group">
-        <span class="filter-label" id="statusFilterLabel">Filter by status</span>
-        <div class="status-filters" role="group" aria-labelledby="statusFilterLabel">
+    <!-- Filter Toolbar -->
+    <section aria-label="Filter submissions" id="controlPanel" class="submissions-toolbar" style="display: none;">
+      <div class="submissions-toolbar-left">
+        <div class="search-input-wrap">
+          <svg
+            class="search-input-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M16.2 16.2 20.5 20.5"></path>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Search by site, URL, or maker"
+            aria-label="Search by site, URL, or maker"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="status-filters" role="group" aria-label="Status filters">
           <button type="button" class="status-filter" data-status="" aria-pressed="true">All</button>
           <button type="button" class="status-filter" data-status="queued" aria-pressed="false">Queued</button>
           <button type="button" class="status-filter" data-status="approved" aria-pressed="false">Approved</button>
@@ -68,29 +92,29 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <span id="resultCount" class="result-count">&nbsp;</span>
         <button id="refreshBtn" class="control-button" type="button">Refresh</button>
       </div>
-    </div>
+    </section>
 
     <div id="loadingState" class="loading">Loading submissions…</div>
 
-    <div id="errorState" class="empty-state" role="alert" style="display: none;">
+    <div id="errorState" class="empty-state empty-state--error" role="alert" style="display: none;">
       <h3>Could not load submissions</h3>
-      <p id="errorDetail">The review queue failed to load.</p>
+      <p id="errorDetail">The review queue failed to load. Check the API and retry.</p>
       <button id="retryBtn" class="control-button" type="button">Retry</button>
     </div>
 
-    <div id="tableContainer" style="display: none;">
+    <section aria-label="Submissions table" id="tableContainer" style="display: none;">
       <div class="data-table-container">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Site</th>
-              <th>URL</th>
-              <th>Maker</th>
-              <th>Topics</th>
-              <th>Status</th>
-              <th>Slot date</th>
-              <th>Created</th>
-              <th>Actions</th>
+              <th scope="col">Site</th>
+              <th scope="col">URL</th>
+              <th scope="col">Maker</th>
+              <th scope="col">Topics</th>
+              <th scope="col">Status</th>
+              <th scope="col">Slot date</th>
+              <th scope="col">Created</th>
+              <th scope="col" class="col-actions">Actions</th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -98,21 +122,25 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="pagination" id="pagination">
-        <button id="prevBtn" disabled>Previous</button>
+        <button id="prevBtn" type="button" disabled>Previous</button>
         <span class="pagination-info" id="pageInfo">Page 1</span>
-        <button id="nextBtn">Next</button>
+        <button id="nextBtn" type="button">Next</button>
       </div>
-    </div>
+    </section>
 
     <div id="emptyState" class="empty-state" style="display: none;">
       <h3 id="emptyTitle">No submissions yet</h3>
       <p id="emptyText">When makers submit a site, it lands here for review.</p>
+      <button id="clearFiltersBtn" class="control-button" type="button" style="display: none;">Clear filters</button>
     </div>
-  </div>
+  </main>
 
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
+      if (!isAuth) {
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/?next=${next}`;
+      }
       return isAuth;
     });
 
@@ -129,6 +157,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       slotDate?: string;
       reviewReason?: string | null;
       createdAt?: string;
+    };
+
+    type SubmissionStats = {
+      queued?: number;
+      approved?: number;
+      changes_requested?: number;
+      rejected?: number;
     };
 
     const STATUS_LABELS: Record<string, string> = {
@@ -149,46 +184,49 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const limit = 50;
     let totalPages = 1;
     let currentStatus = '';
+    let currentSearch = '';
+    let searchTimeout: number | undefined;
 
     let activeReason: {
       tr: HTMLTableRowElement;
       decision: Decision;
       slug: string;
       name: string;
-      input: HTMLInputElement;
+      input: HTMLTextAreaElement;
       error: HTMLParagraphElement;
       confirmBtn: HTMLButtonElement;
       cancelBtn: HTMLButtonElement;
       trigger: HTMLButtonElement;
     } | null = null;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const errorState = document.getElementById('errorState') as HTMLDivElement;
     const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
     const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
     const notice = document.getElementById('notice') as HTMLDivElement;
-    const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
-    const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
+    const statsContainer = document.getElementById('statsContainer') as HTMLElement;
+    const tableContainer = document.getElementById('tableContainer') as HTMLElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
     const emptyTitle = document.getElementById('emptyTitle') as HTMLHeadingElement;
     const emptyText = document.getElementById('emptyText') as HTMLParagraphElement;
+    const clearFiltersBtn = document.getElementById('clearFiltersBtn') as HTMLButtonElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
     const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+    const controlPanel = document.getElementById('controlPanel') as HTMLElement;
+    const searchInput = document.getElementById('searchInput') as HTMLInputElement;
     const refreshBtn = document.getElementById('refreshBtn') as HTMLButtonElement;
     const statusFilters = Array.from(document.querySelectorAll<HTMLButtonElement>('.status-filter'));
 
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
-    });
-
     function formatDate(dateString: string): string {
       return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
       });
     }
 
@@ -212,49 +250,52 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     function updateResultCount(total: number, currentRows: number) {
-      if (total === 0 || currentRows === 0) { resultCount.textContent = '0 results'; return; }
+      if (total === 0 || currentRows === 0) {
+        resultCount.textContent = '0 results';
+        return;
+      }
       const start = (currentPage - 1) * limit + 1;
       resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
-    async function countByStatus(status: string): Promise<number> {
-      const params = new URLSearchParams({ page: '1', limit: '1' });
-      if (status) params.set('status', status);
-      const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
-      const data = await response.json();
-      if (!data.ok) throw new Error('stats_failed');
-      return Number(data.pagination?.total ?? 0);
-    }
-
-    async function loadStats() {
-      try {
-        const [queued, approved, changes, rejected] = await Promise.all([
-          countByStatus('queued'),
-          countByStatus('approved'),
-          countByStatus('changes_requested'),
-          countByStatus('rejected'),
-        ]);
-        document.getElementById('statQueued')!.textContent = queued.toLocaleString();
-        document.getElementById('statApproved')!.textContent = approved.toLocaleString();
-        document.getElementById('statChanges')!.textContent = changes.toLocaleString();
-        document.getElementById('statRejected')!.textContent = rejected.toLocaleString();
-        statsContainer.style.display = 'grid';
-      } catch (error) {
-        console.error('Failed to load submission stats:', error);
-      }
+    function updateStats(stats: SubmissionStats | undefined, fallbackQueued?: number) {
+      if (!stats && typeof fallbackQueued !== 'number') return;
+      const queued = Number(stats?.queued ?? fallbackQueued ?? 0);
+      const approved = Number(stats?.approved ?? 0);
+      const changes = Number(stats?.changes_requested ?? 0);
+      const rejected = Number(stats?.rejected ?? 0);
+      document.getElementById('statQueued')!.textContent = queued.toLocaleString();
+      document.getElementById('statApproved')!.textContent = approved.toLocaleString();
+      document.getElementById('statChanges')!.textContent = changes.toLocaleString();
+      document.getElementById('statRejected')!.textContent = rejected.toLocaleString();
+      statsContainer.style.display = 'grid';
     }
 
     function setEmptyState() {
-      if (currentStatus) {
-        emptyTitle.textContent = `No ${STATUS_LABELS[currentStatus]?.toLowerCase() ?? currentStatus} submissions`;
-        emptyText.textContent = 'Switch the filter to see the other statuses.';
+      const hasFilters = Boolean(currentStatus || currentSearch);
+      if (hasFilters) {
+        if (currentSearch) {
+          emptyTitle.textContent = 'No matching submissions';
+          emptyText.textContent = 'No submissions match your search and status filter.';
+        } else {
+          emptyTitle.textContent = `No ${STATUS_LABELS[currentStatus]?.toLowerCase() ?? currentStatus} submissions`;
+          emptyText.textContent = 'Switch the filter or clear it to see all submissions.';
+        }
+        clearFiltersBtn.style.display = 'inline-flex';
       } else {
         emptyTitle.textContent = 'No submissions yet';
         emptyText.textContent = 'When makers submit a site, it lands here for review.';
+        clearFiltersBtn.style.display = 'none';
       }
     }
 
-    function makeActionButton(label: string, kind: string, decision: Decision, sub: SubmissionRow): HTMLButtonElement {
+    function makeActionButton(
+      label: string,
+      kind: string,
+      decision: Decision,
+      sub: SubmissionRow,
+      group: HTMLElement,
+    ): HTMLButtonElement {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `action-btn action-btn--${kind}`;
@@ -262,7 +303,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       btn.disabled = sub.status === decision;
       btn.addEventListener('click', () => {
         if (decision === 'approved') {
-          void decide(sub, 'approved');
+          void decide(sub, 'approved', undefined, { btn, group });
         } else {
           openReasonRow(sub, decision, btn);
         }
@@ -331,11 +372,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
       const actionsCell = document.createElement('td');
+      actionsCell.className = 'col-actions';
       const group = document.createElement('div');
       group.className = 'action-group';
-      group.appendChild(makeActionButton('Approve', 'approve', 'approved', sub));
-      group.appendChild(makeActionButton('Request changes', 'changes', 'changes_requested', sub));
-      group.appendChild(makeActionButton('Reject', 'reject', 'rejected', sub));
+      group.appendChild(makeActionButton('Approve', 'approve', 'approved', sub, group));
+      group.appendChild(makeActionButton('Request changes', 'changes', 'changes_requested', sub, group));
+      group.appendChild(makeActionButton('Reject', 'reject', 'rejected', sub, group));
       actionsCell.appendChild(group);
 
       row.append(siteCell, urlCell, makerCell, topicsCell, statusCell, slotCell, dateCell, actionsCell);
@@ -351,10 +393,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
         const params = new URLSearchParams({ page: String(page), limit: String(limit) });
         if (currentStatus) params.set('status', currentStatus);
+        if (currentSearch) params.set('search', currentSearch);
 
         const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
         const data = await response.json();
-        if (!data.ok) throw new Error('load_failed');
+        if (!response.ok || !data.ok) throw new Error('load_failed');
+
+        updateStats(data.stats, data.queued);
 
         currentPage = data.pagination.page;
         totalPages = data.pagination.pages;
@@ -363,7 +408,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         nextBtn.disabled = currentPage >= totalPages;
         tableBody.innerHTML = '';
         closeReasonRow();
-        controlPanel.style.display = 'grid';
+        controlPanel.style.display = 'flex';
 
         const items: SubmissionRow[] = Array.isArray(data.data) ? data.data : [];
         if (items.length === 0) {
@@ -401,11 +446,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (!activeReason) return;
       const { tr, trigger } = activeReason;
       activeReason = null;
+      trigger.removeAttribute('aria-expanded');
       tr.remove();
       if (restoreFocus && trigger.isConnected) trigger.focus();
     }
 
     function openReasonRow(sub: SubmissionRow, decision: Decision, trigger: HTMLButtonElement) {
+      if (activeReason && activeReason.slug === sub.slug && activeReason.decision === decision) {
+        closeReasonRow(true);
+        return;
+      }
       closeReasonRow();
       const row = Array.from(tableBody.querySelectorAll('tr')).find((r) => r.dataset.slug === sub.slug);
       if (!row) return;
@@ -419,16 +469,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       form.className = 'reason-form';
 
       const label = document.createElement('label');
-      label.className = 'filter-label';
+      label.className = 'reason-label';
       label.htmlFor = 'reasonInput';
       label.textContent = decision === 'changes_requested'
         ? `Reason for changes to ${sub.name || sub.slug} (required)`
         : `Reason for rejecting ${sub.name || sub.slug} (optional)`;
 
-      const input = document.createElement('input');
-      input.type = 'text';
+      const input = document.createElement('textarea');
       input.id = 'reasonInput';
       input.className = 'reason-input';
+      input.rows = 2;
       input.maxLength = 500;
       input.placeholder = decision === 'changes_requested'
         ? 'What should the maker change? (500 characters max)'
@@ -439,32 +489,41 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       error.textContent = 'Add a reason so the maker knows what to change.';
       error.hidden = true;
 
+      const footer = document.createElement('div');
+      footer.className = 'reason-footer';
+
       const actions = document.createElement('div');
       actions.className = 'reason-actions';
+
       const confirmBtn = document.createElement('button');
       confirmBtn.type = 'button';
-      confirmBtn.className = 'action-btn action-btn--approve';
+      confirmBtn.className = 'action-btn action-btn--confirm';
       confirmBtn.textContent = 'Confirm';
+
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
-      cancelBtn.className = 'action-btn';
+      cancelBtn.className = 'action-btn action-btn--cancel';
       cancelBtn.textContent = 'Cancel';
+
       actions.append(confirmBtn, cancelBtn);
 
-      form.append(label, input, error, actions);
+      const hint = document.createElement('span');
+      hint.className = 'reason-hint';
+      hint.textContent = 'Ctrl+Enter to submit · Esc to cancel';
+
+      footer.append(actions, hint);
+
+      form.append(label, input, error, footer);
       td.appendChild(form);
       tr.appendChild(td);
       row.after(tr);
 
+      trigger.setAttribute('aria-expanded', 'true');
       activeReason = { tr, decision, slug: sub.slug, name: sub.name || sub.slug, input, error, confirmBtn, cancelBtn, trigger };
       input.focus();
 
-      cancelBtn.addEventListener('click', () => closeReasonRow(true));
-      input.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') closeReasonRow(true);
-      });
-      confirmBtn.addEventListener('click', () => {
-        if (!activeReason) return;
+      const submitReason = () => {
+        if (!activeReason || activeReason.confirmBtn.disabled) return;
         const reason = activeReason.input.value.trim();
         if (activeReason.decision === 'changes_requested' && reason.length === 0) {
           activeReason.error.hidden = false;
@@ -474,11 +533,41 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         activeReason.error.hidden = true;
         setReasonBusy(true);
         void decide(sub, activeReason.decision, reason || undefined);
+      };
+
+      cancelBtn.addEventListener('click', () => closeReasonRow(true));
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeReasonRow(true);
+        } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          submitReason();
+        }
       });
+      confirmBtn.addEventListener('click', submitReason);
     }
 
-    async function decide(sub: SubmissionRow, decision: Decision, reason?: string): Promise<void> {
+    async function decide(
+      sub: SubmissionRow,
+      decision: Decision,
+      reason?: string,
+      rowAction?: { btn: HTMLButtonElement; group: HTMLElement },
+    ): Promise<void> {
       hideNotice();
+
+      let rowButtons: HTMLButtonElement[] = [];
+      let priorDisabled: boolean[] = [];
+      let originalLabel = '';
+
+      if (rowAction) {
+        rowButtons = Array.from(rowAction.group.querySelectorAll<HTMLButtonElement>('button'));
+        priorDisabled = rowButtons.map((b) => b.disabled);
+        originalLabel = rowAction.btn.textContent ?? '';
+        rowButtons.forEach((b) => { b.disabled = true; });
+        rowAction.btn.textContent = 'Saving…';
+      }
+
       try {
         const body: { decision: Decision; reason?: string } = { decision };
         if (reason) body.reason = reason;
@@ -492,10 +581,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         closeReasonRow();
         const newStatus = STATUS_LABELS[data.status ?? decision] ?? decision;
         showNotice(`${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`, 'success');
-        await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+        await loadSubmissions(currentPage);
       } catch (error) {
         console.error('Submission decision failed:', error);
         showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
+        if (rowAction) {
+          rowButtons.forEach((b, idx) => { b.disabled = priorDisabled[idx]; });
+          rowAction.btn.textContent = originalLabel;
+        }
         setReasonBusy(false);
         activeReason?.input.focus();
       }
@@ -505,11 +598,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     nextBtn.addEventListener('click', () => { if (currentPage < totalPages) void loadSubmissions(currentPage + 1); });
 
     refreshBtn.addEventListener('click', () => {
-      void Promise.all([loadStats(), loadSubmissions(currentPage)]);
+      void loadSubmissions(currentPage);
     });
 
     retryBtn.addEventListener('click', () => {
       void loadSubmissions(currentPage);
+    });
+
+    searchInput.addEventListener('input', () => {
+      currentSearch = searchInput.value.trim();
+      if (searchTimeout) window.clearTimeout(searchTimeout);
+      searchTimeout = window.setTimeout(() => {
+        void loadSubmissions(1);
+      }, 300);
     });
 
     statusFilters.forEach((btn) => {
@@ -522,7 +623,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     });
 
-    Promise.all([loadStats(), loadSubmissions()]).catch((error) => {
+    clearFiltersBtn.addEventListener('click', () => {
+      currentStatus = '';
+      currentSearch = '';
+      searchInput.value = '';
+      statusFilters.forEach((btn) => {
+        btn.setAttribute('aria-pressed', String((btn.dataset.status ?? '') === ''));
+      });
+      hideNotice();
+      closeReasonRow();
+      void loadSubmissions(1);
+    });
+
+    void loadSubmissions().catch((error) => {
       console.error('Submissions initialization error:', error);
     });
   </script>

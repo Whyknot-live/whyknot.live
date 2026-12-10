@@ -444,9 +444,45 @@ type SubmissionDoc = {
   slug: string
   url: string
   name: string
+  makerHandle?: string
   status: string
   slotDate?: string
   [key: string]: unknown
+}
+
+export type SubmissionStats = {
+  queued: number
+  approved: number
+  changes_requested: number
+  rejected: number
+}
+
+export function buildSubmissionFilter(status: string, search: string): Filter<SubmissionDoc> {
+  const filter: Filter<SubmissionDoc> = {}
+  const cleanStatus = status.trim()
+  if (cleanStatus) filter.status = cleanStatus
+  const cleanSearch = search.trim()
+  if (cleanSearch) {
+    const pattern = new RegExp(escapeRegexFragment(cleanSearch), 'i')
+    filter.$or = [{ name: pattern }, { url: pattern }, { makerHandle: pattern }]
+  }
+  return filter
+}
+
+export function buildSubmissionStats(rows: Array<{ status?: unknown; count: number }>): SubmissionStats {
+  const stats: SubmissionStats = {
+    queued: 0,
+    approved: 0,
+    changes_requested: 0,
+    rejected: 0,
+  }
+  for (const row of rows) {
+    if (row.status === 'queued') stats.queued = row.count
+    else if (row.status === 'approved') stats.approved = row.count
+    else if (row.status === 'changes_requested') stats.changes_requested = row.count
+    else if (row.status === 'rejected') stats.rejected = row.count
+  }
+  return stats
 }
 
 // Submission review queue (P1 submit-flow: approve/request-changes/reject)
@@ -458,13 +494,26 @@ router.get('/admin/submissions', verifyAdminToken, async (c) => {
     const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
     const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
     const skip = (page - 1) * limit
-    const status = (c.req.query('status') ?? '').trim()
-    const filter: Filter<SubmissionDoc> = {}
-    if (status) filter.status = status
-    const total = await db.collection<SubmissionDoc>('submissions').countDocuments(filter)
-    const items = await db.collection<SubmissionDoc>('submissions').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-    const queued = await db.collection<SubmissionDoc>('submissions').countDocuments({ status: 'queued' })
-    return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, queued })
+    const status = c.req.query('status') ?? ''
+    const search = c.req.query('search') ?? ''
+    const filter = buildSubmissionFilter(status, search)
+    const collection = db.collection<SubmissionDoc>('submissions')
+    const [total, items, statRows] = await Promise.all([
+      collection.countDocuments(filter),
+      collection.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      collection.aggregate<{ status: string | null; count: number }>([
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+        { $project: { _id: 0, status: '$_id', count: 1 } },
+      ]).toArray(),
+    ])
+    const stats = buildSubmissionStats(statRows)
+    return c.json({
+      ok: true,
+      data: items,
+      pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+      queued: stats.queued,
+      stats,
+    })
   } catch (err) {
     apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
     return c.json({ error: 'server_error' }, 500)

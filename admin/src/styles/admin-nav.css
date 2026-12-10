@@ -1,58 +1,200 @@
-/* Slim section nav shared by the admin pages (dashboard, claims, submissions).
-   AdminLayout renders it hidden and un-hides it off the login route, so the
-   login screen never shows it. Glass treatment mirrors .dashboard-controls in
-   admin.css; spacing leaves room for the fixed Logout button on the right. */
+/* Unified top navigation bar shared by authenticated admin routes.
+   AdminLayout renders it hidden on login and until auth is verified.
+   Subtle blur (<= 12px) is restricted strictly to this top nav bar. */
 
 .admin-nav {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 90;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  /* right padding keeps links clear of the fixed .logout-btn */
-  padding: 0.75rem 10rem 0.75rem 2rem;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  width: 100%;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--color-border);
 }
 
-/* author display:flex outranks the UA [hidden] rule, so restate it here */
 .admin-nav[hidden] {
   display: none;
 }
 
-.admin-nav a {
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-full);
-  border: 1px solid transparent;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
-  font-weight: 600;
+.admin-nav-inner {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  padding: var(--space-3) clamp(1rem, 4vw, 2rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.admin-nav-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-accent-700);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   text-decoration: none;
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.admin-nav a:hover {
+:root[data-theme='dark'] .admin-brand {
+  color: var(--color-accent-200);
+}
+
+.admin-brand:hover {
+  color: var(--color-accent-600);
+}
+
+:root[data-theme='dark'] .admin-brand:hover {
+  color: var(--color-accent-150);
+}
+
+.admin-brand-mark {
+  display: inline-flex;
+  color: var(--color-accent-600);
+}
+
+:root[data-theme='dark'] .admin-brand-mark {
+  color: var(--color-accent-300);
+}
+
+.admin-nav-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.admin-nav-links a {
+  position: relative;
+  padding: var(--space-1-5) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.admin-nav-links a:hover {
   color: var(--color-text);
-  background: rgba(32, 197, 181, 0.12);
-  border-color: rgba(32, 197, 181, 0.35);
+  border-bottom-color: var(--color-border);
 }
 
-.admin-nav a[aria-current='page'] {
+.admin-nav-links a[aria-current='page'] {
+  color: var(--color-accent-700);
+  font-weight: 600;
+  border-bottom-color: var(--color-accent-600);
+}
+
+:root[data-theme='dark'] .admin-nav-links a[aria-current='page'] {
+  color: var(--color-accent-200);
+  border-bottom-color: var(--color-accent-300);
+}
+
+.admin-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.admin-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   color: var(--color-text);
-  background: var(--color-accent-600);
-  border-color: var(--color-accent-700);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
 }
 
-@media (max-width: 768px) {
-  .admin-nav {
-    padding: 0.5rem 6.5rem 0.5rem 1rem;
+.admin-theme-toggle:hover {
+  background: var(--color-surface-alt);
+  border-color: var(--color-accent-600);
+  color: var(--color-accent-700);
+}
+
+:root[data-theme='dark'] .admin-theme-toggle:hover {
+  border-color: var(--color-accent-300);
+  color: var(--color-accent-200);
+}
+
+.admin-theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Light mode shows moon icon (click to switch to dark); dark mode shows sun icon */
+.admin-theme-icon--sun {
+  display: none;
+}
+
+:root[data-theme='dark'] .admin-theme-icon--sun {
+  display: inline-flex;
+}
+
+:root[data-theme='dark'] .admin-theme-icon--moon {
+  display: none;
+}
+
+.admin-logout-btn {
+  padding: var(--space-1-5) var(--space-4);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.admin-logout-btn:hover {
+  border-color: var(--color-accent-600);
+  color: var(--color-accent-700);
+  background: var(--color-surface-alt);
+}
+
+:root[data-theme='dark'] .admin-logout-btn:hover {
+  border-color: var(--color-accent-300);
+  color: var(--color-accent-200);
+}
+
+@media (max-width: 640px) {
+  .admin-nav-inner {
+    padding: var(--space-2-5) var(--space-4);
+    gap: var(--space-3);
   }
 
-  .admin-nav a {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8rem;
+  .admin-nav-left {
+    gap: var(--space-4);
+  }
+
+  .admin-nav-links {
+    gap: var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-links a,
+  .admin-theme-toggle,
+  .admin-logout-btn {
+    transition: none;
   }
 }
