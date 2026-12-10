@@ -93,6 +93,14 @@ describe('Claim SSRF guard', () => {
     assert.strictEqual(isBlockedHostname('app.example.co.uk'), false)
     assert.strictEqual(isPrivateIp('93.184.216.34'), false)
   })
+
+  it('enforces unified superset rules via re-exports', () => {
+    assert.strictEqual(isBlockedHostname('app.internal'), true)
+    assert.strictEqual(isBlockedHostname('metadata.google.internal'), true)
+    assert.strictEqual(isBlockedHostname('2130706433'), true)
+    assert.strictEqual(isPrivateIpv4('100.64.0.1'), true)
+    assert.strictEqual(isPrivateIp('fec0::1'), true)
+  })
 })
 
 describe('Claim file matcher', () => {

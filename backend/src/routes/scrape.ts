@@ -4,10 +4,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { lookup } from 'node:dns/promises'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { isBlockedHostname, isPrivateIp } from '../utils/ssrf-guard'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     detectStackHints,
     extractTitle,
     extractMetaDescription,

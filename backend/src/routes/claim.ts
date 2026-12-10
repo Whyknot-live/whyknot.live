@@ -7,11 +7,11 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
+import { isBlockedHostname } from '../utils/ssrf-guard'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
   buildExpectedValue,
-  isBlockedHostname,
   normalizeDomain,
   runCheck,
   verificationFilePath,

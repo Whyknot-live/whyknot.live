@@ -10,10 +10,9 @@
  */
 
 import { lookup } from 'node:dns/promises'
+import { isBlockedHostname, isPrivateIp } from './ssrf-guard'
 import {
     normalizeUrl,
-    isBlockedHostname,
-    isPrivateIp,
     SCRAPE_TIMEOUT_MS,
     MAX_SCRAPE_BYTES
 } from './submit'

@@ -8,6 +8,9 @@
  * that blocks localhost / private IPs before any outbound request.
  */
 import { resolveTxt, lookup } from 'node:dns/promises'
+import { isBlockedHostname, isPrivateIp } from './ssrf-guard'
+
+export { isPrivateIpv4, isPrivateIpv6, isPrivateIp, isBlockedHostname } from './ssrf-guard'
 
 export type ClaimMethod = 'dns' | 'file' | 'meta'
 
@@ -87,55 +90,6 @@ export function matchMetaHtml(html: string, token: string): boolean {
     'i'
   )
   return nameFirst.test(html) || contentFirst.test(html)
-}
-
-/** True for IPv4 addresses in private / loopback / link-local / reserved ranges. */
-export function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split('.')
-  if (parts.length !== 4) return false
-  const nums = parts.map((p) => Number(p))
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false
-  const [a, b] = nums as [number, number, number, number]
-  if (a === 10) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 127) return true
-  if (a === 0) return true
-  if (a === 169 && b === 254) return true
-  if (a >= 224) return true // multicast + reserved
-  return false
-}
-
-/** True for IPv6 loopback / private / link-local / unique-local / unspecified. */
-export function isPrivateIpv6(ip: string): boolean {
-  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (v === '::1' || v === '::') return true
-  if (v.startsWith('fe80:') || v.startsWith('fec0:') || v.startsWith('ff')) return true
-  if (v.startsWith('fc') || v.startsWith('fd')) return true
-  if (v === '::ffff:127.0.0.1') return true
-  const embedded = v.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-  if (embedded?.[1] && isPrivateIpv4(embedded[1])) return true
-  return false
-}
-
-/** True for any private IP literal (v4 or v6). */
-export function isPrivateIp(ip: string): boolean {
-  return isPrivateIpv4(ip.trim()) || isPrivateIpv6(ip.trim())
-}
-
-/**
- * SSRF guard on a hostname: blocks localhost variants and IP literals that
- * resolve to private ranges. Returns true when the target must NOT be fetched.
- */
-export function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '')
-  if (!host) return true
-  if (host === 'localhost' || host.endsWith('.localhost')) return true
-  if (host === '::1' || host === '::') return true
-  // Bare IP literal in the hostname position
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateIpv4(host)
-  if (host.includes(':')) return isPrivateIpv6(host)
-  return false
 }
 
 /**

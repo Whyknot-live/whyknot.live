@@ -126,4 +126,12 @@ describe('SSRF guard', () => {
         assert.strictEqual(isPrivateIp('8.8.8.8'), false)
         assert.strictEqual(isPrivateIp('1.1.1.1'), false)
     })
+
+    it('enforces unified superset rules via re-exports', () => {
+        assert.strictEqual(isBlockedHostname(''), true)
+        assert.strictEqual(isBlockedHostname('10.0.0.1'), true)
+        assert.strictEqual(isBlockedHostname('100.64.0.1'), true)
+        assert.strictEqual(isPrivateIp('fec0::1'), true)
+        assert.strictEqual(isPrivateIp('ff02::1'), true)
+    })
 })
