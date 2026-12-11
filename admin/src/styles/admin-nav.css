@@ -40,10 +40,16 @@
   border-color: rgba(32, 197, 181, 0.35);
 }
 
+.admin-nav a:focus-visible {
+  outline: 2px solid var(--admin-focus-ring, #0d4f48);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--admin-focus-offset, #ffffff);
+}
+
 .admin-nav a[aria-current='page'] {
-  color: var(--color-text);
-  background: var(--color-accent-600);
-  border-color: var(--color-accent-700);
+  color: var(--admin-nav-active-text, #ffffff);
+  background: var(--admin-nav-active-bg, #127167);
+  border-color: var(--admin-nav-active-border, #0d4f48);
 }
 
 @media (max-width: 768px) {
@@ -54,5 +60,11 @@
   .admin-nav a {
     padding: 0.4rem 0.75rem;
     font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav a {
+    transition: none;
   }
 }

@@ -22,13 +22,13 @@
 .review-notice--success {
   background: color-mix(in srgb, var(--color-success) 14%, transparent);
   border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
-  color: var(--color-success);
+  color: var(--admin-status-success);
 }
 
 .review-notice--error {
   background: color-mix(in srgb, var(--color-danger) 14%, transparent);
   border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
-  color: var(--color-danger);
+  color: var(--admin-status-danger);
 }
 
 /* Status filter pills (custom control — no native select in this repo) */
@@ -80,19 +80,19 @@
 }
 
 .status-badge.is-approved {
-  color: var(--color-success);
+  color: var(--admin-status-success);
   background: color-mix(in srgb, var(--color-success) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
 }
 
 .status-badge.is-changes {
-  color: var(--color-warning);
+  color: var(--admin-status-warning);
   background: color-mix(in srgb, var(--color-warning) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
 }
 
 .status-badge.is-rejected {
-  color: var(--color-danger);
+  color: var(--admin-status-danger);
   background: color-mix(in srgb, var(--color-danger) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
 }
@@ -128,7 +128,7 @@
 }
 
 .action-btn--approve {
-  color: var(--color-success);
+  color: var(--admin-status-success);
   border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
 }
 
@@ -137,7 +137,7 @@
 }
 
 .action-btn--changes {
-  color: var(--color-warning);
+  color: var(--admin-status-warning);
   border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
 }
 
@@ -146,7 +146,7 @@
 }
 
 .action-btn--reject {
-  color: var(--color-danger);
+  color: var(--admin-status-danger);
   border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
 }
 
@@ -166,29 +166,30 @@
   gap: 0.5rem;
 }
 
-.reason-input {
+input.reason-input {
   width: 100%;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
-  border: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  border: 1px solid var(--admin-input-border, var(--color-border));
+  background: var(--admin-input-bg, color-mix(in srgb, var(--color-surface) 55%, transparent));
   color: var(--color-text);
   font-size: 0.95rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: none;
+  transition: border-color 0.2s ease;
 }
 
-.reason-input::placeholder {
+input.reason-input::placeholder {
   color: var(--color-text-muted);
+  opacity: 1;
 }
 
-.reason-input:focus {
-  outline: none;
-  border-color: rgba(32, 197, 181, 0.45);
-  box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
+input.reason-input:focus {
+  border-color: var(--admin-focus-ring);
+  box-shadow: none;
 }
 
 .reason-error {
-  color: var(--color-danger);
+  color: var(--admin-status-danger);
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -217,4 +218,26 @@
 /* Retry control inside the load-error state */
 .empty-state .control-button {
   margin-top: 1rem;
+}
+
+/* Shared two-color focus indicator (WCAG 2.2 SC 2.4.7 / C40 / G195) */
+.status-filter:focus-visible,
+.action-btn:focus-visible,
+input.reason-input:focus-visible,
+.sub-url:focus-visible {
+  outline: 2px solid var(--admin-focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--admin-focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-filter,
+  .action-btn,
+  input.reason-input {
+    transition: none;
+  }
+
+  .action-btn:hover:not(:disabled) {
+    transform: none;
+  }
 }
