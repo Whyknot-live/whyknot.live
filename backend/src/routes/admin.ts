@@ -18,12 +18,13 @@ const loginSchema = z.object({
 })
 
 const CSV_EXPORT_LIMIT = 5000
+const CSV_FORMULA_PREFIX = /^[ \t]*[=+\-@\t\r]/
 
 function escapeRegexFragment(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function toCsvField(value: unknown): string {
+export function toCsvField(value: unknown): string {
   if (value === null || value === undefined) {
     return '""'
   }
@@ -33,7 +34,8 @@ function toCsvField(value: unknown): string {
     return '""'
   }
 
-  const escaped = asString.replace(/"/g, '""')
+  const safeString = CSV_FORMULA_PREFIX.test(asString) ? `'${asString}` : asString
+  const escaped = safeString.replace(/"/g, '""')
   return `"${escaped}"`
 }
 
