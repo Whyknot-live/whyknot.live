@@ -53,6 +53,14 @@ export async function connectMongo(uri: string, dbName: string) {
             { email: 1 },
             { unique: true, background: true }
         )
+        await db.collection('waitlist').createIndex(
+            { createdAt: -1 },
+            { background: true }
+        )
+        await db.collection('waitlist').createIndex(
+            { interests: 1 },
+            { background: true }
+        )
         await db.collection('entitlements').createIndex(
             { email: 1 },
             { unique: true, background: true }
@@ -79,6 +87,14 @@ export async function connectMongo(uri: string, dbName: string) {
         )
         await db.collection('submissions').createIndex(
             { status: 1, slotDate: 1 },
+            { background: true }
+        )
+        await db.collection('submissions').createIndex(
+            { createdAt: -1 },
+            { background: true }
+        )
+        await db.collection('submissions').createIndex(
+            { status: 1, createdAt: -1 },
             { background: true }
         )
         // Sponsored slot inventory: one PAID order per slot+date.
@@ -141,6 +157,10 @@ export async function connectMongo(uri: string, dbName: string) {
         )
         await db.collection('claims').createIndex(
             { status: 1, createdAt: -1 },
+            { background: true }
+        )
+        await db.collection('claims').createIndex(
+            { createdAt: -1 },
             { background: true }
         )
         await db.collection('newsletter_subscribers').createIndex(

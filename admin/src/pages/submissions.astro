@@ -4,7 +4,7 @@
    paginated table, loading/empty/error states, decision buttons that call the
    backend and reload so the outcome is visible in the refreshed row.
    Endpoints (backend/src/routes/admin.ts):
-     GET  /api/admin/submissions?page&limit&status -> { ok, data, pagination, queued }
+     GET  /api/admin/submissions?page&limit&status -> { ok, data, pagination, queued, statusCounts }
      POST /api/admin/submissions/:slug { decision, reason? } -> { ok, status }
    Decisions: approved | changes_requested | rejected. */
 import AdminLayout from '../layouts/AdminLayout.astro';
@@ -217,31 +217,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
-    async function countByStatus(status: string): Promise<number> {
-      const params = new URLSearchParams({ page: '1', limit: '1' });
-      if (status) params.set('status', status);
-      const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
-      const data = await response.json();
-      if (!data.ok) throw new Error('stats_failed');
-      return Number(data.pagination?.total ?? 0);
-    }
+    type StatusCounts = {
+      queued: number;
+      approved: number;
+      changes_requested: number;
+      rejected: number;
+    };
 
-    async function loadStats() {
-      try {
-        const [queued, approved, changes, rejected] = await Promise.all([
-          countByStatus('queued'),
-          countByStatus('approved'),
-          countByStatus('changes_requested'),
-          countByStatus('rejected'),
-        ]);
-        document.getElementById('statQueued')!.textContent = queued.toLocaleString();
-        document.getElementById('statApproved')!.textContent = approved.toLocaleString();
-        document.getElementById('statChanges')!.textContent = changes.toLocaleString();
-        document.getElementById('statRejected')!.textContent = rejected.toLocaleString();
-        statsContainer.style.display = 'grid';
-      } catch (error) {
-        console.error('Failed to load submission stats:', error);
-      }
+    function updateStats(statusCounts?: Partial<StatusCounts>, fallbackQueued?: number) {
+      const queued = Number(statusCounts?.queued ?? fallbackQueued ?? 0);
+      const approved = Number(statusCounts?.approved ?? 0);
+      const changes = Number(statusCounts?.changes_requested ?? 0);
+      const rejected = Number(statusCounts?.rejected ?? 0);
+      document.getElementById('statQueued')!.textContent = queued.toLocaleString();
+      document.getElementById('statApproved')!.textContent = approved.toLocaleString();
+      document.getElementById('statChanges')!.textContent = changes.toLocaleString();
+      document.getElementById('statRejected')!.textContent = rejected.toLocaleString();
+      statsContainer.style.display = 'grid';
     }
 
     function setEmptyState() {
@@ -355,6 +347,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
         const data = await response.json();
         if (!data.ok) throw new Error('load_failed');
+
+        updateStats(data.statusCounts, data.queued);
 
         currentPage = data.pagination.page;
         totalPages = data.pagination.pages;
@@ -492,7 +486,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         closeReasonRow();
         const newStatus = STATUS_LABELS[data.status ?? decision] ?? decision;
         showNotice(`${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`, 'success');
-        await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+        await loadSubmissions(currentPage);
       } catch (error) {
         console.error('Submission decision failed:', error);
         showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
@@ -505,7 +499,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     nextBtn.addEventListener('click', () => { if (currentPage < totalPages) void loadSubmissions(currentPage + 1); });
 
     refreshBtn.addEventListener('click', () => {
-      void Promise.all([loadStats(), loadSubmissions(currentPage)]);
+      void loadSubmissions(currentPage);
     });
 
     retryBtn.addEventListener('click', () => {
@@ -522,7 +516,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     });
 
-    Promise.all([loadStats(), loadSubmissions()]).catch((error) => {
+    loadSubmissions().catch((error) => {
       console.error('Submissions initialization error:', error);
     });
   </script>
