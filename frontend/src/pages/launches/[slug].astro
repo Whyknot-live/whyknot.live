@@ -192,6 +192,7 @@ const facts = launchFacts(launch, site, formatDate, {
                     GET /api/launches/:slug/comments by lib/comment-thread-client.ts. What is
                     rendered at build time is true: no comments exist in this HTML. */}
                 <CommentThread comments={[]} slug={launch.slug} />
+                <p class="card-tagline">Comments go live as posted. Use Report on any comment and a person will review it; a moderator can hide a comment that breaks the rules.</p>
                 <div style="margin-top: var(--space-4)">
                     <CommentForm />
                 </div>
