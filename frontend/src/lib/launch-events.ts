@@ -6,7 +6,7 @@
  * coverage — frontend has no test runner).
  */
 
-import { backingVelocity, type VotesBySource } from './ranking';
+import { backingVelocity, rankedBoard, type VotesBySource } from './ranking';
 
 export type DateLike = Date | string | number;
 
@@ -203,6 +203,64 @@ export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: 
         if (best) winners.set(key, best);
     }
     return winners;
+}
+
+/** The Monday–Sunday UTC bounds of the ISO week containing `date`, with its key. */
+export function isoWeekBounds(date: DateLike): { key: string; monday: Date; sunday: Date } {
+    const time = toTime(date);
+    const src = new Date(time);
+    const monday = new Date(Date.UTC(src.getUTCFullYear(), src.getUTCMonth(), src.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const sunday = new Date(monday.valueOf() + 6 * DAY_MS);
+    return { key: weekKey(time), monday, sunday };
+}
+
+export interface LaunchWeekContext<T> {
+    key: string;
+    monday: Date;
+    sunday: Date;
+    /** Position among the week's live launches by backing velocity. Absent for a scheduled subject: its week has not run. */
+    rank?: number;
+    /** Live launches in the subject's ISO week, subject included when live. */
+    total: number;
+    /** Same-week live siblings, best first, self excluded, capped at `count`. */
+    siblings: T[];
+}
+
+/**
+ * One launch's week facts, derived from the launch list the page already has.
+ *
+ * Grouping is the ISO calendar week (`weekKey`) — the same grouping
+ * `weeklyWinners` archives — even though the board window is a trailing
+ * seven days ending on the newest launch. Rank order is `rankedBoard`
+ * (backing velocity) at the `weeklyWinners` anchor (the newest live
+ * `publishedAt`), so a build never changes a past week's rank by being run
+ * later. Scheduled entries are not live: they count toward no total, take
+ * no rank, and never appear as siblings.
+ */
+export function launchWeekContext<T extends ScoredLaunchInput & { status?: string | null }>(
+    launches: readonly T[],
+    subject: T,
+    count = 3,
+): LaunchWeekContext<T> {
+    const { key, monday, sunday } = isoWeekBounds(subject.publishedAt);
+    const live = liveOnly([...launches]);
+    const anchor = live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
+    const weekLive = live.filter((launch) => weekKey(launch.publishedAt) === key);
+    const ranked = rankedBoard(
+        weekLive.map((launch) => ({ ...launch, publishedAt: new Date(toTime(launch.publishedAt)) })),
+        anchor,
+    );
+    const own = ranked.find((row) => row.launch.slug === subject.slug);
+    const rankedLive = ranked.map((row) => weekLive.find((launch) => launch.slug === row.launch.slug)!);
+    return {
+        key,
+        monday,
+        sunday,
+        rank: own?.rank,
+        total: weekLive.length,
+        siblings: rankedLive.filter((launch) => launch.slug !== subject.slug).slice(0, Math.max(0, count)),
+    };
 }
 
 /** Reply-norm nudge: how many comments still wait for a maker reply. */
