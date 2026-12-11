@@ -39,7 +39,23 @@ const steps = [
             <div class="scan-error" id="scan-error" role="alert" hidden>
                 <p class="scan-error-title">The scan could not complete.</p>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <form class="scan-error-form" id="scan-retry-form" novalidate>
+                    <label for="scan-retry-url" class="scan-error-label">Website URL</label>
+                    <input
+                        type="text"
+                        id="scan-retry-url"
+                        name="url"
+                        class="form-input scan-error-input"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        required
+                    />
+                    <div class="scan-error-actions">
+                        <button type="submit" class="btn btn-primary" id="scan-retry-btn">Retry scan</button>
+                        <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                    </div>
+                </form>
             </div>
         </section>
     </div>
@@ -49,14 +65,24 @@ const steps = [
     import { getApiBaseUrl } from '../../lib/api-base';
 
     const params = new URLSearchParams(window.location.search);
-    let targetUrl = params.get('url') ?? '';
-    targetUrl = targetUrl.trim();
+    let targetUrl = (params.get('url') ?? '').trim();
 
     const targetEl = document.getElementById('scan-target');
     const logEl = document.getElementById('scan-log');
     const errorEl = document.getElementById('scan-error');
     const errorMsgEl = document.getElementById('scan-error-msg');
+    const retryFormEl = document.getElementById('scan-retry-form');
+    const retryUrlInput = document.getElementById('scan-retry-url') as HTMLInputElement | null;
+    const retryBtn = document.getElementById('scan-retry-btn') as HTMLButtonElement | null;
     const stepEls = Array.from(document.querySelectorAll<HTMLElement>('[data-step]'));
+
+    const STEP_ORDER = ['fetch', 'tech', 'audit', 'report'] as const;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const STEP_MIN_VISIBLE_MS = prefersReducedMotion ? 0 : 120;
+
+    function sleep(ms: number): Promise<void> {
+        return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+    }
 
     function normalizeInput(raw: string): string {
         let value = raw.trim();
@@ -67,18 +93,41 @@ const steps = [
         return value;
     }
 
+    function resetSteps() {
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-done', 'is-failed');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Waiting';
+        }
+    }
+
     function setStep(activeId: string) {
         let reachedActive = false;
         for (const el of stepEls) {
             const status = el.querySelector('[data-status]');
+            el.classList.remove('is-failed');
             if (el.dataset.step === activeId) {
                 reachedActive = true;
+                el.classList.remove('is-done');
                 el.classList.add('is-active');
                 if (status) status.textContent = 'Running';
             } else if (!reachedActive) {
+                el.classList.remove('is-active');
                 el.classList.add('is-done');
                 if (status) status.textContent = 'Done';
+            } else {
+                el.classList.remove('is-active', 'is-done');
+                if (status) status.textContent = 'Waiting';
             }
+        }
+    }
+
+    function markAllDone() {
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-failed');
+            el.classList.add('is-done');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Done';
         }
     }
 
@@ -86,16 +135,64 @@ const steps = [
         if (logEl) logEl.textContent = message;
     }
 
-    function fail(message: string) {
+    function fail(message: string, failedStage?: string) {
         if (logEl) logEl.hidden = true;
         if (errorMsgEl) errorMsgEl.textContent = message;
+        if (retryUrlInput) retryUrlInput.value = targetUrl;
         if (errorEl) errorEl.hidden = false;
+        if (retryBtn) retryBtn.disabled = false;
+
+        if (failedStage) {
+            let reached = false;
+            for (const el of stepEls) {
+                const status = el.querySelector('[data-status]');
+                el.classList.remove('is-active');
+                if (el.dataset.step === failedStage) {
+                    reached = true;
+                    el.classList.remove('is-done');
+                    el.classList.add('is-failed');
+                    if (status) status.textContent = 'Failed';
+                } else if (!reached) {
+                    el.classList.remove('is-failed');
+                    el.classList.add('is-done');
+                    if (status) status.textContent = 'Done';
+                } else {
+                    el.classList.remove('is-done', 'is-failed');
+                    if (status) status.textContent = 'Waiting';
+                }
+            }
+            return;
+        }
+
         for (const el of stepEls) {
-            el.classList.remove('is-active');
             const status = el.querySelector('[data-status]');
-            if (status && status.textContent === 'Running') status.textContent = 'Failed';
+            if (el.classList.contains('is-active')) {
+                el.classList.remove('is-active');
+                el.classList.add('is-failed');
+                if (status) status.textContent = 'Failed';
+            }
         }
     }
+
+    function finishWithAudit(audit: { scanId: string }) {
+        markAllDone();
+        log('Scan complete. Opening the report.');
+
+        try {
+            sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+        } catch {
+            // sessionStorage may be unavailable; the report page refetches by id
+        }
+
+        setTimeout(() => {
+            window.location.href = '/screener/report/' + audit.scanId;
+        }, prefersReducedMotion ? 0 : 280);
+    }
+
+    type StreamEvent =
+        | { type: 'stage'; stage: string; message?: string }
+        | { type: 'complete'; ok: true; audit: { scanId: string } }
+        | { type: 'error'; error?: string; message?: string; stage?: string };
 
     async function run() {
         targetUrl = normalizeInput(targetUrl);
@@ -103,52 +200,129 @@ const steps = [
             window.location.href = '/screener';
             return;
         }
+
+        resetSteps();
+        if (errorEl) errorEl.hidden = true;
+        if (logEl) logEl.hidden = false;
         if (targetEl) targetEl.textContent = targetUrl;
+        if (retryUrlInput) retryUrlInput.value = targetUrl;
+        if (retryBtn) retryBtn.disabled = true;
 
         let apiBase = '';
         try {
             apiBase = getApiBaseUrl();
         } catch {
-            fail('The Screener is temporarily unavailable. Please try again later.');
+            fail('The Screener is temporarily unavailable. Please try again later.', 'fetch');
             return;
         }
 
+        let lastStage = 'fetch';
         try {
             setStep('fetch');
             log('Fetching the page and measuring response time.');
 
             const res = await fetch(`${apiBase}/api/screener/scan`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/x-ndjson, application/json',
+                },
                 body: JSON.stringify({ url: targetUrl }),
             });
 
-            const data = await res.json().catch(() => null);
+            const contentType = res.headers.get('content-type') ?? '';
 
-            if (!res.ok || !data || !data.ok || !data.audit) {
-                const message = (data && data.message) || 'The site could not be reached or analyzed.';
-                fail(message);
+            if (res.ok && contentType.includes('application/x-ndjson') && res.body) {
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let completedAudit: { scanId: string } | null = null;
+                let streamError: { message: string; stage: string } | null = null;
+
+                const processLine = async (line: string) => {
+                    const trimmed = line.trim();
+                    if (!trimmed) return;
+                    let evt: StreamEvent | null = null;
+                    try {
+                        evt = JSON.parse(trimmed) as StreamEvent;
+                    } catch {
+                        return;
+                    }
+                    if (evt.type === 'stage') {
+                        lastStage = evt.stage;
+                        setStep(evt.stage);
+                        if (evt.message) log(evt.message);
+                        await sleep(STEP_MIN_VISIBLE_MS);
+                    } else if (evt.type === 'complete' && evt.ok && evt.audit) {
+                        completedAudit = evt.audit;
+                    } else if (evt.type === 'error') {
+                        streamError = {
+                            message: evt.message || 'The site could not be reached or analyzed.',
+                            stage: evt.stage || lastStage,
+                        };
+                    }
+                };
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() ?? '';
+                    for (const line of lines) {
+                        await processLine(line);
+                    }
+                }
+                if (buffer.trim()) {
+                    await processLine(buffer);
+                }
+
+                if (streamError) {
+                    const errInfo = streamError as { message: string; stage: string };
+                    fail(errInfo.message, errInfo.stage);
+                    return;
+                }
+
+                if (completedAudit) {
+                    finishWithAudit(completedAudit);
+                    return;
+                }
+
+                fail('The scan ended unexpectedly. Please retry.', lastStage);
                 return;
             }
 
-            const audit = data.audit;
-
-            setStep('report');
-            log('Scan complete. Opening the report.');
-
-            try {
-                sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
-            } catch {
-                // sessionStorage may be unavailable; the report page refetches by id
+            // Plain JSON fallback (backward compatible)
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.audit) {
+                const message = (data && data.message) || 'The site could not be reached or analyzed.';
+                fail(message, lastStage);
+                return;
             }
 
-            setTimeout(() => {
-                window.location.href = '/screener/report/' + audit.scanId;
-            }, 400);
+            for (const step of STEP_ORDER.slice(1)) {
+                setStep(step);
+                await sleep(STEP_MIN_VISIBLE_MS);
+            }
+            finishWithAudit(data.audit);
         } catch {
-            fail('The Screener could not be reached. Please try again later.');
+            fail('The Screener could not be reached. Please try again later.', lastStage);
         }
     }
 
-    run();
+    retryFormEl?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nextRaw = retryUrlInput?.value.trim() ?? '';
+        if (!nextRaw) {
+            retryUrlInput?.focus();
+            return;
+        }
+        targetUrl = normalizeInput(nextRaw);
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('url', targetUrl);
+        window.history.replaceState(null, '', nextUrl.toString());
+        void run();
+    });
+
+    void run();
 </script>
