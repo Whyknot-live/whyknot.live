@@ -157,7 +157,7 @@ const scannedCount = sites.length - reviewedCount;
                             </div>
                             <div class="card-meta-row">
                                 <span class="badge badge-pick">Editor's Pick</span>
-                                <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
+                                <VerifyBadge state={feature.verifyState ?? (feature.verified ? 'verified' : 'unverified')} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
                             </div>
                             <h3>{feature.name}</h3>
                             <p class="card-tagline">{feature.tagline}</p>

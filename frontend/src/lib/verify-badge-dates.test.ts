@@ -7,9 +7,11 @@
  * `Verified · <date>` when it is passed one — but the binary usages passed
  * state only, so a verified profile showed the same dateless label as an
  * unverified one. This reads the real page sources (comments stripped) and
- * requires every ternary-state badge to also pass `date` derived from
- * `verifiedAt` via `formatDate`, and the maker page to mount `ClaimStatus`
- * live polling beside its static build-time badge.
+ * requires every verifyState-state badge (GOAL-14 recheck: state derived
+ * from the row's `verifyState` field, which carries verified/stale/expired
+ * for store claims and verified/unverified for editorial ones) to also pass
+ * `date` derived from `verifiedAt` via `formatDate`, and the maker page to
+ * mount `ClaimStatus` live polling beside its static build-time badge.
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -25,16 +27,16 @@ const withoutComments = (source: string) =>
 
 const readPage = (rel: string) => withoutComments(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'))
 
-/** Every VerifyBadge tag whose state is the verified/unverified ternary. */
-function ternaryBadges(source: string): string[] {
+/** Every VerifyBadge tag whose state is derived from a row's `verifyState` field. */
+function verifyStateBadges(source: string): string[] {
     return [...source.matchAll(/<VerifyBadge\b[^>]*>/g)]
         .map((m) => m[0])
-        .filter((tag) => /state=\{[^}]*\?/.test(tag) && tag.includes("'verified'"))
+        .filter((tag) => /state=\{[^}]*verifyState/.test(tag))
 }
 
-/** Ternary badges that still pass no date derived from verifiedAt. */
+/** verifyState badges that still pass no date derived from verifiedAt. */
 function badgesMissingDate(source: string): string[] {
-    return ternaryBadges(source).filter(
+    return verifyStateBadges(source).filter(
         (tag) => !/date=\{[^}]*verifiedAt[^}]*formatDate\(/.test(tag),
     )
 }
@@ -80,8 +82,8 @@ function hasUnavailableBranch(source: string): boolean {
     )
 }
 
-/** The ternary-badge usages each page must keep (a deleted usage must not pass vacuously). */
-const EXPECTED: Array<[rel: string, ternaryBadges: number]> = [
+/** The verifyState-badge usages each page must keep (a deleted usage must not pass vacuously). */
+const EXPECTED: Array<[rel: string, verifyStateBadges: number]> = [
     ['pages/sites/[slug].astro', 2],
     ['pages/maker/[handle].astro', 1],
     ['pages/launches/[slug].astro', 1],
@@ -91,17 +93,17 @@ const EXPECTED: Array<[rel: string, ternaryBadges: number]> = [
 
 describe('verification badges carry their verified date', () => {
     for (const [rel, expected] of EXPECTED) {
-        it(`${rel} passes date from verifiedAt on every ternary badge`, () => {
+        it(`${rel} passes date from verifiedAt on every verifyState badge`, () => {
             const source = readPage(rel)
             assert.strictEqual(
-                ternaryBadges(source).length,
+                verifyStateBadges(source).length,
                 expected,
-                `${rel} must keep ${expected} ternary VerifyBadge usage(s)`,
+                `${rel} must keep ${expected} verifyState VerifyBadge usage(s)`,
             )
             assert.deepEqual(
                 badgesMissingDate(source),
                 [],
-                `${rel}: every ternary badge must pass date={…verifiedAt ? formatDate(…)}`,
+                `${rel}: every verifyState badge must pass date={…verifiedAt ? formatDate(…)}`,
             )
         })
     }
@@ -115,52 +117,54 @@ describe('verification badges carry their verified date', () => {
     })
 })
 
-describe('sweep: every ternary verified badge everywhere carries its date (F2)', () => {
-    it('sweeps all pages+components .astro: each ? \'verified\' ternary tag carries date={…verifiedAt…} in the same tag', () => {
+describe('sweep: every verifyState badge everywhere carries its date (F2)', () => {
+    it('sweeps all pages+components .astro: each verifyState tag carries date={…verifiedAt…} in the same tag', () => {
         const files = [...astroFiles(join(SRC, 'pages')), ...astroFiles(join(SRC, 'components'))]
-        let ternaryTotal = 0
+        let verifyStateTotal = 0
         const missing: string[] = []
         for (const file of files) {
             const source = sweptSource(file)
             const rel = relative(SRC, file)
             for (const tag of allBadgeTags(source)) {
                 // Exemption by shape: static state="verified" demo tags and variable
-                // state={verification} have no `? 'verified'` ternary and never match.
-                if (!/state=\{[^}]*\?\s*'verified'/.test(tag)) continue
-                ternaryTotal++
+                // state={verification} (MakerCard-internal) carry no `verifyState`
+                // field reference and never match; MakerCard wiring has its own asserts.
+                if (!/state=\{[^}]*verifyState/.test(tag)) continue
+                verifyStateTotal++
                 if (!/date=\{[^}]*verifiedAt/.test(tag)) missing.push(`${rel}: ${tag.trim()}`)
             }
         }
-        // 6 page usages + SiteCard.astro:51 — a deleted or added usage must not pass silently.
-        assert.strictEqual(ternaryTotal, 7, `sweep must find exactly 7 ternary verified badges across ${files.length} .astro files, found ${ternaryTotal}`)
-        assert.deepEqual(missing, [], 'every ternary verified badge must carry date derived from verifiedAt in the same tag')
+        // 6 page usages + SiteCard — a deleted or added usage must not pass silently.
+        assert.strictEqual(verifyStateTotal, 7, `sweep must find exactly 7 verifyState badges across ${files.length} .astro files, found ${verifyStateTotal}`)
+        assert.deepEqual(missing, [], 'every verifyState badge must carry date derived from verifiedAt in the same tag')
     })
 
-    it('SiteCard declares verifiedAt on SiteCardData and wires its badge date from site.verifiedAt', () => {
+    it('SiteCard declares verifyState on SiteCardData and wires its badge date from site.verifiedAt', () => {
         const source = withoutComments(readFileSync(new URL('../components/SiteCard.astro', import.meta.url), 'utf8'))
         assert.ok(/verifiedAt\?: Date/.test(source), 'SiteCardData must declare verifiedAt?: Date')
-        const badge = ternaryBadges(source).find((tag) => tag.includes('site.verified'))
-        assert.ok(badge, 'SiteCard must keep its ternary verified badge')
+        assert.ok(/verifyState\?:/.test(source), 'SiteCardData must declare verifyState?')
+        const badge = allBadgeTags(source).find((tag) => tag.includes('site.verifyState'))
+        assert.ok(badge, 'SiteCard must keep its verifyState-derived badge')
         assert.ok(/date=\{[^}]*site\.verifiedAt/.test(badge), 'SiteCard badge date must be derived from site.verifiedAt in the tag')
     })
 
-    it('MakerCard declares verifiedDate and passes it only when verification is verified', () => {
+    it('MakerCard declares verifiedDate and passes it for verified, stale and expired', () => {
         const source = withoutComments(readFileSync(new URL('../components/MakerCard.astro', import.meta.url), 'utf8'))
         assert.ok(/verifiedDate\?: string/.test(source), 'MakerCard Props must declare verifiedDate?: string')
         const badge = allBadgeTags(source).find((tag) => tag.includes('state={verification}'))
         assert.ok(badge, 'MakerCard must keep its state={verification} badge')
         assert.ok(
-            /date=\{verification\s*===\s*'verified'\s*\?\s*verifiedDate/.test(badge),
-            'MakerCard badge must pass date={verification === \'verified\' ? verifiedDate …}',
+            /date=\{\(?verification\s*===\s*'verified'\s*\|\|\s*verification\s*===\s*'stale'\s*\|\|\s*verification\s*===\s*'expired'\)?\s*\?\s*verifiedDate/.test(badge),
+            'MakerCard badge must pass date for verified/stale/expired (VerifyBadge shows the date for all three)',
         )
     })
 
     for (const rel of ['pages/makers/index.astro', 'pages/launches/[slug].astro']) {
-        it(`${rel} MakerCard caller passes verifiedDate from verifiedAt when verification is ternary`, () => {
+        it(`${rel} MakerCard caller passes verifiedDate from verifiedAt when verification is verifyState`, () => {
             const source = readPage(rel)
             assert.ok(/formatDate/.test(source), `${rel} must import/use formatDate for verifiedDate`)
-            const tag = makerCardTags(source).find((t) => /verification=\{[^}]*\?\s*'verified'/.test(t))
-            assert.ok(tag, `${rel} must keep a MakerCard caller with ternary verification`)
+            const tag = makerCardTags(source).find((t) => /verification=\{[^}]*verifyState/.test(t))
+            assert.ok(tag, `${rel} must keep a MakerCard caller with verifyState verification`)
             assert.ok(
                 /verifiedDate=\{[^}]*verifiedAt[^}]*formatDate\(/.test(tag),
                 `${rel}: MakerCard tag must pass verifiedDate={…verifiedAt ? formatDate(…)}`,
@@ -176,22 +180,28 @@ describe('sweep: every ternary verified badge everywhere carries its date (F2)',
 })
 
 describe('negative controls', () => {
-    it('a dateless ternary badge fails the same extraction', () => {
-        const fixture = `<VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />`
+    it('a dateless verifyState badge fails the same extraction', () => {
+        const fixture = `<VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} />`
         assert.deepEqual(badgesMissingDate(fixture), [fixture])
     })
 
-    it('a dated ternary badge passes the same extraction', () => {
-        const fixture = `<VerifyBadge state={maker.verified ? 'verified' : 'unverified'} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />`
+    it('a dated verifyState badge passes the same extraction', () => {
+        const fixture = `<VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />`
         assert.deepEqual(badgesMissingDate(fixture), [])
     })
 
     it('sweep extraction: MakerCard-internal variable state alone is exempt by shape (covered by MakerCard asserts, not the sweep)', () => {
         const fixture = `<VerifyBadge state={verification} />`
-        // No `? 'verified'` ternary → the sweep does not count it at all. This is why
+        // No `verifyState` field reference → the sweep does not count it at all. This is why
         // MakerCard/MakerCard-caller wiring has its own asserts above.
-        assert.strictEqual(ternaryBadges(fixture).length, 0)
-        assert.ok(!/state=\{[^}]*\?\s*'verified'/.test(fixture))
+        assert.strictEqual(verifyStateBadges(fixture).length, 0)
+        assert.ok(!/state=\{[^}]*verifyState/.test(fixture))
+    })
+
+    it('a pure verified-boolean ternary badge is not counted by the verifyState sweep (count guards catch a regression to it)', () => {
+        const fixture = `<VerifyBadge state={maker.verified ? 'verified' : 'unverified'} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />`
+        assert.strictEqual(verifyStateBadges(fixture).length, 0)
+        assert.deepEqual(badgesMissingDate(fixture), [])
     })
 
     it('old-style ClaimStatus render (no failed branch) fails the unavailable check', () => {

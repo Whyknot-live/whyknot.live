@@ -92,7 +92,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                         <span class="meta-sep" aria-hidden="true">·</span>
                         <span>{site.category}</span>
                         <span class="meta-sep" aria-hidden="true">·</span>
-                        <VerifyBadge state={site.verified ? 'verified' : 'unverified'} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} />
+                        <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} />
                     </div>
                     <h1>{site.name}</h1>
                     <p class="profile-tagline">{site.tagline}</p>
@@ -135,7 +135,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             </tr>
                             <tr>
                                 <td>Verification</td>
-                                <td><VerifyBadge state={site.verified ? 'verified' : 'unverified'} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} /></td>
+                                <td><VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} /></td>
                                 <td><SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} /></td>
                             </tr>
                             {site.audience && (

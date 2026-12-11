@@ -26,7 +26,7 @@ const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()
                         name={maker.name}
                         bio={maker.bio}
                         launches={launchesForMaker(launches, maker.slug).length}
-                        verification={maker.verified ? 'verified' : 'unverified'}
+                        verification={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
                         verifiedDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
                     />
                 ))}
