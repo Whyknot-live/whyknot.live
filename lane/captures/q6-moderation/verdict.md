@@ -2,6 +2,18 @@
 
 Code commit: `941811c6ce80c0c15c4a8991c67a0bf8a9285b55` on `agent/whyknot-q6-moderation`
 (parent `0bd568f…`). Captures commit is the follow-up; it changes no code.
+Final code sha after review fix: `24a5794889589201384f073d7cefc84751e15830`
+(visible-delta count fix; verdict addendum below the NOT RUN list).
+
+SKILL USED: decision-loop — research ( q6 research §3 slice + VM3 re-verification at `0bd568f`: `routes/comments.ts:85` unfiltered, no status field; receipt `lane/research/q6-moderation-build-2026-12-11.md`)
+SKILL USED: decision-loop — plan (`lane/plans/q6-comments-moderation-2026-12-11.md`, tests-first slice + gates for DONE)
+SKILL USED: test-driven-development — tests red-first (backend RED 27 pass/5 fail/1 error, frontend RED 9/3/1; legacy-row negative control green throughout; fix RED 39/3 → GREEN 42/0)
+SKILL USED: ponytail — build (smallest copy-the-reviews-precedent slice; visible-delta helper; no new deps)
+SKILL USED: ponytail-review — independent review (round 1 REQUEST-CHANGES §3 parent-count; round 2 APPROVE, `lane/research/q6-moderation-review-2026-12-11.md`, reviewer re-runs 37/0 → 42/0)
+SKILL USED: visual-proof-delivery — pictures (light+dark launch thread with Report control + reported state; admin queue light/dark + hidden-after-Hide; all opened before captioning)
+SKILL USED: screen-audit — audit (this 12-item verdict against `books/_shared/screen-audit-bar.md`)
+SKILL USED: build-boxes — grade (VM3 box gates at exact shas: BE 541→546 pass/0 fail, FE 1033/0, AD 2/0, typecheck/lint/build EXIT=0)
+SKILL USED: not-done-until-verified — done (DONE only after round-2 APPROVE + lane ff + TASKS row-6 receipts; live Mongo / live admin cookie / motion NOT RUN named)
 Pictures (all opened and checked by the builder before captioning):
 `launch-thread-light.png`, `launch-thread-dark.png`,
 `launch-thread-reported-light.png`, `admin-comments-light.png`,
