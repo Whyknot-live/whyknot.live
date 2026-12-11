@@ -18,7 +18,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
 const title = 'Sponsor: Buy attention, never rank | WhyKnot';
 const description =
-    'Sponsored slots on WhyKnot: launch boost, newsletter, pinned week. Labeled Sponsored, outside the ranked grid, for listed + screened launches only.';
+    'Sponsored slots on WhyKnot: launch boost, newsletter, pinned week. Labeled Sponsored. Paid placement above the board, never ranked: it cannot change scores, ranks or badges. For listed + screened launches only.';
 
 const TIERS = [
     {
@@ -26,7 +26,7 @@ const TIERS = [
         price: '₹2,500',
         period: 'per day',
         slot: 'launch-boost',
-        blurb: 'Your launch, pinned in a labeled slot above the board, outside the ranked grid.',
+        blurb: 'Your launch, pinned in a labeled slot above the board. Paid placement — never ranked: it cannot change scores, ranks or badges.',
         features: ['1 day, 1 slot/day capacity', 'Labeled Sponsored + Why? link', 'Impressions + CTR in metrics'],
         cta: 'Book Boost',
     },
@@ -58,7 +58,7 @@ const TIERS = [
         <SectionHeader level={1}
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."
-            description="Paid placement is always labeled, always outside the ranked grid, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
+            description="Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges. Always labeled, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
         />
 
         <div class="cluster" style="margin-bottom: var(--space-5)">
