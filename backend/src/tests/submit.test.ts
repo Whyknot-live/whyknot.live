@@ -1,5 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
+import {
+    SLOT_SEARCH_WINDOW_DAYS,
+    resolveNextSlug,
+    slotWindowEndDate,
+    slugCollisionRegex
+} from '../routes/submit'
 import {
     slugify,
     normalizeUrl,
@@ -138,5 +145,49 @@ describe('SSRF guard', () => {
         assert.strictEqual(isPrivateIp('1.1.1.1'), false)
         assert.strictEqual(isPrivateIp('93.184.216.34'), false)
         assert.strictEqual(isPrivateIp('2606:2800:220:1:248:1893:25c8:1946'), false)
+    })
+})
+
+describe('single-query slug resolution and bounded slot window', () => {
+    it('builds an anchored regex matching exact base and numeric suffixes only', () => {
+        const re = slugCollisionRegex('acme-app')
+        assert.strictEqual(re.test('acme-app'), true)
+        assert.strictEqual(re.test('acme-app-2'), true)
+        assert.strictEqual(re.test('acme-app-42'), true)
+        assert.strictEqual(re.test('acme-app-beta'), false)
+        assert.strictEqual(re.test('acme-app-2-extra'), false)
+        assert.strictEqual(re.test('my-acme-app'), false)
+        assert.strictEqual(re.test('acme-app2'), false)
+    })
+
+    it('resolves the base slug when unused, or the lowest free numeric suffix', () => {
+        assert.strictEqual(resolveNextSlug('acme', []), 'acme')
+        assert.strictEqual(resolveNextSlug('acme', ['acme']), 'acme-2')
+        assert.strictEqual(resolveNextSlug('acme', ['acme', 'acme-2', 'acme-3']), 'acme-4')
+        // Fills gaps identically to the sequential loop.
+        assert.strictEqual(resolveNextSlug('acme', ['acme', 'acme-2', 'acme-4']), 'acme-3')
+        assert.strictEqual(resolveNextSlug('acme', ['acme-2', 'acme-3']), 'acme')
+    })
+
+    it('bounds the slotCounts window to match findNextFreeSlot 90-day horizon', () => {
+        assert.strictEqual(SLOT_SEARCH_WINDOW_DAYS, 90)
+        assert.strictEqual(slotWindowEndDate('2026-01-01', 90), '2026-04-01')
+        assert.strictEqual(slotWindowEndDate('2026-09-10', 2), '2026-09-12')
+    })
+
+    it('runs POST /submit reads concurrently with projections and bounded slotCounts (source guard)', () => {
+        const src = readFileSync(new URL('../routes/submit.ts', import.meta.url), 'utf8')
+        const postStart = src.indexOf("router.post('/submit'")
+        const getStart = src.indexOf("router.get('/submissions/:slug'")
+        assert.ok(postStart > -1 && getStart > postStart, 'POST /submit route must exist')
+        const body = src.slice(postStart, getStart)
+        assert.ok(body.includes('Promise.all(['), 'independent reads must run via Promise.all')
+        assert.ok(body.includes('projection: { _id: 1 }'), 'urlNormalized lookup must project _id only')
+        assert.ok(body.includes('projection: { _id: 0, slug: 1 }'), 'slug lookup must project slug only')
+        assert.ok(!body.includes('for (let attempt = 2;'), 'sequential slug findOne loop must be removed')
+        assert.ok(
+            src.includes('{ slotDate: { $gte: fromDate, $lt: toDate } }'),
+            'slotCounts must include an upper $lt bound on slotDate'
+        )
     })
 })

@@ -5,7 +5,9 @@ import { decode, sign } from 'hono/jwt'
 import submitRouter, {
     authorizeSubmissionPatch,
     extractBearerToken,
-    makerSessionSecret
+    makerSessionSecret,
+    patchSubmissionAtomically,
+    type SubmissionPatchStore
 } from '../routes/submit'
 import * as submitModule from '../routes/submit'
 import {
@@ -252,12 +254,22 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
 
     it('keeps the ownership check before the update (source guard)', () => {
         const src = readFileSync(new URL('../routes/submit.ts', import.meta.url), 'utf8')
-        const start = src.indexOf("router.patch('/submissions/:slug'")
-        const body = src.slice(start)
-        const authzAt = body.indexOf('authorizeSubmissionPatch(')
-        const updateAt = body.indexOf('updateOne(')
-        assert.ok(authzAt > -1 && updateAt > -1, 'both the ownership check and the update must exist')
-        assert.ok(authzAt < updateAt, 'the ownership check must precede the update')
+        const patchStart = src.indexOf("router.patch('/submissions/:slug'")
+        const helperStart = src.indexOf('export async function patchSubmissionAtomically(')
+        assert.ok(patchStart > -1 && helperStart > -1, 'the PATCH route and atomic helper must exist')
+        const patchBody = src.slice(patchStart)
+        assert.ok(patchBody.includes('patchSubmissionAtomically('), 'PATCH route must delegate to patchSubmissionAtomically')
+        const helperBody = src.slice(helperStart, patchStart)
+        const slugGuardAt = helperBody.indexOf('if (session.slug === slug)')
+        const updateAt = helperBody.indexOf('findOneAndUpdate(')
+        const handleFilterAt = helperBody.indexOf('makerHandle: session.makerHandle')
+        const authzAt = helperBody.indexOf('authorizeSubmissionPatch(')
+        assert.ok(
+            slugGuardAt > -1 && updateAt > -1 && handleFilterAt > -1 && authzAt > -1,
+            'atomic slug guard, makerHandle filter, findOneAndUpdate, and authorizeSubmissionPatch fallback must all be present'
+        )
+        assert.ok(slugGuardAt < updateAt, 'session.slug === slug guard must precede findOneAndUpdate')
+        assert.ok(updateAt < handleFilterAt, 'findOneAndUpdate filter must bind makerHandle: session.makerHandle')
     })
 
     it('no longer carries the open free-edit TODO (source guard)', () => {
@@ -266,5 +278,136 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
             !src.includes('require a maker-auth session here'),
             'the free-edit TODO must be gone now that the session exists'
         )
+    })
+})
+
+describe('patchSubmissionAtomically (1-round-trip happy path and exact 404/403/409 errors)', () => {
+    interface StoredSubmission {
+        slug: string
+        makerHandle: string
+        status: string
+        name: string
+        tagline: string
+        topics: string[]
+        slotDate: string
+        url: string
+        [key: string]: unknown
+    }
+
+    function fakeStore(initial: StoredSubmission[]) {
+        const rows = initial.map((r) => ({ ...r }))
+        let findOneAndUpdateCalls = 0
+        let findOneCalls = 0
+        let lastProjection: Record<string, number> | undefined
+
+        const store: SubmissionPatchStore = {
+            findOneAndUpdate: async (filter, update) => {
+                findOneAndUpdateCalls += 1
+                const match = rows.find(
+                    (row) =>
+                        row.slug === filter.slug &&
+                        row.makerHandle === filter.makerHandle &&
+                        row.status === filter.status
+                )
+                if (!match) return null
+                const setFields = (update.$set ?? {}) as Record<string, unknown>
+                Object.assign(match, setFields)
+                return { ...match }
+            },
+            findOne: async (filter, options) => {
+                findOneCalls += 1
+                lastProjection = options?.projection
+                const match = rows.find((row) => row.slug === filter.slug)
+                return match ? { ...match } : null
+            }
+        }
+
+        return {
+            store,
+            rows,
+            stats: () => ({ findOneAndUpdateCalls, findOneCalls, lastProjection })
+        }
+    }
+
+    const baseDoc: StoredSubmission = {
+        slug: 'acme',
+        makerHandle: 'jay',
+        status: 'queued',
+        name: 'Acme',
+        tagline: 'Old tagline',
+        topics: ['dev'],
+        slotDate: '2026-10-10',
+        url: 'https://acme.example'
+    }
+
+    it('updates a queued owned listing in 1 DB round-trip without fallback findOne', async () => {
+        const { store, stats } = fakeStore([baseDoc])
+        const res = await patchSubmissionAtomically(store, {
+            slug: 'acme',
+            token: 'tok',
+            session: { slug: 'acme', makerHandle: 'jay' },
+            update: { tagline: 'New tagline' }
+        })
+        assert.strictEqual(res.ok, true)
+        if (res.ok) {
+            assert.strictEqual(res.doc.tagline, 'New tagline')
+        }
+        assert.strictEqual(stats().findOneAndUpdateCalls, 1)
+        assert.strictEqual(stats().findOneCalls, 0)
+    })
+
+    it('returns 404 not_found with projected fallback when the listing does not exist', async () => {
+        const { store, stats } = fakeStore([])
+        const res = await patchSubmissionAtomically(store, {
+            slug: 'missing',
+            token: 'tok',
+            session: { slug: 'missing', makerHandle: 'jay' },
+            update: { tagline: 'New tagline' }
+        })
+        assert.deepStrictEqual(res, { ok: false, status: 404, error: 'not_found' })
+        assert.strictEqual(stats().findOneCalls, 1)
+        assert.deepStrictEqual(stats().lastProjection, { _id: 0, slug: 1, makerHandle: 1, status: 1 })
+    })
+
+    it('returns 403 forbidden without mutating when session is for another slug owned by the same maker', async () => {
+        const { store, rows, stats } = fakeStore([baseDoc])
+        const res = await patchSubmissionAtomically(store, {
+            slug: 'acme',
+            token: 'tok',
+            session: { slug: 'other-listing', makerHandle: 'jay' },
+            update: { tagline: 'Hijacked' }
+        })
+        assert.deepStrictEqual(res, { ok: false, status: 403, error: 'forbidden' })
+        assert.strictEqual(stats().findOneAndUpdateCalls, 0)
+        assert.strictEqual(stats().findOneCalls, 1)
+        assert.strictEqual(rows[0].tagline, 'Old tagline')
+    })
+
+    it('returns 403 forbidden without mutating when makerHandle does not match', async () => {
+        const { store, rows, stats } = fakeStore([baseDoc])
+        const res = await patchSubmissionAtomically(store, {
+            slug: 'acme',
+            token: 'tok',
+            session: { slug: 'acme', makerHandle: 'someone-else' },
+            update: { tagline: 'Hijacked' }
+        })
+        assert.deepStrictEqual(res, { ok: false, status: 403, error: 'forbidden' })
+        assert.strictEqual(stats().findOneAndUpdateCalls, 1)
+        assert.strictEqual(stats().findOneCalls, 1)
+        assert.strictEqual(rows[0].tagline, 'Old tagline')
+    })
+
+    it('returns 409 locked without mutating when the listing is no longer queued', async () => {
+        const { store, rows, stats } = fakeStore([{ ...baseDoc, status: 'approved' }])
+        const res = await patchSubmissionAtomically(store, {
+            slug: 'acme',
+            token: 'tok',
+            session: { slug: 'acme', makerHandle: 'jay' },
+            update: { tagline: 'Too late' }
+        })
+        assert.deepStrictEqual(res, { ok: false, status: 409, error: 'locked' })
+        assert.strictEqual(stats().findOneAndUpdateCalls, 1)
+        assert.strictEqual(stats().findOneCalls, 1)
+        assert.strictEqual(rows[0].tagline, 'Old tagline')
     })
 })
