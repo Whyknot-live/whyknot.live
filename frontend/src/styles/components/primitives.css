@@ -711,6 +711,104 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     color: var(--color-text-muted);
 }
 
+/* Knot skeleton (§10 step 5): loading state for panels that genuinely fetch in
+   the browser. Ours per §8 — the HeroKnot poster tightens/loosens (1.3s), boxes
+   pulse background colour between the skeleton tokens (1.4s, deliberately not a
+   gradient sweep), rows fade 1/0.8/0.6 with per-box delays 0-330ms, and an
+   indeterminate bar sweeps (1.1s). Decorative (aria-hidden in markup); the
+   caller's status text announces. No hover rules exist on these classes. */
+.knot-skeleton {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-3);
+}
+.knot-skeleton-mark {
+    display: flex;
+    justify-content: center;
+    animation: knot-skeleton-tighten 1.3s ease-in-out infinite;
+}
+@keyframes knot-skeleton-tighten {
+    0%, 100% { transform: scale(1); }
+    30% { transform: scale(0.92); }
+    55% { transform: scale(1.03); }
+}
+.knot-skeleton-bar-track {
+    display: block;
+    height: var(--space-1);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+}
+.knot-skeleton-bar {
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-400);
+    animation: knot-skeleton-bar 1.1s ease-in-out infinite;
+}
+@keyframes knot-skeleton-bar {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+}
+.knot-skeleton-box {
+    display: block;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+    animation: knot-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes knot-skeleton-pulse {
+    0%, 100% { background-color: var(--skeleton-base); }
+    50% { background-color: var(--skeleton-shine); }
+}
+.knot-skeleton-lines {
+    display: grid;
+    gap: var(--space-2);
+}
+.knot-skeleton-box--line { height: var(--space-4); }
+.knot-skeleton-box--long { width: 70%; }
+.knot-skeleton-box--mid { width: 55%; }
+.knot-skeleton-box--short { width: 40%; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(1) { animation-delay: 0ms; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(2) { opacity: 0.8; animation-delay: 110ms; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(3) { opacity: 0.6; animation-delay: 220ms; }
+.knot-skeleton-cells {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.knot-skeleton[data-cells="3"] .knot-skeleton-cells { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.knot-skeleton-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.knot-skeleton-box--value { height: var(--text-2xl); width: 55%; }
+.knot-skeleton-box--label { height: var(--text-sm); width: 75%; }
+.knot-skeleton-cell:nth-child(1) .knot-skeleton-box { animation-delay: 0ms; }
+.knot-skeleton-cell:nth-child(2) { opacity: 0.8; }
+.knot-skeleton-cell:nth-child(2) .knot-skeleton-box { animation-delay: 110ms; }
+.knot-skeleton-cell:nth-child(3) { opacity: 0.6; }
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box { animation-delay: 220ms; }
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box--label { animation-delay: 330ms; }
+@media (max-width: 480px) {
+    .knot-skeleton-cell { padding: var(--space-3); }
+    .knot-skeleton-box--value { height: var(--text-xl); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .knot-skeleton-mark,
+    .knot-skeleton-box,
+    .knot-skeleton-bar { animation: none !important; }
+    .knot-skeleton-mark { transform: none !important; }
+    .knot-skeleton-bar { opacity: 0.35; }
+    .knot-skeleton-box { background: var(--skeleton-base); }
+}
+
 /* Ranked launch rows (Jay's pick, 5 Dec 2026): the order is the picture. The
    rank is the left anchor, the surface is one row at 8px — never the large card
    radius — and the hairline border carries separation without a shadow. */

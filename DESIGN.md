@@ -152,7 +152,7 @@ Rules:
 
 - Tokens: 120ms (fast) and 200ms (base) with the standard ease; --ease-out-soft and --ease-bounce
   for page/vote motion. Prefer transform and opacity.
-- prefers-reduced-motion is respected (18 `prefers-reduced-motion: reduce` @media blocks in styles/). Animated islands must show a static poster under reduced motion,
+- prefers-reduced-motion is respected (19 `prefers-reduced-motion: reduce` @media blocks in styles/). Animated islands must show a static poster under reduced motion,
   data-saver (navigator.connection.saveData) and no WebGL. Pattern: HeroKnot.astro:100-126.
 - Three.js is lazy: dynamic import on view (IntersectionObserver), never on initial load. No continuous repaint when off-screen or hidden.
 - Welcome: the WebGL knot, section-to-section Three.js easter eggs, hand-written React-Bits-style islands (react/), scroll reveals.

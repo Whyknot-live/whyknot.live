@@ -5,6 +5,7 @@
    no window slice to label honestly. Honest states mirror /stats: the grid
    stays hidden until every shown figure is a readable count; a failed read
    shows the error sentence and no figure at all (never a fallback zero). */
+import KnotSkeleton from './KnotSkeleton.astro';
 ---
 
 <section class="board-stats" aria-label="Site totals">
@@ -12,6 +13,10 @@
         <h2 class="board-stats-title">Site totals</h2>
         <p id="board-stats-readat" class="method-note" role="status">Reading the numbers…</p>
         <a class="board-stats-link" href="/stats">All figures</a>
+    </div>
+
+    <div id="board-stats-skeleton">
+        <KnotSkeleton variant="cells" count={3} punSeed="board-stats-loading" />
     </div>
 
     <div class="board-stats-grid" id="board-stats-grid" hidden>
@@ -33,13 +38,14 @@
         The totals could not be read just now, so this frame shows no figure. Try again shortly.
     </p>
 
-    <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p></noscript>
+    <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p><style>#board-stats-skeleton{display:none}</style></noscript>
 </section>
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
 
+    const skeleton = document.getElementById('board-stats-skeleton');
     const grid = document.getElementById('board-stats-grid');
     const readAt = document.getElementById('board-stats-readat');
     const error = document.getElementById('board-stats-error');
@@ -65,10 +71,12 @@
                 if (cell) cell.textContent = formatCount(stats[key]);
             }
 
+            if (skeleton instanceof HTMLElement) skeleton.hidden = true;
             if (grid instanceof HTMLElement) grid.hidden = false;
             if (readAt) readAt.textContent = readAtLabel(body.readAt);
         } catch {
             // Never fall back to zeros: zero is a real reading, not an error state.
+            if (skeleton instanceof HTMLElement) skeleton.hidden = true;
             if (readAt) readAt.textContent = '';
             if (error instanceof HTMLElement) error.hidden = false;
         }
