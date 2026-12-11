@@ -4,6 +4,9 @@ on:
     branches: [main, staging, development, 'agent/**', 'feature/**', 'fix/**']
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -19,6 +22,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.4'
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ matrix.package }}-${{ hashFiles(format('{0}/bun.lock', matrix.package)) }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ matrix.package }}-
       - name: Install frozen dependencies
         run: bun install --frozen-lockfile
         working-directory: ${{ matrix.package }}
