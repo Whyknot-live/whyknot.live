@@ -78,23 +78,25 @@ function newestLive(launches: BoardLaunch[]): number {
  * Each board's clock, in one table.
  *
  * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Today, This week and Month anchor on the newest LIVE launch (a scheduled
- * slot must never move "today" and hide every real launch), Rising and Winners
- * anchor on the newest launch of any status (they include scheduled entries), and
- * Upcoming counts from the real clock. A later fix to one board's window is a
- * one-line edit here, and the anchor tests in launch-boards.test.ts fail if a
- * board is silently switched to another clock.
+ * board: Today and This week anchor on the newest LIVE launch (a scheduled slot
+ * must never move "today" and hide every real launch), Rising and Winners anchor
+ * on the newest launch of any status (they include scheduled entries), and Month
+ * and Upcoming count from the real clock. Month is the exception that proves the
+ * copy: its window is the last thirty days of the clock, and a quiet month shows
+ * the dated fallback from `monthFallback` rather than quietly moving the window.
+ * A later fix to one board's window is a one-line edit here, and the anchor tests
+ * in launch-boards.test.ts fail if a board is silently switched to another clock.
  */
 const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     /** Today: the newest live launch; wall clock only when there is no live launch at all. */
     today: (launches) => newestLive(launches) || Date.now(),
     /** This week opens seven days before the newest live launch. */
     week: (launches) => newestLive(launches) - WEEK_MS,
-    /** Month anchors on the newest live launch, with no wall-clock fallback. */
-    month: (launches) => newestLive(launches),
+    /** Month counts from the real clock; see monthFallback for the quiet-month case. */
+    month: () => Date.now(),
     /** Rising includes every launch, so a scheduled slot still anchors it. */
     rising: (launches) => newestTime(launches),
-    /** Upcoming is the only board that reads the real clock. */
+    /** Upcoming counts from the real clock, as Month now does. */
     upcoming: () => Date.now(),
     /** Winners anchors on the newest launch of any status (weeklyWinners' own default). */
     winners: (launches) => newestTime(launches),
@@ -136,10 +138,24 @@ function weekRows<T extends BoardLaunch>(launches: T[]): T[] {
     return liveOnly(launches).filter((launch) => launch.publishedAt.valueOf() >= weekAgo);
 }
 
-/** This month's board: live launches inside the trailing 30-day window, as for the week. */
+/** This month's board: live launches inside the wall clock's trailing 30-day window. */
 function monthRows<T extends BoardLaunch>(launches: T[]): T[] {
     const now = CLOCKS.month(launches);
     return liveOnly(launches).filter((launch) => isIn30dWindow(launch.publishedAt, now));
+}
+
+/**
+ * The month board's quiet-month fallback: the newest live launch, or null when
+ * nothing live exists. The page shows it under a dated line naming its day, so
+ * the board's "last thirty days" promise stays true while the catalogue's only
+ * content stays reachable (F13). Scheduled entries never qualify.
+ */
+export function monthFallback<T extends BoardLaunch>(launches: T[]): T | null {
+    const live = liveOnly(launches);
+    if (live.length === 0) return null;
+    return live.reduce((newest, launch) =>
+        launch.publishedAt.valueOf() > newest.publishedAt.valueOf() ? launch : newest,
+    );
 }
 
 /** Rising: every launch (scheduled included), ranked by decayed backing velocity. */
