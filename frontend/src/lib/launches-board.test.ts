@@ -92,7 +92,20 @@ describe('the weekly header', () => {
         const src = markup('../pages/launches/week.astro')
         assert.match(src, /const week = weekKey\(today\)/)
         assert.match(src, /const range = formatDayRange\(weekAgo, today\)/)
-        assert.match(src, /eyebrow=\{`Launch board[^`]*\$\{week\}[^`]*\$\{range\}/)
+        assert.match(src, /board\.length > 0 \? `Launch board[^`]*\$\{week\}[^`]*\$\{range\}`/)
+        assert.match(src, /eyebrow=\{eyebrow\}/)
+    })
+
+    it('suppresses the epoch-derived eyebrow dates on an empty board', () => {
+        const src = markup('../pages/launches/week.astro')
+        // An empty library leaves weekBounds anchored on the epoch (1970), so the
+        // week key and the range must not render; the plain eyebrow stands instead.
+        assert.match(
+            src,
+            /board\.length > 0 \? `Launch board[^`]*\$\{week\}[^`]*\$\{range\}` : 'Launch board'/,
+            'empty board prints no week key or range'
+        )
+        assert.match(src, /eyebrow=\{eyebrow\}/, 'the header renders the guarded eyebrow')
     })
 
     it('no longer repeats the range in a sentence underneath', () => {
