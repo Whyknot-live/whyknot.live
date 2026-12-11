@@ -89,7 +89,7 @@ const facts = launchFacts(launch, site, formatDate);
                             <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
                                 <strong>{maker.name}</strong>
-                                <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
+                                <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
                             </a>
                         )}
                     </div>

@@ -16,7 +16,7 @@ import EmptyState from "../components/EmptyState.astro";
 import EmptyLibrary from "../components/EmptyLibrary.astro";
 import { SpotlightCard } from "../components/react/SpotlightCard";
 import { CountUp } from "../components/react/CountUp";
-import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent } from "../lib/content";
+import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent, formatDate } from "../lib/content";
 
 const title = "WhyKnot | Discover websites worth a click";
 const description =
@@ -157,7 +157,7 @@ const scannedCount = sites.length - reviewedCount;
                             </div>
                             <div class="card-meta-row">
                                 <span class="badge badge-pick">Editor's Pick</span>
-                                <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} />
+                                <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
                             </div>
                             <h3>{feature.name}</h3>
                             <p class="card-tagline">{feature.tagline}</p>
