@@ -72,8 +72,9 @@ function byOldestChecked(a: Record<string, unknown>, b: Record<string, unknown>)
 /**
  * Re-run the live check for up to `limit` approved claims, oldest-checked
  * first. A pass stamps `lastCheckedAt`/`lastCheckOk`/`lastPassAt`; a fail
- * stamps the first two and keeps `lastPassAt`. A per-claim throw is logged
- * (token-redacted), counted failed, and never stops the run.
+ * stamps the first two and keeps `lastPassAt`. A per-claim throw — from the
+ * checker or from the write — is logged (token-redacted), counted failed,
+ * and never stops the run.
  */
 export async function recheckApprovedClaims(
     db: RecheckClaimsDb,
@@ -82,7 +83,9 @@ export async function recheckApprovedClaims(
     const runCheck = deps.runCheck ?? defaultRunCheck
     const now = deps.now ?? (() => new Date())
     const rawLimit = deps.limit ?? MAX_RECHECK_PER_RUN
-    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.floor(rawLimit)) : MAX_RECHECK_PER_RUN
+    const limit = Number.isFinite(rawLimit)
+        ? Math.min(MAX_RECHECK_PER_RUN, Math.max(1, Math.floor(rawLimit)))
+        : MAX_RECHECK_PER_RUN
 
     const approved = await db.collection('claims').find({ status: 'approved' }).toArray()
     const batch = [...approved].sort(byOldestChecked).slice(0, limit)
@@ -114,8 +117,24 @@ export async function recheckApprovedClaims(
             lastCheckOk: result.ok,
             updatedAt: at,
         }
+        if (result.ok) set.lastPassAt = at
+        // F1 (review round 2): the write is per-claim isolated too — a throw
+        // here counts failed (the check result was not recorded) and the run
+        // continues with the next claim instead of aborting.
+        try {
+            await db.collection('claims').updateOne({ claimId, status: 'approved' }, { $set: set })
+        } catch (err) {
+            failed += 1
+            apiLogger.error('claim recheck write failed; continuing', {
+                job: 'recheck-claims',
+                claimId,
+                domain,
+                method,
+                error: redactToken(err instanceof Error ? err.message : 'Unknown error', token),
+            })
+            continue
+        }
         if (result.ok) {
-            set.lastPassAt = at
             passed += 1
         } else {
             failed += 1
@@ -127,7 +146,6 @@ export async function recheckApprovedClaims(
                 detail: redactToken(result.detail, token),
             })
         }
-        await db.collection('claims').updateOne({ claimId }, { $set: set })
     }
 
     return { checked: batch.length, passed, failed, skipped: approved.length - batch.length }
