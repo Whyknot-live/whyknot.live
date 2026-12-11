@@ -15,29 +15,37 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
 </div>
 
 <script>
+    import { createWebGLLifecycle, registerLazyWebGLMount } from '../lib/webgl-lifecycle';
+
     function initSectionEgg() {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
         const roots = document.querySelectorAll('[data-section-egg]:not([data-egg-mounted])');
         roots.forEach((root) => {
-            root.setAttribute('data-egg-mounted', 'true');
+            if (!(root instanceof HTMLElement)) return;
             const canvas = root.querySelector('canvas');
             if (!canvas) return;
 
-            const observer = new IntersectionObserver(([entry]) => {
-                if (entry.isIntersecting) {
-                    observer.disconnect();
-                    startThree(canvas, parseInt((root as HTMLElement).dataset.particles || '48', 10));
-                }
-            }, { threshold: 0.05 });
-
-            observer.observe(root);
+            const registered = registerLazyWebGLMount(root, {
+                threshold: 0.05,
+                onMount: (mountSignal) =>
+                    startThree(root, canvas, parseInt(root.dataset.particles || '48', 10), mountSignal),
+            });
+            if (registered) {
+                root.setAttribute('data-egg-mounted', 'true');
+            }
         });
     }
 
-    async function startThree(canvas: HTMLCanvasElement, count: number) {
+    async function startThree(
+        root: HTMLElement,
+        canvas: HTMLCanvasElement,
+        count: number,
+        mountSignal: AbortSignal,
+    ) {
         try {
             const THREE = await import('three');
+            if (mountSignal.aborted || !root.isConnected) return;
 
             const scene = new THREE.Scene();
             const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / (canvas.clientHeight || 1), 0.1, 1000);
@@ -96,23 +104,6 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
                 targetMouseY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
             };
 
-            window.addEventListener('mousemove', onMouseMove, { passive: true });
-
-            let reqId: number;
-            const animate = () => {
-                mouseX += (targetMouseX - mouseX) * 0.05;
-                mouseY += (targetMouseY - mouseY) * 0.05;
-
-                points.rotation.y += 0.0008;
-                points.rotation.x = mouseY * 0.15;
-                points.rotation.z = mouseX * 0.15;
-
-                renderer.render(scene, camera);
-                reqId = requestAnimationFrame(animate);
-            };
-
-            animate();
-
             const onResize = () => {
                 if (!canvas.parentElement) return;
                 const w = canvas.parentElement.clientWidth;
@@ -122,7 +113,31 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
                 renderer.setSize(w, h, false);
             };
 
-            window.addEventListener('resize', onResize, { passive: true });
+            const controller = createWebGLLifecycle({
+                host: root,
+                guardElement: root,
+                renderer,
+                scene,
+                mode: 'raf',
+                intersectionOptions: { threshold: 0.05 },
+                onFrame: () => {
+                    mouseX += (targetMouseX - mouseX) * 0.05;
+                    mouseY += (targetMouseY - mouseY) * 0.05;
+
+                    points.rotation.y += 0.0008;
+                    points.rotation.x = mouseY * 0.15;
+                    points.rotation.z = mouseX * 0.15;
+
+                    renderer.render(scene, camera);
+                },
+                onDispose: () => {
+                    root.removeAttribute('data-egg-mounted');
+                },
+            });
+
+            controller.trackDisposable(lineMaterial);
+            window.addEventListener('mousemove', onMouseMove, { passive: true, signal: controller.signal });
+            window.addEventListener('resize', onResize, { passive: true, signal: controller.signal });
         } catch {
             // WebGL not supported or dynamic import failed gracefully
         }

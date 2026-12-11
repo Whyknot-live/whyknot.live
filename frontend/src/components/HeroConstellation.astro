@@ -33,19 +33,21 @@ const payload = JSON.stringify(
 </div>
 
 <script>
+    import { createWebGLLifecycle, registerLazyWebGLMount } from "../lib/webgl-lifecycle";
+
     function siteTheme() {
         const saved = document.documentElement.getAttribute("data-theme");
         if (saved === "light" || saved === "dark") return saved;
         return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
 
-    async function mountConstellation(mount) {
+    async function mountConstellation(mount: HTMLElement, mountSignal: AbortSignal) {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const conn = navigator.connection;
+        const conn = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
         if (conn && conn.saveData === true) return;
         if (!("WebGLRenderingContext" in window)) return;
 
-        let raw = [];
+        let raw: [string, number, number][] = [];
         try {
             raw = JSON.parse(mount.getAttribute("data-sites") || "[]");
         } catch {
@@ -59,7 +61,7 @@ const payload = JSON.stringify(
         } catch {
             return;
         }
-        if (!THREE) return;
+        if (!THREE || mountSignal.aborted || !mount.isConnected) return;
 
         const canvas = document.createElement("canvas");
         canvas.setAttribute("aria-hidden", "true");
@@ -92,7 +94,7 @@ const payload = JSON.stringify(
         const pts = raw.map(([slug, score, verified], i) => {
             const n = raw.length;
             const golden = Math.PI * (3 - Math.sqrt(5));
-            const y = 1 - (i / (n - 1)) * 2;
+            const y = n > 1 ? 1 - (i / (n - 1)) * 2 : 0;
             const rad = Math.sqrt(Math.max(0, 1 - y * y));
             const theta = golden * i + rand() * 0.35;
             const shell = score >= 90 ? 4.1 : score >= 70 ? 3.3 : 2.6;
@@ -105,8 +107,8 @@ const payload = JSON.stringify(
         });
 
         // Edges: each node to its nearest neighbour + a faint tether to center.
-        const edgeVerts = [];
-        const edgeSeen = new Set();
+        const edgeVerts: number[] = [];
+        const edgeSeen = new Set<string>();
         pts.forEach((p, i) => {
             let best = -1;
             let bestD = Infinity;
@@ -115,10 +117,12 @@ const payload = JSON.stringify(
                 const d = p.pos.distanceToSquared(q.pos);
                 if (d < bestD) { bestD = d; best = j; }
             });
-            const key = [Math.min(i, best), Math.max(i, best)].join("-");
-            if (!edgeSeen.has(key)) {
-                edgeSeen.add(key);
-                edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, pts[best].pos.x, pts[best].pos.y, pts[best].pos.z);
+            if (best !== -1) {
+                const key = [Math.min(i, best), Math.max(i, best)].join("-");
+                if (!edgeSeen.has(key)) {
+                    edgeSeen.add(key);
+                    edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, pts[best].pos.x, pts[best].pos.y, pts[best].pos.z);
+                }
             }
             edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0);
         });
@@ -128,7 +132,7 @@ const payload = JSON.stringify(
         world.add(new THREE.LineSegments(edgeGeo, edgeMat));
 
         // Nodes: verified teal vs unverified grey, two draw calls.
-        const mkNodes = (list, color, size, opacity) => {
+        const mkNodes = (list: typeof pts, color: number, size: number, opacity: number) => {
             const g = new THREE.BufferGeometry();
             g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(list.flatMap((p) => [p.pos.x, p.pos.y, p.pos.z])), 3));
             const m = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false, sizeAttenuation: true });
@@ -161,7 +165,7 @@ const payload = JSON.stringify(
 
         // Verification pulses: evidence flowing from the knot out to nodes.
         const PULSES = 22;
-        const pulseState = [];
+        const pulseState: { node: number; t: number }[] = [];
         for (let i = 0; i < PULSES; i++) {
             pulseState.push({ node: Math.floor(Math.random() * pts.length), t: Math.random() });
         }
@@ -203,19 +207,19 @@ const payload = JSON.stringify(
         themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
         const section = mount.closest("section");
+        const host = section || mount;
         // Knot sits at the constellation's exact center (aligned with the
         // node field); the camera frames the whole composition right of the
         // type on desktop, above it on narrow screens, never behind text.
         const frame = { x: 0, y: 0 };
         const updateFraming = () => {
-            const w = Math.max(1, (section || mount).clientWidth);
-            const h = Math.max(1, (section || mount).clientHeight);
+            const w = Math.max(1, host.clientWidth);
+            const h = Math.max(1, host.clientHeight);
             const wide = w / h > 1.05;
             frame.x = wide ? -2.3 : 0;
             frame.y = wide ? 0 : -1.0;
         };
         const resize = () => {
-            const host = section || mount;
             const w = Math.max(1, host.clientWidth);
             const h = Math.max(1, host.clientHeight);
             renderer.setSize(w, h, false);
@@ -226,80 +230,87 @@ const payload = JSON.stringify(
         resize();
         updateFraming();
         const ro = new ResizeObserver(resize);
-        ro.observe(section || mount);
+        ro.observe(host);
 
         const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-        if (window.matchMedia("(pointer: fine)").matches) {
-            window.addEventListener("pointermove", (e) => {
-                pointer.tx = (e.clientX / window.innerWidth - 0.5) * 2;
-                pointer.ty = (e.clientY / window.innerHeight - 0.5) * 2;
-            });
-        }
-        let lastY = window.scrollY;
+        let lastY = window.scrollY || 0;
         let vel = 0;
 
-        let visible = true;
-        const io = new IntersectionObserver((entries) => {
-            entries.forEach((en) => { visible = en.isIntersecting; });
-        });
-        io.observe(section || mount);
+        const controller = createWebGLLifecycle({
+            host,
+            guardElement: mount,
+            renderer,
+            scene,
+            mode: "three",
+            trackScroll: true,
+            onFrame: ({ elapsed: t, scrollY, innerHeight }) => {
+                pointer.x += (pointer.tx - pointer.x) * 0.04;
+                pointer.y += (pointer.ty - pointer.y) * 0.04;
+                vel += (Math.min(Math.abs(scrollY - lastY) / innerHeight, 1) - vel) * 0.08;
+                lastY = scrollY;
 
-        const clock = new THREE.Clock();
-        renderer.setAnimationLoop(() => {
-            if (!visible || document.hidden) return;
-            const t = clock.getElapsedTime();
-            pointer.x += (pointer.tx - pointer.x) * 0.04;
-            pointer.y += (pointer.ty - pointer.y) * 0.04;
-            vel += (Math.min(Math.abs(window.scrollY - lastY) / window.innerHeight, 1) - vel) * 0.08;
-            lastY = window.scrollY;
-
-            world.rotation.y = t * 0.05 + pointer.x * 0.22 + (window.scrollY / window.innerHeight) * 0.35;
-            world.rotation.x = pointer.y * -0.12;
-            camera.lookAt(frame.x + pointer.x * 0.5, frame.y - pointer.y * 0.35, 0);
-            knotGroup.rotation.x = t * 0.12;
-            knotGroup.rotation.z = t * 0.07;
-            dust.rotation.y = -t * 0.09;
-            const boost = 1 + Math.min(vel * 2, 1);
-            knotGroup.rotation.y = t * 0.1 * boost;
-            // Gentle twinkle so the field breathes.
-            pulseMat.opacity = 0.75 + Math.sin(t * 2.2) * 0.15;
-            shell.rotation.y = t * 0.008;
-            shellMat.opacity = 0.3 + Math.sin(t * 0.9) * 0.06;
-            // Pulses ride center → node tethers, then hop to a new node.
-            for (let i = 0; i < PULSES; i++) {
-                const st = pulseState[i];
-                st.t += 0.0035 * boost + 0.0012;
-                if (st.t >= 1) {
-                    st.t = 0;
-                    st.node = Math.floor(Math.random() * pts.length);
+                world.rotation.y = t * 0.05 + pointer.x * 0.22 + (scrollY / innerHeight) * 0.35;
+                world.rotation.x = pointer.y * -0.12;
+                camera.lookAt(frame.x + pointer.x * 0.5, frame.y - pointer.y * 0.35, 0);
+                knotGroup.rotation.x = t * 0.12;
+                knotGroup.rotation.z = t * 0.07;
+                dust.rotation.y = -t * 0.09;
+                const boost = 1 + Math.min(vel * 2, 1);
+                knotGroup.rotation.y = t * 0.1 * boost;
+                // Gentle twinkle so the field breathes.
+                pulseMat.opacity = 0.75 + Math.sin(t * 2.2) * 0.15;
+                shell.rotation.y = t * 0.008;
+                shellMat.opacity = 0.3 + Math.sin(t * 0.9) * 0.06;
+                // Pulses ride center → node tethers, then hop to a new node.
+                for (let i = 0; i < PULSES; i++) {
+                    const st = pulseState[i];
+                    st.t += 0.0035 * boost + 0.0012;
+                    if (st.t >= 1) {
+                        st.t = 0;
+                        st.node = Math.floor(Math.random() * pts.length);
+                    }
+                    const target = pts[st.node].pos;
+                    const e = st.t * st.t * (3 - 2 * st.t);
+                    pulsePos.setXYZ(i, target.x * e, target.y * e, target.z * e);
                 }
-                const target = pts[st.node].pos;
-                const e = st.t * st.t * (3 - 2 * st.t);
-                pulsePos.setXYZ(i, target.x * e, target.y * e, target.z * e);
-            }
-            pulsePos.needsUpdate = true;
-            renderer.render(scene, camera);
+                pulsePos.needsUpdate = true;
+                renderer.render(scene, camera);
+            },
+            onDispose: () => {
+                canvas.remove();
+                mount.setAttribute("data-constellation", "");
+                mount.removeAttribute("data-constellation-done");
+            },
         });
+
+        controller.trackObserver(themeObs);
+        controller.trackObserver(ro);
+        controller.trackDisposable(knotGeo);
+
+        if (window.matchMedia("(pointer: fine)").matches) {
+            window.addEventListener(
+                "pointermove",
+                (e) => {
+                    pointer.tx = (e.clientX / controller.viewport.innerWidth - 0.5) * 2;
+                    pointer.ty = (e.clientY / controller.viewport.innerHeight - 0.5) * 2;
+                },
+                { passive: true, signal: controller.signal }
+            );
+        }
+
         mount.setAttribute("data-constellation", "live");
     }
 
     function initConstellations() {
         document.querySelectorAll("[data-constellation]:not([data-constellation-done])").forEach((mount) => {
             if (!(mount instanceof HTMLElement)) return;
-            mount.setAttribute("data-constellation-done", "true");
-            if (!("IntersectionObserver" in window)) {
-                void mountConstellation(mount);
-                return;
+            const registered = registerLazyWebGLMount(mount, {
+                rootMargin: "240px",
+                onMount: (signal) => mountConstellation(mount, signal),
+            });
+            if (registered) {
+                mount.setAttribute("data-constellation-done", "true");
             }
-            const io = new IntersectionObserver((entries, obs) => {
-                entries.forEach((en) => {
-                    if (en.isIntersecting) {
-                        obs.disconnect();
-                        void mountConstellation(mount);
-                    }
-                });
-            }, { rootMargin: "240px" });
-            io.observe(mount);
         });
     }
 
