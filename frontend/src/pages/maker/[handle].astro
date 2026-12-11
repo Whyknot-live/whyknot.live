@@ -43,7 +43,7 @@ const linkEntries = Object.entries(maker.links);
                 <h1 style="margin: 0">{maker.name}</h1>
                 <div class="card-meta-row">
                     <span>@{maker.slug}</span>
-                    <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
+                    <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
                     {(maker as unknown as { editorMaintained?: boolean }).editorMaintained !== false && (
                         <span class="card-tagline">Editor-maintained · <a href={`/maker/claim?handle=${maker.slug}`}>Claim this profile</a></span>
                     )}

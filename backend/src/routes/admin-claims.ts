@@ -17,6 +17,11 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyAdminToken } from './admin'
+import {
+  recheckApprovedClaims,
+  type RecheckClaimsDb,
+  type RecheckResult,
+} from '../jobs/recheck-claims'
 
 type Row = Record<string, unknown>
 
@@ -62,6 +67,8 @@ export const CLAIM_REVIEWABLE_STATUSES = ['pending', 'verified'] as const
 export interface AdminClaimsDeps {
   db?: () => Promise<AdminClaimsDb>
   verifyAdminToken?: typeof verifyAdminToken
+  /** The GOAL-14 recheck flush; injectable so the endpoint test needs no network. */
+  recheck?: (db: AdminClaimsDb) => Promise<RecheckResult>
 }
 
 async function defaultDb(): Promise<AdminClaimsDb> {
@@ -78,6 +85,9 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
   const router = new Hono()
   const resolveDb = deps.db ?? defaultDb
   const requireAdmin = deps.verifyAdminToken ?? verifyAdminToken
+  const runRecheck =
+    deps.recheck ??
+    ((db: AdminClaimsDb) => recheckApprovedClaims(db as unknown as RecheckClaimsDb))
 
   router.get('/admin/claims', requireAdmin, async (c) => {
     try {
@@ -116,14 +126,36 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
     }
   })
 
+  // GOAL-14 recheck flush (registered before `/:id` so the static segment wins):
+  // the admin endpoint is the scheduler for `jobs/recheck-claims.ts`.
+  router.post('/admin/claims/recheck', requireAdmin, async (c) => {
+    try {
+      const db = await resolveDb()
+      const result = await runRecheck(db)
+      return c.json({ ok: true, ...result })
+    } catch (err) {
+      apiLogger.error('Admin claims recheck error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
   router.post('/admin/claims/:id', requireAdmin, async (c) => {
     try {
       const db = await resolveDb()
       const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      // One instant for both fields: approval is the initial pass (GOAL-14).
+      const reviewedAt = new Date()
       const res = await db.collection('claims').updateOne(
         { claimId: c.req.param('id'), status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } },
-        { $set: { status: parsed.data.decision, reviewerNote: parsed.data.note ?? null, reviewedAt: new Date() } }
+        {
+          $set: {
+            status: parsed.data.decision,
+            reviewerNote: parsed.data.note ?? null,
+            reviewedAt,
+            ...(parsed.data.decision === 'approved' ? { lastPassAt: reviewedAt } : {}),
+          },
+        }
       )
       if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
       return c.json({ ok: true })

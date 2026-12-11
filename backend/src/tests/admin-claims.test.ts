@@ -101,6 +101,12 @@ describe('POST /api/admin/claims/:id', () => {
             assert.deepStrictEqual(await response.json(), { ok: true })
             assert.strictEqual(rows[0].status, 'approved')
             assert.ok(rows[0].reviewedAt instanceof Date)
+            // GOAL-14 recheck: approval is the initial pass — lastPassAt is the reviewedAt instant.
+            assert.ok(rows[0].lastPassAt instanceof Date)
+            assert.strictEqual(
+                (rows[0].lastPassAt as Date).valueOf(),
+                (rows[0].reviewedAt as Date).valueOf(),
+            )
             assert.strictEqual(rows[0].reviewerNote, null)
         })
     })

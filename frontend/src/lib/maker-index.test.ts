@@ -33,6 +33,8 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
             domain: 'grace.dev',
             method: 'file',
             reviewedAt: new Date(DAY),
+            badgeState: 'verified',
+            lastPassAt: new Date(DAY),
         });
         assert.equal(maker.name, 'Grace_H');
         assert.equal(maker.bio, 'Verified owner of grace.dev.');
