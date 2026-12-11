@@ -19,5 +19,12 @@ http://www.whyknot.live/* https://www.whyknot.live/:splat 301!
 # so every built launch page and every board stays untouched.
 /launches/*    /launch-status/index    200
 
+# Newsletter issues sent from admin live in MongoDB before the next static build.
+# Serve the single prerendered issue shell for any unbuilt /newsletter/<slug>; it reads
+# the slug from the URL and fetches GET /api/newsletter/issues/:slug client-side.
+# Render serves existing static files first, so built /newsletter/[slug], /newsletter/confirm,
+# and /newsletter/unsubscribe pages stay untouched.
+/newsletter/*    /newsletter/issue/index    200
+
 # 404 fallback - serve the custom 404 page for unknown routes
 /*    /404.html   404
