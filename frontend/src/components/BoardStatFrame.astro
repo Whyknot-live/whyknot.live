@@ -6,6 +6,7 @@
    stays hidden until every shown figure is a readable count; a failed read
    shows the error sentence and no figure at all (never a fallback zero). */
 import KnotSkeleton from './KnotSkeleton.astro';
+import BundleFallback from './BundleFallback.astro';
 ---
 
 <section class="board-stats" aria-label="Site totals">
@@ -41,9 +42,20 @@ import KnotSkeleton from './KnotSkeleton.astro';
     <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p><style>#board-stats-skeleton{display:none}</style></noscript>
 </section>
 
+<BundleFallback
+    flag="wkBoardStatsAlive"
+    hideIds={['board-stats-skeleton']}
+    clearIds={['board-stats-readat']}
+    showIds={['board-stats-error']}
+/>
+
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
+
+    // Alive before anything else runs: if this bundle executes, the inline
+    // BundleFallback sees the flag at DOMContentLoaded+3000ms and stays silent.
+    (window as unknown as { wkBoardStatsAlive?: boolean }).wkBoardStatsAlive = true;
 
     const skeleton = document.getElementById('board-stats-skeleton');
     const grid = document.getElementById('board-stats-grid');

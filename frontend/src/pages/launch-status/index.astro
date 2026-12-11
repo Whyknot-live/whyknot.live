@@ -11,6 +11,8 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import KnotSkeleton from '../../components/KnotSkeleton.astro';
+import BundleFallback from '../../components/BundleFallback.astro';
+import { badgeVariant, ERROR } from '../../lib/launch-status';
 
 const title = 'Launch status | WhyKnot';
 const description = 'Where this listing sits in review.';
@@ -30,6 +32,17 @@ const description = 'Where this listing sits in review.';
                 <KnotSkeleton variant="lines" punSeed="listing-loading" />
             </div>
             <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style></noscript>
+            <BundleFallback
+                flag="wkListingAlive"
+                hideIds={['listing-skeleton', 'listing-loading']}
+                showIds={['listing-eyebrow', 'listing-body']}
+                texts={{
+                    'listing-eyebrow': ERROR.eyebrow,
+                    'listing-headline': ERROR.headline,
+                    'listing-status': ERROR.body,
+                }}
+                attrs={{ 'listing-eyebrow': { 'data-variant': badgeVariant('unknown') } }}
+            />
 
             <div id="listing-body" hidden>
                 <p class="card-tagline" id="listing-name" hidden></p>
@@ -50,6 +63,10 @@ const description = 'Where this listing sits in review.';
     import { getApiBaseUrl } from '../../lib/api-base';
     import { badgeVariant, ERROR, fetchListing, readListingSlug } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
+
+    // Alive before anything else runs: if this bundle executes, the inline
+    // BundleFallback sees the flag at DOMContentLoaded+3000ms and stays silent.
+    (window as unknown as { wkListingAlive?: boolean }).wkListingAlive = true;
 
     const skeleton = document.getElementById('listing-skeleton');
     const loading = document.getElementById('listing-loading');

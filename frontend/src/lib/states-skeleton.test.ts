@@ -16,6 +16,7 @@ const root = new URL('../', import.meta.url)
 const read = (rel: string) => (existsSync(new URL(rel, root)) ? readFileSync(new URL(rel, root), 'utf8') : '')
 
 const skeleton = read('components/KnotSkeleton.astro')
+const bundleFallback = read('components/BundleFallback.astro')
 const frame = read('components/BoardStatFrame.astro')
 const launchStatus = read('pages/launch-status/index.astro')
 const launchStatusLib = read('lib/launch-status.ts')
@@ -281,6 +282,62 @@ describe('launch-status shell: skeleton under the retained status text', () => {
 
     it('noscript hides the skeleton and the loading text (no stuck Reading… with JS off)', () => {
         assert.match(launchStatus, /<noscript><style>#listing-skeleton\{display:none\}#listing-loading\{display:none\}<\/style><\/noscript>/)
+    })
+})
+
+describe('bundle-failure fallback: a dead bundle cannot strand the skeleton (states review m2 residue)', () => {
+    // Source guards only: the bun unit env has no DOM, so the flag-not-set path is
+    // carried by the browser probe (bundle-blocked route-abort frames), not here.
+    const propsOf = (source: string): string => source.slice(source.indexOf('<BundleFallback'), source.indexOf('/>', source.indexOf('<BundleFallback')))
+
+    it('shared inline fallback: non-module script, DOMContentLoaded + 3000ms timer, alive-flag guard, generic DOM trip', () => {
+        assert.ok(bundleFallback.length > 0, 'BundleFallback.astro exists')
+        assert.match(bundleFallback, /<script is:inline define:vars=/, 'inline (never bundled as a module, so it runs even when the page bundle 404s)')
+        const scriptBody = bundleFallback.slice(bundleFallback.indexOf('<script is:inline'))
+        assert.doesNotMatch(scriptBody, /type="module"|fetch\(|import\s/, 'the fallback script itself fetches and imports nothing (comments above may explain modules)')
+        const dclAt = bundleFallback.indexOf("addEventListener('DOMContentLoaded'")
+        assert.ok(dclAt > -1, 'timer is anchored on DOMContentLoaded')
+        const timerAt = bundleFallback.indexOf('setTimeout', dclAt)
+        assert.ok(timerAt > dclAt, 'the timeout is set inside the DOMContentLoaded handler (Astro bundles are deferred modules: a healthy bundle has executed before DOMContentLoaded, so the flag check can never trip on the healthy path)')
+        assert.match(bundleFallback, /FALLBACK_MS\s*=\s*3000/, 'timeout constant is 3000ms after DOMContentLoaded (comfortably past bundle execution, far under the 10s fetch abort)')
+        assert.match(bundleFallback, /if\s*\([^)]*window\[flag\]\)\s*return/, 'alive-flag guard: a bundle that ran cancels the trip')
+        assert.match(bundleFallback, /el\.hidden\s*=\s*true/, 'trip hides (skeleton / loading lines)')
+        assert.match(bundleFallback, /el\.hidden\s*=\s*false/, 'trip shows (existing error/body elements)')
+        assert.match(bundleFallback, /el\.textContent\s*=\s*''/, 'trip can clear a status line')
+        assert.match(bundleFallback, /el\.textContent\s*=\s*text/, 'trip can paint existing error copy')
+        assert.match(bundleFallback, /setAttribute\(/, 'trip can set attributes (badge tone)')
+    })
+
+    it('board host: fallback reuses the shipped error sentence element, and the bundled script marks alive first', () => {
+        assert.match(frame, /import BundleFallback from/)
+        const props = propsOf(frame)
+        assert.match(props, /flag="wkBoardStatsAlive"/, 'board alive flag name')
+        assert.match(props, /board-stats-skeleton/, 'trip hides the skeleton')
+        assert.match(props, /board-stats-readat/, 'trip clears the Reading… status (mirrors the catch path)')
+        assert.match(props, /board-stats-error/, 'trip shows the existing error element (its copy already ships in the DOM, no new wording)')
+        assert.match(frame, /The totals could not be read just now/, 'existing board error copy is the reused string')
+        const flagAt = frame.indexOf('wkBoardStatsAlive = true')
+        assert.ok(flagAt > -1, 'bundled script sets the alive flag')
+        assert.ok(flagAt < frame.indexOf('loadBoardStats();'), 'flag is set before the fetch starts')
+        assert.ok(flagAt > frame.lastIndexOf('<script>\n'), 'flag assignment lives in the bundled module script, not the inline fallback')
+    })
+
+    it('launch-status host: fallback repaints the shared ERROR copy into the existing elements, alive flag first', () => {
+        assert.match(launchStatus, /import BundleFallback from/)
+        assert.match(launchStatus, /import \{[^}]*ERROR[^}]*\} from '\.\.\/\.\.\/lib\/launch-status'/, 'frontmatter imports the one ERROR copy (no second wording to drift)')
+        assert.doesNotMatch(launchStatus, /The launch service did not answer/, 'ERROR body is not duplicated as a literal in the page')
+        const props = propsOf(launchStatus)
+        assert.match(props, /flag="wkListingAlive"/, 'listing alive flag name')
+        assert.match(props, /listing-skeleton/, 'trip hides the skeleton')
+        assert.match(props, /listing-loading/, 'trip hides the Reading… line')
+        assert.match(props, /listing-body/, 'trip shows the existing body element')
+        assert.match(props, /ERROR\.eyebrow/, 'trip paints ERROR.eyebrow')
+        assert.match(props, /ERROR\.headline/, 'trip paints ERROR.headline')
+        assert.match(props, /ERROR\.body/, 'trip paints ERROR.body')
+        assert.match(props, /badgeVariant\('unknown'\)/, 'trip sets the same badge tone show(ERROR, unknown) sets')
+        const flagAt = launchStatus.indexOf('wkListingAlive = true')
+        assert.ok(flagAt > -1, 'bundled script sets the alive flag')
+        assert.ok(flagAt < launchStatus.indexOf('\n    load();'), 'flag is set before load() runs')
     })
 })
 
