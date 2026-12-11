@@ -20,6 +20,7 @@ import {
     MIN_BODY,
     listComments,
     postComment,
+    reportComment,
     type ThreadComment,
 } from './comments'
 import { readAnyMakerSession } from './maker-session'
@@ -77,6 +78,17 @@ function commentNode(comment: ThreadComment, isReply = false): HTMLLIElement {
     meta.append(stamp)
 
     main.append(meta, el('p', 'comment-body', comment.body))
+
+    // Report reaches a human moderator (Q6); the click is wired in mountCommentThread,
+    // because only the mount knows the session, the slug and the page's status line.
+    const reportButton = el('button', 'btn btn-ghost btn-sm comment-report', 'Report')
+    // `.comment-main` is a grid, whose items stretch by default; a report control hugs
+    // its label instead of taking the whole comment width.
+    reportButton.style.justifySelf = 'start'
+    reportButton.type = 'button'
+    reportButton.dataset.commentReport = comment.id
+    reportButton.setAttribute('aria-label', `Report comment by ${comment.author}`)
+    main.append(reportButton)
 
     if (!isReply && comment.replies && comment.replies.length > 0) {
         const replies = el('ol', 'comment-replies')
@@ -144,7 +156,49 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
     }
     if (loaded.kind === 'not_found') return
 
+    const session = readAnyMakerSession(undefined, options.slug)
+
+    // Wire every rendered Report button. render() replaces the thread's nodes outright,
+    // so wiring after each render cannot double-wire a button that is still on the page.
+    const wireReports = (): void => {
+        for (const button of thread.querySelectorAll<HTMLButtonElement>('[data-comment-report]')) {
+            if (button.dataset.reportWired === '1') continue
+            button.dataset.reportWired = '1'
+            button.addEventListener('click', async () => {
+                if (!session) {
+                    say('Sign in with a maker session to report a comment.', 'error')
+                    return
+                }
+                const commentId = button.dataset.commentReport ?? ''
+                if (!commentId || button.disabled) return
+                button.disabled = true
+                say('Reporting...', 'note')
+                const reported = await reportComment({
+                    apiBase: options.apiBase,
+                    slug: options.slug,
+                    commentId,
+                    token: session.token,
+                })
+                if (reported.kind === 'ok') {
+                    button.textContent = 'Reported'
+                    say('Thanks. A moderator will look at that comment.', 'note')
+                    return
+                }
+                button.disabled = false
+                const reportMessages: Record<string, string> = {
+                    unauthorized: 'Your session has ended. Submit a launch again in this browser to report a comment.',
+                    not_found: 'That comment is no longer on this launch.',
+                    unavailable: 'Reporting is unavailable just now. Nothing was reported.',
+                    unconfigured: 'Reporting is not available on this build.',
+                    failed: 'That comment was not reported. Try again in a moment.',
+                }
+                say(reportMessages[reported.kind] ?? reportMessages.failed, 'error')
+            })
+        }
+    }
+
     render(thread, loaded.comments)
+    wireReports()
 
     if (!form) return
     const textarea = form.querySelector<HTMLTextAreaElement>('textarea')
@@ -153,7 +207,6 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
 
     // A reader with no session keeps the disabled box and the sign-in link beside it. Enabling a
     // form that can only answer "sign in first" is a lie told in advance.
-    const session = readAnyMakerSession(undefined, options.slug)
     if (!session) return
 
     textarea.disabled = false
@@ -195,7 +248,10 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
             // Read the thread again rather than splicing the new comment in: the server's order
             // and the replies it carries are the truth, and a local insert would be a guess.
             const again = await listComments({ apiBase: options.apiBase, slug: options.slug })
-            if (again.kind === 'ok') render(thread, again.comments)
+            if (again.kind === 'ok') {
+                render(thread, again.comments)
+                wireReports()
+            }
             say('Posted.', 'note')
             return
         }

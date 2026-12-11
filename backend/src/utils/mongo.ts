@@ -213,6 +213,12 @@ export async function connectMongo(uri: string, dbName: string) {
             { status: 1 },
             { background: true }
         )
+        // Comment reports: one row per (comment, reporter), the fence that stops a
+        // second report by the same person becoming a second vote (Q6 moderation).
+        await db.collection('comment_reports').createIndex(
+            { commentId: 1, reporterHandle: 1 },
+            { unique: true, background: true }
+        )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
         dbLogger.warn('Index creation warning', {
