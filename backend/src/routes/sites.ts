@@ -16,17 +16,24 @@ import { pageWindow } from '../utils/catalog'
 import { SITE_SCANS_COLLECTION, toPublicSite, type StoredSiteScan } from '../utils/sites'
 import { apiLogger } from '../utils/logger'
 
+/** Projection excluding the embedded full audit payload from public listing reads. */
+export const PUBLIC_SITE_PROJECTION = { latestAudit: 0 } as const
+
+export interface SitesQueryOptions {
+    projection?: Record<string, 0 | 1>
+}
+
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface SitesDb {
     collection(name: string): {
-        find(filter: Record<string, unknown>): {
+        find(filter: Record<string, unknown>, options?: SitesQueryOptions): {
             sort(order: Record<string, 1 | -1>): {
                 skip(count: number): {
                     limit(count: number): { toArray(): Promise<StoredSiteScan[]> }
                 }
             }
         }
-        findOne(filter: Record<string, unknown>): Promise<StoredSiteScan | null>
+        findOne(filter: Record<string, unknown>, options?: SitesQueryOptions): Promise<StoredSiteScan | null>
     }
 }
 
@@ -55,7 +62,12 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
             // `received` is the raw rows the store returned, before `toPublicSite` drops the ones
             // that cannot be a page. The caller ends paging on `received < limit`, never on the
             // filtered length, or a dropped row would look like the end of the library.
-            const rows = await collection.find({}).sort({ scannedAt: -1 }).skip(offset).limit(limit).toArray()
+            const rows = await collection
+                .find({}, { projection: PUBLIC_SITE_PROJECTION })
+                .sort({ scannedAt: -1 })
+                .skip(offset)
+                .limit(limit)
+                .toArray()
             const sites = rows.map((row) => toPublicSite(row)).filter((site) => site !== null)
             return c.json({ ok: true, sites, received: rows.length, limit, offset })
         } catch (err) {
@@ -73,7 +85,9 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
             const db = await deps.db()
             // The unique index is on `host`, and the slug is the host (backend/src/utils/sites.ts),
             // so this is an index hit rather than a full collection scan on every profile request.
-            const doc = await db.collection(SITE_SCANS_COLLECTION).findOne({ host: slug })
+            const doc = await db
+                .collection(SITE_SCANS_COLLECTION)
+                .findOne({ host: slug }, { projection: PUBLIC_SITE_PROJECTION })
             const site = toPublicSite(doc)
             if (!site) {
                 return c.json({ ok: false, sites: [] }, 404)

@@ -26,7 +26,7 @@ export async function getStaticPaths() {
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-title" class="report-empty-title">This report has expired</h1>
+                <h1 id="report-empty-title" class="report-empty-title">This report has expired</h1>
                 <p class="report-empty-desc">
                     Reports are kept for a short window after a scan. Run the audit again to see fresh results.
                 </p>
@@ -40,7 +40,11 @@ export async function getStaticPaths() {
                         <h1 id="report-title" class="report-title">
                             <span id="report-domain"></span>
                         </h1>
-                        <p class="report-url" id="report-url"></p>
+                        <p class="report-url">
+                            <span id="report-url"></span>
+                            <span class="report-timestamp-sep" id="report-timestamp-sep" aria-hidden="true" hidden>·</span>
+                            <time class="report-timestamp" id="report-timestamp" hidden></time>
+                        </p>
                     </div>
                     <div class="report-score-ring">
                         <svg viewBox="0 0 120 120" class="score-ring" aria-hidden="true">
@@ -54,14 +58,36 @@ export async function getStaticPaths() {
                     </div>
                 </header>
 
-                <section class="report-scores" aria-labelledby="report-scores-heading">
-                    <h2 id="report-scores-heading" class="report-section-title">Scores</h2>
-                    <div class="report-bars" id="report-bars"></div>
-                </section>
+                <div class="report-overview">
+                    <section class="report-scores" aria-labelledby="report-scores-heading">
+                        <h2 id="report-scores-heading" class="report-section-title">Scores</h2>
+                        <div class="report-scores-card">
+                            <div class="report-bars" id="report-bars"></div>
+                        </div>
+                    </section>
 
-                <section class="report-meta-grid" aria-labelledby="report-meta-heading">
-                    <h2 id="report-meta-heading" class="report-section-title">Measurements</h2>
-                    <dl class="report-meta" id="report-meta"></dl>
+                    <section class="report-meta-grid" aria-labelledby="report-meta-heading">
+                        <h2 id="report-meta-heading" class="report-section-title">Measurements</h2>
+                        <dl class="report-meta" id="report-meta"></dl>
+                    </section>
+                </div>
+
+                <section class="report-actions" aria-label="Report actions">
+                    <div class="report-actions-primary">
+                        <button type="button" class="btn btn-secondary report-action-btn" id="report-copy-btn">
+                            Copy link
+                        </button>
+                        <button type="button" class="btn btn-secondary report-action-btn" id="report-download-btn">
+                            Download JSON
+                        </button>
+                        <a href="/screener" class="btn btn-secondary report-action-btn" id="report-rescan-link">
+                            Re-scan
+                        </a>
+                    </div>
+                    <div class="report-actions-secondary">
+                        <a href="/screener" class="report-action-link">Scan another site</a>
+                        <a href="/submit" class="btn btn-primary" id="report-submit-link">Submit launch</a>
+                    </div>
                 </section>
 
                 <section class="report-security" aria-labelledby="report-security-heading">
@@ -78,11 +104,6 @@ export async function getStaticPaths() {
                     <h2 id="report-findings-heading" class="report-section-title">Findings</h2>
                     <ul class="report-findings-list" id="report-findings"></ul>
                 </section>
-
-                <div class="report-cta">
-                    <a href="/screener" class="btn btn-secondary">Scan another site</a>
-                    <a href="/submit" class="btn btn-primary">Submit a launch</a>
-                </div>
             </div>
         </section>
     </div>
@@ -99,6 +120,8 @@ export async function getStaticPaths() {
 
     const domainEl = document.getElementById('report-domain');
     const urlEl = document.getElementById('report-url');
+    const timestampSepEl = document.getElementById('report-timestamp-sep');
+    const timestampEl = document.getElementById('report-timestamp') as HTMLTimeElement | null;
     const overallEl = document.getElementById('report-overall');
     const ringFill = document.getElementById('score-ring-fill') as SVGCircleElement | null;
     const barsEl = document.getElementById('report-bars');
@@ -106,6 +129,10 @@ export async function getStaticPaths() {
     const headersEl = document.getElementById('report-headers');
     const techEl = document.getElementById('report-tech');
     const findingsEl = document.getElementById('report-findings');
+    const copyBtn = document.getElementById('report-copy-btn') as HTMLButtonElement | null;
+    const downloadBtn = document.getElementById('report-download-btn') as HTMLButtonElement | null;
+    const rescanLink = document.getElementById('report-rescan-link') as HTMLAnchorElement | null;
+    const submitLink = document.getElementById('report-submit-link') as HTMLAnchorElement | null;
 
     type Audit = {
         scanId: string;
@@ -119,6 +146,23 @@ export async function getStaticPaths() {
         techStack: Array<{ name: string; category: string; confidence: number }>;
         findings: Array<{ id: string; category: string; severity: 'high' | 'medium' | 'low' | 'pass'; title: string; description: string; recommendation?: string }>;
     };
+
+    let currentAudit: Audit | null = null;
+    let copyResetTimer: number | undefined;
+
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function formatScanTimestamp(raw: string | undefined): string | null {
+        if (!raw) return null;
+        const date = new Date(raw);
+        if (Number.isNaN(date.valueOf())) return null;
+        const month = MONTHS[date.getUTCMonth()];
+        const day = date.getUTCDate();
+        const year = date.getUTCFullYear();
+        const hours = String(date.getUTCHours()).padStart(2, '0');
+        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+        return `Scanned ${month} ${day}, ${year} at ${hours}:${minutes} UTC`;
+    }
 
     function el(tag: string, className?: string, text?: string): HTMLElement {
         const node = document.createElement(tag);
@@ -139,13 +183,82 @@ export async function getStaticPaths() {
         if (emptyEl) emptyEl.hidden = false;
     }
 
+    copyBtn?.addEventListener('click', async () => {
+        const text = window.location.href;
+        let copied = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+            } catch {
+                copied = false;
+            }
+        }
+        if (!copied) {
+            try {
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                copied = document.execCommand('copy');
+                document.body.removeChild(area);
+            } catch {
+                copied = false;
+            }
+        }
+        if (copyBtn) {
+            if (copyResetTimer) window.clearTimeout(copyResetTimer);
+            copyBtn.textContent = copied ? 'Copied' : 'Copy failed';
+            copyResetTimer = window.setTimeout(() => {
+                copyBtn.textContent = 'Copy link';
+            }, 1500);
+        }
+    });
+
+    downloadBtn?.addEventListener('click', () => {
+        if (!currentAudit) return;
+        const safeDomain = currentAudit.domain.replace(/[^a-z0-9.-]/gi, '_').slice(0, 80) || 'site';
+        const safeId = currentAudit.scanId.replace(/[^a-z0-9_-]/gi, '_').slice(0, 40) || 'report';
+        const blob = new Blob([JSON.stringify(currentAudit, null, 2)], { type: 'application/json' });
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = `whyknot-report-${safeDomain}-${safeId}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    });
+
     function render(audit: Audit) {
         if (!loadingEl || !bodyEl) return;
+        currentAudit = audit;
         loadingEl.hidden = true;
         bodyEl.hidden = false;
 
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
+
+        const formattedTimestamp = formatScanTimestamp(audit.timestamp);
+        if (timestampEl && timestampSepEl) {
+            if (formattedTimestamp) {
+                timestampEl.dateTime = audit.timestamp;
+                timestampEl.textContent = formattedTimestamp;
+                timestampEl.hidden = false;
+                timestampSepEl.hidden = false;
+            } else {
+                timestampEl.hidden = true;
+                timestampSepEl.hidden = true;
+            }
+        }
+
+        const encodedUrl = encodeURIComponent(audit.url);
+        if (rescanLink) rescanLink.href = `/screener/scan?url=${encodedUrl}`;
+        if (submitLink) submitLink.href = `/submit?url=${encodedUrl}`;
+
         if (overallEl) overallEl.textContent = String(audit.scores.overall);
 
         if (ringFill) {

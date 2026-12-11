@@ -97,6 +97,8 @@ describe('site_scans document', () => {
         assert.strictEqual(doc.category, null)
         assert.strictEqual(doc.screenshot, 'https://linear.app/og.png')
         assert.strictEqual(doc.scannedAt.toISOString(), '2026-12-03T10:00:00.000Z')
+        assert.strictEqual(doc.latestAudit.scanId, 'scan_abcdefghjkmn')
+        assert.deepStrictEqual(doc.latestAudit.metrics, audit().metrics)
     })
 
     it('uses the host for a name when the page published no title', () => {
@@ -159,6 +161,7 @@ describe('site scan upsert', () => {
         assert.strictEqual(row.score, 80, 'the newest measured score wins')
         assert.strictEqual(row.createdAt instanceof Date && row.createdAt.toISOString(), first.toISOString())
         assert.strictEqual(row.scannedAt instanceof Date && row.scannedAt.toISOString(), second.toISOString())
+        assert.deepStrictEqual((row.latestAudit as ScreenerAuditResult).scores.overall, 80)
     })
 
     it('never overwrites an editorial category on a rescan', () => {
@@ -233,6 +236,7 @@ function storedRow(overrides: Record<string, unknown> = {}): StoredSiteScan & Re
         createdAt: new Date('2026-12-01T10:00:00.000Z'),
         verified: false,
         // Private: none of this may cross the public boundary.
+        latestAudit: audit(),
         ownerEmail: 'owner@linear.app',
         token: 'claim_private_token',
         auditLog: { headers: { 'set-cookie': 'session=private' }, findings: [{ id: 'internal' }] },
@@ -265,7 +269,7 @@ describe('toPublicSite', () => {
 
     it('never serialises a private field', () => {
         const serialised = JSON.stringify(toPublicSite(storedRow()))
-        for (const secret of ['ownerEmail', 'owner@linear.app', 'token', 'claim_private_token', 'auditLog', 'set-cookie']) {
+        for (const secret of ['latestAudit', 'ownerEmail', 'owner@linear.app', 'token', 'claim_private_token', 'auditLog', 'set-cookie']) {
             assert.strictEqual(serialised.includes(secret), false, secret)
         }
         // Negative control: the same fixture spread through would leak, so this test can fail.

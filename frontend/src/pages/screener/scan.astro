@@ -39,7 +39,22 @@ const steps = [
             <div class="scan-error" id="scan-error" role="alert" hidden>
                 <p class="scan-error-title">The scan could not complete.</p>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <form class="scan-retry-form" id="scan-retry-form" novalidate>
+                    <label for="scan-retry-url" class="scan-retry-label">Website URL</label>
+                    <div class="scan-retry-row">
+                        <input
+                            type="url"
+                            id="scan-retry-url"
+                            name="url"
+                            class="form-input scan-retry-input"
+                            autocomplete="url"
+                            placeholder="https://example.com"
+                            required
+                        />
+                        <button type="submit" class="btn btn-primary" id="scan-retry-btn">Retry scan</button>
+                    </div>
+                </form>
+                <a href="/screener" class="scan-error-back">Try another link</a>
             </div>
         </section>
     </div>
@@ -56,7 +71,15 @@ const steps = [
     const logEl = document.getElementById('scan-log');
     const errorEl = document.getElementById('scan-error');
     const errorMsgEl = document.getElementById('scan-error-msg');
+    const retryForm = document.getElementById('scan-retry-form') as HTMLFormElement | null;
+    const retryInput = document.getElementById('scan-retry-url') as HTMLInputElement | null;
+    const retryBtn = document.getElementById('scan-retry-btn') as HTMLButtonElement | null;
     const stepEls = Array.from(document.querySelectorAll<HTMLElement>('[data-step]'));
+
+    const STEP_ORDER = ['fetch', 'tech', 'audit', 'report'] as const;
+    let activeStepIndex = -1;
+    let stepTimers: number[] = [];
+    let isRunning = false;
 
     function normalizeInput(raw: string): string {
         let value = raw.trim();
@@ -67,43 +90,105 @@ const steps = [
         return value;
     }
 
+    function clearStepTimers() {
+        for (const id of stepTimers) {
+            window.clearTimeout(id);
+        }
+        stepTimers = [];
+    }
+
+    function resetSteps() {
+        activeStepIndex = -1;
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-done', 'is-failed');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Waiting';
+        }
+    }
+
     function setStep(activeId: string) {
+        const idx = STEP_ORDER.indexOf(activeId as (typeof STEP_ORDER)[number]);
+        if (idx !== -1) activeStepIndex = idx;
         let reachedActive = false;
         for (const el of stepEls) {
             const status = el.querySelector('[data-status]');
+            el.classList.remove('is-failed');
             if (el.dataset.step === activeId) {
                 reachedActive = true;
+                el.classList.remove('is-done');
                 el.classList.add('is-active');
                 if (status) status.textContent = 'Running';
             } else if (!reachedActive) {
+                el.classList.remove('is-active');
                 el.classList.add('is-done');
                 if (status) status.textContent = 'Done';
+            } else {
+                el.classList.remove('is-active', 'is-done');
+                if (status) status.textContent = 'Waiting';
             }
         }
     }
 
     function log(message: string) {
-        if (logEl) logEl.textContent = message;
-    }
-
-    function fail(message: string) {
-        if (logEl) logEl.hidden = true;
-        if (errorMsgEl) errorMsgEl.textContent = message;
-        if (errorEl) errorEl.hidden = false;
-        for (const el of stepEls) {
-            el.classList.remove('is-active');
-            const status = el.querySelector('[data-status]');
-            if (status && status.textContent === 'Running') status.textContent = 'Failed';
+        if (logEl) {
+            logEl.hidden = false;
+            logEl.textContent = message;
         }
     }
 
+    function fail(message: string) {
+        clearStepTimers();
+        isRunning = false;
+        if (logEl) logEl.hidden = true;
+        if (errorMsgEl) errorMsgEl.textContent = message;
+        if (retryInput) retryInput.value = targetUrl;
+        if (retryBtn) retryBtn.disabled = false;
+        if (errorEl) errorEl.hidden = false;
+        for (const el of stepEls) {
+            if (el.classList.contains('is-active')) {
+                el.classList.remove('is-active');
+                el.classList.add('is-failed');
+                const status = el.querySelector('[data-status]');
+                if (status) status.textContent = 'Failed';
+            }
+        }
+    }
+
+    function sleep(ms: number): Promise<void> {
+        return new Promise((resolve) => {
+            const id = window.setTimeout(resolve, ms);
+            stepTimers.push(id);
+        });
+    }
+
+    function scheduleIntermediateSteps() {
+        clearStepTimers();
+        stepTimers.push(
+            window.setTimeout(() => {
+                if (!isRunning || activeStepIndex >= 1) return;
+                setStep('tech');
+                log('Fingerprinting frameworks and server signals.');
+            }, 350),
+            window.setTimeout(() => {
+                if (!isRunning || activeStepIndex >= 2) return;
+                setStep('audit');
+                log('Evaluating accessibility, security headers, and SEO.');
+            }, 900)
+        );
+    }
+
     async function run() {
+        if (isRunning) return;
         targetUrl = normalizeInput(targetUrl);
         if (!targetUrl) {
             window.location.href = '/screener';
             return;
         }
+        isRunning = true;
         if (targetEl) targetEl.textContent = targetUrl;
+        if (errorEl) errorEl.hidden = true;
+        if (retryBtn) retryBtn.disabled = true;
+        resetSteps();
 
         let apiBase = '';
         try {
@@ -116,6 +201,7 @@ const steps = [
         try {
             setStep('fetch');
             log('Fetching the page and measuring response time.');
+            scheduleIntermediateSteps();
 
             const res = await fetch(`${apiBase}/api/screener/scan`, {
                 method: 'POST',
@@ -124,6 +210,7 @@ const steps = [
             });
 
             const data = await res.json().catch(() => null);
+            clearStepTimers();
 
             if (!res.ok || !data || !data.ok || !data.audit) {
                 const message = (data && data.message) || 'The site could not be reached or analyzed.';
@@ -132,6 +219,19 @@ const steps = [
             }
 
             const audit = data.audit;
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const stepDelay = prefersReducedMotion ? 0 : 180;
+
+            if (activeStepIndex < 1) {
+                setStep('tech');
+                log('Fingerprinting frameworks and server signals.');
+                if (stepDelay > 0) await sleep(stepDelay);
+            }
+            if (activeStepIndex < 2) {
+                setStep('audit');
+                log('Evaluating accessibility, security headers, and SEO.');
+                if (stepDelay > 0) await sleep(stepDelay);
+            }
 
             setStep('report');
             log('Scan complete. Opening the report.');
@@ -142,13 +242,31 @@ const steps = [
                 // sessionStorage may be unavailable; the report page refetches by id
             }
 
-            setTimeout(() => {
+            window.setTimeout(() => {
                 window.location.href = '/screener/report/' + audit.scanId;
-            }, 400);
+            }, prefersReducedMotion ? 100 : 350);
         } catch {
             fail('The Screener could not be reached. Please try again later.');
         }
     }
+
+    retryForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nextUrl = normalizeInput(retryInput?.value ?? '');
+        if (!nextUrl) {
+            if (errorMsgEl) errorMsgEl.textContent = 'Enter a website URL to retry.';
+            retryInput?.focus();
+            return;
+        }
+        targetUrl = nextUrl;
+        const nextQuery = `/screener/scan?url=${encodeURIComponent(targetUrl)}`;
+        try {
+            window.history.replaceState(null, '', nextQuery);
+        } catch {
+            // ignore history errors in restricted contexts
+        }
+        run();
+    });
 
     run();
 </script>
