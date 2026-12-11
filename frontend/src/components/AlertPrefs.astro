@@ -1,9 +1,9 @@
 ---
 /* AlertPrefs — the alert choices saved with one site watch.
-   Nothing sends mail in this unit (`docs/roadmap/features/watchlists-alerts.md` needs an ESP and
-   signed unsubscribe links first), so the card says what it does - stores a preference - and never
-   implies a delivery it cannot make. The switches are disabled until the site is watched, because
-   an alert on a site nobody follows has nowhere to live. */
+   Review alerts send email to a confirmed address (GOAL-10 slice A): the email field below is
+   double opt-in, so the card says confirmation is needed before anything is sent. The switches
+   are disabled until the site is watched, because an alert on a site nobody follows has nowhere
+   to live. */
 import Switch from './Switch.astro';
 import { ALERT_OPTIONS } from '../lib/watches';
 
@@ -23,8 +23,9 @@ const heading = name ? `${title} for ${name}` : title;
     <div class="pref-head">
         <h3>{heading}</h3>
         <p class="field-hint pref-hint">
-            Saved with your watch on this device. Email alerts are not switched on yet; when they
-            are, this is where you will choose them.
+            Saved with your watch on this device. Add an email to hear by email when a review on
+            this profile is approved; we send a confirmation first, and alerts only go to a
+            confirmed address.
         </p>
     </div>
 
@@ -46,6 +47,20 @@ const heading = name ? `${title} for ${name}` : title;
         ))}
     </div>
 
+    <div class="pref-email">
+        <label class="pref-email-label" for={`alert-email-${slug}`}>Email for review alerts</label>
+        <input
+            id={`alert-email-${slug}`}
+            class="form-input"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            data-alert-email
+            disabled
+        />
+        <p class="field-hint" data-alert-email-state></p>
+    </div>
+
     <p class="prefs-note" data-prefs-note role="status" aria-live="polite">
         Turn on Watch to save an alert choice.
     </p>
@@ -63,6 +78,15 @@ const heading = name ? `${title} for ${name}` : title;
         margin: 0;
         font-size: var(--text-xs);
         color: var(--color-text-muted);
+    }
+    .pref-email {
+        display: grid;
+        gap: var(--space-1);
+        margin-top: var(--space-3);
+    }
+    .pref-email-label {
+        font-size: var(--text-sm);
+        font-weight: 600;
     }
 </style>
 
@@ -84,6 +108,8 @@ const heading = name ? `${title} for ${name}` : title;
         root: HTMLElement;
         note: HTMLElement | null;
         switches: HTMLButtonElement[];
+        emailInput: HTMLInputElement | null;
+        emailState: HTMLElement | null;
     };
 
     function switchesOf(root: HTMLElement): HTMLButtonElement[] {
@@ -114,6 +140,24 @@ const heading = name ? `${title} for ${name}` : title;
         if (note) note.textContent = message;
     }
 
+    function paintEmail(card: Card, state: WatchState): void {
+        if (card.emailInput) card.emailInput.disabled = !state.watching;
+        if (!card.emailState) return;
+        card.emailState.textContent =
+            state.alertEmailState === 'confirmed'
+                ? 'Alert email confirmed — review-approved alerts will be sent there.'
+                : state.alertEmailState === 'pending'
+                  ? 'Confirmation sent — check your inbox to confirm your alert email.'
+                  : '';
+    }
+
+    function emailMessageFor(state: WatchState): string {
+        // The email-state line above the note already carries the inbox instruction;
+        // the note itself only confirms the save, so the message never appears twice.
+        void state;
+        return 'Saved with your watch.';
+    }
+
     async function init(root: HTMLElement): Promise<void> {
         if (root.dataset.prefsWired === '1') return;
         root.dataset.prefsWired = '1';
@@ -124,6 +168,13 @@ const heading = name ? `${title} for ${name}` : title;
             root,
             note: root.querySelector<HTMLElement>('[data-prefs-note]'),
             switches: switchesOf(root),
+            emailInput: root.querySelector<HTMLInputElement>('[data-alert-email]'),
+            emailState: root.querySelector<HTMLElement>('[data-alert-email-state]'),
+        };
+        let emailDirty = false;
+        const emailValue = (): string | null => {
+            const value = card.emailInput?.value.trim() ?? '';
+            return value === '' ? null : value;
         };
         const deviceKey = ensureDeviceKey();
         if (!deviceKey) {
@@ -144,9 +195,10 @@ const heading = name ? `${title} for ${name}` : title;
         }
         last = read.state;
         paint(card.switches, last);
+        paintEmail(card, last);
         say(
             card.note,
-            last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
+            last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
         );
 
         // The button and this card are two islands on one page, so the button's event bubbles to
@@ -158,23 +210,24 @@ const heading = name ? `${title} for ${name}` : title;
             if (!detail || detail.slug !== slug) return;
             last = detail.state;
             paint(card.switches, last);
+            paintEmail(card, last);
             say(
                 card.note,
-                last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
+                last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
             );
         });
 
-        root.addEventListener('wk-switch-change', async (event) => {
-            const detail = (event as CustomEvent<{ id: string; checked: boolean }>).detail;
-            if (!detail) return;
+        async function save(): Promise<void> {
             if (!last.watching) {
                 paint(card.switches, last);
+                paintEmail(card, last);
                 say(card.note, 'Turn on Watch to save an alert choice.');
                 return;
             }
 
             const requested = readAlerts(card.switches);
             for (const toggle of card.switches) toggle.disabled = true;
+            if (card.emailInput) card.emailInput.disabled = true;
             say(card.note, 'Saving...');
 
             const result = await writeWatch({
@@ -183,12 +236,14 @@ const heading = name ? `${title} for ${name}` : title;
                 deviceKey,
                 watching: true,
                 alerts: requested,
+                ...(emailDirty ? { email: emailValue() } : {}),
             });
 
             if (result.kind !== 'ok') {
                 // Put the switches back where the server last had them, so a failed save never
                 // leaves the page claiming a choice that was not stored.
                 paint(card.switches, last);
+                paintEmail(card, last);
                 say(
                     card.note,
                     result.kind === 'unavailable'
@@ -201,8 +256,24 @@ const heading = name ? `${title} for ${name}` : title;
             }
 
             last = result.state;
+            emailDirty = false;
             paint(card.switches, last);
-            say(card.note, 'Saved with your watch.');
+            paintEmail(card, last);
+            say(card.note, emailMessageFor(last));
+        }
+
+        root.addEventListener('wk-switch-change', async (event) => {
+            const detail = (event as CustomEvent<{ id: string; checked: boolean }>).detail;
+            if (!detail) return;
+            await save();
+        });
+
+        card.emailInput?.addEventListener('input', () => {
+            emailDirty = true;
+        });
+        card.emailInput?.addEventListener('change', () => {
+            if (!emailDirty) return;
+            void save();
         });
     }
 

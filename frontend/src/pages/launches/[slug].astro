@@ -110,7 +110,7 @@ const facts = launchFacts(launch, site, formatDate, {
                             <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
                                 <strong>{maker.name}</strong>
-                                <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
+                                <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
                             </a>
                         )}
                     </div>
@@ -160,7 +160,8 @@ const facts = launchFacts(launch, site, formatDate, {
                             bio={maker.bio}
                             products={0}
                             launches={launchesForMaker(allLaunches, maker.slug).length}
-                            verification={maker.verified ? 'verified' : 'unverified'}
+                            verification={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                            verifiedDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
                             showVerification={false}
                         />
                     </div>

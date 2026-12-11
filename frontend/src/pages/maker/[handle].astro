@@ -5,11 +5,12 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import Avatar from '../../components/Avatar.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
+import ClaimStatus from '../../components/ClaimStatus.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
-import { getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
+import { formatDate, getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
 import { sitesForMaker } from '../../lib/maker-index';
 
 export async function getStaticPaths() {
@@ -41,7 +42,7 @@ const linkEntries = Object.entries(maker.links);
             <div class="maker-id">
                 <div class="maker-name-row">
                     <h1>{maker.name}</h1>
-                    <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
+                    <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
                 </div>
                 <div class="maker-meta">
                     <span>@{maker.slug}</span>
@@ -51,6 +52,7 @@ const linkEntries = Object.entries(maker.links);
                         what we only know once. */}
                     {maker.origin !== 'claim' && <><span class="meta-sep" aria-hidden="true">·</span><span>Joined <TimeStamp date={maker.joinedAt} /></span></>}
                 </div>
+                <ClaimStatus makerHandle={maker.slug} />
             </div>
         </div>
         <p class="profile-tagline" data-reveal style="--reveal-delay: 80ms; margin-top: var(--space-4)">{maker.bio}</p>
