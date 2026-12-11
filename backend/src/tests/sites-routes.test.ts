@@ -107,4 +107,45 @@ describe('public site routes', () => {
         assert.strictEqual(body.received, 2, 'the store answered a full page')
         assert.strictEqual(body.sites.length, 1, 'the unrenderable row is dropped from the projection')
     })
+
+    it('excludes latestAudit via MongoDB projection on both list and detail routes', async () => {
+        const projections: Array<Record<string, 0 | 1> | undefined> = []
+        const rows = [storedRow({ latestAudit: { scanId: 'scan_secret123456', findings: [{ id: 'f1' }] } })]
+        const trackingDb: SitesDb = {
+            collection: () => ({
+                find: (_filter, options) => {
+                    projections.push(options?.projection)
+                    return {
+                        sort: () => ({
+                            skip: () => ({
+                                limit: () => ({
+                                    toArray: async () => rows,
+                                }),
+                            }),
+                        }),
+                    }
+                },
+                findOne: async (filter, options) => {
+                    projections.push(options?.projection)
+                    return rows.find((row) => row.host === filter.host) ?? null
+                },
+            }),
+        }
+
+        const router = createSitesRouter({ db: async () => trackingDb })
+
+        const listRes = await router.request('/sites')
+        assert.strictEqual(listRes.status, 200)
+        const listText = await listRes.text()
+        assert.strictEqual(listText.includes('latestAudit'), false)
+        assert.strictEqual(listText.includes('scan_secret123456'), false)
+
+        const detailRes = await router.request('/sites/linear.app')
+        assert.strictEqual(detailRes.status, 200)
+        const detailText = await detailRes.text()
+        assert.strictEqual(detailText.includes('latestAudit'), false)
+        assert.strictEqual(detailText.includes('scan_secret123456'), false)
+
+        assert.deepStrictEqual(projections, [{ latestAudit: 0 }, { latestAudit: 0 }])
+    })
 })
