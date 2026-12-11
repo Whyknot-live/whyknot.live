@@ -63,7 +63,9 @@ function fakeDb(comments: Row[], submissions: Row[]) {
             collection: (name: string) => {
                 const rows = rowsOf(name)
                 return {
-                    find: () => ({ sort: () => ({ toArray: async () => rows.slice() }) }),
+                    find: (filter: Row) => ({
+                        sort: () => ({ toArray: async () => rows.filter((row) => matches(row, filter)) }),
+                    }),
                     findOne: async (filter: Row) => rows.find((row) => matches(row, filter)) ?? null,
                     updateOne: async (filter: Row, update: Row) => {
                         seen.push({ name, filter, update })
@@ -212,6 +214,108 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
             assert.strictEqual(response.status, 200)
             assert.strictEqual(row.status, 'hidden')
             assert.strictEqual(submission.comments, 0)
+        })
+    })
+
+    // Review §3 (REQUEST-CHANGES): the count move must equal the *visible* delta.
+    // Hiding a root orphans its replies in readThread, so the count must move by
+    // 1 + its currently-published replies; acting on a reply under a hidden parent
+    // changes no visibility and must move 0. All fixtures above are reply-less.
+    describe('visible-delta count for a parent with replies', () => {
+        function family(count = 3) {
+            const submission = { slug: 'quiet-mail', comments: count }
+            const rows = [
+                comment({ commentId: 'c1' }),
+                comment({ commentId: 'r1', parentId: 'c1', authorName: 'Bo', authorHandle: 'bo' }),
+                comment({ commentId: 'r2', parentId: 'c1', authorName: 'Cy', authorHandle: 'cy' }),
+            ]
+            const { db } = fakeDb(rows, [submission])
+            const router = createAdminCommentsRouter({ db: async () => db, now: () => NOW })
+            return { router, rows, submission }
+        }
+
+        async function act(router: ReturnType<typeof createAdminCommentsRouter>, id: string, action: 'hide' | 'restore') {
+            const response = await router.request(`/admin/comments/${id}/${action}`, {
+                method: 'POST',
+                headers: { cookie: await adminCookie() },
+            })
+            assert.strictEqual(response.status, 200, `${action} ${id}`)
+            return response
+        }
+
+        it('hiding a root with two replies moves the count by -3, restoring by +3; a second hide moves 0', async () => {
+            await withFixtures(async () => {
+                const { router, rows, submission } = family(3)
+                await act(router, 'c1', 'hide')
+                assert.strictEqual(rows[0].status, 'hidden')
+                // The replies keep their own published status; they are invisible as orphans.
+                assert.strictEqual(rows[1].status, undefined)
+                assert.strictEqual(submission.comments, 0, 'parent + 2 replies visible before, 0 visible after')
+
+                await act(router, 'c1', 'hide')
+                assert.strictEqual(submission.comments, 0, 'already hidden: no second move')
+
+                await act(router, 'c1', 'restore')
+                assert.strictEqual(rows[0].status, 'published')
+                assert.strictEqual(submission.comments, 3, 'restore recomputes the family at restore time')
+            })
+        })
+
+        it('a reply hidden first leaves only itself out of the parent-hide delta: -(1 + remaining published replies)', async () => {
+            await withFixtures(async () => {
+                const { router, rows, submission } = family(3)
+                await act(router, 'r1', 'hide')
+                assert.strictEqual(submission.comments, 2, 'reply under a published parent: -1')
+
+                await act(router, 'c1', 'hide')
+                assert.strictEqual(submission.comments, 0, 'parent + r2 were visible; r1 was already out: -2 lands on 0')
+                assert.strictEqual(rows[1].status, 'hidden')
+
+                await act(router, 'c1', 'restore')
+                assert.strictEqual(submission.comments, 2, 'restore counts the root + the still-published reply only')
+            })
+        })
+
+        it('hiding/restoring a reply while its parent is hidden moves the count 0 both ways, status still changes', async () => {
+            await withFixtures(async () => {
+                const { router, rows, submission } = family(3)
+                await act(router, 'c1', 'hide')
+                assert.strictEqual(submission.comments, 0)
+
+                await act(router, 'r1', 'hide')
+                assert.strictEqual(rows[1].status, 'hidden')
+                assert.strictEqual(submission.comments, 0, 'invisible either way under a hidden parent: 0')
+
+                await act(router, 'r1', 'restore')
+                assert.strictEqual(rows[1].status, 'published')
+                assert.strictEqual(submission.comments, 0, 'still invisible under the hidden parent: 0')
+
+                await act(router, 'r1', 'hide')
+                assert.strictEqual(submission.comments, 0)
+
+                await act(router, 'c1', 'restore')
+                assert.strictEqual(submission.comments, 2, 'parent restore counts only currently-published replies (r2)')
+            })
+        })
+
+        it('a reply under a published parent moves -1 on hide and +1 on restore', async () => {
+            await withFixtures(async () => {
+                const { router, rows, submission } = family(3)
+                await act(router, 'r2', 'hide')
+                assert.strictEqual(rows[2].status, 'hidden')
+                assert.strictEqual(submission.comments, 2)
+                await act(router, 'r2', 'restore')
+                assert.strictEqual(rows[2].status, 'published')
+                assert.strictEqual(submission.comments, 3)
+            })
+        })
+
+        it('floors the aggregate move at zero: a delta larger than the stored count ends at 0, never negative', async () => {
+            await withFixtures(async () => {
+                const { router, submission } = family(1)
+                await act(router, 'c1', 'hide')
+                assert.strictEqual(submission.comments, 0, 'visible delta -3 against a stored count of 1 floors at 0')
+            })
         })
     })
 

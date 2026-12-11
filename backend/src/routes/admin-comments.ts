@@ -10,16 +10,20 @@
  * A comment carries its public `commentId`, so that id is the queue id here (reviews
  * needed their Mongo `_id` because a review has no public id of its own).
  *
- * The count stays honest: hiding a comment decrements `submissions.comments` - the same
- * number the write route increments - guarded so it can never go below zero, and
- * restoring increments it back. A hide or restore that finds the comment already in the
- * target state changes nothing, so a double click cannot move the count twice.
+ * The count stays honest by the visible-delta invariant (`visibleDeltaOfModeration` in
+ * `utils/comments.ts`): `submissions.comments` - the number the write route increments -
+ * moves by how many comments readers can actually see before and after the change.
+ * Hiding a root therefore moves `-(1 + its currently-published replies)`, restoring
+ * recomputes at restore time, acting on a reply under a hidden parent moves 0, and a
+ * reply under a published parent moves ±1. A hide/restore that finds the comment already
+ * in the target state changes nothing, so a double click cannot move the count twice,
+ * and the aggregate move floors at zero.
  */
 import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { COMMENTS_COLLECTION, commentStatusOf } from '../utils/comments'
+import { COMMENTS_COLLECTION, commentStatusOf, visibleDeltaOfModeration } from '../utils/comments'
 import { verifyAdminToken } from './admin'
 
 type Row = Record<string, unknown>
@@ -110,6 +114,10 @@ export function createAdminCommentsRouter(deps: AdminCommentsDeps = {}): Hono {
         const current = commentStatusOf(existing)
         if (current === target) return { found: true as const, already: true as const, slug }
 
+        // The visible delta, from this launch's rows as they stand before the change.
+        const rows = await collection.find({ slug }).sort({ createdAt: -1 }).toArray()
+        const delta = visibleDeltaOfModeration(rows, id, target)
+
         // The transition guard: only a row not already in the target state can be moved,
         // so a raced duplicate cannot move the board count a second time. A legacy row
         // with no status matches `$ne: 'hidden'`, which is published under the legacy rule.
@@ -120,14 +128,20 @@ export function createAdminCommentsRouter(deps: AdminCommentsDeps = {}): Hono {
         const result = await collection.updateOne(filter, { $set: { status: target, moderatedAt: now() } })
         if (!result.matchedCount) return { found: true as const, already: true as const, slug }
 
-        // Keep the board count honest, symmetrically with the increment in
-        // `routes/comments.ts`. The hide is guarded by `comments > 0`, so the count
-        // floors at zero instead of going negative on a row nothing counted.
+        // Keep the board count honest by the visible delta (see the header): the move is
+        // computed from this launch's rows as they stood before the transition above, and
+        // a negative move is capped at the stored count so the aggregate floors at zero
+        // instead of going negative on a row nothing counted.
         const submissions = db.collection('submissions')
-        if (target === 'hidden') {
-            await submissions.updateOne({ slug, comments: { $gt: 0 } }, { $inc: { comments: -1 } })
-        } else {
-            await submissions.updateOne({ slug }, { $inc: { comments: 1 } })
+        if (delta > 0) {
+            await submissions.updateOne({ slug }, { $inc: { comments: delta } })
+        } else if (delta < 0) {
+            const submission = await submissions.findOne?.({ slug })
+            const stored = typeof submission?.comments === 'number' && Number.isFinite(submission.comments)
+                ? submission.comments
+                : 0
+            const move = Math.max(delta, -stored)
+            if (move !== 0) await submissions.updateOne({ slug }, { $inc: { comments: move } })
         }
         return { found: true as const, already: false as const, slug }
     }

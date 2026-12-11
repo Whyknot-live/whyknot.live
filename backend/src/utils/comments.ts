@@ -77,6 +77,50 @@ export function isPublishedComment(row: Record<string, unknown> | null | undefin
     return commentStatusOf(row) === 'published'
 }
 
+/**
+ * The visible delta of taking `targetId` to `targetStatus`, over one launch's rows.
+ *
+ * The board count (`submissions.comments`) must move by the number of comments a reader
+ * can actually see before and after, and `readThread` visibility is more than a row's own
+ * status: a reply is visible only while its parent is published (a hidden root orphans
+ * its replies on the page without touching their rows). So the move is the difference of
+ * the two visible counts over the same snapshot - hiding a root moves `-(1 + its
+ * currently-published replies)`, restoring it recomputes at restore time (a reply hidden
+ * meanwhile stays excluded), acting on a reply under a hidden parent moves 0, and a reply
+ * under a published parent moves ±1. Pure, so the snapshot is the caller's; the row that
+ * changes is read with `targetStatus`, every other row as stored.
+ */
+export function visibleDeltaOfModeration(
+    rows: readonly Record<string, unknown>[],
+    targetId: string,
+    targetStatus: CommentStatus,
+): number {
+    const byId = new Map<string, Record<string, unknown>>()
+    for (const row of rows) {
+        const id = typeof row.commentId === 'string' ? row.commentId : null
+        if (id) byId.set(id, row)
+    }
+    if (!byId.has(targetId)) return 0
+
+    const visibleCount = (applyTarget: boolean): number => {
+        const statusOf = (row: Record<string, unknown>): CommentStatus =>
+            applyTarget && row.commentId === targetId ? targetStatus : commentStatusOf(row)
+        let visible = 0
+        for (const row of rows) {
+            if (statusOf(row) !== 'published') continue
+            const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null
+            if (parentId) {
+                const parent = byId.get(parentId)
+                if (!parent || statusOf(parent) !== 'published') continue
+            }
+            visible += 1
+        }
+        return visible
+    }
+
+    return visibleCount(true) - visibleCount(false)
+}
+
 /** The row to insert for a report, or null when it cannot name a reporter. */
 export function buildCommentReportDocument(input: {
     commentId: string
