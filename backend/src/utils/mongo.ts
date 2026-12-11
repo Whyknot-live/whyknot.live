@@ -143,6 +143,21 @@ export async function connectMongo(uri: string, dbName: string) {
             { status: 1, createdAt: -1 },
             { background: true }
         )
+        try {
+            await db.collection('claims').createIndex(
+                { makerHandle: 1 },
+                {
+                    unique: true,
+                    background: true,
+                    partialFilterExpression: { status: 'approved' },
+                    name: 'claims_makerHandle_approved_unique'
+                }
+            )
+        } catch (error) {
+            dbLogger.warn('claims approved-only unique index not created', {
+                error: error instanceof Error ? error.message : 'Unknown error'
+            })
+        }
         await db.collection('newsletter_subscribers').createIndex(
             { email: 1 },
             { unique: true, background: true }
