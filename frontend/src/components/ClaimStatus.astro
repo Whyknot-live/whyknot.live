@@ -10,15 +10,21 @@ import VerifyBadge from './VerifyBadge.astro';
 export interface Props {
     makerHandle: string;
     pollMs?: number;
+    /** Label only: no badge chip of its own. For pages that already carry one
+        static VerifyBadge statement beside this live line (maker page), so
+        verification is stated once, not twice. */
+    labelOnly?: boolean;
 }
 
-const { makerHandle, pollMs = 15000 } = Astro.props;
+const { makerHandle, pollMs = 15000, labelOnly = false } = Astro.props;
 ---
 
 <div class="cluster" data-claim-status={makerHandle} data-poll-ms={pollMs}>
-    <span data-claim-badge>
-        <VerifyBadge state="unverified" />
-    </span>
+    {!labelOnly && (
+        <span data-claim-badge>
+            <VerifyBadge state="unverified" />
+        </span>
+    )}
     <span class="method-note" data-claim-label>Checking claim status…</span>
 </div>
 
