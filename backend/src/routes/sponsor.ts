@@ -238,6 +238,17 @@ export type BoostCampaignRead = {
     campaign: { title: string; url: string } | null
 }
 
+// Only http: and https: URLs may be stored or rendered as sponsor boost links.
+// Relies on WHATWG URL parsing so uppercase or whitespace-padded schemes are normalized.
+export function isHttpUrl(value: string): boolean {
+    try {
+        const { protocol } = new URL(value)
+        return protocol === 'http:' || protocol === 'https:'
+    } catch {
+        return false
+    }
+}
+
 // The order form collects only email/slot/date/url, so the destination host is
 // the honest campaign title (no invented copy). Leading "www." dropped.
 export function campaignTitleFromUrl(url: string): string {
@@ -255,7 +266,7 @@ export async function getActiveBoostCampaign(
     date: string
 ): Promise<BoostCampaignRead> {
     const doc = await store.findOne({ slot: 'launch-boost', date, status: 'paid' })
-    if (!doc || typeof doc.url !== 'string' || !doc.url) {
+    if (!doc || typeof doc.url !== 'string' || !doc.url || !isHttpUrl(doc.url)) {
         return { slot: 'launch-boost', campaign: null }
     }
     return { slot: 'launch-boost', campaign: { title: campaignTitleFromUrl(doc.url), url: doc.url } }
@@ -281,11 +292,11 @@ router.get('/sponsor/boost', async (c) => {
     }
 })
 
-const orderSchema = z.object({
+export const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.string().url().max(2048).refine(isHttpUrl, 'URL must use http or https')
 })
 
 router.post('/sponsor/order', async (c) => {
