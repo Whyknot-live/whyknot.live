@@ -5,6 +5,7 @@
 // Astro and always reads the same accessors the pages build from.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
 import { buildSitemapPages } from '../lib/sitemap-pages';
+import { alternativesPageSubjects } from '../lib/alternatives-page';
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -29,6 +30,7 @@ export async function GET({ site }: { site?: URL }) {
         launches,
         makers,
         issues,
+        alternatives: alternativesPageSubjects(sites),
     });
 
     const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
