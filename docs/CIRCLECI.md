@@ -584,7 +584,7 @@ To clear cache manually:
 Build artifacts are persisted between jobs using CircleCI workspaces:
 
 - `backend/node_modules` → Used by all backend jobs
-- `backend/dist` → Build output for deployment
+- `backend/whyknot-backend` → Build output for deployment
 - `frontend/node_modules` → Used by all frontend jobs
 - `frontend/dist` → Build output for deployment
 
