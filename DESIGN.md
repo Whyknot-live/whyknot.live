@@ -74,7 +74,9 @@ Borders: hairline 1px using --color-border / --color-outline-variant / --input-b
 
 Shadows (light | dark): sm 0 1px 2px -1px @.15 | @.55; md 0 4px 12px -2px @.18 | 0 4px 14px -2px @.55; lg 0 8px 28px -4px @.28 | 0 10px 34px -6px @.70.
 
-Motion: --transition-fast 120ms and --transition-base 200ms, both cubic-bezier(.4, 0, .2, 1).
+Motion: --transition-fast 120ms and --transition-base 200ms, both cubic-bezier(.4, 0, .2, 1);
+plus --ease-out-soft cubic-bezier(0.2, 0.8, 0.2, 1) and --ease-bounce cubic-bezier(0.3, 1.6, 0.5, 1)
+for page/vote entrances and settles (REVERSE-ENGINEER §10 step 2, 11 Dec 2026).
 
 Control sizing: input height sm 2rem / 2.375rem / lg 2.75rem, font 0.875rem (sm 0.8125rem); chip height 1.5 / 1.75 / 2.125rem,
 font 0.78rem; button font .95rem, weight 600, padding .65rem 1rem.
@@ -148,7 +150,8 @@ Rules:
 
 ## 8. Motion
 
-- Tokens: 120ms (fast) and 200ms (base) with the standard ease. Prefer transform and opacity.
+- Tokens: 120ms (fast) and 200ms (base) with the standard ease; --ease-out-soft and --ease-bounce
+  for page/vote motion. Prefer transform and opacity.
 - prefers-reduced-motion is respected (16 rules in styles/). Animated islands must show a static poster under reduced motion,
   data-saver (navigator.connection.saveData) and no WebGL. Pattern: HeroKnot.astro:100-126.
 - Three.js is lazy: dynamic import on view (IntersectionObserver), never on initial load. No continuous repaint when off-screen or hidden.
