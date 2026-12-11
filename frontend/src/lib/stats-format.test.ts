@@ -106,6 +106,13 @@ describe('the page reads its numbers from the API, never from the build', () => 
         assert.match(catchBlock, /error\.hidden\s*=\s*false/)
     })
 
+    it('gives the error sentence its own live region, like the board frame', () => {
+        // The catch empties the read-at status line, so role=status on that line alone
+        // announces nothing on a failed read. The error paragraph carries its own
+        // (BoardStatFrame precedent: board-frame.test.ts, board-stats-error).
+        assert.match(page, /id="stats-error"[^>]*role="status"/, 'error sentence carries its own live region')
+    })
+
     it('fails the read on a missing or non-finite figure, instead of leaving a bare dash', () => {
         // A payload without `views` (or with a NaN) used to render an em dash and stop there:
         // allZero was false because undefined !== 0, so neither note fired (review F7, 5 Dec 2026).
