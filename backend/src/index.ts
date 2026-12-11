@@ -20,6 +20,7 @@ import commentsRouter from './routes/comments'
 import sitesRouter from './routes/sites'
 import adminSitesRouter from './routes/admin-sites'
 import adminReviewsRouter from './routes/admin-reviews'
+import adminClaimsRouter from './routes/admin-claims'
 import viewsRouter from './routes/views'
 import statsRouter from './routes/stats'
 import reviewsRouter from './routes/reviews'
@@ -109,6 +110,7 @@ app.route('/api', commentsRouter)
 app.route('/api', sitesRouter)
 app.route('/api', adminSitesRouter)
 app.route('/api', adminReviewsRouter)
+app.route('/api', adminClaimsRouter)
 app.route('/api', viewsRouter)
 app.route('/api', statsRouter)
 app.route('/api', reviewsRouter)
