@@ -15,6 +15,8 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
 </div>
 
 <script>
+    import { trackPointerGeometry } from '../lib/pointer-geometry';
+
     function initSectionEgg() {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -90,13 +92,14 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             let targetMouseX = 0;
             let targetMouseY = 0;
 
-            const onMouseMove = (e: MouseEvent) => {
-                const rect = canvas.getBoundingClientRect();
-                targetMouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-                targetMouseY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-            };
-
-            window.addEventListener('mousemove', onMouseMove, { passive: true });
+            const disposePointer = trackPointerGeometry(canvas, {
+                eventTarget: window,
+                onFrame({ x, y, rect }) {
+                    if (!rect.width || !rect.height) return;
+                    targetMouseX = (x / rect.width) * 2 - 1;
+                    targetMouseY = -((y / rect.height) * 2 - 1);
+                },
+            });
 
             let reqId: number;
             const animate = () => {
@@ -123,6 +126,15 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             };
 
             window.addEventListener('resize', onResize, { passive: true });
+            document.addEventListener(
+                'astro:before-swap',
+                () => {
+                    disposePointer();
+                    window.removeEventListener('resize', onResize);
+                    cancelAnimationFrame(reqId);
+                },
+                { once: true }
+            );
         } catch {
             // WebGL not supported or dynamic import failed gracefully
         }

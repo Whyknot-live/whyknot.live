@@ -422,24 +422,11 @@ const currentYear = new Date().getFullYear();
   });
   }, { threshold: 0.4 });
   document.querySelectorAll('[data-count]:not([data-count-done])').forEach((el) => countObserver.observe(el));
-
-  // Cursor spotlight for cards (fine pointers only)
-  if (window.matchMedia('(pointer: fine)').matches && !reduceMotion) {
-  document.querySelectorAll('.spot-card:not([data-spot])').forEach((card) => {
-  card.setAttribute('data-spot', 'true');
-  card.addEventListener('pointermove', (event) => {
-  const rect = card.getBoundingClientRect();
-  card.style.setProperty('--mx', (event.clientX - rect.left) + 'px');
-  card.style.setProperty('--my', (event.clientY - rect.top) + 'px');
-  });
-  });
-  }
   }
 
-  // Scroll FX: blur-in reveals, magnetic controls, scramble labels.
+  // Scroll FX: blur-in reveals, scramble labels.
   function initScrollFX() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const finePointer = window.matchMedia('(pointer: fine)').matches;
 
   const blurObserver = new IntersectionObserver((entries, observer) => {
   entries.forEach((entry) => {
@@ -453,22 +440,6 @@ const currentYear = new Date().getFullYear();
   if (reduceMotion) el.classList.add('is-visible');
   else blurObserver.observe(el);
   });
-
-  if (finePointer && !reduceMotion) {
-  document.querySelectorAll('[data-magnet]:not([data-magnet-done])').forEach((el) => {
-  el.setAttribute('data-magnet-done', 'true');
-  const strength = parseFloat(el.getAttribute('data-magnet') || '0.25');
-  el.addEventListener('pointermove', (event) => {
-  const rect = el.getBoundingClientRect();
-  const x = event.clientX - rect.left - rect.width / 2;
-  const y = event.clientY - rect.top - rect.height / 2;
-  el.style.transform = `translate(${(x * strength).toFixed(1)}px, ${(y * strength).toFixed(1)}px)`;
-  });
-  el.addEventListener('pointerleave', () => {
-  el.style.transform = '';
-  });
-  });
-  }
 
   if (!reduceMotion) {
   const GLYPHS = '█▓▒░<>/\\|─01';
@@ -569,11 +540,17 @@ const currentYear = new Date().getFullYear();
  </script>
  <script>
   import { pageCounter } from '../lib/page-counter';
+  import { disposeLayoutPointerEffects, initLayoutPointerEffects } from '../lib/pointer-geometry';
 
   // One first-party page count per view: our own aggregate number, no cookie, no
   // identifier and no third party (see lib/page-counter.ts).
   pageCounter.init();
-  document.addEventListener('astro:page-load', () => pageCounter.init());
+  initLayoutPointerEffects();
+  document.addEventListener('astro:before-swap', () => disposeLayoutPointerEffects());
+  document.addEventListener('astro:page-load', () => {
+    pageCounter.init();
+    initLayoutPointerEffects();
+  });
  </script>
  </body>
 </html>
