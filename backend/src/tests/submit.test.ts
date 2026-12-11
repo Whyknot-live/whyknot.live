@@ -99,11 +99,40 @@ describe('scrape helpers', () => {
         assert.ok(detectStackHints(html).includes('nextjs'))
     })
 
+    it('detects Astro via generator meta tag in either attribute order and via astro-island', () => {
+        assert.ok(
+            detectStackHints('<head><meta name="generator" content="Astro v4.12.0"></head>').includes('astro')
+        )
+        assert.ok(
+            detectStackHints("<head><META CONTENT='Astro v5.0' NAME='GENERATOR'></head>").includes('astro')
+        )
+        assert.ok(detectStackHints('<astro-island uid="1"></astro-island>').includes('astro'))
+        assert.strictEqual(
+            detectStackHints('<head><meta name="generator" content="Hugo 0.120"></head>').includes('astro'),
+            false
+        )
+    })
+
     it('extracts title and meta description', () => {
         const html =
             '<html><head><title>  My Tool </title><meta name="description" content="Does things fast."></head></html>'
         assert.strictEqual(extractTitle(html), 'My Tool')
         assert.strictEqual(extractMetaDescription(html), 'Does things fast.')
+    })
+
+    it('handles adversarial unclosed <meta generator payloads in linear time under 25ms', () => {
+        const cases = [
+            { html: '<meta generator '.repeat(350), maxMs: 25 },
+            { html: '<meta generator '.repeat(60000), maxMs: 25 }, // ~960 KB unclosed
+            { html: '<meta generator '.repeat(60000) + '>', maxMs: 50 } // ~960 KB with single trailing >
+        ]
+        for (const { html, maxMs } of cases) {
+            const start = performance.now()
+            const hints = detectStackHints(html)
+            const elapsedMs = performance.now() - start
+            assert.strictEqual(hints.includes('astro'), false)
+            assert.ok(elapsedMs < maxMs, `Expected <${maxMs}ms on ${html.length}B payload, got ${elapsedMs.toFixed(2)}ms`)
+        }
     })
 
     it('counts story words for the 80–150w guidance', () => {
