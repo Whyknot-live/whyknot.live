@@ -30,9 +30,13 @@ function assignments(text: string): Map<string, string> {
 }
 
 function hasDisclosureComment(text: string): boolean {
-    return text
-        .split('\n')
-        .some((line) => /password|hash/i.test(line) && /["'](?!<)[^"'\n]{4,}["']/.test(line))
+    return text.split('\n').some((line) =>
+        /password|hash/i.test(line) && (
+            // quoted concrete sample: `# the hash below is for "ConcreteSample1"`
+            /["'](?!<)[^"'\n]{4,}["']/.test(line) ||
+            // unquoted concrete sample: `# the hash below is for ConcreteSample1`
+            /(?:password|hash)[^\n]*?\bfor\s+(?!<)["']?[A-Za-z0-9][A-Za-z0-9!@#$%&*._-]{5,}/i.test(line)
+        ))
 }
 
 /** All guard violations in a text, as stable codes. Values are never included. */
@@ -53,6 +57,20 @@ function problems(text: string): string[] {
     if (jwt) {
         if (!FAKE_MARKER.test(jwt)) found.push('jwt-not-obviously-fake')
         if (jwt.length >= 32) found.push(`jwt-too-long:${jwt.length}`)
+    }
+    // Maker secret mirrors JWT: a copied value must fail the min(32) schema
+    // bound (env.ts:33), so a non-empty example value must be fake + short.
+    const maker = vars.get('MAKER_SESSION_SECRET')
+    if (maker) {
+        if (!FAKE_MARKER.test(maker)) found.push('maker-not-obviously-fake')
+        if (maker.length >= 32) found.push(`maker-too-long:${maker.length}`)
+    }
+    // Pepper has no schema length bound (env.ts:27 plain optional), so the
+    // guard is hygiene only: empty, or an obviously-fake short placeholder.
+    const pepper = vars.get('ADMIN_PASSWORD_PEPPER')
+    if (pepper) {
+        if (!FAKE_MARKER.test(pepper)) found.push('pepper-not-obviously-fake')
+        if (pepper.length >= 32) found.push(`pepper-too-long:${pepper.length}`)
     }
     if (hasDisclosureComment(text)) found.push('sample-password-disclosure')
     return found
@@ -84,8 +102,8 @@ describe('backend/.env.example scrub guard', () => {
         assert.equal(realProblems.includes('bcrypt-shaped-value'), false, 'a bcrypt-shaped value is present in .env.example')
     })
 
-    it('guards HASH/JWT placeholders as obviously fake and schema-failing', () => {
-        const guarded = realProblems.filter((p) => p.startsWith('hash-') || p.startsWith('jwt-'))
+    it('guards HASH/JWT/MAKER/PEPPER placeholders as obviously fake and schema-failing', () => {
+        const guarded = realProblems.filter((p) => p.startsWith('hash-') || p.startsWith('jwt-') || p.startsWith('maker-') || p.startsWith('pepper-'))
         assert.deepEqual(guarded, [], `guarded placeholders must be fake + schema-failing; problems: ${guarded.join(', ')}`)
     })
 
@@ -119,6 +137,25 @@ describe('backend/.env.example scrub guard', () => {
     it('negative control: a missing guarded name is flagged', () => {
         const fixture = CLEAN_FIXTURE.split('\n').filter((l) => !l.startsWith('MAKER_SESSION_SECRET=')).join('\n')
         assert.ok(problems(fixture).includes('missing:MAKER_SESSION_SECRET'))
+    })
+
+    it('negative control: a planted long token on the maker secret is flagged', () => {
+        const fixture = CLEAN_FIXTURE.replace('MAKER_SESSION_SECRET=', `MAKER_SESSION_SECRET=${LONG_TOKEN}`)
+        const found = problems(fixture)
+        assert.ok(found.includes('maker-not-obviously-fake'), 'planted maker token has no fake marker')
+        assert.ok(found.some((p) => p.startsWith('maker-too-long')), 'planted maker token must be flagged as too long')
+    })
+
+    it('negative control: a planted long token on the pepper is flagged', () => {
+        const fixture = CLEAN_FIXTURE.replace('ADMIN_PASSWORD_PEPPER=', `ADMIN_PASSWORD_PEPPER=${LONG_TOKEN}`)
+        const found = problems(fixture)
+        assert.ok(found.includes('pepper-not-obviously-fake'), 'planted pepper token has no fake marker')
+        assert.ok(found.some((p) => p.startsWith('pepper-not-obviously-fake') || p.startsWith('pepper-too-long')), 'planted pepper token must be flagged')
+    })
+
+    it('negative control: an unquoted sample-password disclosure is flagged', () => {
+        const fixture = `${CLEAN_FIXTURE}\n# The hash below is for ConcreteSample1 - CHANGE IT IN PRODUCTION!`
+        assert.ok(problems(fixture).includes('sample-password-disclosure'))
     })
 
     it('negative control: a sample-password disclosure comment is flagged', () => {
