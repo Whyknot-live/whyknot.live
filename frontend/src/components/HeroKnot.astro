@@ -75,6 +75,8 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
 </figure>
 
 <script>
+    import { trackPointerGeometry } from "../lib/pointer-geometry";
+
     async function initKnots() {
         document.querySelectorAll("[data-knot]").forEach((mount) => {
             if (!(mount instanceof HTMLElement)) return;
@@ -123,10 +125,10 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
         });
     }
 
-    async function mountWebGL(mount) {
+    async function mountWebGL(mount: HTMLElement) {
         // Poster stays for reduced motion, data-saver, or WebGL absence.
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const connection = navigator.connection;
+        const connection = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
         if (connection && connection.saveData === true) return;
         if (!("WebGLRenderingContext" in window)) return;
         // At most two live knots per page — the rest stay hand-tied posters.
@@ -177,17 +179,19 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
             const finePointer = window.matchMedia("(pointer: fine)").matches;
             let targetX = 0;
             let targetY = 0;
-            if (finePointer) {
-                mount.addEventListener("pointermove", (event) => {
-                    const rect = mount.getBoundingClientRect();
-                    targetX = ((event.clientX - rect.left) / rect.width - 0.5) * 0.6;
-                    targetY = ((event.clientY - rect.top) / rect.height - 0.5) * 0.6;
-                });
-                mount.addEventListener("pointerleave", () => {
-                    targetX = 0;
-                    targetY = 0;
-                });
-            }
+            const disposePointer = finePointer
+                ? trackPointerGeometry(mount, {
+                      onFrame({ x, y, rect }) {
+                          if (!rect.width || !rect.height) return;
+                          targetX = (x / rect.width - 0.5) * 0.6;
+                          targetY = (y / rect.height - 0.5) * 0.6;
+                      },
+                      onLeave() {
+                          targetX = 0;
+                          targetY = 0;
+                      },
+                  })
+                : () => {};
 
             const resize = () => {
                 const width = mount.clientWidth || 1;
@@ -199,6 +203,15 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
             resize();
             const resizeObserver = new ResizeObserver(resize);
             resizeObserver.observe(mount);
+
+            document.addEventListener(
+                "astro:before-swap",
+                () => {
+                    disposePointer();
+                    resizeObserver.disconnect();
+                },
+                { once: true }
+            );
 
             let visible = true;
             const visibility = new IntersectionObserver((entries) => {
