@@ -78,8 +78,8 @@ describe('ranked launch board', () => {
         // The base badge is a pill, so without the row's own override every ranked row wears
         // New/Screened/Verified as three more pills beside Boost - the one thing the pick forbade
         // (review F0, 5 Dec 2026). The guard reads the override, not the note that explains it.
-        const tokens = read('styles/tokens.css');
-        expect(rules(tokens, '.badge').join('\n')).toContain('border-radius: var(--radius-full)');
+        const legacy = read('styles/legacy.css');
+        expect(rules(legacy, '.badge').join('\n')).toContain('border-radius: var(--radius-full)');
 
         const css = read('styles/components/primitives.css');
         const blocks = declarations(css, '.launch-row .badge', 'border-radius');

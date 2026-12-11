@@ -16,51 +16,13 @@
 }
 .sponsor-booking-fields legend { margin-bottom: var(--space-3); }
 
-/* ---------- Score ring ---------- */
-.score-ring {
-    --ring-size: 3.5rem;
-    --ring-track: color-mix(in srgb, var(--color-text) 12%, transparent);
-    --ring-fg: var(--score-good);
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-.score-ring[data-band="good"] { --ring-fg: var(--score-good); }
-.score-ring[data-band="soso"] { --ring-fg: var(--score-soso); }
-.score-ring[data-band="poor"] { --ring-fg: var(--score-poor); }
-.score-ring[data-band="stale"] { --ring-fg: var(--score-stale); }
-.score-ring svg {
-    width: var(--ring-size);
-    height: var(--ring-size);
+/* ---------- Status pulse dot ---------- */
+.pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
     flex-shrink: 0;
-}
-.score-ring .ring-track { stroke: var(--ring-track); }
-.score-ring .ring-value {
-    stroke: var(--ring-fg);
-    stroke-linecap: round;
-    transition: stroke-dashoffset 0.6s ease;
-}
-.score-ring .ring-center {
-    /* Anchored directly in SVG coordinate space without CSS rotation */
-}
-.score-ring .ring-num {
-    font-size: var(--text-md);
-    font-weight: 700;
-    fill: var(--color-text);
-}
-.score-ring[data-size="sm"] { --ring-size: 2.5rem; }
-.score-ring[data-size="sm"] .ring-num { font-size: var(--text-xs); }
-.score-ring[data-size="lg"] { --ring-size: 4.75rem; }
-.score-ring[data-size="lg"] .ring-num { font-size: var(--text-xl); }
-.score-ring .ring-label {
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-weight: 600;
-    /* A flex row inside a narrow card used to squeeze this to one letter per line, which read as
-       a vertical smear and clipped the card's bottom edge. It never wraps now. */
-    white-space: nowrap;
 }
 
 /* ---------- Score bar (CWV / category meters) ---------- */

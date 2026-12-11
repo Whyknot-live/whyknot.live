@@ -3,4 +3,5 @@
    Order matters: design tokens first, then component/layout styles. */
 
 @import './tokens.css';
+@import './legacy.css';
 @import './components/index.css';

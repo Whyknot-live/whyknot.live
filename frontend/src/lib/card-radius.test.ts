@@ -13,14 +13,16 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const source = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const tokensSource = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+const source = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
 
 // The base `.card {` rule only. `.card:hover`, `.card::before` and
 // `.card[data-tone=…]` all carry something between the class and `{`.
 function cardBlock(): string {
     const match = source.match(/\.card\s*\{([^}]*)\}/)
-    assert.ok(match, 'tokens.css must define a base .card rule')
+    assert.ok(match, 'legacy.css must define a base .card rule')
     return match[1]
 }
 
@@ -32,7 +34,7 @@ function radiusDeclaration(): string {
 
 function radiusTokens(): Map<string, number> {
     const tokens = new Map<string, number>()
-    for (const m of source.matchAll(/--radius-([a-z]+)\s*:\s*([0-9.]+)px/g)) {
+    for (const m of tokensSource.matchAll(/--radius-([a-z]+)\s*:\s*([0-9.]+)px/g)) {
         tokens.set(`--radius-${m[1]}`, Number(m[2]))
     }
     return tokens
