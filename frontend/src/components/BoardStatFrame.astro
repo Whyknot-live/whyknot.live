@@ -1,0 +1,78 @@
+---
+/* BoardStatFrame — first-party site totals on the launch boards (§10 step 3).
+   Reads the same GET /stats payload the /stats page renders. The labels say
+   site totals because the endpoint publishes lifetime counts only — there is
+   no window slice to label honestly. Honest states mirror /stats: the grid
+   stays hidden until every shown figure is a readable count; a failed read
+   shows the error sentence and no figure at all (never a fallback zero). */
+---
+
+<section class="board-stats" aria-label="Site totals">
+    <div class="board-stats-head">
+        <h2 class="board-stats-title">Site totals</h2>
+        <p id="board-stats-readat" class="method-note" role="status">Reading the numbers…</p>
+        <a class="board-stats-link" href="/stats">All figures</a>
+    </div>
+
+    <div class="board-stats-grid" id="board-stats-grid" hidden>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="launches">—</span>
+            <span class="board-stat-label">Launches live</span>
+        </div>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="votes">—</span>
+            <span class="board-stat-label">Maker votes cast</span>
+        </div>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="views">—</span>
+            <span class="board-stat-label">Page views</span>
+        </div>
+    </div>
+
+    <p id="board-stats-error" class="method-note" hidden>
+        The totals could not be read just now, so this frame shows no figure. Try again shortly.
+    </p>
+
+    <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p></noscript>
+</section>
+
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
+
+    const grid = document.getElementById('board-stats-grid');
+    const readAt = document.getElementById('board-stats-readat');
+    const error = document.getElementById('board-stats-error');
+
+    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number };
+    type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
+
+    async function loadBoardStats() {
+        try {
+            const response = await fetch(`${getApiBaseUrl()}/stats`, {
+                cache: 'no-store', signal: AbortSignal.timeout(10000),
+            });
+            const body = (await response.json()) as Payload;
+            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+
+            const stats = body.stats;
+            const keys = ['launches', 'votes', 'views'] as const;
+            // Every shown figure is checked before any is drawn, so an unreadable
+            // count shows the error sentence instead of a partial frame (/stats rule).
+            if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
+            for (const key of keys) {
+                const cell = document.querySelector(`[data-board-stat="${key}"]`);
+                if (cell) cell.textContent = formatCount(stats[key]);
+            }
+
+            if (grid instanceof HTMLElement) grid.hidden = false;
+            if (readAt) readAt.textContent = readAtLabel(body.readAt);
+        } catch {
+            // Never fall back to zeros: zero is a real reading, not an error state.
+            if (readAt) readAt.textContent = '';
+            if (error instanceof HTMLElement) error.hidden = false;
+        }
+    }
+
+    loadBoardStats();
+</script>

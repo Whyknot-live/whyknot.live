@@ -626,9 +626,90 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     flex-wrap: wrap;
 }
 
-.launch-comments { font-size: var(--text-sm); color: var(--color-text-muted); }
+/* Dual counters (§10 step 3): the comments count is a fixed-width tabular column, so
+   the vote pill beside it aligns down the whole board instead of wandering with the
+   digit count. Text link, not a pill — pill radius stays on the boost CTA only. */
+.launch-comments {
+    min-width: 7rem;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
 .launch-maker { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker strong { color: var(--color-text); font-weight: 600; }
+
+/* Board stat frame (§10 step 3): first-party site totals above the ranked rows.
+   Same cell language as /stats (hairline, surface, mono value) at board density.
+   The grid's display comes from this class; visibility while hidden is owned by
+   the global [hidden] !important rule (F15). */
+.board-stats { margin-block: var(--space-5); }
+.board-stats-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+.board-stats-title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+}
+.board-stats-head .method-note { margin: 0; }
+.board-stats-link {
+    margin-left: auto;
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+.board-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+.board-stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.board-stat-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+.board-stat-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+}
+@media (max-width: 480px) {
+    .board-stat-cell { padding: var(--space-3); }
+    .board-stat-value { font-size: var(--text-xl); }
+}
+/* Honest week window (§10 step 3): states the anchor the eyebrow dates come from.
+   A chip, not a pill — pill radius stays on CTAs. No countdown wording: the window
+   is trailing-7-days anchored on the newest launch, so there is no close to count to. */
+.week-window-pill {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
 
 /* Ranked launch rows (Jay's pick, 5 Dec 2026): the order is the picture. The
    rank is the left anchor, the surface is one row at 8px — never the large card
