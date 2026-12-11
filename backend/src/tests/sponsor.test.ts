@@ -12,6 +12,7 @@ import sponsorRouter, {
     buildSlotEvent,
     campaignTitleFromUrl,
     computeSponsorMetrics,
+    findBlockingSlotOrder,
     formatSlotDate,
     getActiveBoostCampaign,
     getSlotDateRange,
@@ -21,6 +22,7 @@ import sponsorRouter, {
     markSponsorOrderPaid,
     parseSlotEvent,
     type SlotOrderDoc,
+    type SlotOrderHoldStore,
     type SlotOrderStore
 } from '../routes/sponsor'
 import { launchEventVelocity } from '../utils/launch-events'
@@ -592,5 +594,103 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(guardAt > -1, 'the legacy drop must be guarded')
         assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
+    })
+
+    it('adds targeted slotDate and compound slot_orders indexes while keeping maxPoolSize: 3', () => {
+        assert.ok(src.includes('maxPoolSize: 3'), 'maxPoolSize: 3 must remain intact for Atlas M0')
+        assert.ok(
+            src.includes('{ slotDate: 1 }'),
+            'submissions must have a leading { slotDate: 1 } index for covered availability scans'
+        )
+        assert.ok(
+            src.includes('{ date: 1, slot: 1, status: 1, createdAt: 1 }'),
+            'slot_orders must have the compound { date: 1, slot: 1, status: 1, createdAt: 1 } index'
+        )
+    })
+})
+
+describe('single-query sponsor hold check and covered availability projection', () => {
+    const holdCutoff = new Date('2026-10-08T11:45:00.000Z')
+
+    function fakeHoldStore(docs: Array<{ slot: string; date: string; status: string; createdAt: Date }>) {
+        let calls = 0
+        let lastProjection: Record<string, number> | undefined
+        let lastSort: Record<string, 1 | -1> | undefined
+
+        const store: SlotOrderHoldStore = {
+            findOne: async (filter, options) => {
+                calls += 1
+                lastProjection = options?.projection
+                lastSort = options?.sort
+                const orClauses = (filter.$or ?? []) as Array<Record<string, unknown>>
+                const matches = docs.filter((doc) => {
+                    if (doc.date !== filter.date || doc.slot !== filter.slot) return false
+                    return orClauses.some((clause) => {
+                        if (clause.status !== doc.status) return false
+                        if (clause.createdAt && typeof clause.createdAt === 'object' && '$gte' in clause.createdAt) {
+                            const gte = (clause.createdAt as { $gte: Date }).$gte
+                            return doc.createdAt >= gte
+                        }
+                        return true
+                    })
+                })
+                if (options?.sort?.status === -1) {
+                    matches.sort((a, b) => (a.status < b.status ? 1 : a.status > b.status ? -1 : 0))
+                }
+                return matches[0] ? { status: matches[0].status } : null
+            }
+        }
+
+        return { store, stats: () => ({ calls, lastProjection, lastSort }) }
+    }
+
+    it('returns paid in one projected query when a paid order exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'paid', createdAt: new Date('2026-10-07T00:00:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'paid')
+        assert.strictEqual(stats().calls, 1)
+        assert.deepStrictEqual(stats().lastProjection, { _id: 0, status: 1 })
+        assert.deepStrictEqual(stats().lastSort, { status: -1 })
+    })
+
+    it('returns created in one query when an active pending hold exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:50:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'created')
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('prefers paid over active created when both rows exist for the same slot+date', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:55:00.000Z') },
+            { slot: 'launch-boost', date: '2026-10-08', status: 'paid', createdAt: new Date('2026-10-08T11:50:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'paid')
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('returns null when only an expired hold exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:00:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, null)
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('projects { _id: 0, slot: 1, date: 1 } on GET /sponsor/availability (source guard)', () => {
+        const src = readFileSync(new URL('../routes/sponsor.ts', import.meta.url), 'utf8')
+        const start = src.indexOf("router.get('/sponsor/availability'")
+        const end = src.indexOf("router.get('/sponsor/boost'")
+        assert.ok(start > -1 && end > start)
+        assert.ok(
+            src.slice(start, end).includes('.project({ _id: 0, slot: 1, date: 1 })'),
+            'availability query must exclude _id to use a covered index scan'
+        )
     })
 })

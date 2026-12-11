@@ -145,8 +145,8 @@ router.post('/waitlist', async (c) => {
 
         const res = await db.collection('waitlist').insertOne(document)
 
-        // Get waitlist position for the email
-        const position = await db.collection('waitlist').countDocuments()
+        // Get waitlist position for the email in O(1) from collection metadata
+        const position = await db.collection('waitlist').estimatedDocumentCount()
 
         apiLogger.info('Waitlist entry created', {
             email: parsed.data.email,

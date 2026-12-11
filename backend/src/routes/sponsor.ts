@@ -196,7 +196,7 @@ router.get('/sponsor/availability', async (c) => {
                     { status: 'created', createdAt: { $gte: holdCutoff } }
                 ]
             })
-            .project({ slot: 1, date: 1 })
+            .project({ _id: 0, slot: 1, date: 1 })
             .toArray()
         const takenSet = new Set(orders.map((t) => `${t.slot}|${t.date}`))
         return c.json({
@@ -281,6 +281,38 @@ router.get('/sponsor/boost', async (c) => {
     }
 })
 
+export interface SlotOrderHoldStore {
+    findOne(
+        filter: Record<string, unknown>,
+        options?: { projection?: Record<string, number>; sort?: Record<string, 1 | -1> }
+    ): Promise<{ status?: string } | null>
+}
+
+// Single covered query checking whether a slot+date is already paid or inside
+// an active pending checkout hold. Sorting by status descending puts 'paid'
+// ahead of 'created' so a paid order always reports 'slot_taken' even if a
+// concurrent 'created' row exists.
+export async function findBlockingSlotOrder(
+    store: SlotOrderHoldStore,
+    slot: SponsoredSlot,
+    date: string,
+    holdCutoff: Date
+): Promise<'paid' | 'created' | null> {
+    const existing = await store.findOne(
+        {
+            date,
+            slot,
+            $or: [
+                { status: 'paid' },
+                { status: 'created', createdAt: { $gte: holdCutoff } }
+            ]
+        },
+        { projection: { _id: 0, status: 1 }, sort: { status: -1 } }
+    )
+    if (!existing) return null
+    return existing.status === 'paid' ? 'paid' : 'created'
+}
+
 const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
@@ -304,26 +336,18 @@ router.post('/sponsor/order', async (c) => {
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     try {
         const db = getDb()
-        const existing = await db.collection<SlotOrderDoc>('slot_orders').findOne({
-            slot: parsed.data.slot,
-            date: parsed.data.date,
-            status: 'paid'
-        })
-        if (existing) {
-            return c.json({ error: 'slot_taken' }, 409)
-        }
         // A checkout that is still in flight holds its date. Without this the
         // paid-only unique index would let a second sponsor pay for a date the
         // first one already bought.
         const holdCutoff = new Date(Date.now() - SLOT_PENDING_HOLD_MS)
-        const pending = await db.collection<SlotOrderDoc>('slot_orders').findOne({
-            slot: parsed.data.slot,
-            date: parsed.data.date,
-            status: 'created',
-            createdAt: { $gte: holdCutoff }
-        })
-        if (pending) {
-            return c.json({ error: 'slot_pending' }, 409)
+        const blocking = await findBlockingSlotOrder(
+            db.collection<SlotOrderDoc>('slot_orders'),
+            parsed.data.slot,
+            parsed.data.date,
+            holdCutoff
+        )
+        if (blocking) {
+            return c.json({ error: blocking === 'paid' ? 'slot_taken' : 'slot_pending' }, 409)
         }
         const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot]
         const currency = env.RAZORPAY_CURRENCY ?? SLOT_CURRENCY
