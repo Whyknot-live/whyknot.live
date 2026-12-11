@@ -127,6 +127,10 @@ export async function connectMongo(uri: string, dbName: string) {
             { orderId: 1 },
             { unique: true, background: true }
         )
+        await db.collection('slot_orders').createIndex(
+            { status: 1, date: 1, amount: 1 },
+            { background: true }
+        )
         await db.collection('slot_events').createIndex(
             { slot: 1, kind: 1 },
             { background: true }
@@ -142,6 +146,13 @@ export async function connectMongo(uri: string, dbName: string) {
         await db.collection('claims').createIndex(
             { status: 1, createdAt: -1 },
             { background: true }
+        )
+        await db.collection('claims').createIndex(
+            { reviewedAt: 1, createdAt: 1 },
+            {
+                background: true,
+                partialFilterExpression: { reviewedAt: { $exists: true } }
+            }
         )
         await db.collection('newsletter_subscribers').createIndex(
             { email: 1 },
