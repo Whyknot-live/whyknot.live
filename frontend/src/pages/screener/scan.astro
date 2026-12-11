@@ -138,6 +138,9 @@ const steps = [
 
             try {
                 sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+                // M1: land the persisted flag beside the audit so the report page
+                // only promises a non-expiring link when the scan really saved.
+                sessionStorage.setItem('whyknot_audit_' + audit.scanId + '_persisted', data.persisted === true ? '1' : '0');
             } catch {
                 // sessionStorage may be unavailable; the report page refetches by id
             }

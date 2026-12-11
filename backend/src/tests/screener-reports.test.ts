@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
     SCREENER_REPORTS_COLLECTION,
     buildReportDocument,
+    isUsableAudit,
     loadScreenerReport,
     persistScreenerReport,
     type ScreenerReportsCollection,
@@ -92,7 +93,7 @@ describe('screener_reports document', () => {
         })
         assert.strictEqual(await persistScreenerReport(reports, full, new Date('2026-12-03T10:00:00.000Z')), true)
         const loaded = await loadScreenerReport(reports, 'scan_abcdefghjkmn')
-        assert.deepStrictEqual(loaded, full)
+        assert.deepStrictEqual(loaded, { kind: 'hit', audit: full })
     })
 
     // T-080: the report link must not expire. A report stored years ago still loads;
@@ -102,8 +103,8 @@ describe('screener_reports document', () => {
         const reports = new MemoryReports()
         assert.strictEqual(await persistScreenerReport(reports, audit(), new Date('2020-01-01T00:00:00.000Z')), true)
         const loaded = await loadScreenerReport(reports, 'scan_abcdefghjkmn')
-        assert.ok(loaded)
-        assert.strictEqual(loaded.domain, 'linear.app')
+        assert.strictEqual(loaded.kind, 'hit')
+        if (loaded.kind === 'hit') assert.strictEqual(loaded.audit.domain, 'linear.app')
     })
 
     it('keeps one row per scanId: a re-persist updates instead of duplicating', async () => {
@@ -112,33 +113,67 @@ describe('screener_reports document', () => {
         assert.strictEqual(
             await persistScreenerReport(
                 reports,
-                audit({ scores: { overall: 80, performance: 70, accessibility: 88, bestPractices: 85, seo: 90 } }),
+                audit({
+                    domain: 'example.com',
+                    url: 'https://example.com/',
+                    scores: { overall: 80, performance: 70, accessibility: 88, bestPractices: 85, seo: 90 },
+                }),
                 new Date(),
             ),
             true,
         )
+        // m1: the overwritten VALUES win, not just the row count.
         assert.strictEqual(reports.rows.length, 1)
+        assert.strictEqual(reports.rows[0].domain, 'example.com')
+        const loaded = await loadScreenerReport(reports, 'scan_abcdefghjkmn')
+        assert.strictEqual(loaded.kind, 'hit')
+        if (loaded.kind === 'hit') {
+            assert.strictEqual(loaded.audit.domain, 'example.com')
+            assert.strictEqual(loaded.audit.scores.overall, 80)
+            assert.strictEqual(loaded.audit.scores.performance, 70)
+        }
     })
 
-    it('answers null for an unknown scanId, never a substitute report', async () => {
+    it('answers miss for an unknown scanId, never a substitute report', async () => {
         const reports = new MemoryReports()
         assert.strictEqual(await persistScreenerReport(reports, audit(), new Date()), true)
-        assert.strictEqual(await loadScreenerReport(reports, 'scan_zzzzzzzzzzzz'), null)
+        assert.deepStrictEqual(await loadScreenerReport(reports, 'scan_zzzzzzzzzzzz'), { kind: 'miss' })
     })
 
     it('refuses a stored document whose audit does not match the asked scanId', async () => {
         const reports = new MemoryReports()
         reports.rows.push({ scanId: 'scan_abcdefghjkmn', audit: audit({ scanId: 'scan_other' }) })
-        assert.strictEqual(await loadScreenerReport(reports, 'scan_abcdefghjkmn'), null)
+        assert.deepStrictEqual(await loadScreenerReport(reports, 'scan_abcdefghjkmn'), { kind: 'miss' })
     })
 
     it('refuses a corrupt stored audit instead of handing the page half a report', async () => {
         const reports = new MemoryReports()
         reports.rows.push({ scanId: 'scan_abcdefghjkmn', audit: { scanId: 'scan_abcdefghjkmn', domain: 'linear.app' } })
-        assert.strictEqual(await loadScreenerReport(reports, 'scan_abcdefghjkmn'), null)
+        assert.deepStrictEqual(await loadScreenerReport(reports, 'scan_abcdefghjkmn'), { kind: 'miss' })
     })
 
-    it('never throws: a store outage reads as no report and writes as false', async () => {
+    // m3: pillar scores are part of the usable shape. A corrupt row missing or
+    // non-finite in any pillar reads as miss (no card, no invented numbers),
+    // never as a half report the page and card could draw differently.
+    it('refuses audits with missing or non-finite pillar scores', async () => {
+        const missing = audit() as unknown as Record<string, unknown>
+        missing.scores = { overall: 91 }
+        assert.strictEqual(isUsableAudit(missing, 'scan_abcdefghjkmn'), false)
+
+        const nanPillar = audit({ scores: { overall: 91, performance: Number.NaN, accessibility: 94, bestPractices: 90, seo: 92 } })
+        assert.strictEqual(isUsableAudit(nanPillar, 'scan_abcdefghjkmn'), false)
+
+        const infiniteOverall = audit({ scores: { overall: Number.POSITIVE_INFINITY, performance: 88, accessibility: 94, bestPractices: 90, seo: 92 } })
+        assert.strictEqual(isUsableAudit(infiniteOverall, 'scan_abcdefghjkmn'), false)
+
+        const stringPillar = audit() as unknown as Record<string, unknown>
+        stringPillar.scores = { overall: 91, performance: '88', accessibility: 94, bestPractices: 90, seo: 92 }
+        assert.strictEqual(isUsableAudit(stringPillar, 'scan_abcdefghjkmn'), false)
+
+        assert.strictEqual(isUsableAudit(audit(), 'scan_abcdefghjkmn'), true, 'valid audit (incl. old-format id) is usable')
+    })
+
+    it('never throws: a store outage reads unavailable and writes as false', async () => {
         const failing: ScreenerReportsCollection = {
             updateOne: async () => {
                 throw new Error('write concern failed')
@@ -148,7 +183,7 @@ describe('screener_reports document', () => {
             },
         }
         assert.strictEqual(await persistScreenerReport(failing, audit(), new Date()), false)
-        assert.strictEqual(await loadScreenerReport(failing, 'scan_abcdefghjkmn'), null)
+        assert.deepStrictEqual(await loadScreenerReport(failing, 'scan_abcdefghjkmn'), { kind: 'unavailable' })
     })
 })
 
@@ -157,13 +192,35 @@ describe('report route wiring', () => {
     const mongo = readFileSync(new URL('../utils/mongo.ts', import.meta.url), 'utf8')
     const store = readFileSync(new URL('../utils/screener-reports.ts', import.meta.url), 'utf8')
 
+    // m1: guards are scoped to call sites inside the handlers, so the import
+    // alone (no call paren) can never satisfy them.
+    const storeRegion = () => {
+        const start = route.indexOf('function storeCompletedScan')
+        assert.ok(start > 0, 'storeCompletedScan located')
+        return route.slice(start, route.indexOf('const scanSchema', start))
+    }
+    const postRegion = () => {
+        const start = route.indexOf("router.post('/screener/scan'")
+        assert.ok(start > 0, 'POST scan handler located')
+        return route.slice(start, route.indexOf("router.get('/screener/report/:id'", start))
+    }
+    const getRegion = () => {
+        const start = route.indexOf("router.get('/screener/report/:id'")
+        assert.ok(start > 0, 'GET report handler located')
+        return route.slice(start, route.indexOf("router.get('/screener/domain/:domain'", start))
+    }
+
     it('persists every completed scan as a report', () => {
-        assert.ok(route.includes('persistScreenerReport'), 'scan handler persists the report')
-        assert.ok(route.includes('SCREENER_REPORTS_COLLECTION'), 'route names the reports collection')
+        assert.ok(storeRegion().includes('persistScreenerReport('), 'storeCompletedScan CALLS persistScreenerReport')
+        const depsRegion = route.slice(route.indexOf('const defaultDeps'), route.indexOf('async function storeCompletedScan'))
+        assert.ok(depsRegion.includes('SCREENER_REPORTS_COLLECTION'), 'default wiring names the reports collection')
+        assert.ok(postRegion().includes('storeCompletedScan('), 'scan handler CALLS storeCompletedScan')
+        assert.ok(postRegion().includes('persisted'), 'scan response carries the persisted flag')
     })
 
     it('falls back to the persisted report when the in-memory cache misses', () => {
-        assert.ok(route.includes('loadScreenerReport'), 'report handler loads from the store')
+        assert.ok(getRegion().includes('loadScreenerReport('), 'report handler CALLS loadScreenerReport')
+        assert.ok(getRegion().includes('report_unavailable'), 'store outage answers unavailable, not the unknown-id 404')
     })
 
     // NC: put "or expired" back in the 404 and this guard goes red.
