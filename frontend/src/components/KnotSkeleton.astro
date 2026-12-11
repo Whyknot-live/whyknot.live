@@ -29,7 +29,7 @@ const lineWidths = ["long", "mid", "short"] as const;
     </span>
     <span class="knot-skeleton-bar-track"><span class="knot-skeleton-bar"></span></span>
     {isCells ? (
-        <span class="knot-skeleton-cells">
+        <span class="knot-skeleton-cells" style={`grid-template-columns: repeat(${count}, minmax(0, 1fr));`}>
             {cells.map(() => (
                 <span class="knot-skeleton-cell">
                     <span class="knot-skeleton-box knot-skeleton-box--value"></span>
