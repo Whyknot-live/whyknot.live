@@ -14,10 +14,11 @@
  * never sees a count change under them.
  *
  * Current behaviour is reproduced exactly, including the asymmetry that makes it
- * look wrong on purpose: scheduled (not-yet-live) entries appear on Rising,
- * Upcoming and Winners but never on Today, This week or Month. `liveOnly` lives
- * inside the three day/week/month builders, and the three clock anchors differ
- * per board — see `CLOCKS`.
+ * look wrong on purpose: scheduled (not-yet-live) entries appear on Rising and
+ * Upcoming but never on Today, This week, Month or Winners (B1, 2026-12-11:
+ * Winners is live-only, like the launch-page week rank it must agree with).
+ * `liveOnly` lives inside the day/week/month builders and `weeklyWinners`,
+ * and the clock anchors differ per board — see `CLOCKS`.
  *
  * Astro-free on purpose: the row builders and the counts are unit-tested, and a
  * page cannot import `astro:content` here.
@@ -78,12 +79,13 @@ function newestLive(launches: BoardLaunch[]): number {
  * Each board's clock, in one table.
  *
  * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Today, This week and Month anchor on the newest LIVE launch (a scheduled
- * slot must never move "today" and hide every real launch), Rising and Winners
- * anchor on the newest launch of any status (they include scheduled entries), and
- * Upcoming counts from the real clock. A later fix to one board's window is a
- * one-line edit here, and the anchor tests in launch-boards.test.ts fail if a
- * board is silently switched to another clock.
+ * board: Today, This week, Month and Winners anchor on the newest LIVE launch (a
+ * scheduled slot must never move "today" and hide every real launch, nor move
+ * the winners clock), Rising anchors on the newest launch of any status (it
+ * includes scheduled entries), and Upcoming counts from the real clock. A later
+ * fix to one board's window is a one-line edit here, and the anchor tests in
+ * launch-boards.test.ts fail if a board is silently switched to another clock.
+ * Today/Week/Month anchors are unchanged by the B1 winners alignment.
  */
 const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     /** Today: the newest live launch; wall clock only when there is no live launch at all. */
@@ -96,8 +98,8 @@ const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     rising: (launches) => newestTime(launches),
     /** Upcoming is the only board that reads the real clock. */
     upcoming: () => Date.now(),
-    /** Winners anchors on the newest launch of any status (weeklyWinners' own default). */
-    winners: (launches) => newestTime(launches),
+    /** Winners anchors on the newest LIVE launch (weeklyWinners' own default since B1). */
+    winners: (launches) => newestLive(launches),
 };
 
 /**

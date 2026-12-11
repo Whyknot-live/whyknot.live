@@ -135,10 +135,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'const counts = boardCounts(launches);',
     },
     {
-        label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-31)',
+        label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-35)',
         file: '../pages/launches/winners/[week].astro',
-        from: 'const weekBoard = allLaunches',
-        to: '.sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));',
+        from: 'const weekBoard = liveLaunches',
+        to: ".sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));",
     },
     {
         label: 'today filter (frontend/src/lib/launch-boards.ts:116-119)',

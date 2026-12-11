@@ -44,9 +44,10 @@ const week = launchWeekContext(allLaunches, launch);
 const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
 const schema = launchSchemaGraph(launch, origin, { week, category: site?.category });
 const faq = launchFaqPairs(launch, week);
-// The rank badge carries the same derived week rank the facts row shows.
+// The rank badge carries the same derived week rank the facts row shows,
+// scoped to its week so an embedded "#2 of 3" can never read as a global rank.
 const embedSnippet = week.rank !== undefined
-    ? buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge })
+    ? buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge }, { week: { total: week.total, week: week.key } })
     : '';
 
 const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
@@ -63,7 +64,7 @@ const facts = launchFacts(launch, site, formatDate, {
 });
 ---
 
-<Layout title={title} description={description} type="product" publishedTime={launch.publishedAt.toISOString()} schema={schema} constrainContent>
+<Layout title={title} description={description} type="product" publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()} schema={schema} constrainContent>
     <div class="container section">
         <Breadcrumbs
             trail={[
@@ -211,6 +212,7 @@ const facts = launchFacts(launch, site, formatDate, {
                         <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
                         <div class="badge-preview" style="margin-bottom: var(--space-4)" set:html={embedSnippet} />
                         <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
+                        <button type="button" class="btn badge-copy" data-launch-copy>Copy snippet</button>
                     </>
                 ) : (
                     <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
@@ -236,5 +238,28 @@ const facts = launchFacts(launch, site, formatDate, {
         const slug = section.dataset.launch ?? '';
         if (!slug) continue;
         void mountCommentThread(section, { apiBase, slug });
+    }
+
+    // Copy button for the on-page embed snippet, same affordance as /badges:
+    // clipboard first, textarea fallback, label confirms then reverts.
+    const copyBtn = document.querySelector<HTMLElement>('[data-launch-copy]');
+    const codeEl = document.querySelector('[data-launch-embed-snippet]');
+    if (copyBtn && codeEl) {
+        copyBtn.addEventListener('click', async () => {
+            const snippet = codeEl.textContent ?? '';
+            try {
+                await navigator.clipboard.writeText(snippet);
+                copyBtn.textContent = 'Copied';
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = snippet;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                copyBtn.textContent = 'Copied';
+            }
+            setTimeout(() => { copyBtn.textContent = 'Copy snippet'; }, 2000);
+        });
     }
 </script>

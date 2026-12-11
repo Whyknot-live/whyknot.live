@@ -76,4 +76,23 @@ describe('rank badge snippet', () => {
         assert.ok(html.includes('#4'))
         assert.ok(html.includes(embedProfileUrl('launches', 'nova-pad').replace(/&/g, '&amp;')))
     })
+
+    it('default (no week scope) keeps the /badges stored-rank byte shape', () => {
+        // M1 guard: the route twin in badges.astro passes no week opt, so its
+        // snippet must stay byte-identical to the pre-fix global shape.
+        const html = buildRankBadgeHtml({ slug: 'nova-pad', name: 'Nova Pad', rank: 4 })
+        assert.ok(html.includes('<span class="wk-embed-accent">#4</span><span class="wk-embed-muted">on WhyKnot</span>'))
+        assert.ok(!html.includes('Week '))
+    })
+
+    it('week scope carries the week denominator and key in the badge text', () => {
+        // Chosen week-variant text (M1): accent "#N of M", muted
+        // "Week YYYY-Www on WhyKnot" — never a bare global-looking "#N".
+        const html = buildRankBadgeHtml(
+            { slug: 'gamma', name: 'Gamma', rank: 2 },
+            { week: { total: 3, week: '2026-W48' } },
+        )
+        assert.ok(html.includes('<span class="wk-embed-accent">#2 of 3</span><span class="wk-embed-muted">Week 2026-W48 on WhyKnot</span>'))
+        assert.ok(!html.includes('<span class="wk-embed-accent">#2</span>'))
+    })
 })
