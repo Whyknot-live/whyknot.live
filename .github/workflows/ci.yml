@@ -35,3 +35,14 @@ jobs:
       - name: Build
         run: bun run build
         working-directory: ${{ matrix.package }}
+
+  verify-render-blueprint:
+    name: Verify Render blueprint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Check Render blueprint parity
+        run: bun scripts/check-render-blueprint.mjs
