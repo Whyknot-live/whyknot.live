@@ -72,3 +72,20 @@ recaptured before this verdict.
 - Light flow continued: Hide → reported list empty ("No comments are waiting for a
   moderator.") → Hidden filter shows the same comment `hidden` with Restore →
   Restore returns it to the reported list with Hide. 0 pageerrors throughout.
+
+## Addendum — review §3 count fix (2026-12-11)
+
+Independent review (`q6-moderation-review-2026-12-11.md` §3) found REQUEST-CHANGES:
+hiding a root orphaned its replies in `readThread` while the board count moved by
+only 1, so `submissions.comments` counted invisible replies, and acting on a reply
+under a hidden parent moved the count with no visibility change. The pictures above
+are unchanged by the fix (they show screens, not the count), but the count claim
+this verdict now carries is the **visible-delta invariant**, fixed in
+`24a5794889589201384f073d7cefc84751e15830` (`visibleDeltaOfModeration`,
+`backend/src/utils/comments.ts`): the count moves by the reader-visible difference —
+hide a root `-(1 + currently-published replies)`, restore recomputes at restore
+time, a reply under a hidden parent moves 0 (status still changes), a reply under a
+published parent moves ±1, aggregate floored at 0. Proven by the five family tests
+in `backend/src/tests/admin-comments.test.ts` (RED 39 pass/3 fail before, GREEN
+targeted 42/0 and full backend 546/0 after). The original verdict above did not
+mention the count; this addendum is the correction it lacked.
