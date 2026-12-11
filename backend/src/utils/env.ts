@@ -1,8 +1,19 @@
 import { z } from 'zod'
 
+const positiveIntEnv = (name: string, min: number, max: number) =>
+  z.string()
+    .regex(/^\d+$/, `${name} must be a positive integer`)
+    .transform((value) => Number.parseInt(value, 10))
+    .refine((value) => value >= min && value <= max, {
+      message: `${name} must be between ${min} and ${max}`
+    })
+    .optional()
+
 const envSchema = z.object({
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().min(1),
+  MONGODB_MAX_POOL_SIZE: positiveIntEnv('MONGODB_MAX_POOL_SIZE', 1, 100),
+  MONGODB_MAX_IDLE_TIME_MS: positiveIntEnv('MONGODB_MAX_IDLE_TIME_MS', 1, 600000),
   PORT: z.string().optional(),
   CORS_ORIGIN: z.string().optional(),
   REDIS_URL: z.string().optional(),
