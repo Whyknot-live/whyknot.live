@@ -280,7 +280,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-weight: 700;
     font-size: var(--text-sm);
     cursor: pointer;
-    transition: transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.22s, border-color 0.22s, color 0.22s, box-shadow 0.26s;
+    transition: transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.22s, border-color 0.22s, color 0.22s, box-shadow 0.26s, filter 0.22s;
 }
 @media (hover: hover) {
     .boost-button:hover {
@@ -460,6 +460,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     .boost-chip,
     .boost-arrow { transition: none; }
     .boost-button:hover,
+    .boost-button:hover .boost-chip,
+    .boost-button:hover .boost-arrow,
     .boost-button:active { transform: none; }
 }
 :root[data-theme="dark"] .boost-button {
