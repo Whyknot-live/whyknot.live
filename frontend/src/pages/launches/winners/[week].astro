@@ -32,7 +32,7 @@ const liveLaunches = liveOnly(allLaunches);
 const now = liveLaunches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
 const weekBoard = liveLaunches
     .filter((launch) => weekKey(launch.publishedAt) === week)
-    .sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    .sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 const runnersUp = weekBoard.filter((launch) => launch.slug !== winner.slug);
 
 const title = `Winner ${week}: ${winner.name} | WhyKnot`;
