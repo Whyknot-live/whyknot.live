@@ -115,6 +115,23 @@ describe('verification badges carry their verified date', () => {
             'maker/[handle] must import ClaimStatus and render <ClaimStatus makerHandle={maker.slug}',
         )
     })
+
+    // Reconciliation (VM3, pick A): the maker page carries ONE verified statement
+    // (the static dated badge in the name row, HEAD simplification) plus the live
+    // ClaimStatus LABEL — ClaimStatus must not render a second badge chip beside
+    // it (audit-bar item 2: two badges saying the same thing is a fail).
+    it('maker/[handle] mounts ClaimStatus labelOnly so only the static badge states verification', () => {
+        const source = readPage('pages/maker/[handle].astro')
+        assert.ok(
+            /<ClaimStatus\s+makerHandle=\{maker\.slug\}\s+labelOnly\s*\/>/.test(source),
+            'maker/[handle] must render <ClaimStatus makerHandle={maker.slug} labelOnly />',
+        )
+        assert.strictEqual(
+            allBadgeTags(source).length,
+            1,
+            'maker/[handle] must carry exactly one static VerifyBadge (the name-row statement)',
+        )
+    })
 })
 
 describe('sweep: every verifyState badge everywhere carries its date (F2)', () => {
@@ -238,6 +255,12 @@ describe('negative controls', () => {
     it('old-style ClaimStatus render (no failed branch) fails the unavailable check', () => {
         const fixture = `const render = (status) => { label.textContent = claimLabel(status) };\nconst load = async () => { render(null) }`
         assert.equal(hasUnavailableBranch(fixture), false)
+    })
+
+    it('negative control: a badge-full ClaimStatus mount (no labelOnly) would duplicate the static badge', () => {
+        const fixture = `import ClaimStatus from '../../components/ClaimStatus.astro';\n<ClaimStatus makerHandle={maker.slug} />`
+        assert.equal(/<ClaimStatus\s+makerHandle=\{maker\.slug\}\s+labelOnly\s*\/>/.test(fixture), false)
+        assert.ok(hasClaimStatusMount(fixture), 'the fixture still mounts ClaimStatus — only the duplication guard separates it')
     })
 
     it('a page without the ClaimStatus mount fails the same check', () => {

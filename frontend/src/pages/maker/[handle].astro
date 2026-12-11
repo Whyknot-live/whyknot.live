@@ -52,7 +52,7 @@ const linkEntries = Object.entries(maker.links);
                         what we only know once. */}
                     {maker.origin !== 'claim' && <><span class="meta-sep" aria-hidden="true">·</span><span>Joined <TimeStamp date={maker.joinedAt} /></span></>}
                 </div>
-                <ClaimStatus makerHandle={maker.slug} />
+                <ClaimStatus makerHandle={maker.slug} labelOnly />
             </div>
         </div>
         <p class="profile-tagline" data-reveal style="--reveal-delay: 80ms; margin-top: var(--space-4)">{maker.bio}</p>
