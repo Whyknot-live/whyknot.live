@@ -4554,12 +4554,6 @@ select {
     box-shadow: var(--shadow-md);
 }
 
-.card-icon {
-    font-size: var(--text-display-sm);
-    margin-bottom: 1rem;
-    color: var(--color-accent-300);
-}
-
 .visual-card h3 {
     font-size: var(--text-title-sm);
     font-weight: 600;
