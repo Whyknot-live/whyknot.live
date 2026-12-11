@@ -304,6 +304,7 @@ const { initialHandle = '' } = Astro.props;
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 if (response.status === 429) showError('Too many requests. Please try again later.');
+                else if (response.status === 409 && data.error === 'already_claimed') showError('This maker profile has already been claimed.');
                 else if (response.status === 400 && data.error === 'invalid_domain') showError('That domain looks invalid. Use e.g. example.com.');
                 else if (response.status === 400 && data.error === 'blocked_domain') showError('Local or private domains cannot be claimed.');
                 else showError('Could not start your claim. Check the fields and try again.');
@@ -326,18 +327,20 @@ const { initialHandle = '' } = Astro.props;
 
     checkBtn?.addEventListener('click', async () => {
         if (!apiBaseUrl) { showError('Claiming is temporarily unavailable.'); return; }
-        if (!claimId) { showError('Start your claim first to get a token.'); return; }
+        if (!claimId || !claimToken) { showError('Start your claim first to get a token.'); return; }
         checkBtn.disabled = true;
         hideMessages();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/check`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ claimId }),
+                body: JSON.stringify({ claimId, claimToken }),
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                showError(response.status === 404 ? 'Claim not found. Start again.' : 'Check failed. Please try again.');
+                if (response.status === 404) showError('Claim not found. Start again.');
+                else if (response.status === 403) showError('Claim token mismatch. Start again.');
+                else showError('Check failed. Please try again.');
                 return;
             }
             if (data.verified) {

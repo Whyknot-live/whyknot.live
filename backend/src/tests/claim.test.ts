@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import { z } from 'zod'
 import * as emailUtils from '../utils/email'
 import { createClaimRouter, verifiedClaimsTruncationWarning, type ClaimDb, type ClaimDoc } from '../routes/claim'
+import { signMakerSession } from '../utils/maker-session'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -270,5 +271,289 @@ describe('verified claims truncation warning', () => {
     assert.match(String(verifiedClaimsTruncationWarning(500, 500)), /older approved claim may be missing/)
     assert.strictEqual(verifiedClaimsTruncationWarning(499, 500), null)
     assert.strictEqual(verifiedClaimsTruncationWarning(0, 500), null)
+  })
+})
+
+function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc[] } {
+  const rows: ClaimDoc[] = [...initial]
+  const matches = (doc: ClaimDoc, filter: Record<string, unknown>) =>
+    Object.entries(filter).every(([key, value]) => (doc as Record<string, unknown>)[key] === value)
+
+  const db: ClaimDb = {
+    collection: () => ({
+      insertOne: async (doc: ClaimDoc) => {
+        rows.push(doc)
+        return { acknowledged: true }
+      },
+      findOne: async (filter: Record<string, unknown>) => rows.find((doc) => matches(doc, filter)) ?? null,
+      updateOne: async (
+        filter: Record<string, unknown>,
+        update: { $set?: Partial<ClaimDoc>; $push?: { checkLog?: ClaimDoc['checkLog'][number] } }
+      ) => {
+        const target = rows.find((doc) => matches(doc, filter))
+        if (!target) return { matchedCount: 0 }
+        if (update.$set) Object.assign(target, update.$set)
+        if (update.$push?.checkLog) target.checkLog.push(update.$push.checkLog)
+        return { matchedCount: 1 }
+      },
+      find: (filter: Record<string, unknown>) => {
+        const filtered = rows.filter((doc) => matches(doc, filter))
+        return {
+          sort: (spec: { createdAt?: number }) => {
+            const sorted = [...filtered].sort((a, b) =>
+              spec.createdAt === -1
+                ? b.createdAt.getTime() - a.createdAt.getTime()
+                : a.createdAt.getTime() - b.createdAt.getTime()
+            )
+            return {
+              limit: (n: number) => ({
+                toArray: async () => sorted.slice(0, n),
+              }),
+            }
+          },
+        }
+      },
+    }),
+  }
+
+  return { db, rows }
+}
+
+function makeClaimDoc(overrides: Partial<ClaimDoc> = {}): ClaimDoc {
+  const now = new Date('2026-12-01T00:00:00.000Z')
+  return {
+    claimId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    makerHandle: 'alice',
+    domain: 'alice.example',
+    method: 'dns',
+    ownerEmail: 'alice@example.com',
+    token: TOKEN,
+    status: 'approved',
+    checkLog: [{ at: now, ok: true, detail: 'txt matched' }],
+    createdAt: now,
+    updatedAt: now,
+    reviewedAt: now,
+    ...overrides,
+  }
+}
+
+describe('Claim route protections', () => {
+  const TEST_SECRET = 'claim-route-test-secret-at-least-32-chars'
+  const ENV_FIXTURES = {
+    MONGODB_URI: 'mongodb://127.0.0.1:1',
+    MONGODB_DB: 'whyknot_claim_route_test',
+    ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+    ADMIN_JWT_SECRET: TEST_SECRET,
+  }
+
+  async function withEnv(fn: () => Promise<void>) {
+    const saved = new Map(Object.keys(ENV_FIXTURES).map((key) => [key, process.env[key]]))
+    Object.assign(process.env, ENV_FIXTURES)
+    try {
+      await fn()
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  }
+
+  it('rejects unauthenticated POST /claim/start when an approved claim already exists', async () => {
+    await withEnv(async () => {
+      const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
+      const router = createClaimRouter({
+        db: async () => db,
+        secret: () => TEST_SECRET,
+        sendEmail: async () => ({ ok: true }),
+      })
+
+      const res = await router.request('/claim/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: 'alice',
+          domain: 'attacker.example',
+          method: 'dns',
+          ownerEmail: 'attacker@example.com',
+        }),
+      })
+
+      assert.strictEqual(res.status, 409)
+      const body = (await res.json()) as { error: string }
+      assert.strictEqual(body.error, 'already_claimed')
+      assert.strictEqual(rows.length, 1, 'no new claim document should be inserted')
+    })
+  })
+
+  it('rejects POST /claim/start for an approved handle when maker session belongs to another handle', async () => {
+    await withEnv(async () => {
+      const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
+      const router = createClaimRouter({
+        db: async () => db,
+        secret: () => TEST_SECRET,
+        sendEmail: async () => ({ ok: true }),
+      })
+      const bobToken = await signMakerSession({ slug: 'bob-app', makerHandle: 'bob' }, TEST_SECRET)
+
+      const res = await router.request('/claim/start', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${bobToken}`,
+        },
+        body: JSON.stringify({
+          makerHandle: 'alice',
+          domain: 'bob.example',
+          method: 'dns',
+          ownerEmail: 'bob@example.com',
+        }),
+      })
+
+      assert.strictEqual(res.status, 409)
+      assert.strictEqual(rows.length, 1)
+    })
+  })
+
+  it('allows POST /claim/start for an approved handle with a valid maker session for that handle', async () => {
+    await withEnv(async () => {
+      const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
+      const router = createClaimRouter({
+        db: async () => db,
+        secret: () => TEST_SECRET,
+        sendEmail: async () => ({ ok: true }),
+      })
+      const aliceToken = await signMakerSession({ slug: 'alice-app', makerHandle: 'alice' }, TEST_SECRET)
+
+      const res = await router.request('/claim/start', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${aliceToken}`,
+        },
+        body: JSON.stringify({
+          makerHandle: 'alice',
+          domain: 'new-alice.example',
+          method: 'dns',
+          ownerEmail: 'alice@example.com',
+        }),
+      })
+
+      assert.strictEqual(res.status, 201)
+      assert.strictEqual(rows.length, 2)
+    })
+  })
+
+  it('prioritizes approved claims in GET /claim/status even when a newer pending claim exists and omits claimId', async () => {
+    await withEnv(async () => {
+      const olderApproved = makeClaimDoc({
+        claimId: '111111111111111111111111',
+        makerHandle: 'alice',
+        domain: 'alice.example',
+        status: 'approved',
+        createdAt: new Date('2026-11-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-11-02T00:00:00.000Z'),
+      })
+      const newerPending = makeClaimDoc({
+        claimId: '222222222222222222222222',
+        makerHandle: 'alice',
+        domain: 'new-alice.example',
+        status: 'pending',
+        createdAt: new Date('2026-12-10T00:00:00.000Z'),
+        updatedAt: new Date('2026-12-10T00:00:00.000Z'),
+        reviewedAt: undefined,
+      })
+      const { db } = makeInMemoryClaimDb([newerPending, olderApproved])
+      const router = createClaimRouter({ db: async () => db })
+
+      const res = await router.request('/claim/status?makerHandle=alice')
+      assert.strictEqual(res.status, 200)
+      const body = (await res.json()) as { ok: boolean; claim: Record<string, unknown> }
+      assert.strictEqual(body.ok, true)
+      assert.strictEqual(body.claim.status, 'approved')
+      assert.strictEqual(body.claim.domain, 'alice.example')
+      assert.strictEqual('claimId' in body.claim, false, 'claimId must not be exposed publicly')
+      assert.strictEqual('token' in body.claim, false, 'token must not be exposed publicly')
+      assert.strictEqual('ownerEmail' in body.claim, false, 'ownerEmail must not be exposed publicly')
+    })
+  })
+
+  it('falls back to the newest non-approved claim in GET /claim/status when no approved claim exists', async () => {
+    await withEnv(async () => {
+      const olderFailed = makeClaimDoc({
+        claimId: '333333333333333333333333',
+        makerHandle: 'carol',
+        status: 'failed',
+        createdAt: new Date('2026-11-01T00:00:00.000Z'),
+      })
+      const newerPending = makeClaimDoc({
+        claimId: '444444444444444444444444',
+        makerHandle: 'carol',
+        status: 'pending',
+        createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      })
+      const { db } = makeInMemoryClaimDb([olderFailed, newerPending])
+      const router = createClaimRouter({ db: async () => db })
+
+      const res = await router.request('/claim/status?makerHandle=carol')
+      assert.strictEqual(res.status, 200)
+      const body = (await res.json()) as { ok: boolean; claim: Record<string, unknown> }
+      assert.strictEqual(body.claim.status, 'pending')
+      assert.strictEqual('claimId' in body.claim, false)
+    })
+  })
+
+  it('rejects POST /claim/check without a matching claimToken and allows it when claimToken matches', async () => {
+    await withEnv(async () => {
+      const pending = makeClaimDoc({
+        claimId: '555555555555555555555555',
+        makerHandle: 'dave',
+        status: 'pending',
+        token: TOKEN,
+        checkLog: [],
+      })
+      const { db } = makeInMemoryClaimDb([pending])
+      let checkCalls = 0
+      const router = createClaimRouter({
+        db: async () => db,
+        runCheck: async () => {
+          checkCalls += 1
+          return { ok: true, detail: 'txt matched' }
+        },
+      })
+
+      // Missing claimToken -> 400
+      const missingRes = await router.request('/claim/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ claimId: pending.claimId }),
+      })
+      assert.strictEqual(missingRes.status, 400)
+      assert.strictEqual(checkCalls, 0)
+
+      // Wrong claimToken -> 403
+      const wrongRes = await router.request('/claim/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ claimId: pending.claimId, claimToken: '00000000000000000000000000000000' }),
+      })
+      assert.strictEqual(wrongRes.status, 403)
+      const wrongBody = (await wrongRes.json()) as { error: string }
+      assert.strictEqual(wrongBody.error, 'invalid_claim_token')
+      assert.strictEqual(checkCalls, 0)
+
+      // Matching claimToken -> 200
+      const okRes = await router.request('/claim/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ claimId: pending.claimId, claimToken: TOKEN }),
+      })
+      assert.strictEqual(okRes.status, 200)
+      const okBody = (await okRes.json()) as { ok: boolean; verified: boolean; status: string }
+      assert.strictEqual(okBody.ok, true)
+      assert.strictEqual(okBody.verified, true)
+      assert.strictEqual(okBody.status, 'verified')
+      assert.strictEqual(checkCalls, 1)
+    })
   })
 })

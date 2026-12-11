@@ -8,6 +8,8 @@ import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
+import { verifyMakerSession } from '../utils/maker-session'
+import { extractBearerToken, makerSessionSecret } from './submit'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -45,12 +47,27 @@ export interface ClaimDeps {
   db?: () => Promise<ClaimDb>
   /** Injected so a test can watch the order of the store write and the provider call. */
   sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
+  /** The maker session key; a test signs its own tokens with a fixed secret. */
+  secret?: () => string
+  /** Injected so route tests can verify POST /api/claim/check without live DNS/HTTP I/O. */
+  runCheck?: typeof runCheck
 }
 
 async function defaultClaimDb(): Promise<ClaimDb> {
   const env = validateEnv()
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   return getDb() as unknown as ClaimDb
+}
+
+function defaultSecret(): string {
+  return makerSessionSecret(validateEnv())
+}
+
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
 }
 
 /** Approved claims, newest first, capped: the archive is a list of hosts, not a table dump. */
@@ -109,6 +126,8 @@ export function createClaimRouter(deps: ClaimDeps = {}): Hono {
 const router = new Hono()
 const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
 const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
+const resolveSecret = deps.secret ?? defaultSecret
+const checkDomain = deps.runCheck ?? runCheck
 
 const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
@@ -123,6 +142,7 @@ const startSchema = z.object({
 
 const checkSchema = z.object({
   claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
+  claimToken: z.string().trim().min(1).max(128),
 })
 
 // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
@@ -221,6 +241,20 @@ router.post('/claim/start', async (c) => {
   }
   const db = await resolveDb()
 
+  const existingApproved = await db
+    .collection('claims')
+    .findOne({ makerHandle: parsed.data.makerHandle, status: 'approved' })
+  if (existingApproved) {
+    const bearerToken = extractBearerToken(c.req.header('Authorization'))
+    const session = bearerToken ? await verifyMakerSession(bearerToken, resolveSecret()) : null
+    if (!session || session.makerHandle !== parsed.data.makerHandle) {
+      apiLogger.warn('Rejected claim start for already-approved handle', {
+        makerHandle: parsed.data.makerHandle,
+      })
+      return c.json({ error: 'already_claimed' }, 409)
+    }
+  }
+
   const claimId = crypto.randomBytes(12).toString('hex')
   const token = crypto.randomBytes(16).toString('hex')
   const now = new Date()
@@ -288,11 +322,15 @@ router.post('/claim/check', async (c) => {
   if (!claim) {
     return c.json({ error: 'claim_not_found' }, 404)
   }
+  if (typeof claim.token !== 'string' || !tokensMatch(parsed.data.claimToken, claim.token)) {
+    apiLogger.warn('Rejected claim check with invalid token', { claimId: claim.claimId })
+    return c.json({ error: 'invalid_claim_token' }, 403)
+  }
   if (claim.status === 'approved' || claim.status === 'rejected') {
     return c.json({ ok: true, verified: claim.status === 'approved', status: claim.status })
   }
 
-  const result = await runCheck(claim.method, claim.domain, claim.token)
+  const result = await checkDomain(claim.method, claim.domain, claim.token)
   const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
   const now = new Date()
 
@@ -323,14 +361,21 @@ router.get('/claim/status', async (c) => {
 
   const db = await resolveDb()
 
-  const latest = await db
+  const approved = await db
     .collection('claims')
-    .find({ makerHandle })
-    .sort({ createdAt: -1 })
-    .limit(1)
-    .toArray()
+    .findOne({ makerHandle, status: 'approved' })
 
-  const claim = latest[0]
+  let claim = approved
+  if (!claim) {
+    const latest = await db
+      .collection('claims')
+      .find({ makerHandle })
+      .sort({ createdAt: -1 })
+      .limit(1)
+      .toArray()
+    claim = latest[0] ?? null
+  }
+
   if (!claim) {
     return c.json({ ok: true, claim: null })
   }
@@ -338,13 +383,12 @@ router.get('/claim/status', async (c) => {
   return c.json({
     ok: true,
     claim: {
-      claimId: claim.claimId,
       makerHandle: claim.makerHandle,
       domain: claim.domain,
       method: claim.method,
       status: claim.status,
       updatedAt: claim.updatedAt,
-      checks: claim.checkLog.length,
+      checks: Array.isArray(claim.checkLog) ? claim.checkLog.length : 0,
     },
   })
 })
