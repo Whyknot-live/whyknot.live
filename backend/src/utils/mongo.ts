@@ -1,5 +1,6 @@
 import { MongoClient, Db, ServerApiVersion } from 'mongodb'
 import { dbLogger } from './logger'
+import { SCREENER_REPORTS_COLLECTION, SCREENER_REPORT_TTL_SECONDS } from './screener-reports'
 
 let client: MongoClient | null = null
 let db: Db | null = null
@@ -189,6 +190,19 @@ export async function connectMongo(uri: string, dbName: string) {
         await db.collection('site_scans').createIndex(
             { scannedAt: -1 },
             { background: true }
+        )
+        // Screener reports: immutable audit snapshots retained for 90 days via TTL index.
+        await db.collection(SCREENER_REPORTS_COLLECTION).createIndex(
+            { scanId: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection(SCREENER_REPORTS_COLLECTION).createIndex(
+            { domain: 1, scannedAt: -1 },
+            { background: true }
+        )
+        await db.collection(SCREENER_REPORTS_COLLECTION).createIndex(
+            { createdAt: 1 },
+            { expireAfterSeconds: SCREENER_REPORT_TTL_SECONDS, background: true }
         )
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).

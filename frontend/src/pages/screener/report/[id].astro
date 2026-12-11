@@ -26,11 +26,31 @@ export async function getStaticPaths() {
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-title" class="report-empty-title">This report has expired</h1>
+                <h1 id="report-empty-title" class="report-empty-title">This report is no longer available</h1>
                 <p class="report-empty-desc">
-                    Reports are kept for a short window after a scan. Run the audit again to see fresh results.
+                    Screener reports are retained for 90 days after a scan. This link has expired or the scan ID is invalid. Run a fresh audit below.
                 </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <form class="report-empty-form" id="report-empty-form" novalidate>
+                    <div class="screener-input-wrap">
+                        <span class="screener-prefix" aria-hidden="true">https://</span>
+                        <input
+                            type="text"
+                            name="url"
+                            id="report-empty-url"
+                            class="screener-input"
+                            placeholder="example.com"
+                            required
+                            autocomplete="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            aria-label="Website address to scan"
+                        />
+                        <button type="submit" class="screener-btn" id="report-empty-submit">
+                            Run a new scan
+                        </button>
+                    </div>
+                </form>
+                <a href="/screener" class="btn btn-secondary report-empty-link">Back to Screener</a>
             </div>
 
             <div class="report-body" id="report-body" hidden>
@@ -41,6 +61,7 @@ export async function getStaticPaths() {
                             <span id="report-domain"></span>
                         </h1>
                         <p class="report-url" id="report-url"></p>
+                        <p class="report-provenance" id="report-provenance"></p>
                     </div>
                     <div class="report-score-ring">
                         <svg viewBox="0 0 120 120" class="score-ring" aria-hidden="true">
@@ -53,6 +74,29 @@ export async function getStaticPaths() {
                         </div>
                     </div>
                 </header>
+
+                <div class="report-toolbar" role="toolbar" aria-label="Report actions">
+                    <div class="report-toolbar-actions">
+                        <button type="button" class="report-toolbar-btn" id="report-copy-btn">
+                            Copy link
+                        </button>
+                        <button type="button" class="report-toolbar-btn" id="report-export-md-btn">
+                            Export Markdown
+                        </button>
+                        <button type="button" class="report-toolbar-btn" id="report-export-json-btn">
+                            Export JSON
+                        </button>
+                        <a href="/screener" class="report-toolbar-btn" id="report-rescan-link">
+                            Re-scan
+                        </a>
+                    </div>
+                    <div class="report-toolbar-cta">
+                        <a href="/submit" class="btn btn-primary" id="report-submit-link">
+                            Submit launch
+                        </a>
+                    </div>
+                    <span class="sr-only" id="report-action-status" aria-live="polite"></span>
+                </div>
 
                 <section class="report-scores" aria-labelledby="report-scores-heading">
                     <h2 id="report-scores-heading" class="report-section-title">Scores</h2>
@@ -81,7 +125,7 @@ export async function getStaticPaths() {
 
                 <div class="report-cta">
                     <a href="/screener" class="btn btn-secondary">Scan another site</a>
-                    <a href="/submit" class="btn btn-primary">Submit a launch</a>
+                    <a href="/submit" class="btn btn-primary" id="report-bottom-submit-link">Submit launch</a>
                 </div>
             </div>
         </section>
@@ -90,15 +134,28 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import {
+        buildJsonReport,
+        buildMarkdownReport,
+        buildReportFilename,
+        buildRescanUrl,
+        buildSubmitLaunchUrl,
+        formatBytes,
+        formatProvenanceLine,
+        type ScreenerAudit,
+    } from '../../../lib/screener-report';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
     const bodyEl = document.getElementById('report-body');
+    const emptyFormEl = document.getElementById('report-empty-form');
+    const emptyUrlInput = document.getElementById('report-empty-url') as HTMLInputElement | null;
 
     const domainEl = document.getElementById('report-domain');
     const urlEl = document.getElementById('report-url');
+    const provenanceEl = document.getElementById('report-provenance');
     const overallEl = document.getElementById('report-overall');
     const ringFill = document.getElementById('score-ring-fill') as SVGCircleElement | null;
     const barsEl = document.getElementById('report-bars');
@@ -107,18 +164,15 @@ export async function getStaticPaths() {
     const techEl = document.getElementById('report-tech');
     const findingsEl = document.getElementById('report-findings');
 
-    type Audit = {
-        scanId: string;
-        url: string;
-        domain: string;
-        timestamp: string;
-        durationMs: number;
-        scores: { overall: number; performance: number; accessibility: number; bestPractices: number; seo: number };
-        metrics: { ttfbMs: number; contentLengthBytes: number; domNodesEstimated: number; scriptsCount: number; stylesheetsCount: number; imagesCount: number; imagesMissingAltCount: number; linksCount: number };
-        security: { isHttps: boolean; score: number; headers: Array<{ name: string; present: boolean; value: string | null; status: 'pass' | 'warning' | 'fail'; description: string }> };
-        techStack: Array<{ name: string; category: string; confidence: number }>;
-        findings: Array<{ id: string; category: string; severity: 'high' | 'medium' | 'low' | 'pass'; title: string; description: string; recommendation?: string }>;
-    };
+    const copyBtn = document.getElementById('report-copy-btn') as HTMLButtonElement | null;
+    const exportMdBtn = document.getElementById('report-export-md-btn') as HTMLButtonElement | null;
+    const exportJsonBtn = document.getElementById('report-export-json-btn') as HTMLButtonElement | null;
+    const rescanLink = document.getElementById('report-rescan-link') as HTMLAnchorElement | null;
+    const submitLink = document.getElementById('report-submit-link') as HTMLAnchorElement | null;
+    const bottomSubmitLink = document.getElementById('report-bottom-submit-link') as HTMLAnchorElement | null;
+    const actionStatusEl = document.getElementById('report-action-status');
+
+    let currentAudit: ScreenerAudit | null = null;
 
     function el(tag: string, className?: string, text?: string): HTMLElement {
         const node = document.createElement(tag);
@@ -127,11 +181,89 @@ export async function getStaticPaths() {
         return node;
     }
 
-    function fmtBytes(n: number): string {
-        if (n < 1024) return n + ' B';
-        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-        return (n / (1024 * 1024)).toFixed(2) + ' MB';
+    function announceAction(message: string) {
+        if (actionStatusEl) actionStatusEl.textContent = message;
     }
+
+    function downloadText(filename: string, content: string, mimeType: string) {
+        const blob = new Blob([content], { type: mimeType });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+
+    async function copyReportLink() {
+        const href = window.location.href;
+        let copied = false;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(href);
+                copied = true;
+            }
+        } catch {
+            // Fall through to execCommand fallback when clipboard permission is unavailable
+        }
+        if (!copied) {
+            try {
+                const area = document.createElement('textarea');
+                area.value = href;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                copied = document.execCommand('copy');
+                area.remove();
+            } catch {
+                copied = false;
+            }
+        }
+        if (copied) {
+            if (copyBtn) {
+                const prev = copyBtn.textContent;
+                copyBtn.textContent = 'Copied';
+                announceAction('Report link copied to clipboard.');
+                setTimeout(() => {
+                    copyBtn.textContent = prev || 'Copy link';
+                }, 1600);
+            }
+        } else {
+            announceAction('Unable to copy link.');
+        }
+    }
+
+    copyBtn?.addEventListener('click', () => {
+        void copyReportLink();
+    });
+
+    exportMdBtn?.addEventListener('click', () => {
+        if (!currentAudit) return;
+        const filename = buildReportFilename(currentAudit.domain, 'md');
+        downloadText(filename, buildMarkdownReport(currentAudit), 'text/markdown;charset=utf-8');
+        announceAction(`Exported ${filename}.`);
+    });
+
+    exportJsonBtn?.addEventListener('click', () => {
+        if (!currentAudit) return;
+        const filename = buildReportFilename(currentAudit.domain, 'json');
+        downloadText(filename, buildJsonReport(currentAudit), 'application/json;charset=utf-8');
+        announceAction(`Exported ${filename}.`);
+    });
+
+    emptyFormEl?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const raw = emptyUrlInput?.value.trim() ?? '';
+        if (!raw) {
+            emptyUrlInput?.focus();
+            return;
+        }
+        window.location.href = buildRescanUrl(raw);
+    });
 
     function showEmpty() {
         if (loadingEl) loadingEl.hidden = true;
@@ -139,14 +271,23 @@ export async function getStaticPaths() {
         if (emptyEl) emptyEl.hidden = false;
     }
 
-    function render(audit: Audit) {
+    function render(audit: ScreenerAudit) {
         if (!loadingEl || !bodyEl) return;
+        currentAudit = audit;
         loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
         bodyEl.hidden = false;
 
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
+        if (provenanceEl) provenanceEl.textContent = formatProvenanceLine(audit.timestamp);
         if (overallEl) overallEl.textContent = String(audit.scores.overall);
+
+        const rescanHref = buildRescanUrl(audit.url);
+        const submitHref = buildSubmitLaunchUrl(audit.url);
+        if (rescanLink) rescanLink.href = rescanHref;
+        if (submitLink) submitLink.href = submitHref;
+        if (bottomSubmitLink) bottomSubmitLink.href = submitHref;
 
         if (ringFill) {
             const r = 52;
@@ -162,6 +303,7 @@ export async function getStaticPaths() {
             ['SEO', audit.scores.seo],
         ];
         if (barsEl) {
+            barsEl.textContent = '';
             for (const [label, value] of bars) {
                 const row = el('div', 'report-bar-row');
                 row.appendChild(el('span', 'report-bar-label', label));
@@ -176,15 +318,16 @@ export async function getStaticPaths() {
         }
 
         if (metaEl) {
+            metaEl.textContent = '';
             const items: Array<[string, string]> = [
-                ['Response time', audit.metrics.ttfbMs + ' ms'],
-                ['Page weight', fmtBytes(audit.metrics.contentLengthBytes)],
+                ['Response time', `${audit.metrics.ttfbMs} ms`],
+                ['Page weight', formatBytes(audit.metrics.contentLengthBytes)],
                 ['Scripts', String(audit.metrics.scriptsCount)],
                 ['Stylesheets', String(audit.metrics.stylesheetsCount)],
                 ['Images', String(audit.metrics.imagesCount)],
                 ['Images missing alt', String(audit.metrics.imagesMissingAltCount)],
                 ['Links', String(audit.metrics.linksCount)],
-                ['Scan time', audit.durationMs + ' ms'],
+                ['Scan time', `${audit.durationMs} ms`],
             ];
             for (const [k, v] of items) {
                 const wrap = el('div', 'report-meta-item');
@@ -195,6 +338,7 @@ export async function getStaticPaths() {
         }
 
         if (headersEl) {
+            headersEl.textContent = '';
             for (const h of audit.security.headers) {
                 const li = el('li', `report-header report-header--${h.status}`);
                 li.appendChild(el('span', 'report-header-status', h.status));
@@ -205,6 +349,7 @@ export async function getStaticPaths() {
         }
 
         if (techEl) {
+            techEl.textContent = '';
             if (audit.techStack.length === 0) {
                 techEl.appendChild(el('p', 'report-tech-empty', 'No common technologies detected.'));
             } else {
@@ -218,6 +363,7 @@ export async function getStaticPaths() {
         }
 
         if (findingsEl) {
+            findingsEl.textContent = '';
             if (audit.findings.length === 0) {
                 findingsEl.appendChild(el('p', 'report-findings-empty', 'No issues found. Every check passed.'));
             } else {
@@ -245,7 +391,7 @@ export async function getStaticPaths() {
         try {
             const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
             if (cached) {
-                render(JSON.parse(cached) as Audit);
+                render(JSON.parse(cached) as ScreenerAudit);
                 return;
             }
         } catch {
@@ -264,7 +410,7 @@ export async function getStaticPaths() {
             const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.audit) {
-                render(data.audit as Audit);
+                render(data.audit as ScreenerAudit);
             } else {
                 showEmpty();
             }
@@ -273,5 +419,5 @@ export async function getStaticPaths() {
         }
     }
 
-    load();
+    void load();
 </script>

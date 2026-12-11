@@ -103,15 +103,34 @@ export function generateScanId(): string {
     return id
 }
 
+export type ScreenerStage = 'fetch' | 'tech' | 'audit' | 'report'
+
+export interface ScreenerProgressEvent {
+    stage: ScreenerStage
+    message: string
+}
+
+export interface RunScreenerOptions {
+    onStage?: (event: ScreenerProgressEvent) => void | Promise<void>
+}
+
 /**
  * Perform full technical Screener audit on a given URL
  */
-export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAuditResult> {
+export async function runScreenerAudit(
+    targetUrl: string,
+    options?: RunScreenerOptions
+): Promise<ScreenerAuditResult> {
     const startTime = Date.now()
     const normalized = normalizeUrl(targetUrl)
     const urlObj = new URL(normalized)
     const domain = urlObj.hostname
     const scanId = generateScanId()
+
+    await options?.onStage?.({
+        stage: 'fetch',
+        message: 'Fetching the page and measuring response time.',
+    })
 
     // 1 & 2. SSRF Validation, DNS Pinning & Fetch Document (with hop-by-hop redirect validation)
     let res: SafeFetchResponse
@@ -155,111 +174,12 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     const html = res.body
     const contentLengthBytes = html.length
 
-    // 3. Security Headers Inspection
-    const isHttps = urlObj.protocol === 'https:'
-    const hsts = res.headers.get('strict-transport-security')
-    const csp = res.headers.get('content-security-policy')
-    const xFrame = res.headers.get('x-frame-options')
-    const xContentType = res.headers.get('x-content-type-options')
-    const referrerPolicy = res.headers.get('referrer-policy')
+    await options?.onStage?.({
+        stage: 'tech',
+        message: 'Reading script assets and meta tags for framework signals.',
+    })
 
-    const securityHeaders: SecurityHeaderCheck[] = [
-        {
-            name: 'Strict-Transport-Security (HSTS)',
-            present: !!hsts,
-            value: hsts,
-            status: hsts ? 'pass' : isHttps ? 'warning' : 'fail',
-            description: hsts ? 'Forces browsers to connect over encrypted HTTPS.' : 'Enforces HTTPS encryption to prevent SSL stripping.'
-        },
-        {
-            name: 'Content-Security-Policy (CSP)',
-            present: !!csp,
-            value: csp ? (csp.length > 60 ? csp.slice(0, 57) + '...' : csp) : null,
-            status: csp ? 'pass' : 'warning',
-            description: csp ? 'Restricts resource loading to mitigate XSS attacks.' : 'Prevents cross-site scripting and unauthorized script execution.'
-        },
-        {
-            name: 'X-Frame-Options',
-            present: !!xFrame,
-            value: xFrame,
-            status: xFrame ? 'pass' : 'warning',
-            description: xFrame ? 'Protects visitors from clickjacking embedding.' : 'Helps protect the site from clickjacking attacks.'
-        },
-        {
-            name: 'X-Content-Type-Options',
-            present: !!xContentType,
-            value: xContentType,
-            status: xContentType?.toLowerCase().includes('nosniff') ? 'pass' : 'warning',
-            description: xContentType ? 'Prevents MIME-type sniffing by browsers.' : 'Disallows browsers from MIME-sniffing away from declared content-type.'
-        },
-        {
-            name: 'Referrer-Policy',
-            present: !!referrerPolicy,
-            value: referrerPolicy,
-            status: referrerPolicy ? 'pass' : 'warning',
-            description: referrerPolicy ? 'Controls referrer information sent in outbound links.' : 'Protects user privacy across external link navigations.'
-        }
-    ]
-
-    let securityScore = isHttps ? 50 : 0
-    if (hsts) securityScore += 15
-    if (csp) securityScore += 15
-    if (xContentType?.toLowerCase().includes('nosniff')) securityScore += 10
-    if (xFrame) securityScore += 5
-    if (referrerPolicy) securityScore += 5
-    securityScore = Math.min(100, securityScore)
-
-    // 4. HTML Extraction & Heuristics
-    const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i)
-    const title = titleMatch ? titleMatch[1].trim() : ''
-
-    const metaDescMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) ||
-                          html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)
-    const description = metaDescMatch ? metaDescMatch[1].trim() : ''
-
-    const htmlTagMatch = html.match(/<html[^>]*>/i)
-    const lang = htmlTagMatch ? extractAttr(htmlTagMatch[0], 'lang') : null
-
-    const charsetMatch = html.match(/<meta[^>]+charset=["']([^"']*)["']/i)
-    const charset = charsetMatch ? charsetMatch[1].trim() : (html.includes('charset=') ? 'utf-8' : null)
-
-    const canonicalMatch = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']*)["']/i) ||
-                           html.match(/<link[^>]+href=["']([^"']*)["'][^>]+rel=["']canonical["']/i)
-    const canonical = canonicalMatch ? canonicalMatch[1].trim() : null
-
-    // OpenGraph & Twitter
-    const ogTitleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)
-    const ogTitle = ogTitleMatch ? ogTitleMatch[1].trim() : null
-
-    const ogDescMatch = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i)
-    const ogDescription = ogDescMatch ? ogDescMatch[1].trim() : null
-
-    const ogImageMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i)
-    const ogImage = ogImageMatch ? ogImageMatch[1].trim() : null
-
-    const twitterCardMatch = html.match(/<meta[^>]+name=["']twitter:card["'][^>]+content=["']([^"']*)["']/i)
-    const twitterCard = twitterCardMatch ? twitterCardMatch[1].trim() : null
-
-    const hasJsonLd = /<script[^>]+type=["']application\/ld\+json["']/i.test(html)
-
-    // Metric counts
-    const scripts = (html.match(/<script\b[^>]*>/gi) || []).length
-    const stylesheets = (html.match(/<link\b[^>]+rel=["']stylesheet["'][^>]*>/gi) || []).length
-    
-    const imgTags = html.match(/<img\b[^>]*>/gi) || []
-    const imagesCount = imgTags.length
-    let imagesMissingAltCount = 0
-    for (const img of imgTags) {
-        if (!/alt\s*=\s*["'][^"']*["']/i.test(img)) {
-            imagesMissingAltCount++
-        }
-    }
-
-    const linksCount = (html.match(/<a\b[^>]*>/gi) || []).length
-    const h1Count = (html.match(/<h1\b[^>]*>/gi) || []).length
-    const domNodesEstimated = Math.max(20, Math.floor((html.match(/<[a-z0-9]+/gi) || []).length * 0.85))
-
-    // 5. Tech Stack Detection
+    // 3. Tech Stack Detection
     const techStack: TechItem[] = []
     const lowerHtml = html.toLowerCase()
     const serverHeader = (res.headers.get('server') ?? '').toLowerCase()
@@ -358,6 +278,115 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     if (lowerHtml.includes('fathom')) {
         techStack.push({ name: 'Fathom Analytics', category: 'analytics', confidence: 95 })
     }
+
+    await options?.onStage?.({
+        stage: 'audit',
+        message: 'Evaluating accessibility, security headers, and SEO metadata.',
+    })
+
+    // 4. Security Headers Inspection
+    const isHttps = urlObj.protocol === 'https:'
+    const hsts = res.headers.get('strict-transport-security')
+    const csp = res.headers.get('content-security-policy')
+    const xFrame = res.headers.get('x-frame-options')
+    const xContentType = res.headers.get('x-content-type-options')
+    const referrerPolicy = res.headers.get('referrer-policy')
+
+    const securityHeaders: SecurityHeaderCheck[] = [
+        {
+            name: 'Strict-Transport-Security (HSTS)',
+            present: !!hsts,
+            value: hsts,
+            status: hsts ? 'pass' : isHttps ? 'warning' : 'fail',
+            description: hsts ? 'Forces browsers to connect over encrypted HTTPS.' : 'Enforces HTTPS encryption to prevent SSL stripping.'
+        },
+        {
+            name: 'Content-Security-Policy (CSP)',
+            present: !!csp,
+            value: csp ? (csp.length > 60 ? csp.slice(0, 57) + '...' : csp) : null,
+            status: csp ? 'pass' : 'warning',
+            description: csp ? 'Restricts resource loading to mitigate XSS attacks.' : 'Prevents cross-site scripting and unauthorized script execution.'
+        },
+        {
+            name: 'X-Frame-Options',
+            present: !!xFrame,
+            value: xFrame,
+            status: xFrame ? 'pass' : 'warning',
+            description: xFrame ? 'Protects visitors from clickjacking embedding.' : 'Helps protect the site from clickjacking attacks.'
+        },
+        {
+            name: 'X-Content-Type-Options',
+            present: !!xContentType,
+            value: xContentType,
+            status: xContentType?.toLowerCase().includes('nosniff') ? 'pass' : 'warning',
+            description: xContentType ? 'Prevents MIME-type sniffing by browsers.' : 'Disallows browsers from MIME-sniffing away from declared content-type.'
+        },
+        {
+            name: 'Referrer-Policy',
+            present: !!referrerPolicy,
+            value: referrerPolicy,
+            status: referrerPolicy ? 'pass' : 'warning',
+            description: referrerPolicy ? 'Controls referrer information sent in outbound links.' : 'Protects user privacy across external link navigations.'
+        }
+    ]
+
+    let securityScore = isHttps ? 50 : 0
+    if (hsts) securityScore += 15
+    if (csp) securityScore += 15
+    if (xContentType?.toLowerCase().includes('nosniff')) securityScore += 10
+    if (xFrame) securityScore += 5
+    if (referrerPolicy) securityScore += 5
+    securityScore = Math.min(100, securityScore)
+
+    // 5. HTML Extraction & Heuristics
+    const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i)
+    const title = titleMatch ? titleMatch[1].trim() : ''
+
+    const metaDescMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) ||
+                          html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)
+    const description = metaDescMatch ? metaDescMatch[1].trim() : ''
+
+    const htmlTagMatch = html.match(/<html[^>]*>/i)
+    const lang = htmlTagMatch ? extractAttr(htmlTagMatch[0], 'lang') : null
+
+    const charsetMatch = html.match(/<meta[^>]+charset=["']([^"']*)["']/i)
+    const charset = charsetMatch ? charsetMatch[1].trim() : (html.includes('charset=') ? 'utf-8' : null)
+
+    const canonicalMatch = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']*)["']/i) ||
+                           html.match(/<link[^>]+href=["']([^"']*)["'][^>]+rel=["']canonical["']/i)
+    const canonical = canonicalMatch ? canonicalMatch[1].trim() : null
+
+    // OpenGraph & Twitter
+    const ogTitleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)
+    const ogTitle = ogTitleMatch ? ogTitleMatch[1].trim() : null
+
+    const ogDescMatch = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i)
+    const ogDescription = ogDescMatch ? ogDescMatch[1].trim() : null
+
+    const ogImageMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i)
+    const ogImage = ogImageMatch ? ogImageMatch[1].trim() : null
+
+    const twitterCardMatch = html.match(/<meta[^>]+name=["']twitter:card["'][^>]+content=["']([^"']*)["']/i)
+    const twitterCard = twitterCardMatch ? twitterCardMatch[1].trim() : null
+
+    const hasJsonLd = /<script[^>]+type=["']application\/ld\+json["']/i.test(html)
+
+    // Metric counts
+    const scripts = (html.match(/<script\b[^>]*>/gi) || []).length
+    const stylesheets = (html.match(/<link\b[^>]+rel=["']stylesheet["'][^>]*>/gi) || []).length
+    
+    const imgTags = html.match(/<img\b[^>]*>/gi) || []
+    const imagesCount = imgTags.length
+    let imagesMissingAltCount = 0
+    for (const img of imgTags) {
+        if (!/alt\s*=\s*["'][^"']*["']/i.test(img)) {
+            imagesMissingAltCount++
+        }
+    }
+
+    const linksCount = (html.match(/<a\b[^>]*>/gi) || []).length
+    const h1Count = (html.match(/<h1\b[^>]*>/gi) || []).length
+    const domNodesEstimated = Math.max(20, Math.floor((html.match(/<[a-z0-9]+/gi) || []).length * 0.85))
 
     // 6. Multi-Pillar Scoring Algorithms
 
@@ -565,6 +594,11 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
             recommendation: 'Add <meta property="og:image" content="https://..."> pointing to a 1200x630 banner.'
         })
     }
+
+    await options?.onStage?.({
+        stage: 'report',
+        message: 'Calculating the composite score and remediation findings.',
+    })
 
     const durationMs = Date.now() - startTime
 

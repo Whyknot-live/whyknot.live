@@ -141,6 +141,7 @@ import SlotPicker from './SlotPicker.astro';
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { saveMakerSession } from '../lib/maker-session';
+    import { sanitizePrefillUrl } from '../lib/screener-report';
 
     const form = document.getElementById('submit-form');
     const panels = Array.from(document.querySelectorAll('[data-step-panel]'));
@@ -361,6 +362,11 @@ import SlotPicker from './SlotPicker.astro';
             finalBtn.textContent = orig;
         }
     });
+
+    const prefillUrl = sanitizePrefillUrl(new URLSearchParams(window.location.search).get('url'));
+    if (prefillUrl && urlInput instanceof HTMLInputElement && !urlInput.value) {
+        urlInput.value = prefillUrl;
+    }
 
     showStep(1);
 </script>
