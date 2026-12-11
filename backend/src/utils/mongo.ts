@@ -190,6 +190,13 @@ export async function connectMongo(uri: string, dbName: string) {
             { scannedAt: -1 },
             { background: true }
         )
+        // Screener reports: one full audit per scanId (utils/screener-reports.ts).
+        // Deliberately no TTL index: T-080 makes report links non-expiring, so
+        // nothing may delete a report by age.
+        await db.collection('screener_reports').createIndex(
+            { scanId: 1 },
+            { unique: true, background: true }
+        )
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
         await db.collection('watches').createIndex(
