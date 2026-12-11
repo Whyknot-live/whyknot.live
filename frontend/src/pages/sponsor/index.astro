@@ -10,6 +10,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
 import { isCheckoutOpen } from '../../lib/checkout';
+import { sponsorSlotAvailabilityLabel } from '../../lib/sponsor-availability';
 
 /* One switch with /pricing (`lib/checkout.ts`, Jay's pick 5 Dec 2026: build now, live at deploy).
    Closed, the form is a disabled preview that says so; open, it books. */
@@ -77,6 +78,11 @@ const TIERS = [
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}
                     </ul>
+                    <p class="card-tagline" data-sponsor-availability-for={tier.slot}>
+                        {tier.slot === 'pinned-week'
+                            ? 'By enquiry only — not in the booking calendar, so no days are shown.'
+                            : sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}
+                    </p>
                     <div class="card-foot">
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
@@ -137,7 +143,7 @@ const TIERS = [
                     />
                 </div>
             </div>
-            <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
+            <p class="card-tagline" id="sponsor-availability-note">{checkoutOpen ? 'Next 30 days, 1 slot/day per type. Taken dates are marked paid.' : 'Booking opens at launch. Dates are not shown yet.'}</p>
             <div>
                 <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
             </div>
@@ -164,6 +170,8 @@ const TIERS = [
 </Layout>
 
 <script>
+    import { sponsorSlotAvailabilityLabel, summariseSponsorAvailability, type SponsorSlotId } from '../../lib/sponsor-availability';
+
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
     const form = document.getElementById('sponsor-form');
@@ -258,6 +266,21 @@ const TIERS = [
         if (firstAvailable) chooseDateOption(dateSel, firstAvailable.value, firstAvailable.label);
     }
 
+    // Paint each bookable card's availability line from the same payload the
+    // date picker reads. Pinned week has no backend slot and keeps its
+    // server-rendered enquiry line. Unknown payloads downgrade to the
+    // not-shown label — never an open claim (lib/sponsor-availability.ts).
+    function paintSlotAvailability(payload: unknown) {
+        document.querySelectorAll<HTMLElement>('[data-sponsor-availability-for]').forEach((el) => {
+            const slot = el.getAttribute('data-sponsor-availability-for');
+            if (slot !== 'launch-boost' && slot !== 'newsletter') return;
+            el.textContent = sponsorSlotAvailabilityLabel({
+                checkoutOpen: true,
+                summary: summariseSponsorAvailability(payload, slot as SponsorSlotId),
+            });
+        });
+    }
+
     async function refreshAvailability(slotOverride) {
         if (!checkoutAvailable) return;
         try {
@@ -265,6 +288,7 @@ const TIERS = [
             const res = await fetch(`${apiBase}/api/sponsor/availability`);
             if (!res.ok) throw new Error('availability_failed');
             const data = await res.json();
+            paintSlotAvailability(data);
             const slot = slotOverride ?? getSlotValue();
             if (!dateSel) return;
             const items = (data.days ?? []).map((day) => {
@@ -278,7 +302,8 @@ const TIERS = [
                 setDateOptions(items);
             }
         } catch {
-            setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
+            paintSlotAvailability(null);
+            setDateOptions([{ value: '', label: 'Availability unavailable', disabled: true }]);
         }
     }
 
