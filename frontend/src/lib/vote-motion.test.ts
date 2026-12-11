@@ -75,20 +75,27 @@ describe('vote anatomy (§6.2)', () => {
         const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
         assert.ok(paintFn, 'paint() exists')
         assert.match(paintFn![0], /setAttribute\('aria-label'/)
-        assert.match(paintFn![0], /votes/)
+        assert.match(paintFn![0], /setAttribute\('aria-label', `Boost \$\{button\.dataset\.launch \?\? ''\}, \$\{votes\.toLocaleString\('en-US'\)\} votes/)
     })
 
     it('keeps aria-pressed wired to the boosted state', () => {
         assert.match(buttonMarkup, /aria-pressed=\{boosted \? 'true' : 'false'\}/)
+        const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
+        assert.ok(paintFn, 'paint() exists')
+        assert.match(paintFn![0], /setAttribute\('aria-pressed', boosted \? 'true' : 'false'\)/)
     })
 
     it('celebrates only on a created vote, never on a duplicate', () => {
-        assert.match(button, /if \(result\.created\) celebrate\(button\)/)
+        assert.match(button, /if \(result\.created\) celebrate\(button\);/)
+        assert.strictEqual((button.match(/celebrate\(button\)/g) ?? []).length, 1, 'exactly one celebrate(button) call site')
     })
 
     it('rolls down and drops the arrow only on a served decrease — no fake un-vote', () => {
         assert.match(button, /is-dropping/)
         assert.match(button, /is-unvoting/)
+        const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
+        assert.ok(paintFn, 'paint() exists')
+        assert.match(paintFn![0], /if \(direction < 0\) \{[\s\S]*?classList\.add\('is-unvoting'\)/)
         assert.strictEqual(/method:\s*'DELETE'/.test(button), false, 'no un-vote request exists to fake')
         assert.strictEqual(/\)\s*-\s*1/.test(button), false, 'no local decrement anywhere')
     })
@@ -177,6 +184,8 @@ describe('vote beats (§6.2 timings)', () => {
         assert.match(rule(primitives, '.boost-sparks i'), /background:\s*var\(--color-accent-700\)/)
         assert.match(spark, /rotate\(var\(--a\)\)/)
         assert.match(spark, /translateY\(-34px\) scale\(\.3\)/)
+        assert.match(primitives, /\.boost-sparks i:nth-child\(1\) \{ --a: 0deg; \}/)
+        assert.match(primitives, /\.boost-sparks i:nth-child\(5\) \{ --a: 180deg; \}/)
         assert.match(primitives, /--a:\s*315deg/)
     })
 
@@ -217,6 +226,10 @@ describe('page-in and stagger (§6.1)', () => {
         assert.ok(rows, '.launch-rows > * stagger rule exists')
         assert.match(rows, /animation:[^;]*stagger-in 0\.52s var\(--ease-out-soft\) backwards/)
         assert.match(rows, /animation-delay:\s*calc\(var\(--i,\s*0\) \* 55ms\)/)
+        // nth-child(1) rung: no --i rule by design — the calc(var(--i, 0) * 55ms) fallback
+        // above gives row 1 a 0ms delay; nth-child(2) is the first explicit rung.
+        assert.strictEqual(/\.launch-rows > :nth-child\(1\) \{/.test(primitives), false, 'nth-child(1) has no --i rung (0ms via var(--i, 0) fallback)')
+        assert.match(primitives, /nth-child\(2\)[^{]*\{\s*--i:\s*1;/)
         assert.match(primitives, /nth-child\(20\)[^{]*\{\s*--i:\s*19/)
         assert.match(keyframes(primitives, 'stagger-in'), /translateY\(8px\)/)
     })
@@ -225,32 +238,21 @@ describe('page-in and stagger (§6.1)', () => {
 describe('reduced motion kills every new family', () => {
     it('primitives: celebrations, shine, rolls, drops and stagger all stop', () => {
         const reduced = block(primitives, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion')
-        for (const needle of ['is-celebrating', 'boost-shine', 'is-dropping', 'is-unvoting', 'launch-rows']) {
+        for (const needle of ['is-celebrating', 'boost-shine', 'is-dropping', 'is-unvoting', 'launch-rows', 'is-rolling', 'is-settling']) {
             assert.ok(reduced.includes(needle), `reduced block covers ${needle}`)
         }
         assert.match(reduced, /animation:\s*none/)
+    })
+
+    it('neutralises hover chip/arrow transforms under reduced motion (M1)', () => {
+        const reduced = block(primitives, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion')
+        assert.match(rule(reduced, '.boost-button:hover .boost-chip'), /transform:\s*none/)
+        assert.match(rule(reduced, '.boost-button:hover .boost-arrow'), /transform:\s*none/)
     })
 
     it('layout: page-in stops', () => {
         const reduced = block(layoutCss, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion (layout)')
         assert.ok(reduced.includes('.page-in'), 'reduced block covers .page-in')
         assert.match(reduced, /animation:\s*none/)
-    })
-})
-
-describe('negative controls (the guards can fail)', () => {
-    it('removing a token turns its guard red', () => {
-        const mutated = tokens.replace(/--ease-bounce:[^\n]*/, '')
-        assert.strictEqual(/--ease-bounce:\s*cubic-bezier\(0\.3,\s*1\.6,\s*0\.5,\s*1\)/.test(mutated), false)
-    })
-
-    it('removing the celebration rules turns their guard red', () => {
-        const mutated = primitives.replace(/\.boost-button\.is-celebrating \.boost-ring/g, '')
-        assert.strictEqual(/\.boost-button\.is-celebrating \.boost-ring/.test(mutated), false)
-    })
-
-    it('dropping the reduced-motion block turns its guard red', () => {
-        const mutated = layoutCss.replace(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\n\}/, '')
-        assert.strictEqual(/prefers-reduced-motion/.test(mutated), false)
     })
 })
