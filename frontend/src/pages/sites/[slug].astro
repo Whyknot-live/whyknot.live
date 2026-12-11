@@ -85,7 +85,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
         />
         <article data-pagefind-filter={`category:${site.category}`} data-pagefind-filter-type={site.type}>
             <div class="profile-hero">
-                <ScreenshotViewer name={site.name} accent={site.accent} />
+                <ScreenshotViewer name={site.name} accent={site.accent} desktopSrc={site.screenshot ?? undefined} />
                 <div class="profile-identity">
                     <div class="card-meta-row">
                         <span>{site.type}</span>
