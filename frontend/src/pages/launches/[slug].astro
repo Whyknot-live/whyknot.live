@@ -140,6 +140,7 @@ const facts = launchFacts(launch, site, formatDate);
                             products={0}
                             launches={launchesForMaker(allLaunches, maker.slug).length}
                             verification={maker.verified ? 'verified' : 'unverified'}
+                            verifiedDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
                             showVerification={false}
                         />
                     </div>
