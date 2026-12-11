@@ -19,6 +19,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { REVIEWS_COLLECTION, reviewStatusOf, type ReviewStatus } from '../utils/reviews'
+import { queueReviewApprovedAlerts, type WatchAlertsDb } from '../jobs/send-watch-alerts'
 import { verifyAdminToken } from './admin'
 
 type Row = Record<string, unknown>
@@ -28,6 +29,7 @@ export interface AdminReviewsCollection {
     find(filter: Record<string, unknown>): {
         sort(order: Record<string, 1 | -1>): { toArray(): Promise<Row[]> }
     }
+    findOne?(filter: Record<string, unknown>): Promise<Row | null>
     updateOne(
         filter: Record<string, unknown>,
         update: Record<string, unknown>,
@@ -106,11 +108,35 @@ export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
-            const result = await db.collection(REVIEWS_COLLECTION).updateOne(
-                { _id: new ObjectId(id) },
-                { $set: { status: body.data.status, moderatedAt: now() } },
+            const moderatedAt = now()
+            const collection = db.collection(REVIEWS_COLLECTION)
+            // Transition guard: only a still-pending row can be decided, so a duplicate
+            // moderate call cannot re-fire the watch-alert fan-out below.
+            const result = await collection.updateOne(
+                { _id: new ObjectId(id), status: 'pending' },
+                { $set: { status: body.data.status, moderatedAt } },
             )
             if (!result.matchedCount) return c.json({ ok: false, error: 'not_found' }, 404)
+            if (body.data.status === 'approved') {
+                // Best-effort fan-out: the approval is already committed, so a mail-side
+                // failure is logged loudly and never fails the moderation.
+                try {
+                    const row = await collection.findOne?.({ _id: new ObjectId(id) })
+                    const slug = typeof row?.slug === 'string' ? row.slug : ''
+                    if (slug) {
+                        await queueReviewApprovedAlerts(db as unknown as WatchAlertsDb, {
+                            slug,
+                            reviewId: id,
+                            moderatedAt,
+                        })
+                    }
+                } catch (fanErr) {
+                    apiLogger.error('Watch alert fan-out failed after approval', {
+                        error: fanErr instanceof Error ? fanErr.message : 'Unknown error',
+                        reviewId: id,
+                    })
+                }
+            }
             return c.json({ ok: true, status: body.data.status })
         } catch (err) {
             apiLogger.error('Admin review moderation failed', {
