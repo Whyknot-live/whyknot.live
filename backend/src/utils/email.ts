@@ -232,3 +232,126 @@ export async function sendConfirmEmailIfEnabled(email: string, confirmUrl: strin
     }
     return result
 }
+
+export type SubmissionReviewStatus = 'approved' | 'changes_requested' | 'rejected'
+
+const REVIEW_EMAIL_COPY: Record<
+    SubmissionReviewStatus,
+    { subject: (name: string) => string; heading: string; intro: string }
+> = {
+    approved: {
+        subject: (name) => `Your WhyKnot launch is approved: ${name}`,
+        heading: 'Your launch is approved',
+        intro: 'Your submission passed editorial review and will appear on the next site build.',
+    },
+    changes_requested: {
+        subject: (name) => `Changes requested for your WhyKnot launch: ${name}`,
+        heading: 'Changes requested',
+        intro: 'An editor reviewed your submission and asked for changes before it enters the launch board.',
+    },
+    rejected: {
+        subject: (name) => `Review update for your WhyKnot launch: ${name}`,
+        heading: 'Launch not accepted',
+        intro: 'An editor reviewed your submission and decided not to publish it on the launch board.',
+    },
+}
+
+export function buildSubmissionReviewEmail(args: {
+    slug: string
+    name: string
+    status: SubmissionReviewStatus
+    reviewReason?: string | null
+    siteBase?: string
+}): { subject: string; html: string; text: string } {
+    const base = (args.siteBase ?? getSiteBase()).replace(/\/+$/, '')
+    const encodedSlug = encodeURIComponent(args.slug)
+    const statusUrl = `${base}/launches/${encodedSlug}`
+    const editUrl = `${base}/edit?slug=${encodedSlug}`
+    const copy = REVIEW_EMAIL_COPY[args.status]
+    const reason = typeof args.reviewReason === 'string' && args.reviewReason.trim().length > 0
+        ? args.reviewReason.trim()
+        : null
+
+    const textLines = [
+        copy.heading,
+        '',
+        `Listing: ${args.name}`,
+        copy.intro,
+    ]
+    if (reason) {
+        textLines.push('', 'Reviewer note:', reason)
+    }
+    textLines.push(
+        '',
+        `View launch status: ${statusUrl}`,
+        `Edit listing: ${editUrl}`,
+    )
+    if (args.status === 'changes_requested') {
+        textLines.push('', 'Open the edit link in the browser you used to submit. Saving your revision returns the listing to the review queue.')
+    }
+    const text = textLines.join('\n')
+
+    const reasonHtml = reason
+        ? `<p><strong>Reviewer note:</strong></p><blockquote>${escapeHtml(reason)}</blockquote>`
+        : ''
+    const nextStepHtml = args.status === 'changes_requested'
+        ? '<p>Open the edit link in the browser you used to submit. Saving your revision returns the listing to the review queue.</p>'
+        : ''
+    const html = [
+        '<html lang="en"><body>',
+        `<h1>${escapeHtml(copy.heading)}</h1>`,
+        `<p><strong>${escapeHtml(args.name)}</strong></p>`,
+        `<p>${escapeHtml(copy.intro)}</p>`,
+        reasonHtml,
+        `<p><a href="${escapeHtml(statusUrl)}">View launch status</a> &middot; <a href="${escapeHtml(editUrl)}">Edit listing</a></p>`,
+        nextStepHtml,
+        '</body></html>',
+    ].join('')
+
+    return {
+        subject: copy.subject(args.name),
+        html,
+        text,
+    }
+}
+
+/**
+ * Send a bounded transactional review decision email to a maker who provided an optional email.
+ * Never throws: disabled email settings, missing keys, timeouts, or provider errors return
+ * `{ ok: false }` so the admin review endpoint still returns HTTP 200.
+ */
+export async function sendSubmissionReviewEmail(
+    args: {
+        to: string
+        slug: string
+        name: string
+        status: SubmissionReviewStatus
+        reviewReason?: string | null
+        siteBase?: string
+    },
+    deps: NewsletterSendDeps = {},
+): Promise<NewsletterEmailResult> {
+    const content = buildSubmissionReviewEmail(args)
+    const result = await sendNewsletterEmail(
+        {
+            to: args.to,
+            subject: content.subject,
+            html: content.html,
+            text: content.text,
+            tags: [
+                { name: 'category', value: 'submission' },
+                { name: 'type', value: args.status },
+            ],
+        },
+        deps,
+    )
+    if (!result.ok && result.reason !== 'disabled') {
+        emailLogger.warn('Submission review email not delivered', {
+            to: args.to,
+            slug: args.slug,
+            status: args.status,
+            reason: result.reason,
+        })
+    }
+    return result
+}

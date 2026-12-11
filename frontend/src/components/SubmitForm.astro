@@ -88,6 +88,19 @@ import SlotPicker from './SlotPicker.astro';
             />
         </div>
         <div class="form-group">
+            <label for="submit-email">Review email (optional)</label>
+            <input
+                type="email"
+                class="form-input"
+                id="submit-email"
+                name="makerEmail"
+                maxlength="254"
+                autocomplete="email"
+                placeholder="you@example.com"
+            />
+            <p class="form-note">Used only for your review decision and revision link. Never shown publicly.</p>
+        </div>
+        <div class="form-group">
             <label for="submit-story">Maker story (optional)</label>
             <textarea
                 class="form-input"
@@ -196,6 +209,7 @@ import SlotPicker from './SlotPicker.astro';
     const taglineCount = document.querySelector('[data-tagline-count]');
     const topicsInput = document.getElementById('submit-topics');
     const handleInput = document.getElementById('submit-handle');
+    const emailInput = document.getElementById('submit-email');
     const storyInput = document.getElementById('submit-story');
     const storyCount = document.querySelector('[data-story-count]');
     const previewBtn = document.getElementById('submit-preview-btn');
@@ -282,6 +296,11 @@ import SlotPicker from './SlotPicker.astro';
                     showStepError(2, 'Add your maker handle so voters know who built this.');
                     return;
                 }
+                const email = emailInput?.value.trim() ?? '';
+                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                    showStepError(2, 'Enter a valid email address, or leave the review email blank.');
+                    return;
+                }
             }
             showStep(Math.min(3, currentStep + 1));
         });
@@ -316,7 +335,8 @@ import SlotPicker from './SlotPicker.astro';
             tagline: taglineInput?.value.trim() ?? '',
             topics,
             makerHandle: handleInput?.value.trim() ?? '',
-            story: storyInput?.value.trim() || undefined
+            story: storyInput?.value.trim() || undefined,
+            makerEmail: emailInput?.value.trim() || undefined
         };
         finalBtn.disabled = true;
         const orig = finalBtn.textContent;

@@ -15,6 +15,11 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 The key to this listing lives in the browser that submitted it.
             </p>
 
+            <div class="reviewer-note-callout" id="edit-reviewer-note" data-tone="warning" hidden>
+                <p class="reviewer-note-label" id="edit-reviewer-label">Reviewer note</p>
+                <p class="reviewer-note-body" id="edit-reviewer-text"></p>
+            </div>
+
             <p class="form-note" data-edit-status hidden></p>
 
             <form data-edit-form hidden>
@@ -44,16 +49,25 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { canEditListing, formatReviewedDate } from '../lib/launch-status';
     import { readMakerSession } from '../lib/maker-session';
 
     const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
     const status = document.querySelector('[data-edit-status]');
     const intro = document.querySelector('[data-edit-intro]');
     const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
+    const reviewerNote = document.getElementById('edit-reviewer-note');
+    const reviewerLabel = document.getElementById('edit-reviewer-label');
+    const reviewerText = document.getElementById('edit-reviewer-text');
     const apiBase = getApiBaseUrl();
 
     const slug = new URLSearchParams(window.location.search).get('slug')?.trim() ?? '';
     const token = slug ? readMakerSession(slug) : null;
+    let currentStatus = '';
+
+    function submitLabel(): string {
+        return currentStatus === 'changes_requested' ? 'Save and resubmit' : 'Save changes';
+    }
 
     function say(message: string, tone: 'error' | 'success' | 'note' = 'note') {
         if (!status) return;
@@ -99,6 +113,28 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 return;
             }
             const data = await res.json();
+            currentStatus = typeof data.status === 'string' ? data.status : '';
+            if (intro) {
+                intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'}.`;
+            }
+            if (reviewerNote && reviewerText && typeof data.reviewReason === 'string' && data.reviewReason.trim()) {
+                reviewerNote.setAttribute(
+                    'data-tone',
+                    currentStatus === 'rejected' ? 'danger' : 'warning'
+                );
+                const reviewedDate = formatReviewedDate(data.reviewedAt);
+                if (reviewerLabel) {
+                    reviewerLabel.textContent = reviewedDate
+                        ? `Reviewer note · ${reviewedDate}`
+                        : 'Reviewer note';
+                }
+                reviewerText.textContent = data.reviewReason.trim();
+                reviewerNote.hidden = false;
+            }
+            if (!canEditListing(currentStatus, true)) {
+                fail('This listing has left the queue, so edits are closed.');
+                return;
+            }
             const name = field('edit-name');
             const tagline = field('edit-tagline');
             const topics = field('edit-topics');
@@ -107,9 +143,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
             if (tagline) tagline.value = data.tagline ?? '';
             if (topics) topics.value = Array.isArray(data.topics) ? data.topics.join(', ') : '';
             if (story) story.value = data.story ?? '';
-            if (intro) {
-                intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'}.`;
-            }
+            if (save) save.textContent = submitLabel();
             if (form) form.hidden = false;
         } catch {
             fail('The listing could not be loaded. Try again in a minute.');
@@ -137,6 +171,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
             story: story.value.trim()
         };
 
+        const wasChangesRequested = currentStatus === 'changes_requested';
         if (save) {
             save.disabled = true;
             save.textContent = 'Saving…';
@@ -152,7 +187,13 @@ const description = 'Correct your listing before it reaches review. Only the bro
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok) {
-                say('Saved. The listing now reads as you wrote it.', 'success');
+                currentStatus = typeof data.status === 'string' ? data.status : 'queued';
+                if (wasChangesRequested) {
+                    if (reviewerNote) reviewerNote.hidden = true;
+                    say('Changes saved. Your listing is back in the review queue.', 'success');
+                } else {
+                    say('Saved. The listing now reads as you wrote it.', 'success');
+                }
                 return;
             }
             if (res.status === 401) {
@@ -181,7 +222,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
         } finally {
             if (save) {
                 save.disabled = false;
-                save.textContent = 'Save changes';
+                save.textContent = submitLabel();
             }
         }
     });

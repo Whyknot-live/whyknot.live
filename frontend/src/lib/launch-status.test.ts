@@ -2,8 +2,10 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
     badgeVariant,
+    canEditListing,
     describeListing,
     fetchListing,
+    formatReviewedDate,
     readListingSlug,
     toListingState,
 } from './launch-status'
@@ -61,11 +63,12 @@ describe('describeListing', () => {
         assert.doesNotMatch(copy.headline.toLowerCase(), /live/)
     })
 
-    it('names changes requested without inventing the note', () => {
+    it('names changes requested without inventing the note or making false inbox claims', () => {
         const { state, copy } = describeListing({ slug: 'x', status: 'changes_requested' })
         assert.strictEqual(state, 'changes_requested')
         assert.match(copy.body.toLowerCase(), /note/)
         assert.doesNotMatch(copy.body, /reason:/)
+        assert.doesNotMatch(copy.body.toLowerCase(), /inbox/)
     })
 
     it('says approved publishes on the next build, not live', () => {
@@ -75,8 +78,10 @@ describe('describeListing', () => {
         assert.doesNotMatch(copy.body.toLowerCase(), /is live/)
     })
 
-    it('states a rejection plainly', () => {
-        assert.strictEqual(describeListing({ slug: 'x', status: 'rejected' }).state, 'rejected')
+    it('states a rejection plainly without false inbox claims', () => {
+        const { state, copy } = describeListing({ slug: 'x', status: 'rejected' })
+        assert.strictEqual(state, 'rejected')
+        assert.doesNotMatch(copy.body.toLowerCase(), /inbox/)
     })
 
     // Negative control: a body without a status must not be described as approved.
@@ -217,5 +222,61 @@ describe('badgeVariant', () => {
         assert.strictEqual(badgeVariant('changes_requested'), 'warning')
         assert.strictEqual(badgeVariant('ok'), 'warning')
         assert.strictEqual(badgeVariant(''), 'warning')
+    })
+})
+
+describe('review feedback parsing and edit eligibility', () => {
+    it('parses reviewReason and reviewedAt when returned to the maker', async () => {
+        const outcome = await fetchListing('acme-notes', {
+            apiBase: 'https://api.example.test',
+            makerSession: 'maker-key-123',
+            fetchImpl: (async () =>
+                jsonResponse({
+                    slug: 'acme-notes',
+                    name: 'Acme Notes',
+                    tagline: 'Fast local-first notes',
+                    slotDate: '2027-01-12',
+                    status: 'changes_requested',
+                    reviewReason: '  Add a direct demo link.  ',
+                    reviewedAt: '2026-12-11T10:30:00.000Z',
+                })) as unknown as typeof fetch,
+        })
+        assert.strictEqual(outcome.state, 'ok')
+        if (outcome.state !== 'ok') return
+        assert.strictEqual(outcome.listing.reviewReason, 'Add a direct demo link.')
+        assert.strictEqual(outcome.listing.reviewedAt, '2026-12-11T10:30:00.000Z')
+    })
+
+    it('normalizes missing or blank reviewReason and reviewedAt to null', async () => {
+        const outcome = await fetchListing('acme-notes', {
+            apiBase: 'https://api.example.test',
+            fetchImpl: (async () =>
+                jsonResponse({
+                    slug: 'acme-notes',
+                    status: 'approved',
+                    reviewReason: '   ',
+                    reviewedAt: '',
+                })) as unknown as typeof fetch,
+        })
+        assert.strictEqual(outcome.state, 'ok')
+        if (outcome.state !== 'ok') return
+        assert.strictEqual(outcome.listing.reviewReason, null)
+        assert.strictEqual(outcome.listing.reviewedAt, null)
+    })
+
+    it('allows editing only with a maker session when queued or changes_requested', () => {
+        assert.strictEqual(canEditListing('queued', true), true)
+        assert.strictEqual(canEditListing('changes_requested', true), true)
+        assert.strictEqual(canEditListing('approved', true), false)
+        assert.strictEqual(canEditListing('rejected', true), false)
+        assert.strictEqual(canEditListing('unknown', true), false)
+        assert.strictEqual(canEditListing('queued', false), false)
+        assert.strictEqual(canEditListing('changes_requested', false), false)
+    })
+
+    it('formats valid ISO review timestamps and ignores invalid ones', () => {
+        assert.strictEqual(formatReviewedDate('2026-12-11T10:30:00.000Z'), 'Dec 11, 2026')
+        assert.strictEqual(formatReviewedDate('not-a-date'), null)
+        assert.strictEqual(formatReviewedDate(null), null)
     })
 })
