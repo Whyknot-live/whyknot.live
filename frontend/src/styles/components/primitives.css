@@ -539,6 +539,16 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 
 .maker-top { display: flex; gap: var(--space-3); align-items: center; }
+/* Maker page header (Jay audit, 11 Dec): name + its one badge on one row, one quiet
+   meta line under it, domain and claim each on their own line. One left edge. */
+.maker-id { display: grid; gap: var(--space-1); min-width: 0; }
+.maker-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.maker-name-row h1 { margin: 0; }
+.maker-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
+.maker-meta .meta-sep { opacity: 0.5; }
+.maker-domain, .maker-claim-note { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
+.maker-domain strong { color: var(--color-text); }
+.maker-claim-note a { font-weight: 600; }
 .maker-bio { margin: 0; color: var(--color-text-muted); font-size: var(--text-md); }
 .maker-stats { display: flex; gap: var(--space-4); }
 .maker-stats .stat-num { font-weight: 700; font-variant-numeric: tabular-nums; }
