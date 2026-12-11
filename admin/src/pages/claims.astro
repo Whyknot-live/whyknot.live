@@ -6,26 +6,17 @@
    add GET /api/admin/claims (list w/ method/status/search/page/limit +
    medianReviewTimeMs in stats) and POST /api/admin/claims/:id
    {decision: 'approved' | 'rejected'} behind verifyAdminToken in admin.ts. */
-import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminQueueLayout from '../layouts/AdminQueueLayout.astro';
+import PaginationBar from '../components/PaginationBar.astro';
 ---
 
-<AdminLayout title="Claims review queue" description="WhyKnot maker-claim manual review">
-  <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-
-    <button id="logoutBtn" class="logout-btn">Logout</button>
-
-    <div class="admin-header">
-      <h1><span class="gradient-text">Claims</span> review queue</h1>
-      <p>Maker-claim manual review · SLA 48 hours</p>
-    </div>
+<AdminQueueLayout
+  title="Claims review queue"
+  description="WhyKnot maker-claim manual review"
+  headingAccent="Claims"
+  headingRest="review queue"
+  subtitle="Maker-claim manual review · SLA 48 hours"
+>
 
     <div id="statsContainer" class="stats-grid" style="display: none;">
       <div class="stat-card">
@@ -102,56 +93,37 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </table>
       </div>
 
-      <div class="pagination" id="pagination">
-        <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
-        <button id="nextBtn">Next</button>
-      </div>
+      <PaginationBar />
     </div>
 
     <div id="emptyState" class="empty-state" style="display: none;">
       <h3>No claims yet</h3>
       <p>When makers start claims, they will appear here for manual review.</p>
     </div>
-  </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-    });
+    import { createPaginationController, formatDate, updateResultCount } from '../lib/adminQueue';
 
-    let currentPage = 1;
-    const limit = 50;
-    let totalPages = 1;
     let currentSearch = '';
     let currentMethod = '';
     let currentStatus = 'pending';
     let searchTimeout: number | undefined;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
-    const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
-    const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
-    const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
     const methodFilter = document.getElementById('methodFilter') as HTMLSelectElement;
     const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
 
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
+    const pagination = createPaginationController({
+      limit: 50,
+      onPageChange: (page) => loadClaims(page),
     });
-
-    function formatDate(dateString: string): string {
-      return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-    }
 
     function formatDuration(ms: number | null | undefined): string {
       if (ms === null || ms === undefined || !Number.isFinite(ms)) return '-';
@@ -159,12 +131,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (hours < 1) return `${Math.max(1, Math.round(ms / 60_000))}m`;
       if (hours < 48) return `${hours.toFixed(1)}h`;
       return `${(hours / 24).toFixed(1)}d`;
-    }
-
-    function updateResultCount(total: number, currentRows: number) {
-      if (total === 0 || currentRows === 0) { resultCount.textContent = '0 results'; return; }
-      const start = (currentPage - 1) * limit + 1;
-      resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
     async function loadStats() {
@@ -191,7 +157,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
 
-        const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+        const params = new URLSearchParams({ page: String(page), limit: String(pagination.limit) });
         if (currentSearch) params.set('search', currentSearch);
         if (currentMethod) params.set('method', currentMethod);
         if (currentStatus) params.set('status', currentStatus);
@@ -201,18 +167,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const data = await response.json();
         if (!data.ok) throw new Error('Failed to load claims');
 
-        currentPage = data.pagination.page;
-        totalPages = data.pagination.pages;
-        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
-        prevBtn.disabled = currentPage <= 1;
-        nextBtn.disabled = currentPage >= totalPages;
+        pagination.update(data.pagination.page, data.pagination.pages);
         tableBody.innerHTML = '';
         controlPanel.style.display = 'grid';
 
         if (!Array.isArray(data.data) || data.data.length === 0) {
           loadingState.style.display = 'none';
           emptyState.style.display = 'block';
-          updateResultCount(0, 0);
+          updateResultCount(resultCount, 0, 0, pagination.currentPage, pagination.limit);
           return;
         }
 
@@ -265,7 +227,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           tableBody.appendChild(row);
         });
 
-        updateResultCount(data.pagination.total ?? 0, data.data.length);
+        updateResultCount(
+          resultCount,
+          data.pagination.total ?? 0,
+          data.data.length,
+          pagination.currentPage,
+          pagination.limit,
+        );
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
       } catch (error) {
@@ -286,7 +254,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
-        await Promise.all([loadStats(), loadClaims(currentPage)]);
+        await Promise.all([loadStats(), loadClaims(pagination.currentPage)]);
       } catch (error) {
         console.error('Claim decision failed:', error);
         alert('Unable to save the decision. Please try again.');
@@ -294,9 +262,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         btn.textContent = original;
       }
     }
-
-    prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
-    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });
 
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
@@ -311,4 +276,4 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       console.error('Claims initialization error:', error);
     });
   </script>
-</AdminLayout>
+</AdminQueueLayout>

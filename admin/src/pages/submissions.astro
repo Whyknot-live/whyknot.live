@@ -7,29 +7,22 @@
      GET  /api/admin/submissions?page&limit&status -> { ok, data, pagination, queued }
      POST /api/admin/submissions/:slug { decision, reason? } -> { ok, status }
    Decisions: approved | changes_requested | rejected. */
-import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminQueueLayout from '../layouts/AdminQueueLayout.astro';
+import PaginationBar from '../components/PaginationBar.astro';
 ---
 
-<AdminLayout title="Submissions review queue" description="WhyKnot submit-flow review">
-  <style is:global>
-    @import "../styles/submissions.css";
-  </style>
-  <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-
-    <button id="logoutBtn" class="logout-btn">Logout</button>
-
-    <div class="admin-header">
-      <h1><span class="gradient-text">Submissions</span> review queue</h1>
-      <p>Submit to launch · approve, request changes, or reject</p>
-    </div>
+<AdminQueueLayout
+  title="Submissions review queue"
+  description="WhyKnot submit-flow review"
+  headingAccent="Submissions"
+  headingRest="review queue"
+  subtitle="Submit to launch · approve, request changes, or reject"
+>
+  <Fragment slot="styles">
+    <style is:global>
+      @import "../styles/submissions.css";
+    </style>
+  </Fragment>
 
     <div id="notice" class="review-notice" role="status" aria-live="polite" style="display: none;"></div>
 
@@ -97,24 +90,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </table>
       </div>
 
-      <div class="pagination" id="pagination">
-        <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
-        <button id="nextBtn">Next</button>
-      </div>
+      <PaginationBar />
     </div>
 
     <div id="emptyState" class="empty-state" style="display: none;">
       <h3 id="emptyTitle">No submissions yet</h3>
       <p id="emptyText">When makers submit a site, it lands here for review.</p>
     </div>
-  </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-      return isAuth;
-    });
+    import { createPaginationController, formatDate, updateResultCount } from '../lib/adminQueue';
 
     type Decision = 'approved' | 'changes_requested' | 'rejected';
 
@@ -145,9 +130,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       rejected: 'is-rejected',
     };
 
-    let currentPage = 1;
-    const limit = 50;
-    let totalPages = 1;
     let currentStatus = '';
 
     let activeReason: {
@@ -162,7 +144,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       trigger: HTMLButtonElement;
     } | null = null;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const errorState = document.getElementById('errorState') as HTMLDivElement;
     const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
@@ -174,23 +155,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const emptyTitle = document.getElementById('emptyTitle') as HTMLHeadingElement;
     const emptyText = document.getElementById('emptyText') as HTMLParagraphElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
-    const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
-    const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
-    const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
     const refreshBtn = document.getElementById('refreshBtn') as HTMLButtonElement;
     const statusFilters = Array.from(document.querySelectorAll<HTMLButtonElement>('.status-filter'));
 
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
+    const pagination = createPaginationController({
+      limit: 50,
+      onPageChange: (page) => loadSubmissions(page),
     });
-
-    function formatDate(dateString: string): string {
-      return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-    }
 
     function hostOf(rawUrl: string): string {
       try {
@@ -209,12 +182,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function hideNotice() {
       notice.style.display = 'none';
       notice.textContent = '';
-    }
-
-    function updateResultCount(total: number, currentRows: number) {
-      if (total === 0 || currentRows === 0) { resultCount.textContent = '0 results'; return; }
-      const start = (currentPage - 1) * limit + 1;
-      resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
     }
 
     async function countByStatus(status: string): Promise<number> {
@@ -349,18 +316,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tableContainer.style.display = 'none';
         emptyState.style.display = 'none';
 
-        const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+        const params = new URLSearchParams({ page: String(page), limit: String(pagination.limit) });
         if (currentStatus) params.set('status', currentStatus);
 
         const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
         const data = await response.json();
         if (!data.ok) throw new Error('load_failed');
 
-        currentPage = data.pagination.page;
-        totalPages = data.pagination.pages;
-        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
-        prevBtn.disabled = currentPage <= 1;
-        nextBtn.disabled = currentPage >= totalPages;
+        pagination.update(data.pagination.page, data.pagination.pages);
         tableBody.innerHTML = '';
         closeReasonRow();
         controlPanel.style.display = 'grid';
@@ -370,13 +333,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           loadingState.style.display = 'none';
           setEmptyState();
           emptyState.style.display = 'block';
-          updateResultCount(0, 0);
+          updateResultCount(resultCount, 0, 0, pagination.currentPage, pagination.limit);
           return;
         }
 
         items.forEach((sub) => tableBody.appendChild(renderRow(sub)));
 
-        updateResultCount(data.pagination.total ?? 0, items.length);
+        updateResultCount(
+          resultCount,
+          data.pagination.total ?? 0,
+          items.length,
+          pagination.currentPage,
+          pagination.limit,
+        );
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
       } catch (error) {
@@ -492,7 +461,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         closeReasonRow();
         const newStatus = STATUS_LABELS[data.status ?? decision] ?? decision;
         showNotice(`${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`, 'success');
-        await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+        await Promise.all([loadStats(), loadSubmissions(pagination.currentPage)]);
       } catch (error) {
         console.error('Submission decision failed:', error);
         showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
@@ -501,15 +470,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    prevBtn.addEventListener('click', () => { if (currentPage > 1) void loadSubmissions(currentPage - 1); });
-    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) void loadSubmissions(currentPage + 1); });
-
     refreshBtn.addEventListener('click', () => {
-      void Promise.all([loadStats(), loadSubmissions(currentPage)]);
+      void Promise.all([loadStats(), loadSubmissions(pagination.currentPage)]);
     });
 
     retryBtn.addEventListener('click', () => {
-      void loadSubmissions(currentPage);
+      void loadSubmissions(pagination.currentPage);
     });
 
     statusFilters.forEach((btn) => {
@@ -526,4 +492,4 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       console.error('Submissions initialization error:', error);
     });
   </script>
-</AdminLayout>
+</AdminQueueLayout>

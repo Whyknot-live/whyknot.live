@@ -1,29 +1,14 @@
 ---
-import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminQueueLayout from '../layouts/AdminQueueLayout.astro';
+import PaginationBar from '../components/PaginationBar.astro';
 ---
 
-<AdminLayout title="Dashboard">
-  <div class="admin-container">
-    <!-- Floating Particles Background -->
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-    
-    <!-- Logout Button -->
-    <button id="logoutBtn" class="logout-btn">
-      Logout
-    </button>
-
-    <!-- Header -->
-    <div class="admin-header">
-      <h1><span class="gradient-text">Admin</span> Dashboard</h1>
-      <p>WhyKnot Waitlist Management</p>
-    </div>
+<AdminQueueLayout
+  title="Dashboard"
+  headingAccent="Admin"
+  headingRest="Dashboard"
+  subtitle="WhyKnot Waitlist Management"
+>
 
     <!-- Stats -->
     <div id="statsContainer" class="stats-grid" style="display: none;">
@@ -105,11 +90,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <!-- Pagination -->
-      <div class="pagination" id="pagination">
-        <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
-        <button id="nextBtn">Next</button>
-      </div>
+      <PaginationBar />
     </div>
 
     <!-- Empty State -->
@@ -117,33 +98,20 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <h3>No Users Yet</h3>
       <p>When users join the waitlist, they'll appear here.</p>
     </div>
-  </div>
 
   <script>
-    // Check authentication early to avoid flicker
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) {
-        window.location.href = '/';
-      }
-    });
+    import { createPaginationController, formatDate, updateResultCount } from '../lib/adminQueue';
 
-    let currentPage = 1;
-    const limit = 50;
-    let totalPages = 1;
     let currentSearch = '';
     let currentInterest = '';
     let cachedInterests: Array<{ name: string; count: number }> = [];
     let searchTimeout: number | undefined;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
-    const prevBtn = document.getElementById('prevBtn') as HTMLButtonElement;
-    const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
-    const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
     const interestFilter = document.getElementById('interestFilter') as HTMLSelectElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
@@ -153,36 +121,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const interestSummary = document.getElementById('interestSummary') as HTMLSpanElement;
     const exportBtn = document.getElementById('exportBtn') as HTMLButtonElement;
 
-    // Logout handler
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
+    const pagination = createPaginationController({
+      limit: 50,
+      onPageChange: (page) => loadWaitlist(page),
     });
-
-    function formatDate(dateString: string): string {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    }
-
-    function updateResultCount(total: number, currentRows: number) {
-      if (!resultCount) {
-        return;
-      }
-
-      if (total === 0 || currentRows === 0) {
-        resultCount.textContent = '0 results';
-        return;
-      }
-
-      const start = (currentPage - 1) * limit + 1;
-      const end = start + currentRows - 1;
-      resultCount.textContent = `${start.toLocaleString()}-${end.toLocaleString()} of ${total.toLocaleString()}`;
-    }
 
     function updateInterestFilterOptions(interests: Array<{ name: string; count: number }>) {
       const previousValue = interestFilter.value;
@@ -277,7 +219,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
         const params = new URLSearchParams({
           page: String(page),
-          limit: String(limit),
+          limit: String(pagination.limit),
           sort: 'createdAt',
           order: 'desc',
         });
@@ -297,12 +239,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           throw new Error('Failed to load waitlist');
         }
 
-        currentPage = data.pagination.page;
-        totalPages = data.pagination.pages;
-
-        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
-        prevBtn.disabled = currentPage <= 1;
-        nextBtn.disabled = currentPage >= totalPages;
+        pagination.update(data.pagination.page, data.pagination.pages);
 
         tableBody.innerHTML = '';
         controlPanel.style.display = 'grid';
@@ -311,13 +248,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           loadingState.style.display = 'none';
           tableContainer.style.display = 'none';
           emptyState.style.display = 'block';
-          updateResultCount(0, 0);
+          updateResultCount(resultCount, 0, 0, pagination.currentPage, pagination.limit);
           return;
         }
 
         data.data.forEach((user: any, index: number) => {
           const row = document.createElement('tr');
-          const position = (currentPage - 1) * limit + index + 1;
+          const position = (pagination.currentPage - 1) * pagination.limit + index + 1;
           
           // Position cell
           const posCell = document.createElement('td');
@@ -357,7 +294,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           tableBody.appendChild(row);
         });
 
-        updateResultCount(data.pagination.total ?? 0, data.data.length);
+        updateResultCount(
+          resultCount,
+          data.pagination.total ?? 0,
+          data.data.length,
+          pagination.currentPage,
+          pagination.limit,
+        );
 
         loadingState.style.display = 'none';
         tableContainer.style.display = 'block';
@@ -411,18 +354,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    prevBtn.addEventListener('click', () => {
-      if (currentPage > 1) {
-        loadWaitlist(currentPage - 1);
-      }
-    });
-
-    nextBtn.addEventListener('click', () => {
-      if (currentPage < totalPages) {
-        loadWaitlist(currentPage + 1);
-      }
-    });
-
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
       if (searchTimeout) {
@@ -448,7 +379,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     setInterval(() => {
       void loadStats();
-      void loadWaitlist(currentPage);
+      void loadWaitlist(pagination.currentPage);
     }, 30000);
   </script>
-</AdminLayout>
+</AdminQueueLayout>
