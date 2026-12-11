@@ -9,7 +9,7 @@ import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
-import { getSiteBase } from '../utils/email'
+import { getSiteBase, sendSubmissionReviewEmail } from '../utils/email'
 
 const router = new Hono()
 
@@ -491,12 +491,25 @@ router.post('/admin/submissions/:slug', verifyAdminToken, async (c) => {
   try {
     const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    const slug = c.req.param('slug')
     const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
-    const res = await db.collection<SubmissionDoc>('submissions').updateOne(
-      { slug: c.req.param('slug') },
-      { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: new Date() } }
+    const reviewReason = parsed.data.reason?.trim() || null
+    const existing = await db.collection<SubmissionDoc>('submissions').findOne({ slug })
+    if (!existing) return c.json({ error: 'not_found' }, 404)
+    await db.collection<SubmissionDoc>('submissions').updateOne(
+      { slug },
+      { $set: { status, reviewReason, reviewedAt: new Date() } }
     )
-    if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+    const makerEmail = typeof existing.makerEmail === 'string' ? existing.makerEmail.trim() : ''
+    if (makerEmail) {
+      await sendSubmissionReviewEmail({
+        to: makerEmail,
+        slug,
+        name: typeof existing.name === 'string' && existing.name.trim() ? existing.name.trim() : slug,
+        status,
+        reviewReason,
+      })
+    }
     // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
     return c.json({ ok: true, status })
   } catch (err) {

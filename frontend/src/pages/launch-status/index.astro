@@ -19,7 +19,7 @@ const description = 'Where this listing sits in review.';
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Status' }]} />
 
-        <section class="card" id="listing-root" aria-live="polite">
+        <section class="card launch-status-card" id="listing-root" aria-live="polite">
             <span class="badge" id="listing-eyebrow" hidden></span>
             <h1 id="listing-headline">Launch status</h1>
             <p class="card-tagline" id="listing-loading">
@@ -27,15 +27,27 @@ const description = 'Where this listing sits in review.';
             </p>
 
             <div id="listing-body" hidden>
-                <p class="card-tagline" id="listing-name" hidden></p>
-                <p class="profile-tagline" id="listing-tagline" hidden></p>
+                <div class="listing-identity" id="listing-identity" hidden>
+                    <p class="listing-identity-name" id="listing-name" hidden></p>
+                    <p class="listing-identity-meta" id="listing-tagline" hidden></p>
+                </div>
+
+                <div class="reviewer-note-callout" id="listing-reviewer-note" data-tone="warning" hidden>
+                    <p class="reviewer-note-label" id="listing-reviewer-label">Reviewer note</p>
+                    <p class="reviewer-note-body" id="listing-reviewer-text"></p>
+                </div>
+
+                <p class="review-queue-strip" id="listing-queue-strip" hidden>
+                    Edits return this listing to the review queue.
+                </p>
+
                 <p class="card-tagline" id="listing-status"></p>
             </div>
 
-            <div class="cluster" id="listing-actions">
-                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
-                <a class="btn btn-ghost" href="/launches">See the board</a>
+            <div class="cluster launch-status-actions" id="listing-actions">
                 <a class="btn btn-ghost" id="listing-edit" href="/edit" hidden>Edit your listing</a>
+                <a class="btn btn-ghost" href="/launches">See the board</a>
+                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
             </div>
         </section>
     </div>
@@ -43,15 +55,26 @@ const description = 'Where this listing sits in review.';
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
-    import { badgeVariant, fetchListing, readListingSlug } from '../../lib/launch-status';
+    import {
+        badgeVariant,
+        canEditListing,
+        fetchListing,
+        formatReviewedDate,
+        readListingSlug,
+    } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
 
     const loading = document.getElementById('listing-loading');
     const body = document.getElementById('listing-body');
     const eyebrow = document.getElementById('listing-eyebrow');
     const headline = document.getElementById('listing-headline');
+    const identity = document.getElementById('listing-identity');
     const name = document.getElementById('listing-name');
     const tagline = document.getElementById('listing-tagline');
+    const reviewerNote = document.getElementById('listing-reviewer-note');
+    const reviewerLabel = document.getElementById('listing-reviewer-label');
+    const reviewerText = document.getElementById('listing-reviewer-text');
+    const queueStrip = document.getElementById('listing-queue-strip');
     const status = document.getElementById('listing-status');
     const editLink = document.getElementById('listing-edit') as HTMLAnchorElement | null;
 
@@ -63,7 +86,10 @@ const description = 'Where this listing sits in review.';
             eyebrow.hidden = false;
         }
         if (headline) headline.textContent = copy.headline;
-        if (status) status.textContent = copy.body;
+        if (status) {
+            status.textContent = copy.body;
+            status.hidden = copy.body.length === 0;
+        }
         if (body) body.hidden = false;
     }
 
@@ -78,11 +104,12 @@ const description = 'Where this listing sits in review.';
             return;
         }
 
+        const makerSession = readMakerSession(slug);
         const outcome = await fetchListing(slug, {
             apiBase: getApiBaseUrl(),
             // A pitch in progress is only readable by the maker holding this listing's key, so the
             // status page presents it. A stranger's request for the same slug gets a 404.
-            makerSession: readMakerSession(slug),
+            makerSession,
         });
         if (outcome.state !== 'ok') {
             // A missing or unreachable listing still gets an honest, neutral badge.
@@ -90,21 +117,65 @@ const description = 'Where this listing sits in review.';
             return;
         }
 
+        const hasMakerSession = Boolean(makerSession);
+        const hasReviewerNote = Boolean(outcome.listing.reviewReason);
+
+        // When the inline reviewer note is shown for changes_requested, the callout and queue strip
+        // carry the details cleanly without repeating the summary paragraph.
+        const summaryCopy =
+            hasReviewerNote && outcome.listingState === 'changes_requested'
+                ? { ...outcome.copy, body: '' }
+                : outcome.copy;
+
         // The badge tone follows the listing's own status (queued, approved, ...), never the
         // transport result: passing 'ok' here painted every approved listing as a warning.
-        show(outcome.copy, outcome.listingState);
+        show(summaryCopy, outcome.listingState);
+
         if (name && outcome.listing.name) {
             name.textContent = outcome.listing.name;
             name.hidden = false;
         }
-        if (tagline && outcome.listing.tagline) {
-            tagline.textContent = outcome.listing.tagline;
+        const metaParts: string[] = [];
+        if (outcome.listing.tagline) metaParts.push(outcome.listing.tagline);
+        if (outcome.listing.slotDate) metaParts.push(`Reserved for ${outcome.listing.slotDate}`);
+        if (tagline && metaParts.length > 0) {
+            tagline.textContent = metaParts.join(' · ');
             tagline.hidden = false;
         }
-        // The maker key lives only in the browser that submitted the listing, so the
-        // edit link appears only there. Anyone else reads the status, not the form.
-        if (editLink && readMakerSession(slug)) {
+        if (identity && (outcome.listing.name || metaParts.length > 0)) {
+            identity.hidden = false;
+        }
+
+        if (reviewerNote && reviewerText && outcome.listing.reviewReason) {
+            reviewerNote.setAttribute(
+                'data-tone',
+                outcome.listingState === 'rejected' ? 'danger' : 'warning'
+            );
+            const reviewedDate = formatReviewedDate(outcome.listing.reviewedAt);
+            if (reviewerLabel) {
+                reviewerLabel.textContent = reviewedDate
+                    ? `Reviewer note · ${reviewedDate}`
+                    : 'Reviewer note';
+            }
+            reviewerText.textContent = outcome.listing.reviewReason;
+            reviewerNote.hidden = false;
+        }
+
+        if (queueStrip && hasMakerSession && outcome.listingState === 'changes_requested') {
+            queueStrip.hidden = false;
+        }
+
+        // The maker key lives only in the browser that submitted the listing, and edits are only
+        // open while the listing is queued or awaiting requested changes.
+        if (editLink && canEditListing(outcome.listing.status, hasMakerSession)) {
             editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
+            if (outcome.listingState === 'changes_requested') {
+                editLink.textContent = 'Revise and resubmit';
+                editLink.className = 'btn btn-primary';
+            } else {
+                editLink.textContent = 'Edit your listing';
+                editLink.className = 'btn btn-ghost';
+            }
             editLink.hidden = false;
         }
         document.title = `${outcome.copy.headline} | WhyKnot`;
