@@ -258,4 +258,45 @@ describe('talking to the server', () => {
             { kind: 'failed', status: 0 }
         )
     })
+
+    it('carries the alert email in the PUT body only when one is given', async () => {
+        const withEmail = recorder(() =>
+            jsonResponse({ ok: true, ...STATE, alertEmailConfirmed: false, alertEmailState: 'pending' }),
+        )
+        const result = await writeWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'd'.repeat(32),
+            watching: true,
+            alerts: DEFAULT_ALERTS,
+            email: 'watcher@example.com',
+            fetchImpl: withEmail.fetchImpl,
+        })
+        assert.deepStrictEqual(result, {
+            kind: 'ok',
+            state: { ...STATE, alertEmailConfirmed: false, alertEmailState: 'pending' },
+        })
+        const body = JSON.parse(String(withEmail.calls[0].init?.body)) as Record<string, unknown>
+        assert.strictEqual(body.email, 'watcher@example.com')
+
+        const withoutEmail = recorder(() => jsonResponse({ ok: true, ...STATE }))
+        await writeWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'd'.repeat(32),
+            watching: true,
+            alerts: DEFAULT_ALERTS,
+            fetchImpl: withoutEmail.fetchImpl,
+        })
+        const bareBody = JSON.parse(String(withoutEmail.calls[0].init?.body)) as Record<string, unknown>
+        assert.strictEqual('email' in bareBody, false)
+    })
+
+    it('the AlertPrefs card offers a confirmed-email alert, never the old not-switched-on copy', async () => {
+        const { readFileSync } = await import('node:fs')
+        const source = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8')
+        assert.ok(source.includes('data-alert-email'), 'the card must carry the alert email input')
+        assert.ok(source.includes('data-alert-email-state'), 'the card must show the confirm state')
+        assert.strictEqual(source.includes('not switched on yet'), false, 'stale no-mail copy must be gone')
+    })
 })

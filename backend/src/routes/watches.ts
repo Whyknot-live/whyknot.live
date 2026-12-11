@@ -24,12 +24,23 @@ import { apiLogger } from '../utils/logger'
 import {
     WATCHES_COLLECTION,
     countWatchers,
+    createWatchConfirmToken,
     ensureWatchUniqueness,
     isDuplicateWatchError,
     normaliseDeviceKey,
     parseWatchInput,
     toWatchState,
 } from '../utils/watches'
+import { getSiteBase, sendNewsletterEmail } from '../utils/email'
+import { buildWatchConfirmHtml, buildWatchConfirmText } from '../templates/watch-alert'
+import {
+    flushPendingWatchAlerts,
+    getWatchAlertSecret,
+    verifyWatchUnsubToken,
+    type WatchAlertSend,
+    type WatchAlertsDb,
+} from '../jobs/send-watch-alerts'
+import { verifyAdminToken } from './admin'
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface WatchesCollection {
@@ -41,6 +52,10 @@ export interface WatchesCollection {
         options?: { upsert?: boolean }
     ): Promise<{ matchedCount?: number; modifiedCount?: number; upsertedCount?: number }>
     deleteOne(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>
+    updateMany?(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
     createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
 }
 
@@ -53,6 +68,19 @@ export interface WatchesDeps {
     db?: () => Promise<WatchesDb>
     /** The clock, so a test can assert the stored dates. */
     now?: () => Date
+    /** Confirm-mail sender; production sends via Resend, a test captures. Never throws in production. */
+    sendEmail?: WatchAlertSend
+}
+
+const defaultSendEmail: WatchAlertSend = async (args) => {
+    const result = await sendNewsletterEmail({
+        ...args,
+        tags: [
+            { name: 'category', value: 'watch-alert' },
+            { name: 'type', value: 'confirm' },
+        ],
+    })
+    return { ok: result.ok, reason: result.reason, error: result.error }
 }
 
 async function defaultDb(): Promise<WatchesDb> {
@@ -112,7 +140,13 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
             }
             const row = await collection.findOne({ slug, deviceKey })
             const state = toWatchState(row)
-            return c.json({ ok: true, count, watching: state.watching, alerts: state.alerts })
+            const body: Record<string, unknown> = { ok: true, count, watching: state.watching, alerts: state.alerts }
+            // Confirmation state only — the address itself never leaves the server.
+            if (state.alertEmailState !== undefined) {
+                body.alertEmailConfirmed = state.alertEmailConfirmed
+                body.alertEmailState = state.alertEmailState
+            }
+            return c.json(body)
         } catch (err) {
             apiLogger.error('Public watchers error', {
                 error: err instanceof Error ? err.message : 'Unknown error',
@@ -158,12 +192,40 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
 
             const collection = db.collection(WATCHES_COLLECTION)
             const at = (deps.now ?? (() => new Date()))()
+
+            // Double opt-in: a new or changed email resets to pending with a fresh confirm
+            // token; the same address keeps its state; clearing removes the address. Absent
+            // (older clients) leaves the stored email untouched.
+            let confirmTokenToSend: string | null = null
+            let confirmEmailToSend: string | null = null
+            const emailSet: Record<string, unknown> = {}
+            const emailUnset: Record<string, unknown> = {}
+            if (input.watching && input.email !== undefined) {
+                if (input.email === null) {
+                    emailUnset.email = 1
+                    emailUnset.emailStatus = 1
+                    emailUnset.emailConfirmToken = 1
+                } else {
+                    const existing = await collection.findOne({ slug, deviceKey })
+                    const existingEmail = typeof existing?.email === 'string' ? existing.email : null
+                    if (existingEmail !== input.email) {
+                        confirmTokenToSend = createWatchConfirmToken()
+                        confirmEmailToSend = input.email
+                        emailSet.email = input.email
+                        emailSet.emailStatus = 'pending'
+                        emailSet.emailConfirmToken = confirmTokenToSend
+                    }
+                }
+            }
+
             if (input.watching) {
+                const baseSet: Record<string, unknown> = { alerts: input.alerts, updatedAt: at, ...emailSet }
                 try {
                     await collection.updateOne(
                         { slug, deviceKey },
                         {
-                            $set: { alerts: input.alerts, updatedAt: at },
+                            $set: baseSet,
+                            ...(Object.keys(emailUnset).length > 0 ? { $unset: emailUnset } : {}),
                             $setOnInsert: { createdAt: at },
                         },
                         { upsert: true }
@@ -173,7 +235,10 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                     if (!isDuplicateWatchError(err)) throw err
                     await collection.updateOne(
                         { slug, deviceKey },
-                        { $set: { alerts: input.alerts, updatedAt: at } }
+                        {
+                            $set: baseSet,
+                            ...(Object.keys(emailUnset).length > 0 ? { $unset: emailUnset } : {}),
+                        }
                     )
                 }
             } else {
@@ -182,19 +247,128 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                 await collection.deleteOne({ slug, deviceKey })
             }
 
+            // Best-effort confirm mail after the write lands: a failed send never fails the
+            // save (the visitor can re-submit the same address to ask again).
+            if (confirmTokenToSend && confirmEmailToSend) {
+                try {
+                    const confirmUrl = `${getSiteBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/confirm?token=${encodeURIComponent(confirmTokenToSend)}`
+                    const send = deps.sendEmail ?? defaultSendEmail
+                    await send({
+                        to: confirmEmailToSend,
+                        subject: 'Confirm your WhyKnot watch alert email',
+                        html: buildWatchConfirmHtml({ email: confirmEmailToSend, confirmUrl }),
+                        text: buildWatchConfirmText({ email: confirmEmailToSend, confirmUrl }),
+                    })
+                } catch (err) {
+                    apiLogger.warn('Watch alert confirm mail failed', {
+                        error: err instanceof Error ? err.message : 'Unknown error',
+                        slug,
+                    })
+                }
+            }
+
             const count = await readCount(db, slug)
-            return c.json({
+            const body: Record<string, unknown> = {
                 ok: true,
                 count,
                 watching: input.watching,
                 alerts: input.alerts,
-            })
+            }
+            if (input.watching && (input.email !== undefined || confirmEmailToSend)) {
+                const finalRow = await collection.findOne({ slug, deviceKey })
+                const finalState = toWatchState(finalRow)
+                if (finalState.alertEmailState !== undefined) {
+                    body.alertEmailConfirmed = finalState.alertEmailConfirmed
+                    body.alertEmailState = finalState.alertEmailState
+                }
+            }
+            return c.json(body)
         } catch (err) {
             apiLogger.error('Watch write failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
             })
             return c.json({ ok: false }, 503)
+        }
+    })
+
+    // Double opt-in confirm: the token in the confirm mail is the credential (newsletter pattern).
+    router.get('/sites/:slug/watch-alerts/confirm', async (c) => {
+        const slug = (c.req.param('slug') ?? '').trim()
+        const token = (c.req.query('token') ?? '').trim()
+        if (!token) {
+            return c.json({ error: 'missing_token' }, 400)
+        }
+        try {
+            const db = await resolveDb()
+            const collection = db.collection(WATCHES_COLLECTION)
+            const existing = await collection.findOne({ slug, emailConfirmToken: token })
+            if (!existing) {
+                return c.json({ error: 'invalid_token' }, 404)
+            }
+            if (existing.emailStatus === 'confirmed') {
+                return c.json({ ok: true, already: true })
+            }
+            await collection.updateOne(
+                { slug, emailConfirmToken: token },
+                { $set: { emailStatus: 'confirmed' } },
+            )
+            return c.json({ ok: true })
+        } catch (err) {
+            apiLogger.error('Watch alert confirm error', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+                slug,
+            })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    // Signed per-type unsubscribe: flips only the reviews pref, on every row for this
+    // email+slug. No login — the HMAC token is the credential.
+    router.get('/sites/:slug/watch-alerts/unsubscribe', async (c) => {
+        const slug = (c.req.param('slug') ?? '').trim()
+        const token = (c.req.query('token') ?? '').trim()
+        if (!token) {
+            return c.json({ error: 'missing_token' }, 400)
+        }
+        const email = (c.req.query('email') ?? '').trim().toLowerCase()
+        if (!email) {
+            return c.json({ error: 'missing_email' }, 400)
+        }
+        try {
+            const secret = getWatchAlertSecret()
+            if (!verifyWatchUnsubToken(email, slug, token, secret)) {
+                return c.json({ error: 'invalid_token' }, 404)
+            }
+            const db = await resolveDb()
+            const collection = db.collection(WATCHES_COLLECTION)
+            await collection.updateMany?.(
+                { slug, email },
+                { $set: { 'alerts.reviews': false } },
+            )
+            return c.json({ ok: true })
+        } catch (err) {
+            apiLogger.error('Watch alert unsubscribe error', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+                slug,
+            })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    // The house scheduler: drain outbox rows left pending (mail off, provider down, cap).
+    router.post('/admin/watch-alerts/flush', verifyAdminToken, async (c) => {
+        try {
+            const db = await resolveDb()
+            const result = await flushPendingWatchAlerts(db as unknown as WatchAlertsDb, {
+                send: deps.sendEmail,
+            })
+            return c.json({ ok: true, attempted: result.attempted, sent: result.sent, skipped: result.skipped })
+        } catch (err) {
+            apiLogger.error('Watch alert flush failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ error: 'server_error' }, 500)
         }
     })
 
