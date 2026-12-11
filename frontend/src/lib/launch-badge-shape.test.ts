@@ -17,7 +17,7 @@ function launchCardDataFields(source: string): string[] {
         .replace(/^\s*\/\/.*$/gm, '')
     const match = stripped.match(/interface\s+LaunchCardData\s*\{([\s\S]*?)\n\}/)
     assert.ok(match, 'launch-badge.ts must define the LaunchCardData interface')
-    return [...match[1].matchAll(/^\s*(\w+)\s*[?:]/gm)].map((m) => m[1])
+    return [...match[1].matchAll(/(?:^|[;{])\s*(?:readonly\s+)?(\w+)\s*[?:]/gm)].map((m) => m[1])
 }
 
 const realSource = readFileSync(new URL('./launch-badge.ts', import.meta.url), 'utf8')
@@ -49,6 +49,33 @@ describe('the LaunchCardData shape', () => {
         assert.ok(
             launchCardDataFields(fixture).includes('rank'),
             'parser must detect rank: number; in the fixture interface',
+        )
+    })
+
+    it('negative control: the parser flags a readonly rank field', () => {
+        const fixture = [
+            'export interface LaunchCardData {',
+            '    slug: string;',
+            '    readonly rank: number;',
+            '    badge: LaunchBadge;',
+            '}',
+        ].join('\n')
+        assert.ok(
+            launchCardDataFields(fixture).includes('rank'),
+            'parser must detect readonly rank: number; in the fixture interface',
+        )
+    })
+
+    it('negative control: the parser flags rank declared on the same line', () => {
+        const fixture = [
+            'export interface LaunchCardData {',
+            '    slug: string; rank: number;',
+            '    badge: LaunchBadge;',
+            '}',
+        ].join('\n')
+        assert.ok(
+            launchCardDataFields(fixture).includes('rank'),
+            'parser must detect rank: number; declared after a semicolon on the same line',
         )
     })
 })
