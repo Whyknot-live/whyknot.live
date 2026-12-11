@@ -23,7 +23,7 @@ const withoutComments = (source: string) =>
 /** True when the source's ScreenshotViewer tag passes `desktopSrc={site.screenshot…}`. */
 function passesScreenshot(source: string): boolean {
     const tag = source.match(/<ScreenshotViewer\b[^>]*>/)?.[0] ?? ''
-    return /desktopSrc=\{\s*site\.screenshot/.test(tag)
+    return /desktopSrc=\{\s*site\.screenshot\b/.test(tag)
 }
 
 const pageSource = withoutComments(
@@ -44,6 +44,24 @@ describe('the site profile screenshot wiring', () => {
     it('negative control: a page source without desktopSrc fails the same extraction', () => {
         const fixture = '<ScreenshotViewer name={site.name} accent={site.accent} />'
         assert.strictEqual(passesScreenshot(fixture), false, 'a bare ScreenshotViewer must not count as wired')
+    })
+
+    it('negative control: similarly-named props do not count as the screenshot wiring', () => {
+        assert.strictEqual(
+            passesScreenshot('<ScreenshotViewer desktopSrc={site.screenshotXYZ ?? undefined} />'),
+            false,
+            'site.screenshotXYZ is a different prop and must not pass',
+        )
+        assert.strictEqual(
+            passesScreenshot('<ScreenshotViewer desktopSrc={site.screenshots[0]} />'),
+            false,
+            'site.screenshots[0] is a different prop and must not pass',
+        )
+        assert.strictEqual(
+            passesScreenshot('<ScreenshotViewer desktopSrc={other.screenshot ?? undefined} />'),
+            false,
+            'another object\u2019s screenshot must not pass',
+        )
     })
 
     it('keeps the honest monogram placeholder for sites with no screenshot', () => {
