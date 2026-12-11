@@ -25,8 +25,8 @@ const launchSlug = Astro.url.searchParams.get('launch') ?? '';
 
 const sites = await getFlatSites();
 const launches = await getFlatLaunches();
-const site = siteSlug ? sites.find((s) => s.id === siteSlug) : undefined;
-const launch = launchSlug ? launches.find((l) => l.id === launchSlug) : undefined;
+const site = siteSlug ? sites.find((s) => s.slug === siteSlug) : undefined;
+const launch = launchSlug ? launches.find((l) => l.slug === launchSlug) : undefined;
 
 const exampleSite = sites[0];
 const exampleLaunch = launches.find((l) => l.badge === "Editor's Pick") ?? launches[0];
@@ -57,14 +57,14 @@ if (site) {
         id: 'score',
         title: 'Score badge',
         blurb: `Your live WhyKnot score, linked back to your profile. Updates when the audit does.`,
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.id, name: site.name, score: site.score }, opts)),
+        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.slug, name: site.name, score: site.score }, opts)),
     })
     if (site.verified) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
             blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.id, name: site.name }, opts)),
+            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.slug, name: site.name }, opts)),
         })
     }
 }
@@ -74,14 +74,14 @@ if (launch) {
             id: 'editors-pick',
             title: "Editor's Pick badge",
             blurb: 'The editorial pick, linked back to your launch page.',
-            snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
+            snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
         })
     }
     cards.push({
         id: 'rank',
         title: 'Rank badge',
         blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
-        snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
+        snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
     })
 }
 
@@ -91,14 +91,14 @@ if (usingExample && exampleSite) {
         id: 'score',
         title: 'Score badge',
         blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: exampleSite.id, name: exampleSite.name, score: exampleSite.score }, opts)),
+        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: exampleSite.slug, name: exampleSite.name, score: exampleSite.score }, opts)),
     })
     if (exampleSite.verified) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
             blurb: 'Domain ownership, proven by our claim check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: exampleSite.id, name: exampleSite.name }, opts)),
+            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: exampleSite.slug, name: exampleSite.name }, opts)),
         })
     }
 }
@@ -109,14 +109,14 @@ if (usingExample && exampleLaunch) {
                 id: 'editors-pick',
                 title: "Editor's Pick badge",
                 blurb: 'The editorial pick, linked back to your launch page.',
-                snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
+                snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: exampleLaunch.slug, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
             })
         }
         cards.push({
             id: 'rank',
             title: 'Rank badge',
             blurb: `Your board rank (#${exampleLaunch.rank}), linked back to your launch page.`,
-            snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
+            snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: exampleLaunch.slug, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
         })
     }
 }

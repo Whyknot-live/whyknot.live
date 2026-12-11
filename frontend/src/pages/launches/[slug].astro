@@ -21,8 +21,12 @@ import {
     getFlatSites,
     launchesForMaker,
     formatDate,
+    formatDayRange,
 } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import { launchWeekContext } from '../../lib/launch-events';
+import { launchFaqPairs, launchSchemaGraph } from '../../lib/launch-schema';
+import { buildRankBadgeHtml } from '../../lib/embed-badges';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -33,17 +37,33 @@ const { launch } = Astro.props;
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
-const makerLaunches = launch.makerHandle ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug) : [];
-const related = allLaunches.filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug).slice(0, 2);
+// Week facts from the real launch list: ISO week, dates, velocity rank among
+// that week's live launches, and the live siblings for the strip below.
+// A scheduled launch has no rank yet — the helpers omit it rather than guess.
+const week = launchWeekContext(allLaunches, launch);
+const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
+const schema = launchSchemaGraph(launch, origin, { week, category: site?.category });
+const faq = launchFaqPairs(launch, week);
+// The rank badge carries the same derived week rank the facts row shows.
+const embedSnippet = week.rank !== undefined
+    ? buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge })
+    : '';
 
 const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
 
 const makerStory = launch.makerStory;
-const facts = launchFacts(launch, site, formatDate);
+const facts = launchFacts(launch, site, formatDate, {
+    weekKey: week.key,
+    weekRange: formatDayRange(week.monday, week.sunday),
+    weekRank: week.rank,
+    weekTotal: week.total,
+    makerName: launch.maker,
+    makerHref: maker ? `/maker/${maker.slug}` : undefined,
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} type="product" publishedTime={launch.publishedAt.toISOString()} schema={schema} constrainContent>
     <div class="container section">
         <Breadcrumbs
             trail={[
@@ -146,6 +166,18 @@ const facts = launchFacts(launch, site, formatDate);
                 </section>
             )}
 
+            <section aria-labelledby="launch-questions" style="margin-top: var(--space-8)">
+                <h2 id="launch-questions">Questions</h2>
+                <div class="faq-list">
+                    {faq.map((pair) => (
+                        <details class="faq-item">
+                            <summary class="faq-question">{pair.question}</summary>
+                            <p class="faq-answer">{pair.answer}</p>
+                        </details>
+                    ))}
+                </div>
+            </section>
+
             <section
                 aria-labelledby="launch-discussion"
                 id="comments"
@@ -163,19 +195,26 @@ const facts = launchFacts(launch, site, formatDate);
                 </div>
             </section>
 
-            {(makerLaunches.length > 0 || related.length > 0) && (
+            {week.siblings.length > 0 && (
                 <section aria-labelledby="launch-more" style="margin-top: var(--space-8)">
-                    <h2 id="launch-more">More launches</h2>
+                    <h2 id="launch-more">More from week {week.key}</h2>
                     <div class="card-grid" data-cols="2">
-                        {makerLaunches.map((entry) => <LaunchCard launch={entry} />)}
-                        {related.map((entry) => <LaunchCard launch={entry} />)}
+                        {week.siblings.map((entry) => <LaunchCard launch={entry} />)}
                     </div>
                 </section>
             )}
 
             <section aria-labelledby="launch-embed" style="margin-top: var(--space-8)">
                 <h2 id="launch-embed">Share your rank</h2>
-                <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
+                {embedSnippet ? (
+                    <>
+                        <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
+                        <div class="badge-preview" style="margin-bottom: var(--space-4)" set:html={embedSnippet} />
+                        <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
+                    </>
+                ) : (
+                    <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
+                )}
                 <div class="cluster">
                     <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
                 </div>
