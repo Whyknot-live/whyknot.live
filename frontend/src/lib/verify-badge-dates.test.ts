@@ -179,6 +179,37 @@ describe('sweep: every verifyState badge everywhere carries its date (F2)', () =
     })
 })
 
+// F2 (review round 2): a scanned row can upgrade `verified` in mergeSiteRows
+// (frontend/src/lib/site-merge.ts: `verified: entry.verified || row.verified`)
+// after the curated mapping in content.ts set verifyState from the editorial
+// boolean. The merged-row guard in getFlatSites must recompute verifyState
+// when the pair would disagree (verified=true beside 'unverified'), never
+// render an Unverified chip for a verified site. content.ts cannot be
+// imported under bun test (astro:content virtual module), so — like the
+// .astro sweeps above — this pins the mapping source directly.
+describe('content mapping: scanned verified upgrade keeps verifyState in agreement (F2)', () => {
+    const contentSource = withoutComments(readFileSync(new URL('../lib/content.ts', import.meta.url), 'utf8'))
+    const siteMergeSource = withoutComments(readFileSync(new URL('../lib/site-merge.ts', import.meta.url), 'utf8'))
+
+    it('site-merge upgrades verified from the scanned row (the input this guard must survive)', () => {
+        assert.ok(
+            /verified:\s*entry\.verified\s*\|\|\s*row\.verified/.test(siteMergeSource),
+            'mergeSiteRows must keep upgrading verified via entry.verified || row.verified',
+        )
+    })
+
+    it('getFlatSites recomputes verifyState when verified=true but verifyState is unverified', () => {
+        assert.ok(
+            /site\.verified\s*&&\s*site\.verifyState\s*===\s*'unverified'/.test(contentSource),
+            'content.ts merged guard must recompute verifyState for the verified+unverified mismatch',
+        )
+        assert.ok(
+            /verifyState:\s*\(site\.verified \? 'verified' : 'unverified'\)/.test(contentSource),
+            'content.ts merged guard must derive verifyState from the (possibly upgraded) boolean',
+        )
+    })
+})
+
 describe('negative controls', () => {
     it('a dateless verifyState badge fails the same extraction', () => {
         const fixture = `<VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} />`

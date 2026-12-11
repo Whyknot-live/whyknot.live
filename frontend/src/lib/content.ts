@@ -122,8 +122,12 @@ export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[
     const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
     const mergedRaw: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
     // Scanned rows arrive without a verifyState; editorial default from the boolean.
+    // A scanned row can also upgrade `verified` (site-merge) after the curated
+    // mapping set verifyState, so recompute whenever the pair would disagree.
     const merged: FlatSite[] = mergedRaw.map((site) =>
-        site.verifyState ? site : { ...site, verifyState: (site.verified ? 'verified' : 'unverified') as ClaimVerifyState },
+        site.verifyState && !(site.verified && site.verifyState === 'unverified')
+            ? site
+            : { ...site, verifyState: (site.verified ? 'verified' : 'unverified') as ClaimVerifyState },
     );
 
     const claims = await approvedClaims();

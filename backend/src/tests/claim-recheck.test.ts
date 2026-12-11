@@ -135,7 +135,7 @@ function claimRow(over: Row = {}): Row {
   }
 }
 
-function fakeRecheckDb(rows: Row[]): RecheckClaimsDb {
+function fakeRecheckDb(rows: Row[], opts: { failUpdateFor?: string } = {}): RecheckClaimsDb {
   return {
     collection: () => ({
       find: (filter: Row) => ({
@@ -144,6 +144,9 @@ function fakeRecheckDb(rows: Row[]): RecheckClaimsDb {
       updateOne: async (filter: Row, update: Row) => {
         const row = rows.find((r) => r.claimId === filter.claimId)
         if (!row) return { matchedCount: 0, modifiedCount: 0 }
+        if (opts.failUpdateFor && row.claimId === opts.failUpdateFor) {
+          throw new Error(`write exploded for ${String(row.token)}`)
+        }
         Object.assign(row, (update.$set as Row) ?? {})
         return { matchedCount: 1, modifiedCount: 1 }
       },
@@ -251,6 +254,51 @@ describe('recheckApprovedClaims runner', () => {
     const all = logged.join('\n')
     assert.ok(!all.includes('SECRET-TOKEN-BOOM'), 'token must never be logged')
     assert.ok(all.includes('boom.example'), 'the failure is logged with its domain')
+  })
+
+  it('F1: a throwing write is counted failed and never stops the run (2nd of 3 claims)', async () => {
+    const rows = [
+      claimRow({ claimId: 'w1', domain: 'w1.example', token: 'token-w1' }),
+      claimRow({ claimId: 'w2', domain: 'w2.example', token: 'SECRET-WRITE-TOKEN' }),
+      claimRow({ claimId: 'w3', domain: 'w3.example', token: 'token-w3' }),
+    ]
+    const logged: string[] = []
+    const orig = { log: console.log, warn: console.warn, error: console.error }
+    console.log = (...args: unknown[]) => logged.push(args.map(String).join(' '))
+    console.warn = (...args: unknown[]) => logged.push(args.map(String).join(' '))
+    console.error = (...args: unknown[]) => logged.push(args.map(String).join(' '))
+    try {
+      const result = await recheckApprovedClaims(fakeRecheckDb(rows, { failUpdateFor: 'w2' }), {
+        now: () => RUN_NOW,
+        runCheck: async () => ({ ok: true, detail: 'ok' }),
+      })
+      // The write-failed claim counts failed (its pass was not recorded); the run completes.
+      assert.deepEqual(result, { checked: 3, passed: 2, failed: 1, skipped: 0 })
+    } finally {
+      console.log = orig.log
+      console.warn = orig.warn
+      console.error = orig.error
+    }
+    assert.ok(rows[0].lastCheckedAt instanceof Date, 'claim before the write failure is stamped')
+    assert.equal(rows[1].lastCheckedAt, undefined, 'the claim whose write threw stays unstamped')
+    assert.ok(rows[2].lastCheckedAt instanceof Date, 'the claim after the write failure still ran')
+    const all = logged.join('\n')
+    assert.ok(!all.includes('SECRET-WRITE-TOKEN'), 'token must never be logged on a write failure')
+    assert.ok(all.includes('w2.example'), 'the write failure is logged with its domain')
+  })
+
+  it('F4: an injected limit above the cap is clamped to at most 100 processed', async () => {
+    const rows: Row[] = []
+    for (let i = 0; i < 105; i += 1) {
+      rows.push(claimRow({ claimId: `l${i}`, domain: `l${i}.example` }))
+    }
+    const result = await recheckApprovedClaims(fakeRecheckDb(rows), {
+      now: () => RUN_NOW,
+      limit: 500,
+      runCheck: async () => ({ ok: true, detail: 'ok' }),
+    })
+    assert.equal(result.checked, 100)
+    assert.equal(result.skipped, 5)
   })
 })
 
