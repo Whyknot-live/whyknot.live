@@ -51,8 +51,9 @@ function day(value: unknown): string | null {
     return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString().slice(0, 10);
 }
 
-function upvotes(count: number | null | undefined): string | null {
-    return typeof count === 'number' && Number.isFinite(count) ? `${count} ${count === 1 ? 'upvote' : 'upvotes'}` : null;
+/** Same word as the facts row ("Backed N times", launch-facts.ts): one count, one name (m5). */
+function backed(count: number | null | undefined): string | null {
+    return typeof count === 'number' && Number.isFinite(count) ? `backed ${count} ${count === 1 ? 'time' : 'times'}` : null;
 }
 
 /** The two questions, answered only from fields the row actually carries. */
@@ -71,10 +72,10 @@ export function launchFaqPairs<T>(launch: SchemaLaunch, week?: LaunchWeekContext
     let second: FaqPair;
     if (week && week.rank !== undefined && week.total > 0) {
         const range = formatDayRange(week.monday, week.sunday);
-        const votes = upvotes(launch.votes);
+        const backing = backed(launch.votes);
         second = {
             question: `When did ${name} launch, and where did it rank?`,
-            answer: `${name} launched in week ${week.key} (${range}) and ranked #${week.rank} of ${week.total}${votes ? `, with ${votes}` : ''}.`,
+            answer: `${name} launched in week ${week.key} (${range}) and ranked #${week.rank} of ${week.total}${backing ? `, ${backing}` : ''}.`,
         };
     } else if (launch.status === 'scheduled') {
         const opens = day(launch.scheduledAt) ?? day(launch.publishedAt);
@@ -119,7 +120,9 @@ export function launchSchemaGraph<T>(
     if (category) application.applicationCategory = category;
     const maker = text(launch.maker);
     if (maker) application.author = { '@type': 'Person', name: maker };
-    const published = day(launch.publishedAt);
+    // m3: a scheduled launch has not published yet — no future datePublished.
+    // (The FAQ still states its planned week/date honestly.)
+    const published = launch.status === 'scheduled' ? null : day(launch.publishedAt);
     if (published) application.datePublished = published;
 
     return {

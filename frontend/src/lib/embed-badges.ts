@@ -32,6 +32,11 @@ export interface EmbedLaunchInput {
 export interface EmbedOptions {
     size?: EmbedSize
     theme?: EmbedTheme
+    /** Week scope for a week rank (M1): when set, the rank badge reads
+     *  "#N of M" / "Week YYYY-Www on WhyKnot" instead of the scope-less
+     *  global-looking "#N on WhyKnot". Omitted = the stored board-rank
+     *  shape the /badges route has always shipped. */
+    week?: { total: number; week: string }
 }
 
 const UTM = 'utm_source=embed&utm_medium=badge&utm_campaign=whyknot-badges'
@@ -134,11 +139,15 @@ export function buildEditorsPickBadgeHtml(input: EmbedLaunchInput, opts: EmbedOp
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'launches', input.slug)}${inner}</a>`
 }
 
-/** Rank badge — every launch has a board rank. */
+/** Rank badge — every launch has a board rank. With `opts.week` the rank is
+ *  scoped to its ISO week ("#N of M" / "Week YYYY-Www on WhyKnot"); without it
+ *  the text is the stored board rank, byte-identical to before. */
 export function buildRankBadgeHtml(input: EmbedLaunchInput, opts: EmbedOptions = {}): string {
     const size = opts.size ?? 'md'
     const theme = opts.theme ?? 'auto'
     const cls = `wk-embed-rank-${input.slug}`
-    const inner = `<span class="wk-embed-accent">#${input.rank}</span><span class="wk-embed-muted">on WhyKnot</span>`
+    const inner = opts.week
+        ? `<span class="wk-embed-accent">#${input.rank} of ${opts.week.total}</span><span class="wk-embed-muted">Week ${opts.week.week} on WhyKnot</span>`
+        : `<span class="wk-embed-accent">#${input.rank}</span><span class="wk-embed-muted">on WhyKnot</span>`
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'launches', input.slug)}${inner}</a>`
 }

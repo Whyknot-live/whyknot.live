@@ -102,16 +102,18 @@ describe('scheduled launches stay on the boards that show them', () => {
         }
     })
 
-    it('appears on Rising, Upcoming and Winners, counts included', () => {
+    it('appears on Rising and Upcoming, but never Winners, counts included', () => {
         const full = boardCounts(SCHEDULED)
         const live = boardCounts(liveOnlyFixture)
         assert.ok(full.rising > live.rising, 'Rising includes scheduled entries')
         assert.ok(full.upcoming > live.upcoming, 'Upcoming includes scheduled entries')
-        assert.ok(full.winners > live.winners, 'a scheduled launch can win its own week')
+        // B1 (2026-12-11): Winners is live-only, so the facts rank and the winners
+        // archive crown the same launch. Scheduled rows change no winner week.
+        assert.strictEqual(full.winners, live.winners, 'a scheduled launch can never win its week')
 
         assert.ok(slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'))
         assert.ok(slugs(boardRows('upcoming', SCHEDULED)).includes('b-scheduled-1'))
-        assert.ok(slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'))
+        assert.ok(!slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'))
     })
 })
 

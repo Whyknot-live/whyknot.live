@@ -21,6 +21,7 @@ export interface ScoredLaunchInput {
     votes: number;
     comments: number;
     votesBySource?: VotesBySource | null;
+    status?: string | null;
 }
 
 export interface ReplyableComment {
@@ -166,16 +167,21 @@ export function launchEventVelocity(
     );
 }
 
-/** Top-1 launch per ISO week by backing velocity. When `now` is omitted the
- *  newest publishedAt anchors the clock so results are deterministic in SSG
- *  and tests regardless of wall-clock time. Ties break by votes, then slug. */
+/** Top-1 LIVE launch per ISO week by backing velocity — the same live set and
+ *  newest-live anchor `launchWeekContext` ranks over, so the winner crowned
+ *  here is the launch whose page facts say "Week rank #1" (B1, 2026-12-11:
+ *  scheduled rows used to win weeks they had not launched in). When `now` is
+ *  omitted the newest LIVE publishedAt anchors the clock, mirroring
+ *  `launchDayBounds`, so results are deterministic in SSG and tests regardless
+ *  of wall-clock time. Ties break by votes, then slug. */
 export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
+    const live = liveOnly(launches);
     const anchor: number =
         now !== undefined
             ? toTime(now)
-            : launches.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
+            : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
     const groups = new Map<string, T[]>();
-    for (const launch of launches) {
+    for (const launch of live) {
         const key = weekKey(launch.publishedAt);
         const group = groups.get(key);
         if (group) group.push(launch);
@@ -233,10 +239,13 @@ export interface LaunchWeekContext<T> {
  * Grouping is the ISO calendar week (`weekKey`) — the same grouping
  * `weeklyWinners` archives — even though the board window is a trailing
  * seven days ending on the newest launch. Rank order is `rankedBoard`
- * (backing velocity) at the `weeklyWinners` anchor (the newest live
- * `publishedAt`), so a build never changes a past week's rank by being run
- * later. Scheduled entries are not live: they count toward no total, take
- * no rank, and never appear as siblings.
+ * (backing velocity) at the newest live `publishedAt` — the `weeklyWinners`
+ * anchor since the B1 fix (2026-12-11), which filters to live rows the same
+ * way — so a build never changes a past week's rank by being run later, and
+ * the rank-1 launch here is the winner the archive crowns. Velocity ties
+ * break by slug ascending (locally, after `rankedBoard`, whose own board
+ * callers keep their input order). Scheduled entries are not live: they
+ * count toward no total, take no rank, and never appear as siblings.
  */
 export function launchWeekContext<T extends ScoredLaunchInput & { status?: string | null }>(
     launches: readonly T[],
@@ -250,14 +259,23 @@ export function launchWeekContext<T extends ScoredLaunchInput & { status?: strin
     const ranked = rankedBoard(
         weekLive.map((launch) => ({ ...launch, publishedAt: new Date(toTime(launch.publishedAt)) })),
         anchor,
-    );
-    const own = ranked.find((row) => row.launch.slug === subject.slug);
+    )
+        // m2 tie-break, local to this builder: equal velocity orders by slug
+        // ascending, so input order can never flip a rank (rankedBoard's
+        // bare velocity sort is deliberately left alone for its board callers).
+        .map((row) => ({ launch: row.launch, velocity: launchEventVelocity(row.launch, anchor) }))
+        .sort(
+            (a, b) =>
+                b.velocity - a.velocity ||
+                (a.launch.slug < b.launch.slug ? -1 : a.launch.slug > b.launch.slug ? 1 : 0),
+        );
+    const ownIndex = ranked.findIndex((row) => row.launch.slug === subject.slug);
     const rankedLive = ranked.map((row) => weekLive.find((launch) => launch.slug === row.launch.slug)!);
     return {
         key,
         monday,
         sunday,
-        rank: own?.rank,
+        rank: ownIndex >= 0 ? ownIndex + 1 : undefined,
         total: weekLive.length,
         siblings: rankedLive.filter((launch) => launch.slug !== subject.slug).slice(0, Math.max(0, count)),
     };

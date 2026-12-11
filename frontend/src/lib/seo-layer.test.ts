@@ -13,7 +13,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { isoWeekBounds, launchWeekContext, weekKey } from './launch-events';
+import { isoWeekBounds, launchWeekContext, weekKey, weeklyWinners } from './launch-events';
 import { launchFacts } from './launch-facts';
 import { launchFaqPairs, launchSchemaGraph } from './launch-schema';
 import { buildRankBadgeHtml, embedProfileUrl } from './embed-badges';
@@ -35,6 +35,27 @@ describe('isoWeekBounds', () => {
         assert.strictEqual(bounds.key, '2026-W48');
         assert.strictEqual(formatDate(bounds.monday), '2026-11-23');
         assert.strictEqual(formatDate(bounds.sunday), '2026-11-29');
+    });
+
+    // Reviewer-probed ISO edges (m1): W52/W01/W53 at year boundaries.
+    it('holds at ISO year edges: 2022-W52, 2020-W01, 2020-W53', () => {
+        const cases = [
+            ['2023-01-01T12:00:00Z', '2022-W52', '2022-12-26', '2023-01-01'],
+            ['2019-12-30T12:00:00Z', '2020-W01', '2019-12-30', '2020-01-05'],
+            ['2020-12-31T12:00:00Z', '2020-W53', '2020-12-28', '2021-01-03'],
+            ['2021-01-03T12:00:00Z', '2020-W53', '2020-12-28', '2021-01-03'],
+        ] as const;
+        for (const [input, key, monday, sunday] of cases) {
+            const bounds = isoWeekBounds(input);
+            assert.strictEqual(bounds.key, key, `${input} key`);
+            assert.strictEqual(formatDate(bounds.monday), monday, `${input} monday`);
+            assert.strictEqual(formatDate(bounds.sunday), sunday, `${input} sunday`);
+            assert.strictEqual(bounds.monday.getUTCDay(), 1, `${input} monday is a Monday`);
+            assert.strictEqual(bounds.sunday.getUTCDay(), 0, `${input} sunday is a Sunday`);
+            assert.strictEqual(bounds.sunday.valueOf() - bounds.monday.valueOf(), 6 * 24 * 60 * 60 * 1000, `${input} span`);
+            assert.strictEqual(weekKey(bounds.monday), key, `${input} monday in same week`);
+            assert.strictEqual(weekKey(bounds.sunday), key, `${input} sunday in same week`);
+        }
     });
 });
 
@@ -60,6 +81,33 @@ describe('launchWeekContext', () => {
         assert.strictEqual(ctx.rank, undefined);
         assert.strictEqual(ctx.total, 3);
         assert.deepStrictEqual(ctx.siblings.map((s) => s.slug), ['beta', 'gamma', 'alpha']);
+    });
+
+    it('B1: the rank-1 launch is the weeklyWinners winner for the same week (scheduled row at 99 votes never wins)', () => {
+        // Reviewer probe shape: `sched` carries 99 votes in 2026-W48. Before the
+        // fix weeklyWinners crowned sched while launchWeekContext ranked beta #1.
+        const winner = weeklyWinners(library).get('2026-W48');
+        assert.strictEqual(winner?.slug, 'beta');
+        assert.notStrictEqual(winner?.slug, 'sched', 'a scheduled launch is never a winner');
+        const rank1 = library
+            .filter((l) => l.status === 'live' && weekKey(l.publishedAt) === '2026-W48')
+            .find((l) => launchWeekContext(library, l).rank === 1);
+        assert.strictEqual(rank1?.slug, winner?.slug, 'facts rank-1 and winners archive must agree');
+        // A scheduled row in a later week creates no winner week of its own.
+        const futureSched = { slug: 'future-sched', votes: 999, comments: 0, status: 'scheduled', publishedAt: '2027-01-05T12:00:00Z' };
+        const winners = weeklyWinners([...library, futureSched]);
+        assert.strictEqual(winners.has(weekKey(futureSched.publishedAt)), false);
+        assert.strictEqual(winners.get('2026-W48')?.slug, 'beta');
+    });
+
+    it('m2: velocity ties break by slug ascending, whatever the input order', () => {
+        const tieA = { slug: 'tie-a', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
+        const tieB = { slug: 'tie-b', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
+        for (const order of [[tieA, tieB], [tieB, tieA]]) {
+            assert.strictEqual(launchWeekContext(order, tieA).rank, 1, 'tie-a must win the tie in both orders');
+            assert.strictEqual(launchWeekContext(order, tieB).rank, 2);
+            assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'tie-a');
+        }
     });
 
     it('negative control: fixture mutations flip rank and total', () => {
@@ -121,6 +169,22 @@ describe('launch embed snippet', () => {
         const page = readFileSync(new URL('../pages/launches/[slug].astro', import.meta.url), 'utf8');
         assert.match(page, /data-launch-embed-snippet/);
         assert.match(page, /buildRankBadgeHtml\(/);
+        // m7: the call site passes the derived week rank + its week scope, not a stored rank.
+        assert.match(page, /buildRankBadgeHtml\(\{ slug: launch\.slug, name: launch\.name, rank: week\.rank/);
+        assert.match(page, /week: \{ total: week\.total, week: week\.key \}/);
+        // Scheduled omission path: runtime rank is undefined for a scheduled
+        // subject, and the page ternary turns exactly that into an empty snippet.
+        assert.strictEqual(launchWeekContext(library, sched).rank, undefined);
+        assert.match(page, /week\.rank !== undefined\s*\? buildRankBadgeHtml\(/);
+        assert.match(page, /: '';/);
+    });
+
+    it('m4: the on-page snippet has a copy button that copies the code text', () => {
+        const page = readFileSync(new URL('../pages/launches/[slug].astro', import.meta.url), 'utf8');
+        assert.match(page, /data-launch-copy/, 'copy button present, mirroring /badges data-copy');
+        assert.match(page, /Copy snippet/);
+        assert.match(page, /navigator\.clipboard\.writeText\(/);
+        assert.match(page, /data-launch-embed-snippet/, 'the copied text is the rendered code element');
     });
 });
 
@@ -142,9 +206,10 @@ describe('launch schema graph', () => {
     const nodes = (graph['@graph'] as Array<Record<string, unknown>>) ?? [];
     const byType = (type: string) => nodes.find((n) => n['@type'] === type);
 
-    it('parses as JSON and carries the page facts', () => {
-        const parsed = JSON.parse(JSON.stringify(graph));
-        const app = (parsed['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication');
+    it('carries the page facts', () => {
+        // m7: the old JSON.parse(JSON.stringify(...)) round-trip was near-tautological;
+        // the field asserts below on the graph itself are the real content.
+        const app = byType('WebApplication');
         assert.strictEqual(app?.name, 'Gamma');
         assert.strictEqual(app?.url, 'https://gamma.example');
         assert.strictEqual(app?.mainEntityOfPage, 'https://www.whyknot.live/launches/gamma');
@@ -174,14 +239,25 @@ describe('launch schema graph', () => {
         );
         assert.match(pairs[1].answer, /#2 of 3/);
         assert.match(pairs[1].answer, /2026-W48/);
+        // m5: one count, one word — FAQ/schema say "backed N times", as the facts row does.
+        assert.match(pairs[1].answer, /backed 20 times/);
+        assert.doesNotMatch(pairs[1].answer, /upvote/i);
+        const oneBacked = launchFaqPairs({ ...fixture, votes: 1 }, week);
+        assert.match(oneBacked[1].answer, /backed 1 time/);
     });
 
-    it('a scheduled launch gets no rank claim anywhere in the graph', () => {
-        const scheduled = { ...fixture, status: 'scheduled', votes: 0, comments: 0 };
+    it('a scheduled launch gets no rank claim and no datePublished anywhere in the graph', () => {
+        // m7 pairing fix: the scheduled fixture IS `sched`, paired with sched's own week context.
+        const scheduled = { slug: 'sched', name: 'Sched', status: 'scheduled', votes: 99, comments: 9, publishedAt: '2026-11-26T12:00:00Z' };
         const schedWeek = launchWeekContext(library, sched);
-        const text = JSON.stringify(launchSchemaGraph(scheduled, 'https://www.whyknot.live', { week: schedWeek }));
+        const graph2 = launchSchemaGraph(scheduled, 'https://www.whyknot.live', { week: schedWeek });
+        const text = JSON.stringify(graph2);
         assert.doesNotMatch(text, /#\d+ of \d+/);
         assert.match(text, /scheduled/);
+        // m3: a launch that has not opened carries no publication date claim.
+        assert.doesNotMatch(text, /datePublished/);
+        const app = ((graph2['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication'));
+        assert.strictEqual('datePublished' in app!, false);
     });
 
     it('omits author and url fallback honestly when the fields are absent', () => {
@@ -201,6 +277,8 @@ describe('the launch page wiring', () => {
         assert.match(page, /type="product"/);
         assert.match(page, /publishedTime=\{/);
         assert.match(page, /launchSchemaGraph\(/);
+        // m3: scheduled pages omit the meta field instead of publishing a future time.
+        assert.match(page, /publishedTime=\{launch\.status === 'scheduled' \? undefined :/);
     });
 
     it('builds the strip from launchWeekContext, not the old arbitrary related list', () => {
