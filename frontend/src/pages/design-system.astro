@@ -388,6 +388,34 @@ const showcaseCollections = (await getCollection('collections'))
  </div>
  </div>
 
+ <h3 class="type-scale-title">Inline prose links</h3>
+ <p class="section-description ds-mb-4">
+ Inline links carry a visible underline by default so they remain distinguishable from surrounding copy without relying on color vision alone.
+ </p>
+ <div class="ds-link-states">
+ <div class="ds-link-state-card">
+ <span class="ds-link-state-label">Default</span>
+ <p class="sample-text type-step" data-step="base">
+ Read the <a href="/legal/methodology">ranking methodology</a> before submitting a launch.
+ </p>
+ <code class="type-info">color: var(--color-link); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px</code>
+ </div>
+ <div class="ds-link-state-card">
+ <span class="ds-link-state-label">Hover</span>
+ <p class="sample-text type-step" data-step="base">
+ Read the <a href="/legal/methodology" class="ds-link-hover">ranking methodology</a> before submitting a launch.
+ </p>
+ <code class="type-info">color: var(--color-link-hover); text-decoration-thickness: 2px</code>
+ </div>
+ <div class="ds-link-state-card">
+ <span class="ds-link-state-label">Focus-visible</span>
+ <p class="sample-text type-step" data-step="base">
+ Read the <a href="/legal/methodology" class="ds-link-focus">ranking methodology</a> before submitting a launch.
+ </p>
+ <code class="type-info">color: var(--color-link-hover); text-decoration-thickness: 2px; outline: 2px solid var(--color-outline-focus)</code>
+ </div>
+ </div>
+
  <h3 class="type-scale-title">Type scale</h3>
  <div class="type-scale">
  {typeScale.map((step) => (
