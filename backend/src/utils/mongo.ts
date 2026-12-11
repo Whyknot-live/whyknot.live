@@ -203,6 +203,16 @@ export async function connectMongo(uri: string, dbName: string) {
             { slug: 1, deviceKey: 1 },
             { unique: true, background: true }
         )
+        // Watch alerts outbox: one send per (slug, alert type, event, address) — the
+        // insert-first claim that dedupes two devices with the same email (GOAL-10).
+        await db.collection('watch_alert_sends').createIndex(
+            { slug: 1, alertKey: 1, eventId: 1, email: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('watch_alert_sends').createIndex(
+            { status: 1 },
+            { background: true }
+        )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
         dbLogger.warn('Index creation warning', {

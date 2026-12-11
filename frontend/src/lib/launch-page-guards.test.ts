@@ -27,7 +27,7 @@ describe('the launch page', () => {
 
     it('shows the maker verification once, beside the title', () => {
         // The badge beside the name stays; the copy inside MakerCard is switched off.
-        assert.match(page, /VerifyBadge state=\{maker\.verified/)
+        assert.match(page, /VerifyBadge state=\{maker\.verifyState/)
         assert.match(page, /showVerification=\{false\}/)
     })
 

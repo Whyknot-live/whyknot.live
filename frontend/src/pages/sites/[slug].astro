@@ -85,14 +85,14 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
         />
         <article data-pagefind-filter={`category:${site.category}`} data-pagefind-filter-type={site.type}>
             <div class="profile-hero">
-                <ScreenshotViewer name={site.name} accent={site.accent} />
+                <ScreenshotViewer name={site.name} accent={site.accent} desktopSrc={site.screenshot ?? undefined} />
                 <div class="profile-identity">
                     <div class="card-meta-row">
                         <span>{site.type}</span>
                         <span class="meta-sep" aria-hidden="true">·</span>
                         <span>{site.category}</span>
                         <span class="meta-sep" aria-hidden="true">·</span>
-                        <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+                        <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} />
                     </div>
                     <h1>{site.name}</h1>
                     <p class="profile-tagline">{site.tagline}</p>
@@ -135,7 +135,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             </tr>
                             <tr>
                                 <td>Verification</td>
-                                <td><VerifyBadge state={site.verified ? 'verified' : 'unverified'} /></td>
+                                <td><VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} /></td>
                                 <td><SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} /></td>
                             </tr>
                             {site.audience && (

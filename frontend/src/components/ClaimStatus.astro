@@ -97,8 +97,8 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
             const badgeSlot = el.querySelector('[data-claim-badge]');
             const label = el.querySelector('[data-claim-label]');
 
-            const render = (status: string | null) => {
-                const state = claimToBadge(status);
+            const render = (status: string | null, failed = false) => {
+                const state = failed ? 'unverified' : claimToBadge(status);
                 const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                 if (badgeSlot) {
                     badgeSlot.innerHTML = '';
@@ -114,17 +114,18 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
                     badge.appendChild(document.createTextNode(meta.label));
                     badgeSlot.appendChild(badge);
                 }
-                if (label) label.textContent = claimLabel(status);
+                if (label) label.textContent = failed ? 'Claim status unavailable right now.' : claimLabel(status);
             };
 
             const load = async () => {
-                if (!apiBase || !handle) { render(null); return; }
+                if (!apiBase || !handle) { render(null, true); return; }
                 try {
                     const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    const data = await response.json().catch(() => ({}));
-                    render(response.ok ? (data.claim?.status ?? null) : null);
+                    if (!response.ok) { render(null, true); return; }
+                    const data = await response.json();
+                    render(data.claim?.status ?? null);
                 } catch {
-                    render(null);
+                    render(null, true);
                 }
             };
 

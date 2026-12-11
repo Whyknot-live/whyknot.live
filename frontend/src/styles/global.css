@@ -4,7 +4,6 @@
 
 @import './tokens.css';
 @import './components/index.css';
-
 /* `hidden` means display:none, site-wide (F15). !important is load-bearing: a plain
    [hidden] (0,1,0) loses to a later class display rule and to a scoped page rule
    (0,2,0) on specificity alone, which is how the stats grid rendered while hidden.

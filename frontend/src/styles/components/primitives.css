@@ -1114,7 +1114,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     cursor: pointer;
 }
 .tab:hover { color: var(--color-text); }
-.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--color-text); border-bottom-color: var(--color-accent-400); }
+.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--color-text); border-bottom-color: var(--color-accent-600); }
+:root[data-theme="dark"] .tab[aria-selected="true"], :root[data-theme="dark"] .tab[aria-current="page"] { border-bottom-color: var(--color-accent-400); }
 
 /* ---------- Skeleton / empty / error ---------- */
 .skeleton {
