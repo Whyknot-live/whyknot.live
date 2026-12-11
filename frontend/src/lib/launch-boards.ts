@@ -27,7 +27,9 @@ import {
     isIn30dWindow,
     isUpcoming,
     launchDayBounds,
+    launchEventVelocity,
     liveOnly,
+    weekKey,
     weeklyWinners,
 } from './launch-events';
 import {
@@ -245,4 +247,50 @@ export function boardCounts<T extends BoardLaunch>(launches: T[]): Record<Launch
  */
 export function weekBounds<T extends BoardLaunch>(launches: T[]): { today: string; weekAgo: Date } {
     return launchDayBounds(launches);
+}
+
+/**
+ * Every ISO week that has at least one LIVE launch, ascending (GOAL-15).
+ * Scheduled-only weeks never appear: an archive page must hold a real board.
+ */
+export function launchedWeeks<T extends BoardLaunch>(launches: T[]): string[] {
+    const weeks = new Set<string>();
+    for (const launch of liveOnly(launches)) weeks.add(weekKey(launch.publishedAt));
+    return [...weeks].sort();
+}
+
+/**
+ * One archived ISO week's board (GOAL-15): its live launches ordered exactly as
+ * `weeklyWinners` orders a week — backing velocity desc, then votes desc, then
+ * slug asc — anchored on the newest publishedAt overall, weeklyWinners' own
+ * default, so archive #1 is the launch that won the week. Unknown week → [].
+ */
+export function archivedWeekBoard<T extends BoardLaunch>(launches: T[], week: string): T[] {
+    const anchor = newestTime(launches);
+    return liveOnly(launches)
+        .filter((launch) => weekKey(launch.publishedAt) === week)
+        .sort((a, b) => {
+            const byVelocity = launchEventVelocity(b, anchor) - launchEventVelocity(a, anchor);
+            if (byVelocity !== 0) return byVelocity;
+            if (a.votes !== b.votes) return b.votes - a.votes;
+            return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+        });
+}
+
+/**
+ * The UTC Monday..Sunday bounds of an ISO week key `YYYY-Www`, the inverse of
+ * `weekKey`: 4 January is always in week 1, so week 1's Thursday (and thus its
+ * Monday) falls out of the same Thursday rule weekKey uses.
+ */
+export function isoWeekRange(week: string): { from: Date; to: Date } {
+    const match = /^(\d{4})-W(\d{2})$/.exec(week);
+    if (!match) throw new Error(`Invalid ISO week: ${week}`);
+    const isoYear = Number(match[1]);
+    const weekNo = Number(match[2]);
+    const firstThursday = new Date(Date.UTC(isoYear, 0, 4));
+    const firstDayNum = (firstThursday.getUTCDay() + 6) % 7;
+    firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNum + 3);
+    const mondayW01 = firstThursday.valueOf() - 3 * DAY_MS;
+    const from = new Date(mondayW01 + (weekNo - 1) * WEEK_MS);
+    return { from, to: new Date(from.valueOf() + 6 * DAY_MS) };
 }
