@@ -49,7 +49,7 @@ function darkActiveTabRule(css: string): string | null {
  * Any border reset that would zero the reserved marker width — shorthand or
  * any single side (F3: the old regex could not see `border-bottom: 0`).
  */
-const BORDER_RESET = /(?:^|[;{\s])border(?:-width|-bottom|-top|-left|-right)?\s*:\s*(?:0|none)\b/
+const BORDER_RESET = /(?:^|[;{\s])border(?:-width|-(?:bottom|top|left|right)(?:-width)?)?\s*:\s*(?:0(?:px|rem|em)?|none)\b/
 
 const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,
@@ -158,10 +158,17 @@ describe('launch-board tab marker', () => {
     it('fixture control: the border-reset regex sees a single-side reset, not the reserved border', () => {
         assert.match('border-bottom: 0;', BORDER_RESET, 'a border-bottom: 0 reset must match')
         assert.match('.tab { border-bottom: 0; }', BORDER_RESET, 'a reset inside a rule must match')
+        assert.match('border-bottom-width: 0;', BORDER_RESET, 'a border-bottom-width: 0 reset must match')
+        assert.match('border: 0px;', BORDER_RESET, 'a border: 0px reset must match')
         assert.doesNotMatch(
             'border-bottom: 2px solid transparent;',
             BORDER_RESET,
             'the reserved 2px transparent border must not match',
+        )
+        assert.doesNotMatch(
+            'border-bottom-width: 2px;',
+            BORDER_RESET,
+            'a real 2px side width must not match',
         )
     })
 })
