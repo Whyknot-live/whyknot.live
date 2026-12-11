@@ -8,8 +8,10 @@ const description = 'A transparent technical audit with the evidence behind ever
 // Static-only (owner: "keep it static or ssg but not ssr"). Report ids are
 // minted live at scan time and never known at build, so this route ships a
 // single prerendered shell; the real audit is fetched by id client-side and
-// unknown ids show the empty state. A report link does not expire (T-080): the
-// backend persists every completed audit per scanId with no TTL, and this page
+// unknown ids show the empty state. A persisted report link does not expire
+// (T-080): the backend persists each completed audit per scanId with no TTL, a
+// scan that could not persist is flagged as such, and a store outage at read
+// time answers temporarily-unavailable rather than the empty state. This page
 // draws a screenshot-ready receipt card from the same payload. getStaticPaths
 // yields the one literal path so the build has something to prerender.
 export async function getStaticPaths() {
@@ -31,6 +33,14 @@ export async function getStaticPaths() {
                 <h1 id="report-title" class="report-empty-title">No report at this link</h1>
                 <p class="report-empty-desc">
                     There is no saved scan with this link. Run the audit again to see fresh results.
+                </p>
+                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+            </div>
+
+            <div class="report-empty" id="report-unavailable" hidden>
+                <h1 class="report-empty-title">Report temporarily unavailable</h1>
+                <p class="report-empty-desc">
+                    We could not reach the saved reports just now. Try this link again in a little while, or run the audit again to see fresh results.
                 </p>
                 <a href="/screener" class="btn btn-primary">Run a new scan</a>
             </div>
@@ -58,7 +68,7 @@ export async function getStaticPaths() {
 
                 <section class="report-receipt" aria-labelledby="report-receipt-heading">
                     <h2 id="report-receipt-heading" class="report-section-title">Receipt</h2>
-                    <p class="report-receipt-desc">
+                    <p class="report-receipt-desc" id="report-receipt-desc">
                         A screenshot-ready card drawn from this scan, in your browser. This report link
                         does not expire — share the link, or download the card and post the PNG.
                     </p>
@@ -120,13 +130,15 @@ export async function getStaticPaths() {
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
     import { CARD_PALETTES, isPng, type CardThemeName, type Measure } from '../../../lib/og-card';
-    import { buildReceiptInput, drawReceiptCard, layoutReceiptCard, receiptFilename } from '../../../lib/screener-receipt';
+    import { buildReceiptInput, clampScore, drawReceiptCard, isRenderableAudit, layoutReceiptCard, receiptFilename } from '../../../lib/screener-receipt';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
+    const unavailableEl = document.getElementById('report-unavailable');
     const bodyEl = document.getElementById('report-body');
+    const receiptDescEl = document.getElementById('report-receipt-desc');
 
     const domainEl = document.getElementById('report-domain');
     const urlEl = document.getElementById('report-url');
@@ -171,23 +183,39 @@ export async function getStaticPaths() {
     function showEmpty() {
         if (loadingEl) loadingEl.hidden = true;
         if (bodyEl) bodyEl.hidden = true;
+        if (unavailableEl) unavailableEl.hidden = true;
         if (emptyEl) emptyEl.hidden = false;
     }
 
-    function render(audit: Audit) {
+    function showUnavailable() {
+        if (loadingEl) loadingEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (unavailableEl) unavailableEl.hidden = false;
+    }
+
+    function render(audit: Audit, persisted: boolean) {
         if (!loadingEl || !bodyEl) return;
         loadingEl.hidden = true;
         bodyEl.hidden = false;
 
+        // M1: the non-expiring promise is only made for a scan the backend
+        // actually persisted; anything else says plainly that it may vanish.
+        if (receiptDescEl) {
+            receiptDescEl.textContent = persisted ? 'A screenshot-ready card drawn from this scan, in your browser. This report link does not expire — share the link, or download the card and post the PNG.' : 'A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish — download the card or copy these results to keep them.';
+        }
+
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
-        if (overallEl) overallEl.textContent = String(audit.scores.overall);
+        // m3: print and ring the overall with the card's clamp, never raw.
+        const overall = clampScore(audit.scores.overall);
+        if (overallEl) overallEl.textContent = String(overall);
 
         if (ringFill) {
             const r = 52;
             const c = 2 * Math.PI * r;
             ringFill.style.strokeDasharray = `${c}`;
-            ringFill.style.strokeDashoffset = `${c * (1 - audit.scores.overall / 100)}`;
+            ringFill.style.strokeDashoffset = `${c * (1 - overall / 100)}`;
         }
 
         const bars: Array<[string, number]> = [
@@ -202,10 +230,11 @@ export async function getStaticPaths() {
                 row.appendChild(el('span', 'report-bar-label', label));
                 const track = el('div', 'report-bar-track');
                 const fill = el('div', 'report-bar-fill');
-                fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+                const clamped = clampScore(value);
+                fill.style.width = `${clamped}%`;
                 track.appendChild(fill);
                 row.appendChild(track);
-                row.appendChild(el('span', 'report-bar-value', String(value)));
+                row.appendChild(el('span', 'report-bar-value', String(clamped)));
                 barsEl.appendChild(row);
             }
         }
@@ -351,22 +380,30 @@ export async function getStaticPaths() {
             return;
         }
 
-        // Prefer the audit cached by the scan page (freshest, same tab).
+        // Prefer the audit cached by the scan page (freshest, same tab). The
+        // parsed value is shape-checked before any cast (m4): a wrong-shape
+        // cached audit shows the empty state instead of throwing in render.
         try {
             const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
             if (cached) {
-                render(JSON.parse(cached) as Audit);
+                const parsed: unknown = JSON.parse(cached);
+                if (!isRenderableAudit(parsed, scanId)) {
+                    showEmpty();
+                    return;
+                }
+                const persisted = sessionStorage.getItem('whyknot_audit_' + scanId + '_persisted') === '1';
+                render(parsed as Audit, persisted);
                 return;
             }
         } catch {
-            // ignore malformed cache
+            // ignore malformed cache (unparseable falls through to the fetch)
         }
 
         let apiBase = '';
         try {
             apiBase = getApiBaseUrl();
         } catch {
-            showEmpty();
+            showUnavailable();
             return;
         }
 
@@ -374,12 +411,19 @@ export async function getStaticPaths() {
             const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.audit) {
-                render(data.audit as Audit);
+                if (!isRenderableAudit(data.audit, scanId)) {
+                    showEmpty();
+                    return;
+                }
+                render(data.audit as Audit, data.persisted === true);
+            } else if (res.status === 503 || res.status === 429 || (data && data.error === 'report_unavailable')) {
+                // A store outage (or miss-limit) is not "no such report" (M1).
+                showUnavailable();
             } else {
                 showEmpty();
             }
         } catch {
-            showEmpty();
+            showUnavailable();
         }
     }
 

@@ -3,16 +3,18 @@
  *
  * A screenshot-ready 1200×630 card drawn on a canvas in the visitor's own tab,
  * from the scan payload alone: the domain, the scan date, the overall and pillar
- * scores the scan measured, the security-header outcomes it checked, the finding
- * count it returned, and the report link. Nothing is fetched, invented, graded or
+ * scores the scan measured, the security-header outcomes it checked, the checks
+ * it returned (pass entries included), and the report link. Nothing is fetched, invented, graded or
  * converted — a number on this card is a number the scan produced, or it is not
  * drawn. The layout maths is pure (the caller passes a measure function), so the
  * fields and fit are tested in node:test without a canvas, the same split as
  * lib/og-card.ts, whose palettes, wrapping and PNG check this reuses.
  *
- * The report link itself does not expire: the backend persists every completed
+ * A persisted report link does not expire: the backend persists each completed
  * audit per scanId with no TTL (backend/src/utils/screener-reports.ts), so the URL
- * printed on the card keeps resolving to this same scan.
+ * printed on the card keeps resolving to this same scan. When a scan could not
+ * be persisted the API says so and the page replaces the non-expiring copy with
+ * an honest may-vanish line (M1).
  */
 
 import {
@@ -64,10 +66,54 @@ export function formatScanDate(timestamp: string): string {
     return `${parsed.getUTCDate()} ${MONTHS[parsed.getUTCMonth()]} ${parsed.getUTCFullYear()}`
 }
 
-/** Scores are integers 0-100 in the screener; clamp a stray value instead of trusting it. */
-function clampScore(value: number): number {
+/**
+ * Scores are integers 0-100 in the screener; clamp a stray value instead of trusting it.
+ * Exported so the report page prints and rings the overall with the exact same
+ * clamp the card draws with (m3) — one rule, no card/page divergence.
+ */
+export function clampScore(value: number): number {
     if (!Number.isFinite(value)) return 0
     return Math.min(100, Math.max(0, Math.round(value)))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null
+}
+
+function isFiniteScore(value: unknown): boolean {
+    return typeof value === 'number' && Number.isFinite(value)
+}
+
+/**
+ * Whether a parsed audit value has the shape the report page renders from:
+ * the usable-audit fields the backend store checks (finite overall + pillars,
+ * metrics, security headers array, findings and tech stack arrays) under the
+ * asked scanId. The sessionStorage path validates with this before casting or
+ * drawing (m4), so a wrong-shape cached audit renders the empty state and can
+ * never throw inside the card builder.
+ */
+export function isRenderableAudit(value: unknown, scanId: string): boolean {
+    if (!isRecord(value)) return false
+    if (value.scanId !== scanId) return false
+    if (typeof value.domain !== 'string' || typeof value.url !== 'string') return false
+    if (typeof value.timestamp !== 'string') return false
+    if (!isRecord(value.scores)) return false
+    const scores = value.scores
+    if (
+        !isFiniteScore(scores.overall) ||
+        !isFiniteScore(scores.performance) ||
+        !isFiniteScore(scores.accessibility) ||
+        !isFiniteScore(scores.bestPractices) ||
+        !isFiniteScore(scores.seo)
+    ) {
+        return false
+    }
+    if (!isRecord(value.metrics)) return false
+    if (!isRecord(value.security) || !Array.isArray(value.security.headers)) return false
+    if (!value.security.headers.every((header) => isRecord(header))) return false
+    if (!Array.isArray(value.findings) || !value.findings.every((finding) => isRecord(finding))) return false
+    if (!Array.isArray(value.techStack) || !value.techStack.every((item) => isRecord(item))) return false
+    return true
 }
 
 /** Every field on the card, taken from the scan payload and nowhere else. */
@@ -76,8 +122,14 @@ export function buildReceiptInput(audit: ReceiptAuditLike, reportUrl: string): R
     for (const header of audit.security.headers) {
         if (header.status === 'pass') headerCounts.pass += 1
         else if (header.status === 'warning') headerCounts.warning += 1
-        else if (header.status === 'fail') headerCounts.fail += 1
+        // Fail-closed (m2): the scanner emits only pass|warning|fail, so any
+        // other status is an outcome the card cannot credit — count it as fail
+        // instead of silently dropping it, keeping pass+warning+fail == total.
+        else headerCounts.fail += 1
     }
+    // Faithful to the returned payload: pass findings are checks the scan ran,
+    // and the page list below the card shows them too. The summary line labels
+    // the count "Checks returned" so it cannot be read as an issue count (m2).
     const findingsCount = audit.findings.length
     return {
         domain: audit.domain.trim(),
@@ -94,7 +146,7 @@ export function buildReceiptInput(audit: ReceiptAuditLike, reportUrl: string): R
         findingsCount,
         summaryLines: [
             `Security headers: ${headerCounts.pass} pass · ${headerCounts.warning} warning · ${headerCounts.fail} fail`,
-            `Findings: ${findingsCount}`,
+            `Checks returned: ${findingsCount}`,
         ],
     }
 }

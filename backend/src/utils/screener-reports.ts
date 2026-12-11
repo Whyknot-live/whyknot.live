@@ -19,8 +19,9 @@
  *   the asked scanId. A corrupt row reads as no report, never as half a report.
  *
  * Both directions never throw, mirroring persistSiteScan: a store outage must not
- * fail the scan it describes, and a missing store must not turn a report read into
- * a 500.
+ * fail the scan it describes. On the read side a store failure still answers
+ * (as `unavailable`, never a throw) so the route can say "temporarily
+ * unavailable" instead of misreporting an existing link as unknown (M1).
  */
 
 import type { ScreenerAuditResult } from './screener'
@@ -87,12 +88,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * not a report the page can draw, so it reads as no report rather than crashing
  * the render or showing invented blanks.
  */
+function isFiniteScore(value: unknown): boolean {
+    return typeof value === 'number' && Number.isFinite(value)
+}
+
 export function isUsableAudit(value: unknown, scanId: string): value is ScreenerAuditResult {
     if (!isRecord(value)) return false
     if (value.scanId !== scanId) return false
     if (typeof value.domain !== 'string' || typeof value.url !== 'string') return false
     if (typeof value.timestamp !== 'string') return false
-    if (!isRecord(value.scores) || typeof value.scores.overall !== 'number') return false
+    // Every score the page and card draw must be a finite number (m3): overall
+    // plus all four pillars, matching the ScreenerAuditResult scores shape.
+    if (
+        !isRecord(value.scores) ||
+        !isFiniteScore(value.scores.overall) ||
+        !isFiniteScore(value.scores.performance) ||
+        !isFiniteScore(value.scores.accessibility) ||
+        !isFiniteScore(value.scores.bestPractices) ||
+        !isFiniteScore(value.scores.seo)
+    ) {
+        return false
+    }
     if (!isRecord(value.metrics)) return false
     if (!isRecord(value.security) || !Array.isArray(value.security.headers)) return false
     if (!Array.isArray(value.findings) || !Array.isArray(value.techStack)) return false
@@ -100,19 +116,30 @@ export function isUsableAudit(value: unknown, scanId: string): value is Screener
 }
 
 /**
- * Load one report by scanId, at any age. Never throws: any store failure, missing
- * row, or unusable document answers null (the route's 404), never a 500.
+ * The three answers a report load can give, kept distinct (M1): a store outage
+ * must not read as "no such report", or a transient Mongo failure would turn
+ * existing links into 404s. A corrupt row is a `miss` — no report, never half
+ * a report — while a thrown store failure is `unavailable`.
+ */
+export type ScreenerReportLoad =
+    | { kind: 'hit'; audit: ScreenerAuditResult }
+    | { kind: 'miss' }
+    | { kind: 'unavailable' }
+
+/**
+ * Load one report by scanId, at any age. Never throws: a missing row or an
+ * unusable document answers `miss`, a store failure answers `unavailable`.
  */
 export async function loadScreenerReport(
     collection: ScreenerReportsCollection,
     scanId: string
-): Promise<ScreenerAuditResult | null> {
+): Promise<ScreenerReportLoad> {
     try {
         const doc = await collection.findOne({ scanId })
-        if (!doc || typeof doc !== 'object') return null
+        if (!doc || typeof doc !== 'object') return { kind: 'miss' }
         const audit = (doc as Record<string, unknown>).audit
-        return isUsableAudit(audit, scanId) ? audit : null
+        return isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
     } catch {
-        return null
+        return { kind: 'unavailable' }
     }
 }

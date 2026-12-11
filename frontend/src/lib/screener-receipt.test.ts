@@ -2,7 +2,9 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
     buildReceiptInput,
+    clampScore,
     formatScanDate,
+    isRenderableAudit,
     layoutReceiptCard,
     receiptFilename,
     type ReceiptAuditLike,
@@ -51,11 +53,19 @@ describe('buildReceiptInput', () => {
             { label: 'SEO', value: 92 },
         ])
         assert.deepStrictEqual(input.headerCounts, { pass: 3, warning: 1, fail: 1 })
+        // m2: the three header counts always sum to the headers checked.
+        assert.strictEqual(
+            input.headerCounts.pass + input.headerCounts.warning + input.headerCounts.fail,
+            fixtureAudit().security.headers.length,
+        )
+        // Findings count stays faithful to the returned payload (pass entries
+        // included, matching the page list below the card) but the label says
+        // "checks returned" so it cannot be read as an issue count.
         assert.strictEqual(input.findingsCount, 3)
         assert.strictEqual(input.reportUrl, 'whyknot.live/screener/report/scan_abcdefghjkmn')
         assert.deepStrictEqual(input.summaryLines, [
             'Security headers: 3 pass · 1 warning · 1 fail',
-            'Findings: 3',
+            'Checks returned: 3',
         ])
     })
 
@@ -79,8 +89,29 @@ describe('buildReceiptInput', () => {
         assert.strictEqual(input.findingsCount, 0)
         assert.deepStrictEqual(input.summaryLines, [
             'Security headers: 1 pass · 0 warning · 0 fail',
-            'Findings: 0',
+            'Checks returned: 0',
         ])
+    })
+
+    // m2: the scanner emits only pass|warning|fail (utils/screener.ts
+    // SecurityHeaderCheck). An unknown status must fail closed into `fail`,
+    // never silently drop out of the counts.
+    it('counts an unknown header status as fail-closed, so counts sum to the total', () => {
+        const weird = fixtureAudit({
+            security: {
+                headers: [
+                    { status: 'pass' },
+                    { status: 'mystery' },
+                    { status: 'warning' },
+                ] as ReceiptAuditLike['security']['headers'],
+            },
+        })
+        const input = buildReceiptInput(weird, 'whyknot.live/screener/report/scan_weird')
+        assert.deepStrictEqual(input.headerCounts, { pass: 1, warning: 1, fail: 1 })
+        assert.strictEqual(
+            input.headerCounts.pass + input.headerCounts.warning + input.headerCounts.fail,
+            weird.security.headers.length,
+        )
     })
 
     it('clamps a stray out-of-range score instead of drawing past the bar', () => {
@@ -140,6 +171,49 @@ describe('layoutReceiptCard', () => {
         for (const line of layout.domain.lines) {
             assert.ok(measure(line, layout.domain.size, 700) <= contentWidth, `long domain line fits: ${line}`)
         }
+    })
+})
+
+describe('clampScore', () => {
+    it('is the shared page+card clamp: round, bound 0-100, non-finite reads 0', () => {
+        assert.strictEqual(clampScore(91), 91)
+        assert.strictEqual(clampScore(91.4), 91)
+        assert.strictEqual(clampScore(140), 100)
+        assert.strictEqual(clampScore(-5), 0)
+        assert.strictEqual(clampScore(Number.NaN), 0)
+    })
+})
+
+// m4: the sessionStorage audit is validated before it is cast or drawn, so a
+// wrong-shape cached value renders the empty state instead of throwing.
+describe('isRenderableAudit', () => {
+    it('accepts a full page-shaped scan it was asked for', () => {
+        const full = { ...fixtureAudit(), metrics: { ttfbMs: 210 }, techStack: [] }
+        assert.strictEqual(isRenderableAudit(full, 'scan_abcdefghjkmn'), true)
+    })
+
+    it('refuses wrong-shape cached audits', () => {
+        const good = { ...fixtureAudit(), metrics: { ttfbMs: 210 }, techStack: [] }
+        const asRecord = (v: unknown) => v as Record<string, unknown>
+        const cases: Array<[string, unknown]> = [
+            ['null', null],
+            ['string', 'scan'],
+            ['empty object', {}],
+            ['scanId mismatch', { ...good, scanId: 'scan_other' }],
+            ['domain not a string', { ...good, domain: 7 }],
+            ['scores missing pillars', { ...good, scores: { overall: 91 } }],
+            ['NaN pillar', { ...good, scores: { ...good.scores, seo: Number.NaN } }],
+            ['non-number overall', { ...good, scores: { ...good.scores, overall: '91' } }],
+            ['metrics missing', { ...good, metrics: undefined }],
+            ['headers not an array', { ...good, security: { headers: 'pass' } }],
+            ['header entry null', { ...good, security: { headers: [null] } }],
+            ['findings not an array', { ...good, findings: undefined }],
+            ['techStack not an array', { ...good, techStack: undefined }],
+        ]
+        for (const [name, value] of cases) {
+            assert.strictEqual(isRenderableAudit(value, 'scan_abcdefghjkmn'), false, name)
+        }
+        assert.strictEqual(isRenderableAudit(asRecord(good), 'scan_abcdefghjkmn'), true)
     })
 })
 
