@@ -405,14 +405,16 @@ body {
 
 a {
     color: var(--color-link);
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+    text-decoration-skip-ink: auto;
 }
 
 a:hover,
 a:focus-visible {
     color: var(--color-link-hover);
-    /* Removed underline per landing style request */
-    text-decoration: none;
+    text-decoration-thickness: 2px;
 }
 
 code,
@@ -534,6 +536,11 @@ section p {
     box-shadow: var(--shadow-sm);
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     overflow: hidden;
+}
+
+a.card {
+    text-decoration: none;
+    color: inherit;
 }
 
 .card::before {
