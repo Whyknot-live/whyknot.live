@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
+import { Hono } from 'hono'
+import type { Db } from 'mongodb'
+import type Razorpay from 'razorpay'
+import { rateLimitMiddleware } from '../middleware/security'
 import sponsorRouter, {
     ELIGIBILITY_NOTE,
     RANK_INPUT_FIELDS,
@@ -9,9 +13,14 @@ import sponsorRouter, {
     SLOT_PENDING_HOLD_MINUTES,
     SLOT_PENDING_HOLD_MS,
     SLOT_WINDOW_DAYS,
+    SPONSORED_SLOTS,
+    SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL,
+    SPONSOR_MAX_ACTIVE_HOLDS_PER_IP,
+    SPONSOR_ORDER_RATE_LIMIT_MAX,
     buildSlotEvent,
     campaignTitleFromUrl,
     computeSponsorMetrics,
+    createSponsorRouter,
     formatSlotDate,
     getActiveBoostCampaign,
     getSlotDateRange,
@@ -20,6 +29,7 @@ import sponsorRouter, {
     isValidSlotDate,
     markSponsorOrderPaid,
     parseSlotEvent,
+    type SlotHoldDoc,
     type SlotOrderDoc,
     type SlotOrderStore
 } from '../routes/sponsor'
@@ -592,5 +602,515 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(guardAt > -1, 'the legacy drop must be guarded')
         assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
+    })
+
+    it('creates unique and TTL indexes on slot_holds for atomic checkout holds', () => {
+        assert.ok(src.includes("collection('slot_holds')"), 'slot_holds collection indexes must be initialized')
+        assert.ok(src.includes('slot_holds_slot_date_unique'), 'slot_holds must have a unique { slot, date } index')
+        assert.ok(src.includes('slot_holds_expires_at_ttl'), 'slot_holds must have a TTL index on expiresAt')
+    })
+})
+
+// ---------- sponsor order throttling and atomic holds ----------
+
+describe('POST /api/sponsor/order throttling and atomic holds', () => {
+    const TEST_NOW = new Date('2026-10-08T12:00:00.000Z')
+    const TEST_BCRYPT_HASH = '$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO123456789012'
+
+    function withTestEnv<T>(fn: () => Promise<T>): Promise<T> {
+        const keys = [
+            'MONGODB_URI',
+            'MONGODB_DB',
+            'ADMIN_JWT_SECRET',
+            'ADMIN_PASSWORD_HASH',
+            'RAZORPAY_KEY_ID',
+            'RAZORPAY_KEY_SECRET',
+            'TRUST_PROXY_FORWARDED',
+            'REDIS_URL',
+            'USE_REDIS_RATE_LIMIT'
+        ] as const
+        const saved = new Map<string, string | undefined>()
+        for (const key of keys) {
+            saved.set(key, process.env[key])
+        }
+        process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_JWT_SECRET = '0123456789abcdef0123456789abcdef'
+        process.env.ADMIN_PASSWORD_HASH = TEST_BCRYPT_HASH
+        process.env.RAZORPAY_KEY_ID = 'rzp_test_key'
+        process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret'
+        process.env.TRUST_PROXY_FORWARDED = '1'
+        delete process.env.REDIS_URL
+        delete process.env.USE_REDIS_RATE_LIMIT
+
+        return fn().finally(() => {
+            for (const key of keys) {
+                const prev = saved.get(key)
+                if (prev === undefined) {
+                    delete process.env[key]
+                } else {
+                    process.env[key] = prev
+                }
+            }
+        })
+    }
+
+    function createFakeSponsorDb(initial?: { orders?: SlotOrderDoc[]; holds?: SlotHoldDoc[] }) {
+        const orders: SlotOrderDoc[] = [...(initial?.orders ?? [])]
+        const holds = new Map<string, SlotHoldDoc>()
+        for (const h of initial?.holds ?? []) {
+            holds.set(`${h.slot}|${h.date}`, { ...h })
+        }
+
+        const slotOrdersCollection = {
+            async findOne(filter: Record<string, unknown>) {
+                return (
+                    orders.find((doc) => {
+                        if (filter.slot !== undefined && doc.slot !== filter.slot) return false
+                        if (filter.date !== undefined && doc.date !== filter.date) return false
+                        if (filter.status !== undefined && doc.status !== filter.status) return false
+                        if (filter.orderId !== undefined && doc.orderId !== filter.orderId) return false
+                        if (filter.createdAt && typeof filter.createdAt === 'object' && '$gte' in filter.createdAt) {
+                            const gte = (filter.createdAt as { $gte: Date }).$gte
+                            if (doc.createdAt.getTime() < gte.getTime()) return false
+                        }
+                        return true
+                    }) ?? null
+                )
+            },
+            find(filter: Record<string, unknown>) {
+                const inDates =
+                    filter.date && typeof filter.date === 'object' && '$in' in filter.date
+                        ? new Set((filter.date as { $in: string[] }).$in)
+                        : null
+                const orClauses = Array.isArray(filter.$or) ? (filter.$or as Array<Record<string, unknown>>) : null
+                const matched = orders.filter((doc) => {
+                    if (inDates && !inDates.has(doc.date)) return false
+                    if (orClauses) {
+                        return orClauses.some((clause) => {
+                            if (clause.status !== undefined && doc.status !== clause.status) return false
+                            if (clause.createdAt && typeof clause.createdAt === 'object' && '$gte' in clause.createdAt) {
+                                const gte = (clause.createdAt as { $gte: Date }).$gte
+                                if (doc.createdAt.getTime() < gte.getTime()) return false
+                            }
+                            return true
+                        })
+                    }
+                    return true
+                })
+                return {
+                    project: () => ({
+                        toArray: async () => matched.map((m) => ({ slot: m.slot, date: m.date }))
+                    })
+                }
+            },
+            async insertOne(doc: SlotOrderDoc) {
+                if (orders.some((o) => o.orderId === doc.orderId)) {
+                    throw Object.assign(new Error('E11000 duplicate key error on orderId'), { code: 11000 })
+                }
+                if (doc.status === 'paid' && orders.some((o) => o.slot === doc.slot && o.date === doc.date && o.status === 'paid')) {
+                    throw Object.assign(new Error('E11000 duplicate key error on slot_orders_slot_date_paid'), { code: 11000 })
+                }
+                orders.push({ ...doc })
+                return { insertedId: doc.orderId }
+            }
+        }
+
+        const slotHoldsCollection = {
+            async countDocuments(filter: Record<string, unknown>) {
+                let count = 0
+                for (const doc of holds.values()) {
+                    if (filter.clientIp !== undefined && doc.clientIp !== filter.clientIp) continue
+                    if (filter.email !== undefined && doc.email !== filter.email) continue
+                    if (filter.expiresAt && typeof filter.expiresAt === 'object' && '$gt' in filter.expiresAt) {
+                        const gt = (filter.expiresAt as { $gt: Date }).$gt
+                        if (doc.expiresAt.getTime() <= gt.getTime()) continue
+                    }
+                    count += 1
+                }
+                return count
+            },
+            find(filter: Record<string, unknown>) {
+                const inDates =
+                    filter.date && typeof filter.date === 'object' && '$in' in filter.date
+                        ? new Set((filter.date as { $in: string[] }).$in)
+                        : null
+                const gt =
+                    filter.expiresAt && typeof filter.expiresAt === 'object' && '$gt' in filter.expiresAt
+                        ? (filter.expiresAt as { $gt: Date }).$gt
+                        : null
+                const matched: SlotHoldDoc[] = []
+                for (const doc of holds.values()) {
+                    if (inDates && !inDates.has(doc.date)) continue
+                    if (gt && doc.expiresAt.getTime() <= gt.getTime()) continue
+                    matched.push(doc)
+                }
+                return {
+                    project: () => ({
+                        toArray: async () => matched.map((m) => ({ slot: m.slot, date: m.date }))
+                    })
+                }
+            },
+            // Mirrors MongoDB's atomic findOneAndUpdate(..., { upsert: true }) with a unique { slot, date } index.
+            async findOneAndUpdate(
+                filter: { slot: string; date: string; expiresAt: { $lte: Date } },
+                update: { $set: SlotHoldDoc; $unset?: Record<string, string> },
+                options: { upsert?: boolean; returnDocument?: 'after' }
+            ) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (existing) {
+                    if (existing.expiresAt.getTime() <= filter.expiresAt.$lte.getTime()) {
+                        const next: SlotHoldDoc = { ...update.$set }
+                        if (update.$unset && 'orderId' in update.$unset) {
+                            delete next.orderId
+                        }
+                        holds.set(key, next)
+                        return next
+                    }
+                    if (options.upsert) {
+                        throw Object.assign(new Error('E11000 duplicate key error on slot_holds_slot_date_unique'), {
+                            code: 11000
+                        })
+                    }
+                    return null
+                }
+                if (!options.upsert) return null
+                const created: SlotHoldDoc = { ...update.$set }
+                holds.set(key, created)
+                return created
+            },
+            async updateOne(
+                filter: { slot: string; date: string; holdToken: string },
+                update: { $set: Partial<SlotHoldDoc> }
+            ) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (!existing || existing.holdToken !== filter.holdToken) {
+                    return { matchedCount: 0 }
+                }
+                holds.set(key, { ...existing, ...update.$set })
+                return { matchedCount: 1 }
+            },
+            async deleteOne(filter: { slot: string; date: string; holdToken: string }) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (!existing || existing.holdToken !== filter.holdToken) {
+                    return { deletedCount: 0 }
+                }
+                holds.delete(key)
+                return { deletedCount: 1 }
+            }
+        }
+
+        const db = {
+            collection(name: string) {
+                if (name === 'slot_orders') return slotOrdersCollection
+                if (name === 'slot_holds') return slotHoldsCollection
+                throw new Error(`Unexpected collection: ${name}`)
+            }
+        } as unknown as Db
+
+        return { db, orders, holds }
+    }
+
+    function createMountedTestApp(options?: {
+        initial?: { orders?: SlotOrderDoc[]; holds?: SlotHoldDoc[] }
+        razorpayDelayMs?: number
+        razorpayError?: Error
+        now?: () => Date
+    }) {
+        const { db, orders, holds } = createFakeSponsorDb(options?.initial)
+        let rzpCalls = 0
+        let mongoConnectCalls = 0
+        const fakeRazorpay = {
+            orders: {
+                create: async (payload: { amount: number; currency: string }) => {
+                    rzpCalls += 1
+                    if (options?.razorpayDelayMs) {
+                        await new Promise((resolve) => setTimeout(resolve, options.razorpayDelayMs))
+                    }
+                    if (options?.razorpayError) {
+                        throw options.razorpayError
+                    }
+                    return {
+                        id: `order_mock_${rzpCalls}`,
+                        amount: payload.amount,
+                        currency: payload.currency
+                    }
+                }
+            }
+        } as unknown as Razorpay
+
+        const app = new Hono()
+        app.use('/api/*', rateLimitMiddleware())
+        app.route(
+            '/api',
+            createSponsorRouter({
+                connectMongo: async () => {
+                    mongoConnectCalls += 1
+                    return { client: null as never, db }
+                },
+                getDb: () => db,
+                isPaymentsConfigured: () => true,
+                getRazorpay: () => fakeRazorpay,
+                now: options?.now ?? (() => TEST_NOW)
+            })
+        )
+
+        return {
+            app,
+            orders,
+            holds,
+            getRazorpayCalls: () => rzpCalls,
+            getMongoConnectCalls: () => mongoConnectCalls
+        }
+    }
+
+    it('resolves parallel race for the same (slot, date) with one 200 and one 409 slot_pending', async () => {
+        await withTestEnv(async () => {
+            const { app, orders, holds, getRazorpayCalls } = createMountedTestApp({ razorpayDelayMs: 25 })
+            const date = getSlotDateRange(TEST_NOW)[1]
+
+            const [r1, r2] = await Promise.all([
+                app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.10' },
+                    body: JSON.stringify({
+                        email: 'race-a@example.test',
+                        slot: 'launch-boost',
+                        date,
+                        url: 'https://example.test/a'
+                    })
+                }),
+                app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.11' },
+                    body: JSON.stringify({
+                        email: 'race-b@example.test',
+                        slot: 'launch-boost',
+                        date,
+                        url: 'https://example.test/b'
+                    })
+                })
+            ])
+
+            const statuses = [r1.status, r2.status].sort((a, b) => a - b)
+            assert.deepStrictEqual(statuses, [200, 409])
+            const loser = r1.status === 409 ? r1 : r2
+            assert.deepStrictEqual(await loser.json(), { error: 'slot_pending' })
+            assert.strictEqual(getRazorpayCalls(), 1, 'Razorpay must only be called once for the winning hold')
+            assert.strictEqual(orders.length, 1)
+            assert.strictEqual(holds.get(`launch-boost|${date}`)?.orderId, orders[0].orderId)
+        })
+    })
+
+    it('prevents a single IP from exhausting the 60-slot calendar', async () => {
+        await withTestEnv(async () => {
+            const { app, getRazorpayCalls } = createMountedTestApp()
+            const dates = getSlotDateRange(TEST_NOW)
+            const ip = '198.51.100.20'
+
+            let okCount = 0
+            let throttledCount = 0
+            for (const slot of SPONSORED_SLOTS) {
+                for (let i = 0; i < dates.length; i += 1) {
+                    const res = await app.request('/api/sponsor/order', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+                        body: JSON.stringify({
+                            email: `sweep-${slot}-${i}@example.test`,
+                            slot,
+                            date: dates[i],
+                            url: `https://example.test/${slot}/${i}`
+                        })
+                    })
+                    if (res.status === 200) okCount += 1
+                    if (res.status === 429) throttledCount += 1
+                }
+            }
+
+            assert.strictEqual(okCount, SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+            assert.strictEqual(throttledCount, dates.length * SPONSORED_SLOTS.length - SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+            assert.strictEqual(getRazorpayCalls(), SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+
+            const availRes = await app.request('/api/sponsor/availability', {
+                headers: { 'X-Forwarded-For': '198.51.100.21' }
+            })
+            assert.strictEqual(availRes.status, 200)
+            const avail = (await availRes.json()) as {
+                days: Array<{ date: string; slots: Record<string, { available: boolean }> }>
+            }
+            const availableSlots = avail.days.reduce(
+                (sum, d) =>
+                    sum +
+                    (d.slots['launch-boost'].available ? 1 : 0) +
+                    (d.slots.newsletter.available ? 1 : 0),
+                0
+            )
+            assert.strictEqual(availableSlots, 60 - SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+        })
+    })
+
+    it('caps active holds per normalized email across distinct IPs', async () => {
+        await withTestEnv(async () => {
+            const { app, getRazorpayCalls } = createMountedTestApp()
+            const dates = getSlotDateRange(TEST_NOW)
+
+            for (let i = 0; i < SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL; i += 1) {
+                const res = await app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.${30 + i}` },
+                    body: JSON.stringify({
+                        email: i % 2 === 0 ? 'Buyer@Example.Test' : 'buyer@example.test',
+                        slot: 'launch-boost',
+                        date: dates[i],
+                        url: `https://example.test/email-${i}`
+                    })
+                })
+                assert.strictEqual(res.status, 200)
+            }
+
+            const blocked = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.39' },
+                body: JSON.stringify({
+                    email: 'BUYER@EXAMPLE.TEST',
+                    slot: 'launch-boost',
+                    date: dates[SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL],
+                    url: 'https://example.test/email-blocked'
+                })
+            })
+            assert.strictEqual(blocked.status, 429)
+            assert.deepStrictEqual(await blocked.json(), { error: 'too_many_pending_holds' })
+            assert.strictEqual(getRazorpayCalls(), SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL)
+        })
+    })
+
+    it('enforces the per-route rate limit before touching MongoDB or Razorpay', async () => {
+        await withTestEnv(async () => {
+            const { app, getMongoConnectCalls, getRazorpayCalls } = createMountedTestApp()
+            const ip = '198.51.100.40'
+
+            for (let i = 0; i < SPONSOR_ORDER_RATE_LIMIT_MAX; i += 1) {
+                const res = await app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+                    body: JSON.stringify({ email: 'not-an-email' })
+                })
+                assert.strictEqual(res.status, 400)
+            }
+
+            const limited = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+                body: JSON.stringify({
+                    email: 'valid@example.test',
+                    slot: 'launch-boost',
+                    date: getSlotDateRange(TEST_NOW)[0],
+                    url: 'https://example.test/valid'
+                })
+            })
+            assert.strictEqual(limited.status, 429)
+            const body = (await limited.json()) as { error: string }
+            assert.strictEqual(body.error, 'rate_limited')
+            assert.strictEqual(getMongoConnectCalls(), 0)
+            assert.strictEqual(getRazorpayCalls(), 0)
+        })
+    })
+
+    it('releases the atomic hold immediately when Razorpay order creation fails', async () => {
+        await withTestEnv(async () => {
+            const date = getSlotDateRange(TEST_NOW)[2]
+            const { app, holds } = createMountedTestApp({
+                razorpayError: new Error('Razorpay upstream timeout')
+            })
+
+            const failed = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.50' },
+                body: JSON.stringify({
+                    email: 'fail@example.test',
+                    slot: 'launch-boost',
+                    date,
+                    url: 'https://example.test/fail'
+                })
+            })
+            assert.strictEqual(failed.status, 500)
+            assert.strictEqual(holds.size, 0, 'failed Razorpay call must release the reserved hold')
+
+            const availRes = await app.request('/api/sponsor/availability', {
+                headers: { 'X-Forwarded-For': '198.51.100.51' }
+            })
+            const avail = (await availRes.json()) as {
+                days: Array<{ date: string; slots: Record<string, { available: boolean }> }>
+            }
+            const day = avail.days.find((d) => d.date === date)
+            assert.strictEqual(day?.slots['launch-boost'].available, true)
+        })
+    })
+
+    it('reclaims an expired hold atomically and rejects already paid slots', async () => {
+        await withTestEnv(async () => {
+            const dates = getSlotDateRange(TEST_NOW)
+            const expiredDate = dates[3]
+            const paidDate = dates[4]
+            const { app, holds, getRazorpayCalls } = createMountedTestApp({
+                initial: {
+                    holds: [
+                        {
+                            slot: 'launch-boost',
+                            date: expiredDate,
+                            email: 'old@example.test',
+                            clientIp: '198.51.100.99',
+                            holdToken: 'expired-token',
+                            createdAt: new Date(TEST_NOW.getTime() - SLOT_PENDING_HOLD_MS - 60_000),
+                            expiresAt: new Date(TEST_NOW.getTime() - 60_000)
+                        }
+                    ],
+                    orders: [
+                        {
+                            orderId: 'order_paid_1',
+                            email: 'paid@example.test',
+                            slot: 'launch-boost',
+                            date: paidDate,
+                            url: 'https://example.test/paid',
+                            amount: SLOT_AMOUNTS_PAISE['launch-boost'],
+                            currency: 'INR',
+                            status: 'paid',
+                            createdAt: new Date(TEST_NOW.getTime() - 3600_000),
+                            paidAt: new Date(TEST_NOW.getTime() - 3500_000)
+                        }
+                    ]
+                }
+            })
+
+            const reclaimed = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.60' },
+                body: JSON.stringify({
+                    email: 'new@example.test',
+                    slot: 'launch-boost',
+                    date: expiredDate,
+                    url: 'https://example.test/new'
+                })
+            })
+            assert.strictEqual(reclaimed.status, 200)
+            assert.strictEqual(holds.get(`launch-boost|${expiredDate}`)?.email, 'new@example.test')
+
+            const paidRes = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.61' },
+                body: JSON.stringify({
+                    email: 'late@example.test',
+                    slot: 'launch-boost',
+                    date: paidDate,
+                    url: 'https://example.test/late'
+                })
+            })
+            assert.strictEqual(paidRes.status, 409)
+            assert.deepStrictEqual(await paidRes.json(), { error: 'slot_taken' })
+            assert.strictEqual(getRazorpayCalls(), 1)
+        })
     })
 })
