@@ -19,7 +19,9 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const source = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const tokensSource = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+const source = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
 
 function blocks(selector: string): string[] {
@@ -28,7 +30,7 @@ function blocks(selector: string): string[] {
 
 function radiusOf(selector: string): string {
     const all = blocks(selector)
-    assert.ok(all.length > 0, `tokens.css must define ${selector}`)
+    assert.ok(all.length > 0, `legacy.css must define ${selector}`)
     const decl = all[all.length - 1].match(/border-radius\s*:\s*([^;]+);/)
     assert.ok(decl, `${selector} must declare border-radius`)
     return decl[1].trim()
@@ -44,9 +46,9 @@ describe('the primary button radius', () => {
     })
 
     it('resolves to the full 999px radius', () => {
-        const token = /--btn-radius\s*:\s*([^;]+);/.exec(source)?.[1]?.trim()
+        const token = /--btn-radius\s*:\s*([^;]+);/.exec(tokensSource)?.[1]?.trim()
         assert.equal(token, 'var(--radius-full)', `--btn-radius must be var(--radius-full); found "${token}"`)
-        const full = /--radius-full\s*:\s*([0-9.]+)px/.exec(source)?.[1]
+        const full = /--radius-full\s*:\s*([0-9.]+)px/.exec(tokensSource)?.[1]
         assert.equal(Number(full), 999, `--radius-full must be 999px; found ${full}`)
     })
 

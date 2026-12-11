@@ -13,10 +13,10 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 
-const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const legacy = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 
 function ruleFor(selector: string): string | null {
-    for (const block of tokens.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    for (const block of legacy.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
         const name = block[1].trim().split('\n').pop()?.trim() ?? ''
         if (name !== selector) continue
         return /border-radius:\s*([^;]+);/.exec(block[2])?.[1]?.trim() ?? null

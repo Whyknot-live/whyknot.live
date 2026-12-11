@@ -32,7 +32,7 @@ interface CssRule {
 
 const SOURCE = new URL('..', import.meta.url)
 const COMPONENTS_CSS = new URL('../styles/components/primitives.css', import.meta.url)
-const TOKENS_CSS = new URL('../styles/tokens.css', import.meta.url)
+const TOKENS_CSS = new URL('../styles/legacy.css', import.meta.url)
 
 /** A property only establishes a containing block for absolute children in these forms. */
 const POSITIONED = /(?:^|[;{\s])position\s*:\s*(?:relative|absolute|fixed|sticky)\b/

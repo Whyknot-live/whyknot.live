@@ -38,11 +38,9 @@ function activeTabRule(css: string): string | null {
 }
 
 describe('launch-board tab marker', () => {
-    it('loads primitives.css before design-system.css, as the marker depends on that order', () => {
-        const first = index.indexOf("'./primitives.css'")
-        const later = index.indexOf("'./design-system.css'")
-        assert.ok(first !== -1 && later !== -1, 'both stylesheets are imported by components/index.css')
-        assert.ok(first < later, 'primitives.css must load before design-system.css')
+    it('keeps primitives.css global and route-scopes design-system.css out of components/index.css', () => {
+        assert.ok(index.includes("'./primitives.css'"), 'primitives.css is imported by components/index.css')
+        assert.ok(!index.includes("'./design-system.css'"), 'design-system.css must be route-scoped, not imported by components/index.css')
     })
 
     it('reserves a real 2px border on every tab, so the marker cannot shift layout', () => {
