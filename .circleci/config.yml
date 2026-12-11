@@ -238,6 +238,7 @@ workflows:
             branches:
               only:
                 - develop
+                - dj/features
                 - /feature\/.*/
                 - /fix\/.*/
       
@@ -246,6 +247,7 @@ workflows:
             branches:
               only:
                 - develop
+                - dj/features
                 - /feature\/.*/
                 - /fix\/.*/
 

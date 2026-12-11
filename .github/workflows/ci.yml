@@ -1,7 +1,7 @@
 name: Verify
 on:
   push:
-    branches: [main, staging, development, 'agent/**', 'feature/**', 'fix/**']
+    branches: [main, staging, development, dj/features, 'agent/**', 'feature/**', 'fix/**']
   pull_request:
   workflow_dispatch:
 permissions:
