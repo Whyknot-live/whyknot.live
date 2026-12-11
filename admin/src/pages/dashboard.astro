@@ -65,7 +65,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="control-actions">
-        <span id="resultCount" class="result-count">&nbsp;</span>
+        <span id="resultCount" class="result-count" role="status" aria-live="polite">&nbsp;</span>
+        <button id="pauseRefreshBtn" class="control-button" type="button" aria-pressed="false">
+          Pause Auto-Refresh
+        </button>
         <button id="exportBtn" class="control-button" type="button">
           Export CSV
         </button>
@@ -82,20 +85,28 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     </div>
 
     <!-- Loading State -->
-    <div id="loadingState" class="loading">
+    <div id="loadingState" class="loading" role="status" aria-live="polite">
       Loading dashboard...
+    </div>
+
+    <!-- Error State -->
+    <div id="errorState" class="empty-state" role="alert" style="display: none;">
+      <h3>Could not load waitlist</h3>
+      <p id="errorDetail">Failed to load waitlist. Please try again.</p>
+      <button id="retryBtn" class="control-button" type="button">Retry</button>
     </div>
 
     <!-- Waitlist Table -->
     <div id="tableContainer" style="display: none;">
       <div class="data-table-container">
         <table class="data-table">
+          <caption class="sr-only">Waitlist signups</caption>
           <thead>
             <tr>
-              <th>#</th>
-              <th>Email</th>
-              <th>Interests</th>
-              <th>Joined</th>
+              <th scope="col">#</th>
+              <th scope="col">Email</th>
+              <th scope="col">Interests</th>
+              <th scope="col">Joined</th>
             </tr>
           </thead>
           <tbody id="tableBody">
@@ -107,21 +118,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <!-- Pagination -->
       <div class="pagination" id="pagination">
         <button id="prevBtn" disabled>Previous</button>
-        <span class="pagination-info" id="pageInfo">Page 1</span>
+        <span class="pagination-info" id="pageInfo" role="status" aria-live="polite">Page 1</span>
         <button id="nextBtn">Next</button>
       </div>
     </div>
 
     <!-- Empty State -->
-    <div id="emptyState" class="empty-state" style="display: none;">
+    <div id="emptyState" class="empty-state" role="status" aria-live="polite" tabindex="-1" style="display: none;">
       <h3>No Users Yet</h3>
       <p>When users join the waitlist, they'll appear here.</p>
     </div>
   </div>
 
   <script>
+    import { announceError, announceStatus } from '../lib/admin-a11y';
+
     // Check authentication early to avoid flicker
-    window.adminAPI.isAuthenticated().then((isAuth) => {
+    void window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) {
         window.location.href = '/';
       }
@@ -134,9 +147,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let currentInterest = '';
     let cachedInterests: Array<{ name: string; count: number }> = [];
     let searchTimeout: number | undefined;
+    let autoRefreshPaused = false;
+    let refreshIntervalId: number | undefined;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
@@ -152,6 +170,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const interestList = document.getElementById('interestList') as HTMLUListElement;
     const interestSummary = document.getElementById('interestSummary') as HTMLSpanElement;
     const exportBtn = document.getElementById('exportBtn') as HTMLButtonElement;
+    const pauseRefreshBtn = document.getElementById('pauseRefreshBtn') as HTMLButtonElement;
 
     // Logout handler
     logoutBtn.addEventListener('click', async () => {
@@ -269,11 +288,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    async function loadWaitlist(page = 1) {
+    async function loadWaitlist(page = 1, options: { silent?: boolean } = {}) {
+      const silent = options.silent === true;
       try {
-        loadingState.style.display = 'flex';
-        tableContainer.style.display = 'none';
-        emptyState.style.display = 'none';
+        if (!silent) {
+          errorState.style.display = 'none';
+          loadingState.style.display = 'flex';
+          tableContainer.style.display = 'none';
+          emptyState.style.display = 'none';
+          announceStatus('Loading dashboard...');
+        }
 
         const params = new URLSearchParams({
           page: String(page),
@@ -297,6 +321,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           throw new Error('Failed to load waitlist');
         }
 
+        if (silent && (autoRefreshPaused || tableContainer.contains(document.activeElement))) {
+          return;
+        }
+
         currentPage = data.pagination.page;
         totalPages = data.pagination.pages;
 
@@ -312,6 +340,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           tableContainer.style.display = 'none';
           emptyState.style.display = 'block';
           updateResultCount(0, 0);
+          if (!silent) {
+            announceStatus('No users on the waitlist.');
+          }
           return;
         }
 
@@ -360,11 +391,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         updateResultCount(data.pagination.total ?? 0, data.data.length);
 
         loadingState.style.display = 'none';
+        errorState.style.display = 'none';
+        emptyState.style.display = 'none';
         tableContainer.style.display = 'block';
+        if (!silent) {
+          announceStatus(`Showing ${resultCount.textContent}.`);
+        }
       } catch (error) {
         console.error('Failed to load waitlist:', error);
-        loadingState.textContent = 'Failed to load waitlist. Please try again.';
-        loadingState.style.color = 'var(--color-danger)';
+        if (silent) {
+          return;
+        }
+        loadingState.style.display = 'none';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+        const message = 'Failed to load waitlist. Please try again.';
+        errorDetail.textContent = message;
+        errorState.style.display = 'block';
+        announceError(message);
       }
     }
 
@@ -404,6 +448,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         URL.revokeObjectURL(url);
       } catch (error) {
         console.error('Failed to export waitlist CSV:', error);
+        announceError('Unable to export CSV at the moment. Please try again.');
         alert('Unable to export CSV at the moment. Please try again.');
       } finally {
         exportBtn.disabled = false;
@@ -411,15 +456,33 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
+    function stopAutoRefresh() {
+      if (refreshIntervalId !== undefined) {
+        window.clearInterval(refreshIntervalId);
+        refreshIntervalId = undefined;
+      }
+    }
+
+    function startAutoRefresh() {
+      stopAutoRefresh();
+      refreshIntervalId = window.setInterval(() => {
+        if (autoRefreshPaused || tableContainer.contains(document.activeElement)) {
+          return;
+        }
+        void loadStats();
+        void loadWaitlist(currentPage, { silent: true });
+      }, 30000);
+    }
+
     prevBtn.addEventListener('click', () => {
       if (currentPage > 1) {
-        loadWaitlist(currentPage - 1);
+        void loadWaitlist(currentPage - 1);
       }
     });
 
     nextBtn.addEventListener('click', () => {
       if (currentPage < totalPages) {
-        loadWaitlist(currentPage + 1);
+        void loadWaitlist(currentPage + 1);
       }
     });
 
@@ -429,26 +492,40 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         window.clearTimeout(searchTimeout);
       }
       searchTimeout = window.setTimeout(() => {
-        loadWaitlist(1);
+        void loadWaitlist(1);
       }, 300);
     });
 
     interestFilter.addEventListener('change', () => {
       currentInterest = interestFilter.value;
-      loadWaitlist(1);
+      void loadWaitlist(1);
     });
 
     exportBtn.addEventListener('click', () => {
       void downloadCsv();
     });
 
+    retryBtn.addEventListener('click', () => {
+      void loadWaitlist(currentPage);
+    });
+
+    pauseRefreshBtn.addEventListener('click', () => {
+      autoRefreshPaused = !autoRefreshPaused;
+      pauseRefreshBtn.setAttribute('aria-pressed', String(autoRefreshPaused));
+      pauseRefreshBtn.textContent = autoRefreshPaused ? 'Resume Auto-Refresh' : 'Pause Auto-Refresh';
+      if (autoRefreshPaused) {
+        stopAutoRefresh();
+        announceStatus('Auto-refresh paused.');
+      } else {
+        startAutoRefresh();
+        announceStatus('Auto-refresh resumed.');
+      }
+    });
+
     Promise.all([loadStats(), loadWaitlist()]).catch((error) => {
       console.error('Initialization error:', error);
     });
 
-    setInterval(() => {
-      void loadStats();
-      void loadWaitlist(currentPage);
-    }, 30000);
+    startAutoRefresh();
   </script>
 </AdminLayout>

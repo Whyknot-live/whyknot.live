@@ -14,7 +14,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     <div class="login-card">
       <!-- Logo/Brand -->
       <div class="login-logo">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <svg aria-hidden="true" focusable="false" width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
         </svg>
       </div>
@@ -22,7 +22,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <h1><span class="gradient-text">Admin</span> Login</h1>
       <p>Enter your admin password to access the dashboard</p>
 
-      <div id="error" class="error-message" style="display: none;"></div>
+      <div id="error" class="error-message" role="alert" style="display: none;"></div>
 
       <form id="loginForm">
         <div class="form-group">
@@ -41,7 +41,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <button type="submit" class="btn-primary" id="submitBtn">
           <span class="btn-text">Sign In</span>
           <span class="btn-loader" style="display: none;">
-            <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <svg class="spinner" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none">
               <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
               <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
             </svg>
@@ -52,6 +52,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
+    import { announceError, announceStatus } from '../lib/admin-a11y';
+
     const form = document.getElementById('loginForm') as HTMLFormElement;
     const errorDiv = document.getElementById('error') as HTMLDivElement;
     const submitBtn = document.getElementById('submitBtn') as HTMLButtonElement;
@@ -60,7 +62,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const passwordInput = document.getElementById('password') as HTMLInputElement;
 
     // Check if already logged in
-    window.adminAPI.isAuthenticated().then((isAuth) => {
+    void window.adminAPI.isAuthenticated().then((isAuth) => {
       if (isAuth) {
         window.location.href = '/dashboard';
       }
@@ -69,16 +71,26 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function showError(message: string) {
       errorDiv.textContent = message;
       errorDiv.style.display = 'block';
+      passwordInput.setAttribute('aria-invalid', 'true');
+      passwordInput.setAttribute('aria-describedby', 'error');
+      announceError(message);
     }
 
     function hideError() {
       errorDiv.style.display = 'none';
+      errorDiv.textContent = '';
+      passwordInput.removeAttribute('aria-invalid');
+      passwordInput.removeAttribute('aria-describedby');
     }
 
     function setLoading(loading: boolean) {
       submitBtn.disabled = loading;
-      btnText.style.display = loading ? 'none' : 'inline';
+      submitBtn.setAttribute('aria-busy', String(loading));
+      btnText.textContent = loading ? 'Signing in...' : 'Sign In';
       btnLoader.style.display = loading ? 'inline-flex' : 'none';
+      if (loading) {
+        announceStatus('Signing in...');
+      }
     }
 
     form.addEventListener('submit', async (e) => {
