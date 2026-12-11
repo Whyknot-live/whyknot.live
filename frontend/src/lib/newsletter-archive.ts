@@ -18,6 +18,9 @@
  * rows, so the archive rules run on a machine that cannot build the site.
  */
 
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
+import { isoDay, text } from './coerce'
+
 /** One archive entry, exactly the fields the issue page renders. */
 export interface ArchiveEntry {
     name: string
@@ -40,17 +43,6 @@ export interface ArchiveIssue {
     deals: ArchiveEntry[]
     underdog: ArchiveEntry
     sponsor?: { name: string; tagline: string; url: string; sponsored: boolean }
-}
-
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-function isoDay(value: unknown): string | null {
-    const asText = text(value)
-    if (!asText) return null
-    // Slot days are YYYY-MM-DD; anything else is refused rather than guessed into a timezone.
-    return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null
 }
 
 function positiveInt(value: unknown): number | null {
@@ -178,27 +170,27 @@ export function mergeIssues(seed: ArchiveIssue[], rows: unknown[]): ArchiveIssue
 /** A page size the route accepts; one page covers the archive for years. */
 export const ARCHIVE_PAGE_SIZE = 50
 
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
-
 /**
  * One endpoint, one request per build. Several pages render the archive and the global rate limit
  * is 100/min (docs/API.md), so a fetch per page 429s a long archive and silently ships it short.
  * The cache lives for one process: a production build starts clean, and a dev server is restarted
  * after the store returns, so a failed read is never served to a later build.
  */
-const issueRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
+const cachedIssueRows = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/newsletter/issues',
+        field: 'issues',
+        pageSize: ARCHIVE_PAGE_SIZE,
+        messages: {
+            httpError: (status) => `newsletter archive read answered ${status}; falling back to the seed`,
+            invalidBody: 'newsletter archive read did not answer an issue list; falling back to the seed',
+            // No paging scheme yet: a full page may have cut off an issue that was already sent, which
+            // would take it off the archive. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `newsletter archive page is full (${pageSize}); an older issue may be missing`,
+            requestFailed: (reason) => `newsletter archive read failed (${reason}); falling back to the seed`,
+        },
+    })
+)
 
 /**
  * Fetch the archive rows. Returns null - never throws - when the store cannot answer, so a build
@@ -210,45 +202,5 @@ export function fetchIssueRows(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = (line) => console.warn(line)
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = issueRequests.get(key)
-    if (!pending) {
-        pending = loadIssueRows(base, fetchImpl, log)
-        issueRequests.set(key, pending)
-    }
-    return pending
-}
-
-async function loadIssueRows(
-    base: string,
-    fetchImpl: typeof fetch,
-    log: (line: string) => void
-): Promise<unknown[] | null> {
-    try {
-        const response = await fetchImpl(`${base}/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`, {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-            log(`newsletter archive read answered ${response.status}; falling back to the seed`)
-            return null
-        }
-        const body = (await response.json()) as { issues?: unknown }
-        if (!Array.isArray(body?.issues)) {
-            log('newsletter archive read did not answer an issue list; falling back to the seed')
-            return null
-        }
-        // No paging scheme yet: a full page may have cut off an issue that was already sent, which
-        // would take it off the archive. Say so instead of shipping it quietly.
-        if (body.issues.length >= ARCHIVE_PAGE_SIZE) {
-            log(`newsletter archive page is full (${ARCHIVE_PAGE_SIZE}); an older issue may be missing`)
-        }
-        return body.issues
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`newsletter archive read failed (${reason}); falling back to the seed`)
-        return null
-    }
+    return cachedIssueRows(apiBase, fetchImpl, log)
 }

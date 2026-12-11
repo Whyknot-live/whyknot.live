@@ -21,6 +21,8 @@
  * Pure: no Astro, no network, no database.
  */
 
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
+
 export interface ApprovedClaim {
     makerHandle: string
     domain: string
@@ -164,9 +166,6 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
 /** Approved claims, newest approval first, capped so a read can never grow unbounded. */
 export const VERIFIED_CLAIMS_PAGE = 500
 
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
-
 /**
  * One endpoint, one request per build. Every page that shows a maker asks for this list, and the
  * global rate limit is 100/min (docs/API.md), so per-page fetches would 429 a populated store and
@@ -175,18 +174,25 @@ const FETCH_TIMEOUT_MS = 5_000
  * production build starts clean, and a dev server is restarted after the store returns, so a failed
  * read is never served to a later build.
  */
-const claimRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
+const cachedApprovedClaims = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/claims/verified',
+        field: 'claims',
+        pageSize: VERIFIED_CLAIMS_PAGE,
+        // The endpoint answers `{ ok: false, claims: [] }` when the store is unreachable, so a build
+        // falls back to the checked-in content and says so, rather than silently trusting an empty list.
+        rejectOkFalse: true,
+        messages: {
+            httpError: (status) => `verified claims read answered ${status}; falling back to the checked-in content`,
+            okFalse: 'verified claims read answered ok=false; falling back to the checked-in content',
+            invalidBody: 'verified claims read did not answer a claim list; falling back to the checked-in content',
+            // No paging scheme yet: a full page may have cut off an approved claim, which would take a
+            // live badge off the site. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `verified claims page is full (${pageSize}); an older claim may be missing`,
+            requestFailed: (reason) => `verified claims read failed (${reason}); falling back to the checked-in content`,
+        },
+    })
+)
 
 /**
  * Fetch the approved claims. Returns null - never throws - when the store cannot answer, so a build
@@ -198,51 +204,5 @@ export function fetchApprovedClaims(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = (line) => console.warn(line)
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = claimRequests.get(key)
-    if (!pending) {
-        pending = loadApprovedClaims(base, fetchImpl, log)
-        claimRequests.set(key, pending)
-    }
-    return pending
-}
-
-async function loadApprovedClaims(
-    base: string,
-    fetchImpl: typeof fetch,
-    log: (line: string) => void
-): Promise<unknown[] | null> {
-    try {
-        const response = await fetchImpl(`${base}/api/claims/verified?limit=${VERIFIED_CLAIMS_PAGE}`, {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-            log(`verified claims read answered ${response.status}; falling back to the checked-in content`)
-            return null
-        }
-        const body = (await response.json()) as { ok?: unknown; claims?: unknown }
-        // The endpoint answers `{ ok: false, claims: [] }` when the store is unreachable, so a build
-        // falls back to the checked-in content and says so, rather than silently trusting an empty list.
-        if (body?.ok === false) {
-            log('verified claims read answered ok=false; falling back to the checked-in content')
-            return null
-        }
-        if (!Array.isArray(body?.claims)) {
-            log('verified claims read did not answer a claim list; falling back to the checked-in content')
-            return null
-        }
-        // No paging scheme yet: a full page may have cut off an approved claim, which would take a
-        // live badge off the site. Say so instead of shipping it quietly.
-        if (body.claims.length >= VERIFIED_CLAIMS_PAGE) {
-            log(`verified claims page is full (${VERIFIED_CLAIMS_PAGE}); an older claim may be missing`)
-        }
-        return body.claims
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`verified claims read failed (${reason}); falling back to the checked-in content`)
-        return null
-    }
+    return cachedApprovedClaims(apiBase, fetchImpl, log)
 }
