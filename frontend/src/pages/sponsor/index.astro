@@ -78,7 +78,7 @@ const TIERS = [
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}
                     </ul>
-                    <p class="card-tagline" data-sponsor-availability-for={tier.slot}>
+                    <p class="card-tagline" data-sponsor-availability-for={tier.slot} aria-live="polite">
                         {tier.slot === 'pinned-week'
                             ? 'By enquiry only — not in the booking calendar, so no days are shown.'
                             : sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}
@@ -179,6 +179,7 @@ const TIERS = [
     const dateSel = document.getElementById('sponsor-date');
     const submitBtn = document.getElementById('sponsor-submit');
     const errEl = document.getElementById('sponsor-error');
+    const availabilityNote = document.getElementById('sponsor-availability-note');
     const checkoutAvailable = form?.getAttribute('data-checkout-available') === 'true';
 
     function resolveApiBase() {
@@ -293,16 +294,17 @@ const TIERS = [
             if (!dateSel) return;
             const items = (data.days ?? []).map((day) => {
                 const info = day.slots?.[slot];
-                const available = !!info?.available;
+                const available = info?.available === true;
                 return { value: day.date, label: available ? day.date : `${day.date} (taken)`, disabled: !available };
             });
             if (items.length === 0) {
-                setDateOptions([{ value: '', label: 'No dates available', disabled: false }]);
+                setDateOptions([{ value: '', label: 'No dates available', disabled: true }]);
             } else {
                 setDateOptions(items);
             }
         } catch {
             paintSlotAvailability(null);
+            if (availabilityNote) availabilityNote.textContent = 'Availability unavailable. Dates are not shown yet.';
             setDateOptions([{ value: '', label: 'Availability unavailable', disabled: true }]);
         }
     }
