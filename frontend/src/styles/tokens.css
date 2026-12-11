@@ -112,12 +112,15 @@
     --color-info-bg: var(--color-blue-50);
     --color-info-border: var(--color-blue-200);
     --color-success: #0d9488;
+    --color-success-ink: #0a6b63;
     --color-success-bg: #cdfbf6;
     --color-success-border: #85f4ea;
     --color-warning: #d9850f;
+    --color-warning-ink: #8a4f00;
     --color-warning-bg: #fff3d9;
     --color-warning-border: #f2cf8f;
     --color-danger: #e04f44;
+    --color-danger-ink: #a6261e;
     --color-danger-bg: #fde5e3;
     --color-danger-border: #f6b5ae;
 
@@ -353,13 +356,16 @@
     --color-info-bg: color-mix(in srgb, var(--color-blue-800) 45%, transparent);
     --color-info-border: var(--color-blue-500);
     --color-success: #20c5b5;
-    --color-success-bg: color-mix(in srgb, #0d9488 30%, transparent);
+    --color-success-ink: #67e8db;
+    --color-success-bg: color-mix(in srgb, #0d9488 22%, transparent);
     --color-success-border: #0d9488;
     --color-warning: #e1ac46;
-    --color-warning-bg: color-mix(in srgb, #d9850f 34%, transparent);
+    --color-warning-ink: #f5ca6e;
+    --color-warning-bg: color-mix(in srgb, #d9850f 20%, transparent);
     --color-warning-border: #d9850f;
     --color-danger: #ff877c;
-    --color-danger-bg: color-mix(in srgb, #e04f44 38%, transparent);
+    --color-danger-ink: #ffb3ac;
+    --color-danger-bg: color-mix(in srgb, #e04f44 22%, transparent);
     --color-danger-border: #e04f44;
     --color-on-accent: #ffffff;
     --color-on-accent-muted: color-mix(in srgb, var(--color-on-accent) 70%, var(--color-accent-200));

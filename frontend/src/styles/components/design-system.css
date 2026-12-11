@@ -552,6 +552,12 @@
 .bg-warning { background: var(--color-warning); }
 .bg-danger { background: var(--color-danger); }
 .bg-info { background: var(--color-info); }
+.bg-success-ink { background: var(--color-success-ink); }
+.bg-warning-ink { background: var(--color-warning-ink); }
+.bg-danger-ink { background: var(--color-danger-ink); }
+.ds-status-ink-pass { background: var(--color-success-bg); color: var(--color-success-ink); border: 1px solid var(--color-success-border); }
+.ds-status-ink-warn { background: var(--color-warning-bg); color: var(--color-warning-ink); border: 1px solid var(--color-warning-border); }
+.ds-status-ink-fail { background: var(--color-danger-bg); color: var(--color-danger-ink); border: 1px solid var(--color-danger-border); }
 
 .text-on-primary { color: var(--color-on-primary); }
 .text-on-secondary { color: var(--color-on-secondary); }

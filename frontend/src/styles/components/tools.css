@@ -132,11 +132,42 @@
     box-shadow: var(--shadow-sm);
 }
 
+.tool-url-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
 .tool-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+}
+
+.tool-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.tool-status-bar[data-recovery='true'] {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-danger-border);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-bg);
+}
+
+.tool-status-bar .tool-status {
+    flex: 1 1 18rem;
+}
+
+.tool-status-bar [data-recovery-paste][hidden] {
+    display: none;
 }
 
 .tool-status {
@@ -148,7 +179,7 @@
 }
 
 .tool-status[data-state='error'] {
-    color: var(--color-danger);
+    color: var(--color-danger-ink);
 }
 
 /* ---- Card maker --------------------------------------------------------- */
@@ -199,15 +230,15 @@
 }
 
 .tool-count[data-state='pass'] {
-    color: var(--color-success);
+    color: var(--color-success-ink);
 }
 
 .tool-count[data-state='warn'] {
-    color: var(--color-warning);
+    color: var(--color-warning-ink);
 }
 
 .tool-count[data-state='fail'] {
-    color: var(--color-danger);
+    color: var(--color-danger-ink);
 }
 
 .tool-check-list {
@@ -284,19 +315,19 @@
 .tool-state[data-state='pass'] {
     border-color: var(--color-success-border);
     background: var(--color-success-bg);
-    color: var(--color-success);
+    color: var(--color-success-ink);
 }
 
 .tool-state[data-state='warn'] {
     border-color: var(--color-warning-border);
     background: var(--color-warning-bg);
-    color: var(--color-warning);
+    color: var(--color-warning-ink);
 }
 
 .tool-state[data-state='fail'] {
     border-color: var(--color-danger-border);
     background: var(--color-danger-bg);
-    color: var(--color-danger);
+    color: var(--color-danger-ink);
 }
 
 .tool-facts {

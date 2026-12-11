@@ -80,34 +80,42 @@ const description =
 
             <section class="tool-panel" id="panel-url" data-panel="url" aria-labelledby="url-heading" hidden>
                 <h2 id="url-heading" class="tool-panel-title">Fetch a URL</h2>
-                <div class="tool-field">
-                    <label class="tool-label" for="url-input">Site address</label>
-                    <input
-                        class="form-input"
-                        id="url-input"
-                        data-url-input
-                        type="text"
-                        inputmode="url"
-                        autocomplete="off"
-                        autocapitalize="none"
-                        spellcheck="false"
-                        placeholder="example.com"
-                    />
-                    <p class="tool-hint">
-                        This reads the page and its <code>/llms.txt</code> straight from your browser. Most sites
-                        do not permit that, and then it tells you so rather than guessing. Paste mode always works.
-                    </p>
-                </div>
-                <div class="tool-actions">
-                    <button type="button" class="btn btn-primary" data-url-run>Fetch and check</button>
-                </div>
+                <form class="tool-url-form" data-url-form>
+                    <div class="tool-field">
+                        <label class="tool-label" for="url-input">Site address</label>
+                        <input
+                            class="form-input"
+                            id="url-input"
+                            data-url-input
+                            type="text"
+                            inputmode="url"
+                            autocomplete="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            placeholder="example.com"
+                        />
+                        <p class="tool-hint">
+                            This reads the page and its <code>/llms.txt</code> straight from your browser. Most sites
+                            do not permit that, and then it tells you so rather than guessing. Paste mode always works.
+                        </p>
+                    </div>
+                    <div class="tool-actions">
+                        <button type="submit" class="btn btn-primary" data-url-run>Fetch and check</button>
+                        <span class="tool-hint">Press Enter to check</span>
+                    </div>
+                </form>
             </section>
 
             <section class="tool-panel" aria-labelledby="results-heading">
                 <h2 id="results-heading" class="tool-panel-title">Results</h2>
-                <p class="tool-status" data-results-status role="status" aria-live="polite">
-                    Nothing checked yet. Paste something above.
-                </p>
+                <div class="tool-status-bar" data-status-bar>
+                    <p class="tool-status" data-results-status role="status" aria-live="polite">
+                        Nothing checked yet. Paste something above.
+                    </p>
+                    <button type="button" class="btn btn-secondary btn-sm" data-recovery-paste hidden>
+                        Paste page source instead
+                    </button>
+                </div>
                 <div data-results></div>
             </section>
         </div>
@@ -134,16 +142,10 @@ const description =
     <script>
         import { inspectHtml, looksLikeHtml, type HeadFacts } from '../../lib/meta-inspect';
         import { checkLlmsTxt } from '../../lib/llms-check';
+        import { classifyUrlFailure, type UrlFetchOutcome } from '../../lib/inspector-url';
         import type { Check, CheckCounts } from '../../lib/tool-checks';
 
         type Mode = 'html' | 'llms' | 'url';
-
-        interface FetchResult {
-            ok: boolean;
-            text?: string;
-            status?: number;
-            timedOut?: boolean;
-        }
 
         const FACT_ROWS: Array<{ key: keyof HeadFacts; label: string }> = [
             { key: 'title', label: 'Title' },
@@ -166,25 +168,38 @@ const description =
             const htmlInput = document.querySelector('[data-html-input]');
             const llmsInput = document.querySelector('[data-llms-input]');
             const urlInput = document.querySelector('[data-url-input]');
+            const urlForm = document.querySelector('[data-url-form]');
             const htmlRun = document.querySelector('[data-html-run]');
             const llmsRun = document.querySelector('[data-llms-run]');
             const urlRun = document.querySelector('[data-url-run]');
+            const statusBar = document.querySelector('[data-status-bar]');
             const status = document.querySelector('[data-results-status]');
+            const recoveryPaste = document.querySelector('[data-recovery-paste]');
             const results = document.querySelector('[data-results]');
 
             if (!(htmlInput instanceof HTMLTextAreaElement)) return;
             if (!(llmsInput instanceof HTMLTextAreaElement)) return;
             if (!(urlInput instanceof HTMLInputElement)) return;
+            if (!(urlForm instanceof HTMLFormElement)) return;
             if (!(htmlRun instanceof HTMLButtonElement)) return;
             if (!(llmsRun instanceof HTMLButtonElement)) return;
             if (!(urlRun instanceof HTMLButtonElement)) return;
             if (!(results instanceof HTMLElement)) return;
 
-            const setStatus = (text: string, error = false) => {
+            let urlFetchActive = false;
+
+            const setStatus = (text: string, error = false, showRecovery = false) => {
                 if (!(status instanceof HTMLElement)) return;
                 status.textContent = text;
                 if (error) status.setAttribute('data-state', 'error');
                 else status.removeAttribute('data-state');
+                if (statusBar instanceof HTMLElement) {
+                    if (error && showRecovery) statusBar.setAttribute('data-recovery', 'true');
+                    else statusBar.removeAttribute('data-recovery');
+                }
+                if (recoveryPaste instanceof HTMLButtonElement) {
+                    recoveryPaste.hidden = !showRecovery;
+                }
             };
 
             const setMode = (mode: Mode) => {
@@ -317,7 +332,7 @@ const description =
                 setStatus(describe(report.counts));
             };
 
-            const fetchText = async (url: string): Promise<FetchResult> => {
+            const fetchText = async (url: string): Promise<UrlFetchOutcome> => {
                 const controller = new AbortController();
                 const timer = window.setTimeout(() => controller.abort(), 8000);
                 try {
@@ -331,15 +346,6 @@ const description =
                 }
             };
 
-            const CORS_SENTENCE =
-                'Your browser was not allowed to read that site. It sends no cross-origin permission ' +
-                '(no Access-Control-Allow-Origin), so this page cannot see its files. Paste the page source ' +
-                'instead — paste mode always works, and the markup never leaves this tab.';
-
-            const TIMEOUT_SENTENCE =
-                'The site did not answer within 8 seconds, so nothing was checked. That is not a pass. ' +
-                'Paste the page source instead — paste mode always works.';
-
             const isAbsolute = (value: string): boolean => {
                 try {
                     const url = new URL(value);
@@ -350,6 +356,8 @@ const description =
             };
 
             const runUrl = async () => {
+                if (urlFetchActive) return;
+
                 const raw = urlInput.value.trim();
                 if (!raw) {
                     setStatus('Type a site address first, for example example.com.', true);
@@ -364,52 +372,59 @@ const description =
                 }
 
                 const llmsUrl = new URL('/llms.txt', target.origin).href;
+                urlFetchActive = true;
                 urlRun.disabled = true;
                 setStatus(`Fetching ${target.host} from this tab…`);
 
-                const [page, llms] = await Promise.allSettled([fetchText(target.href), fetchText(llmsUrl)]);
-                urlRun.disabled = false;
-                results.replaceChildren();
+                try {
+                    const [page, llms] = await Promise.allSettled([fetchText(target.href), fetchText(llmsUrl)]);
+                    results.replaceChildren();
 
-                const pageResult: FetchResult = page.status === 'fulfilled' ? page.value : { ok: false };
-                let llmsResult: FetchResult = llms.status === 'fulfilled' ? llms.value : { ok: false };
-                const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
+                    const pageResult: UrlFetchOutcome = page.status === 'fulfilled' ? page.value : { ok: false };
+                    let llmsResult: UrlFetchOutcome = llms.status === 'fulfilled' ? llms.value : { ok: false };
+                    const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
 
-                if (!pageResult.ok && !llmsResult.ok) {
-                    const timedOut = pageResult.timedOut === true || llmsResult.timedOut === true;
-                    setStatus(timedOut ? TIMEOUT_SENTENCE : CORS_SENTENCE, true);
-                    setMode('html');
-                    htmlInput.focus();
-                    return;
-                }
+                    if (!pageResult.ok && !llmsResult.ok) {
+                        const failure = classifyUrlFailure(target.host, pageResult, llmsResult);
+                        setStatus(failure.message, true, true);
+                        return;
+                    }
 
-                if (pageReport) {
-                    renderFacts(pageReport.facts);
-                    renderChecks('Eight head checks', pageReport.checks, pageReport.counts);
-                    setStatus(describe(pageReport.counts));
-                } else {
-                    setStatus('The page itself could not be read from this tab. Paste its source into the page tab.');
-                }
+                    if (pageReport) {
+                        renderFacts(pageReport.facts);
+                        renderChecks('Eight head checks', pageReport.checks, pageReport.counts);
+                        setStatus(describe(pageReport.counts));
+                    } else {
+                        setStatus(
+                            'The page itself could not be read from this tab. Paste its source into the page tab.',
+                            false,
+                            true,
+                        );
+                    }
 
-                // A page may name its own llms.txt with rel="describedby" instead of
-                // the root path. When the root read failed, follow that link once.
-                const declared = pageReport?.facts.describedBy ?? null;
-                if (!llmsResult.ok && declared && declared !== llmsUrl && isAbsolute(declared)) {
-                    llmsResult = await fetchText(declared);
-                }
+                    // A page may name its own llms.txt with rel="describedby" instead of
+                    // the root path. When the root read failed, follow that link once.
+                    const declared = pageReport?.facts.describedBy ?? null;
+                    if (!llmsResult.ok && declared && declared !== llmsUrl && isAbsolute(declared)) {
+                        llmsResult = await fetchText(declared);
+                    }
 
-                if (llmsResult.ok && llmsResult.text) {
-                    const llmsReport = checkLlmsTxt(llmsResult.text);
-                    renderChecks('Eight structural checks on the llms.txt', llmsReport.checks, llmsReport.counts);
-                } else {
-                    const why = llmsResult.timedOut
-                        ? 'no answer in 8 seconds'
-                        : llmsResult.status
-                          ? `HTTP ${llmsResult.status}`
-                          : 'no cross-origin permission';
-                    renderNote(
-                        `No readable llms.txt at ${llmsUrl} (${why}). Paste the file into the llms.txt tab to check it.`,
-                    );
+                    if (llmsResult.ok && llmsResult.text) {
+                        const llmsReport = checkLlmsTxt(llmsResult.text);
+                        renderChecks('Eight structural checks on the llms.txt', llmsReport.checks, llmsReport.counts);
+                    } else {
+                        const why = llmsResult.timedOut
+                            ? 'no answer in 8 seconds'
+                            : llmsResult.status
+                              ? `HTTP ${llmsResult.status}`
+                              : 'no cross-origin permission';
+                        renderNote(
+                            `No readable llms.txt at ${llmsUrl} (${why}). Paste the file into the llms.txt tab to check it.`,
+                        );
+                    }
+                } finally {
+                    urlFetchActive = false;
+                    urlRun.disabled = false;
                 }
             };
 
@@ -419,9 +434,16 @@ const description =
                     if (mode === 'html' || mode === 'llms' || mode === 'url') setMode(mode);
                 });
             }
+            if (recoveryPaste instanceof HTMLButtonElement) {
+                recoveryPaste.addEventListener('click', () => {
+                    setMode('html');
+                    htmlInput.focus();
+                });
+            }
             htmlRun.addEventListener('click', runHtml);
             llmsRun.addEventListener('click', runLlms);
-            urlRun.addEventListener('click', () => {
+            urlForm.addEventListener('submit', (event) => {
+                event.preventDefault();
                 void runUrl();
             });
         }
