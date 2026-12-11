@@ -85,7 +85,15 @@ export function sendWelcomeEmailIfEnabled(email: string, position?: number): voi
  * production is the canonical www host (commit c0f50b6).
  */
 export function getSiteBase(): string {
-  return process.env.PUBLIC_SITE_URL ?? 'https://www.whyknot.live'
+  return (process.env.PUBLIC_SITE_URL ?? 'https://www.whyknot.live').trim().replace(/\/+$/, '')
+}
+
+/**
+ * Public API base for machine-callable endpoints inside email headers (e.g. RFC 8058
+ * List-Unsubscribe). Overridable via PUBLIC_API_BASE_URL or API_BASE_URL.
+ */
+export function getApiBase(): string {
+  return (process.env.PUBLIC_API_BASE_URL ?? process.env.API_BASE_URL ?? 'https://api.whyknot.live').trim().replace(/\/+$/, '')
 }
 
 export interface NewsletterEmailResult {
@@ -110,6 +118,7 @@ type EmailSend = (payload: {
     text: string
     replyTo?: string
     tags: Array<{ name: string; value: string }>
+    headers?: Record<string, string>
 }) => Promise<EmailSendResult>
 
 /** Resolve to null after `ms`, so a provider that never answers cannot hang the caller. */
@@ -144,6 +153,7 @@ export async function sendNewsletterEmail(
         html: string
         text: string
         tags: Array<{ name: string; value: string }>
+        headers?: Record<string, string>
     },
     deps: NewsletterSendDeps = {},
 ): Promise<NewsletterEmailResult> {
@@ -164,6 +174,7 @@ export async function sendNewsletterEmail(
         text: args.text,
         replyTo: process.env.EMAIL_REPLY_TO,
         tags: args.tags,
+        ...(args.headers && Object.keys(args.headers).length > 0 ? { headers: args.headers } : {}),
     }
     const send: EmailSend = deps.send ?? ((body) => new Resend(apiKey).emails.send(body))
     const timeoutMs = deps.timeoutMs ?? NEWSLETTER_SEND_TIMEOUT_MS

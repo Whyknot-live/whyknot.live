@@ -541,7 +541,7 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
   const db = getDb()
 
   const { buildIssueFromContent, sendIssueToSubscribers, issueArchiveDocument } = await import('../jobs/send-newsletter')
-  const { sendNewsletterEmail } = await import('../utils/email')
+  const { getApiBase, sendNewsletterEmail } = await import('../utils/email')
   const issue = await buildIssueFromContent(
     parsed.data.rising,
     parsed.data.deals,
@@ -559,7 +559,7 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
   const run = await sendIssueToSubscribers({
     issue,
     recipients,
-    send: async (to, subject, html, text) => {
+    send: async (to, subject, html, text, headers) => {
       const result = await sendNewsletterEmail({
         to,
         subject,
@@ -569,10 +569,12 @@ router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
           { name: 'category', value: 'newsletter' },
           { name: 'type', value: 'issue' },
         ],
+        headers,
       })
       return result.ok
     },
     siteBase: getSiteBase(),
+    apiBase: getApiBase(),
   })
 
   // Record every attempt so sponsor-slot CTR can be split later and a

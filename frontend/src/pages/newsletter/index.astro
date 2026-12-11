@@ -24,45 +24,141 @@ const canonical = 'https://www.whyknot.live/newsletter';
             description="5 fastest-rising · 3 editor deals · 1 underdog. Written from our data, every Sunday."
         />
 
-        {issues.length === 0 ? (
-            <>
-                <EmptyState
-                    title="No issues yet"
-                    body="The first Sunday roundup is still being assembled. Get it the moment it ships."
-                    note="Initial dispatch initiates the archive."
-                    punSeed="newsletter-empty"
-                />
-                <div style="margin-top: var(--space-6)">
-                    <NewsletterSubscribe variant="footer" />
-                </div>
-            </>
-        ) : (
-            <>
-                <div class="card-grid" data-cols="2">
-                    {issues.map((issue) => (
-                        <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
-                            <div class="card-meta-row">
-                                <span class="eyebrow">Issue #{issue.number}</span>
-                                <span class="meta-sep" aria-hidden="true">·</span>
-                                <time datetime={issue.date}>{issue.date}</time>
-                            </div>
-                            <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
-                            <p class="card-tagline">
-                                {issue.rising.length} rising · {issue.deals.length} deals · 1 underdog
-                            </p>
-                            {issue.intro && <p class="card-tagline">{issue.intro}</p>}
-                            <span class="btn btn-ghost" style="margin-top: var(--space-3)">Read issue →</span>
-                        </a>
-                    ))}
-                </div>
-                <div style="margin-top: var(--space-8)" id="subscribe">
-                    <NewsletterSubscribe
-                        variant="footer"
-                        heading="Get next Sunday's 5-3-1"
-                        description="One email a week. Unsubscribe in one click, no login."
-                    />
-                </div>
-            </>
-        )}
+        <div data-archive-empty hidden={issues.length > 0}>
+            <EmptyState
+                title="No issues yet"
+                body="The first Sunday roundup is still being assembled. Get it the moment it ships."
+                note="Initial dispatch initiates the archive."
+                punSeed="newsletter-empty"
+            />
+        </div>
+
+        <div class="card-grid" data-cols="2" data-archive-grid hidden={issues.length === 0}>
+            {issues.map((issue) => (
+                <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
+                    <div class="card-meta-row">
+                        <span class="eyebrow">Issue #{issue.number}</span>
+                        <span class="meta-sep" aria-hidden="true">·</span>
+                        <time datetime={issue.date}>{issue.date}</time>
+                    </div>
+                    <h3 class="issue-shell-subheading">{issue.subject}</h3>
+                    <p class="card-tagline">
+                        {issue.rising.length} rising · {issue.deals.length} deals · 1 underdog
+                    </p>
+                    {issue.intro && <p class="card-tagline">{issue.intro}</p>}
+                    <span class="btn btn-ghost issue-shell-actions">Read issue →</span>
+                </a>
+            ))}
+        </div>
+
+        <div class="issue-shell-section" id="subscribe">
+            <NewsletterSubscribe
+                variant="footer"
+                heading="Get next Sunday's 5-3-1"
+                description="One email a week. Unsubscribe in one click, no login."
+            />
+        </div>
     </div>
+
+    <script
+        id="newsletter-seed-issues"
+        type="application/json"
+        set:html={JSON.stringify(issues).replace(/</g, '\\u003c')}
+    />
 </Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import { ARCHIVE_PAGE_SIZE, mergeIssues, parseArchiveIssues, type ArchiveIssue } from '../../lib/newsletter-archive';
+
+    function renderArchiveGrid(grid: HTMLElement, issues: ArchiveIssue[]) {
+        grid.replaceChildren();
+        for (const issue of issues) {
+            const card = document.createElement('a');
+            card.className = 'card spot-card';
+            card.href = `/newsletter/${encodeURIComponent(issue.slug)}`;
+
+            const meta = document.createElement('div');
+            meta.className = 'card-meta-row';
+
+            const num = document.createElement('span');
+            num.className = 'eyebrow';
+            num.textContent = `Issue #${issue.number}`;
+            meta.appendChild(num);
+
+            const sep = document.createElement('span');
+            sep.className = 'meta-sep';
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '·';
+            meta.appendChild(sep);
+
+            const time = document.createElement('time');
+            time.setAttribute('datetime', issue.date);
+            time.textContent = issue.date;
+            meta.appendChild(time);
+
+            card.appendChild(meta);
+
+            const heading = document.createElement('h3');
+            heading.className = 'issue-shell-subheading';
+            heading.textContent = issue.subject;
+            card.appendChild(heading);
+
+            const summary = document.createElement('p');
+            summary.className = 'card-tagline';
+            summary.textContent = `${issue.rising.length} rising · ${issue.deals.length} deals · 1 underdog`;
+            card.appendChild(summary);
+
+            if (issue.intro) {
+                const intro = document.createElement('p');
+                intro.className = 'card-tagline';
+                intro.textContent = issue.intro;
+                card.appendChild(intro);
+            }
+
+            const cta = document.createElement('span');
+            cta.className = 'btn btn-ghost issue-shell-actions';
+            cta.textContent = 'Read issue →';
+            card.appendChild(cta);
+
+            grid.appendChild(card);
+        }
+    }
+
+    async function hydrateArchive() {
+        const grid = document.querySelector<HTMLElement>('[data-archive-grid]');
+        const empty = document.querySelector<HTMLElement>('[data-archive-empty]');
+        const seedScript = document.getElementById('newsletter-seed-issues');
+        if (!grid || !empty) return;
+
+        let seed: ArchiveIssue[] = [];
+        if (seedScript?.textContent) {
+            try {
+                const parsed = JSON.parse(seedScript.textContent) as unknown;
+                if (Array.isArray(parsed)) seed = parseArchiveIssues(parsed);
+            } catch {
+                seed = [];
+            }
+        }
+
+        try {
+            const res = await fetch(`${getApiBaseUrl()}/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`, {
+                headers: { accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const body = (await res.json()) as { issues?: unknown };
+            if (!Array.isArray(body?.issues) || body.issues.length === 0) return;
+
+            const merged = mergeIssues(seed, body.issues);
+            if (merged.length === 0) return;
+
+            renderArchiveGrid(grid, merged);
+            empty.hidden = true;
+            grid.hidden = false;
+        } catch {
+            // Keep static build-time render intact if API is unavailable.
+        }
+    }
+
+    void hydrateArchive();
+</script>

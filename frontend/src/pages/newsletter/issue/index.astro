@@ -1,0 +1,283 @@
+---
+/* /newsletter/issue/index — prerendered fallback shell for newly sent 5-3-1 issues
+   that are in MongoDB before the next static site rebuild runs.
+   Render rewrites unbuilt /newsletter/* paths here (`frontend/public/_redirects`).
+   Built static /newsletter/[slug] pages are served directly by Render with full
+   NewsArticle JSON-LD schema; unbuilt slugs hydrate here via
+   GET /api/newsletter/issues/:slug and parseArchiveIssue(). */
+import Layout from '../../../layouts/Layout.astro';
+import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import NewsletterSubscribe from '../../../components/NewsletterSubscribe.astro';
+
+const title = 'Newsletter 5-3-1 Issue | WhyKnot';
+const description = 'Weekly 5-3-1 Sunday roundup from WhyKnot.';
+---
+
+<Layout title={title} description={description} noindex constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Issue' }]} />
+
+        <section class="confirm-panel" id="issue-status-panel" data-state="loading" aria-live="polite">
+            <span class="eyebrow" id="issue-status-eyebrow">Newsletter · 5-3-1</span>
+            <h1 class="confirm-title" id="issue-status-title">Loading issue</h1>
+            <p class="confirm-body" id="issue-status-body">Reading this issue from the newsletter archive.</p>
+            <div class="cluster issue-shell-actions" id="issue-status-actions" hidden>
+                <a class="btn btn-ghost" href="/newsletter">Browse archive</a>
+            </div>
+        </section>
+
+        <article id="issue-article" hidden>
+            <div class="card-meta-row">
+                <span class="eyebrow" id="issue-number"></span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <time class="issue-shell-meta-date" id="issue-date"></time>
+                <a class="btn btn-ghost" href="/newsletter">Archive</a>
+            </div>
+            <h1 class="issue-shell-title" id="issue-subject"></h1>
+            <p class="profile-tagline" id="issue-intro" hidden></p>
+            <p class="method-note">
+                5 fastest-rising · 3 editor deals · 1 underdog. Money never buys a score:
+                <a href="/legal/methodology">how ranking works</a>.
+            </p>
+
+            <section aria-labelledby="live-issue-rising" class="issue-shell-section">
+                <h2 id="live-issue-rising">5 fastest-rising</h2>
+                <div class="leaderboard" id="issue-rising-list"></div>
+            </section>
+
+            <section aria-labelledby="live-issue-sponsor" class="issue-shell-section">
+                <h2 id="live-issue-sponsor">Sponsored</h2>
+                <div class="card">
+                    <div class="card-meta-row">
+                        <span class="sponsored-tag">Sponsored</span>
+                    </div>
+                    <h3 class="issue-shell-subheading">
+                        <a id="issue-sponsor-link" href="/pricing">Your product in front of makers</a>
+                    </h3>
+                    <p class="card-tagline" id="issue-sponsor-tagline"></p>
+                    <div class="cluster issue-shell-actions">
+                        <a class="btn" id="issue-sponsor-cta" href="/pricing">Learn more</a>
+                        <a class="btn btn-ghost" href="/pricing">Sponsor a slot</a>
+                    </div>
+                </div>
+            </section>
+
+            <section aria-labelledby="live-issue-deals" class="issue-shell-section">
+                <h2 id="live-issue-deals">3 editor deals</h2>
+                <p class="card-tagline">Sponsored deals are always labeled Sponsored.</p>
+                <div class="card-grid" data-cols="3" id="issue-deals-list"></div>
+            </section>
+
+            <section aria-labelledby="live-issue-underdog" class="issue-shell-section">
+                <h2 id="live-issue-underdog">1 underdog</h2>
+                <p class="card-tagline">Low votes, high score: our editorial voice.</p>
+                <div class="callout">
+                    <h3 class="issue-shell-underdog-title">
+                        <a id="issue-underdog-link" href="/newsletter"></a>
+                    </h3>
+                    <p class="callout-description" id="issue-underdog-tagline"></p>
+                    <p class="card-tagline" id="issue-underdog-blurb" hidden></p>
+                </div>
+            </section>
+
+            <section aria-labelledby="live-issue-subscribe" class="issue-shell-section">
+                <h2 id="live-issue-subscribe">Get next Sunday's issue</h2>
+                <NewsletterSubscribe variant="footer" />
+            </section>
+        </article>
+
+        <noscript>
+            <p class="confirm-note">
+                This issue is loaded from the live archive and needs JavaScript enabled.
+                Visit the <a href="/newsletter">newsletter archive</a> to browse published issues.
+            </p>
+        </noscript>
+    </div>
+</Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../../lib/api-base';
+    import type { ArchiveIssue } from '../../../lib/newsletter-archive';
+    import { fetchLiveNewsletterIssue, readNewsletterSlug, safeIssueHref } from '../../../lib/newsletter-issue-shell';
+
+    const HOUSE_SPONSOR = {
+        name: 'Your product in front of makers',
+        tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
+        url: 'https://www.whyknot.live/pricing',
+        sponsored: false,
+    };
+
+    const statusPanel = document.getElementById('issue-status-panel');
+    const statusEyebrow = document.getElementById('issue-status-eyebrow');
+    const statusTitle = document.getElementById('issue-status-title');
+    const statusBody = document.getElementById('issue-status-body');
+    const statusActions = document.getElementById('issue-status-actions');
+    const article = document.getElementById('issue-article');
+
+    function showErrorState(state: string, copy: { eyebrow: string; headline: string; body: string }) {
+        if (statusPanel) {
+            statusPanel.dataset.state = state;
+            statusPanel.hidden = false;
+        }
+        if (statusEyebrow) statusEyebrow.textContent = copy.eyebrow;
+        if (statusTitle) statusTitle.textContent = copy.headline;
+        if (statusBody) statusBody.textContent = copy.body;
+        if (statusActions) statusActions.hidden = false;
+        if (article) article.hidden = true;
+    }
+
+    function renderIssue(issue: ArchiveIssue) {
+        const numberEl = document.getElementById('issue-number');
+        const dateEl = document.getElementById('issue-date');
+        const subjectEl = document.getElementById('issue-subject');
+        const introEl = document.getElementById('issue-intro');
+        const risingList = document.getElementById('issue-rising-list');
+        const sponsorLink = document.getElementById('issue-sponsor-link') as HTMLAnchorElement | null;
+        const sponsorTagline = document.getElementById('issue-sponsor-tagline');
+        const sponsorCta = document.getElementById('issue-sponsor-cta') as HTMLAnchorElement | null;
+        const dealsList = document.getElementById('issue-deals-list');
+        const underdogLink = document.getElementById('issue-underdog-link') as HTMLAnchorElement | null;
+        const underdogTagline = document.getElementById('issue-underdog-tagline');
+        const underdogBlurb = document.getElementById('issue-underdog-blurb');
+
+        if (numberEl) numberEl.textContent = `Issue #${issue.number}`;
+        if (dateEl) {
+            dateEl.setAttribute('datetime', issue.date);
+            dateEl.textContent = issue.date;
+        }
+        if (subjectEl) subjectEl.textContent = issue.subject;
+        if (introEl) {
+            if (issue.intro) {
+                introEl.textContent = issue.intro;
+                introEl.hidden = false;
+            } else {
+                introEl.hidden = true;
+            }
+        }
+
+        if (risingList) {
+            risingList.replaceChildren();
+            issue.rising.forEach((entry, index) => {
+                const row = document.createElement('a');
+                row.className = 'leaderboard-row';
+                row.href = safeIssueHref(entry.url);
+
+                const main = document.createElement('span');
+                main.className = 'leaderboard-main';
+
+                const strong = document.createElement('strong');
+                strong.textContent = `${index + 1}. ${entry.name}`;
+                main.appendChild(strong);
+
+                const tagline = document.createElement('span');
+                tagline.textContent = entry.tagline;
+                main.appendChild(tagline);
+
+                if (entry.blurb) {
+                    const blurb = document.createElement('span');
+                    blurb.className = 'card-tagline';
+                    blurb.textContent = entry.blurb;
+                    main.appendChild(blurb);
+                }
+
+                row.appendChild(main);
+
+                if (typeof entry.score === 'number') {
+                    const score = document.createElement('span');
+                    score.className = 'card-tagline issue-shell-score';
+                    score.textContent = `Score ${entry.score}`;
+                    row.appendChild(score);
+                }
+
+                risingList.appendChild(row);
+            });
+        }
+
+        const sponsor = issue.sponsor ?? HOUSE_SPONSOR;
+        const sponsorHref = safeIssueHref(sponsor.url);
+        if (sponsorLink) {
+            sponsorLink.href = sponsorHref;
+            sponsorLink.textContent = sponsor.name;
+        }
+        if (sponsorTagline) sponsorTagline.textContent = sponsor.tagline;
+        if (sponsorCta) sponsorCta.href = sponsorHref;
+
+        if (dealsList) {
+            dealsList.replaceChildren();
+            issue.deals.forEach((entry) => {
+                const card = document.createElement('a');
+                card.className = 'card spot-card';
+                card.href = safeIssueHref(entry.url);
+
+                const metaRow = document.createElement('div');
+                metaRow.className = 'card-meta-row';
+                if (entry.sponsored) {
+                    const tag = document.createElement('span');
+                    tag.className = 'sponsored-tag';
+                    tag.textContent = 'Sponsored';
+                    metaRow.appendChild(tag);
+                }
+                if (typeof entry.score === 'number') {
+                    const score = document.createElement('span');
+                    score.className = 'card-tagline issue-shell-score';
+                    score.textContent = `Score ${entry.score}`;
+                    metaRow.appendChild(score);
+                }
+                card.appendChild(metaRow);
+
+                const h3 = document.createElement('h3');
+                h3.className = 'issue-shell-subheading';
+                h3.textContent = entry.name;
+                card.appendChild(h3);
+
+                const tagline = document.createElement('p');
+                tagline.className = 'card-tagline';
+                tagline.textContent = entry.tagline;
+                card.appendChild(tagline);
+
+                if (entry.blurb) {
+                    const blurb = document.createElement('p');
+                    blurb.className = 'card-tagline';
+                    blurb.textContent = entry.blurb;
+                    card.appendChild(blurb);
+                }
+
+                dealsList.appendChild(card);
+            });
+        }
+
+        if (underdogLink) {
+            underdogLink.href = safeIssueHref(issue.underdog.url);
+            underdogLink.textContent = issue.underdog.name;
+        }
+        if (underdogTagline) underdogTagline.textContent = issue.underdog.tagline;
+        if (underdogBlurb) {
+            if (issue.underdog.blurb) {
+                underdogBlurb.textContent = issue.underdog.blurb;
+                underdogBlurb.hidden = false;
+            } else {
+                underdogBlurb.hidden = true;
+            }
+        }
+
+        const breadcrumbCurrent = document.querySelector<HTMLElement>('.breadcrumbs [aria-current="page"]');
+        if (breadcrumbCurrent) breadcrumbCurrent.textContent = `Issue #${issue.number}`;
+        document.title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
+
+        if (statusPanel) statusPanel.hidden = true;
+        if (article) article.hidden = false;
+    }
+
+    async function load() {
+        const slug = readNewsletterSlug(window.location.pathname);
+        const outcome = await fetchLiveNewsletterIssue(slug, { apiBase: getApiBaseUrl() });
+        if (outcome.state !== 'ok') {
+            const panelState = outcome.state === 'not_found' || outcome.state === 'invalid' ? 'missing' : outcome.state;
+            showErrorState(panelState, outcome.copy);
+            return;
+        }
+        renderIssue(outcome.issue);
+    }
+
+    void load();
+</script>

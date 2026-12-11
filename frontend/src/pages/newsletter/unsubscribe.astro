@@ -1,0 +1,250 @@
+---
+/* /newsletter/unsubscribe — the page the Sunday roundup email links to
+   (`backend/src/jobs/send-newsletter.ts`). The API route verifies the HMAC token
+   and marks the subscriber unsubscribed; this page renders only what the API
+   answered, offers an inline re-subscribe form for accidental clicks, and
+   progressively previews the latest published 5-3-1 issue when one exists. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+
+const title = 'Unsubscribe | WhyKnot 5-3-1';
+const description = 'Manage your WhyKnot 5-3-1 Sunday roundup subscription.';
+const canonical = 'https://www.whyknot.live/newsletter/unsubscribe';
+---
+
+<Layout title={title} description={description} canonical={canonical} noindex constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Unsubscribe' }]} />
+        <SectionHeader
+            level={1}
+            eyebrow="Newsletter · 5-3-1"
+            title="Unsubscribe"
+            description="One click, no login required."
+        />
+
+        <section
+            class="confirm-panel unsubscribe-panel"
+            data-unsubscribe
+            data-state="processing"
+            aria-live="polite"
+        >
+            <h2 class="confirm-title" data-unsub-title>Updating your subscription</h2>
+            <p class="confirm-body" data-unsub-body>Checking your unsubscribe link with the newsletter service.</p>
+
+            <hr class="unsubscribe-divider" />
+
+            <form class="unsubscribe-form" data-resubscribe-form novalidate>
+                <label class="unsubscribe-form-label" for="resubscribe-email">Unsubscribed by mistake</label>
+                <div class="unsubscribe-form-row">
+                    <input
+                        class="newsletter-input"
+                        id="resubscribe-email"
+                        name="email"
+                        type="email"
+                        placeholder="you@example.com"
+                        autocomplete="email"
+                        maxlength="254"
+                        required
+                        data-resub-email
+                    />
+                    <input
+                        class="is-hidden"
+                        type="text"
+                        name="company"
+                        tabindex="-1"
+                        autocomplete="off"
+                        aria-hidden="true"
+                        data-resub-honeypot
+                    />
+                    <button class="btn" type="submit" data-resub-submit>Re-subscribe</button>
+                    <a class="btn btn-ghost" href="/newsletter">Read the archive</a>
+                </div>
+                <p class="form-success" hidden data-resub-success role="status"></p>
+                <p class="form-error" hidden data-resub-error role="alert"></p>
+            </form>
+        </section>
+
+        <section class="unsubscribe-preview" data-latest-preview hidden aria-labelledby="latest-issue-heading">
+            <div class="unsubscribe-preview-head">
+                <h2 class="unsubscribe-preview-title" id="latest-issue-heading">Latest 5-3-1 issue</h2>
+                <span class="unsubscribe-preview-meta" data-preview-meta></span>
+            </div>
+            <div class="unsubscribe-preview-grid">
+                <div class="card">
+                    <ul class="unsubscribe-preview-list" data-preview-list></ul>
+                </div>
+                <div class="card unsubscribe-preview-card">
+                    <div>
+                        <span class="sponsored-tag">Sponsored</span>
+                        <p class="unsubscribe-sponsor-copy" data-preview-sponsor-copy></p>
+                    </div>
+                    <div>
+                        <a class="btn btn-ghost" href="/newsletter" data-preview-open>Open full issue</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <noscript>
+            <p class="confirm-note">
+                This page needs JavaScript to process the unsubscribe link. Enable JavaScript and reopen the link,
+                or reply to any roundup email to opt out.
+            </p>
+        </noscript>
+    </div>
+</Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import { readUnsubscribeToken, unsubscribeNewsletter } from '../../lib/newsletter-unsubscribe';
+    import { subscribeSuccessMessage } from '../../lib/newsletter-subscribe';
+    import { parseArchiveIssue } from '../../lib/newsletter-archive';
+    import { safeIssueHref } from '../../lib/newsletter-issue-shell';
+
+    const panel = document.querySelector<HTMLElement>('[data-unsubscribe]');
+    const titleEl = document.querySelector<HTMLElement>('[data-unsub-title]');
+    const bodyEl = document.querySelector<HTMLElement>('[data-unsub-body]');
+    const h1El = document.querySelector<HTMLElement>('.section-header h1');
+
+    async function runUnsubscribe() {
+        if (!panel || !titleEl || !bodyEl) return;
+        const token = readUnsubscribeToken(window.location.search);
+        const outcome = await unsubscribeNewsletter(token, { apiBase: getApiBaseUrl() });
+        panel.dataset.state = outcome.state;
+        if (h1El) h1El.textContent = outcome.copy.headline;
+        titleEl.textContent = outcome.copy.title;
+        bodyEl.textContent = outcome.copy.body;
+    }
+
+    function initResubscribeForm() {
+        const form = document.querySelector<HTMLFormElement>('[data-resubscribe-form]');
+        if (!form || form.hasAttribute('data-resub-ready')) return;
+        form.setAttribute('data-resub-ready', 'true');
+
+        const emailInput = form.querySelector<HTMLInputElement>('[data-resub-email]');
+        const honeypotInput = form.querySelector<HTMLInputElement>('[data-resub-honeypot]');
+        const submitBtn = form.querySelector<HTMLButtonElement>('[data-resub-submit]');
+        const successEl = form.querySelector<HTMLElement>('[data-resub-success]');
+        const errorEl = form.querySelector<HTMLElement>('[data-resub-error]');
+        if (!emailInput) return;
+
+        const show = (el: HTMLElement | null, text: string) => {
+            if (!el) return;
+            el.textContent = text;
+            el.hidden = false;
+            el.classList.add('show');
+        };
+        const hide = (el: HTMLElement | null) => {
+            if (!el) return;
+            el.hidden = true;
+            el.classList.remove('show');
+        };
+        const setBusy = (busy: boolean) => {
+            if (submitBtn) submitBtn.disabled = busy;
+            emailInput.disabled = busy;
+        };
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            hide(successEl);
+            hide(errorEl);
+
+            const value = emailInput.value.trim();
+            if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+                show(errorEl, 'Enter a valid email address.');
+                emailInput.focus();
+                return;
+            }
+
+            setBusy(true);
+            try {
+                const res = await fetch(`${getApiBaseUrl()}/api/newsletter/subscribe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: value,
+                        source: 'archive',
+                        company: honeypotInput ? honeypotInput.value : '',
+                    }),
+                });
+                if (res.ok) {
+                    let emailSent = false;
+                    try {
+                        const body = (await res.json()) as { emailSent?: unknown };
+                        emailSent = body?.emailSent === true;
+                    } catch {
+                        emailSent = false;
+                    }
+                    show(successEl, subscribeSuccessMessage(emailSent));
+                    form.reset();
+                } else if (res.status === 409) {
+                    show(successEl, 'That address is already on the list.');
+                } else if (res.status === 429) {
+                    show(errorEl, 'Too many requests. Wait a minute and try again.');
+                } else if (res.status === 400) {
+                    show(errorEl, 'Enter a valid email address.');
+                } else {
+                    show(errorEl, 'Could not re-subscribe right now. Try again in a moment.');
+                }
+            } catch {
+                show(errorEl, 'Network error. Check your connection and try again.');
+            } finally {
+                setBusy(false);
+            }
+        });
+    }
+
+    async function loadLatestPreview() {
+        const section = document.querySelector<HTMLElement>('[data-latest-preview]');
+        const metaEl = document.querySelector<HTMLElement>('[data-preview-meta]');
+        const listEl = document.querySelector<HTMLElement>('[data-preview-list]');
+        const sponsorCopyEl = document.querySelector<HTMLElement>('[data-preview-sponsor-copy]');
+        const openLink = document.querySelector<HTMLAnchorElement>('[data-preview-open]');
+        if (!section || !metaEl || !listEl || !sponsorCopyEl || !openLink) return;
+
+        try {
+            const res = await fetch(`${getApiBaseUrl()}/api/newsletter/issues?limit=1`, {
+                headers: { accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const body = (await res.json()) as { issues?: unknown };
+            if (!Array.isArray(body?.issues) || body.issues.length === 0) return;
+            const latest = parseArchiveIssue(body.issues[0]);
+            if (!latest) return;
+
+            metaEl.textContent = `Issue #${latest.number} · ${latest.date}`;
+            listEl.replaceChildren();
+            for (const [index, item] of latest.rising.slice(0, 3).entries()) {
+                const li = document.createElement('li');
+                li.className = 'unsubscribe-preview-row';
+
+                const link = document.createElement('a');
+                link.className = 'unsubscribe-preview-name';
+                link.href = safeIssueHref(item.url);
+                link.textContent = `${index + 1}. ${item.name}`;
+                li.appendChild(link);
+
+                if (typeof item.score === 'number') {
+                    const score = document.createElement('span');
+                    score.className = 'unsubscribe-preview-score';
+                    score.textContent = `Score ${item.score}`;
+                    li.appendChild(score);
+                }
+
+                listEl.appendChild(li);
+            }
+
+            const sponsorText = latest.sponsor?.name ?? 'Your product in front of makers';
+            sponsorCopyEl.textContent = sponsorText;
+            openLink.href = `/newsletter/${encodeURIComponent(latest.slug)}`;
+            section.hidden = false;
+        } catch {
+            // Optional preview stays hidden when API is unreachable.
+        }
+    }
+
+    void runUnsubscribe();
+    initResubscribeForm();
+    void loadLatestPreview();
+</script>

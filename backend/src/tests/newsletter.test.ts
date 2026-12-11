@@ -6,8 +6,11 @@ import {
     createUnsubscribeToken,
     verifyUnsubscribeToken,
     resendPendingConfirmation,
+    reactivateUnsubscribedSubscriber,
+    processNewsletterUnsubscribe,
     type NewsletterSubscriberDoc,
 } from '../routes/newsletter'
+import newsletterRouter from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import type { NewsletterEntry } from '../templates/newsletter-531'
 import {
@@ -433,5 +436,200 @@ describe('a pending duplicate resends the confirmation', () => {
             throw new Error('must not send')
         })
         assert.deepStrictEqual(outcome, { resent: false, emailSent: false })
+    })
+})
+
+describe('reactivateUnsubscribedSubscriber', () => {
+    it('resets an unsubscribed record to pending with a new confirm token and sends confirmation', async () => {
+        let updatedEmail = ''
+        let updatedFields: Record<string, unknown> | null = null
+        let sentUrl = ''
+        const outcome = await reactivateUnsubscribedSubscriber(
+            pendingSubscriber({
+                status: 'unsubscribed',
+                confirmToken: 'old-token',
+                unsubscribedAt: new Date('2026-12-05T00:00:00Z'),
+            }),
+            { source: 'archive', ip: '198.51.100.7' },
+            async (email, setFields) => {
+                updatedEmail = email
+                updatedFields = setFields
+            },
+            async (email, url) => {
+                assert.strictEqual(email, 'reader@example.com')
+                sentUrl = url
+                return { ok: true }
+            },
+            () => 'fresh-confirm-token-999',
+        )
+        assert.strictEqual(outcome.reactivated, true)
+        assert.strictEqual(outcome.emailSent, true)
+        assert.strictEqual(outcome.confirmToken, 'fresh-confirm-token-999')
+        assert.strictEqual(updatedEmail, 'reader@example.com')
+        assert.ok(updatedFields)
+        assert.strictEqual((updatedFields as { status: string }).status, 'pending')
+        assert.strictEqual((updatedFields as { confirmToken: string }).confirmToken, 'fresh-confirm-token-999')
+        assert.strictEqual((updatedFields as { source: string }).source, 'archive')
+        assert.match(sentUrl, /\/newsletter\/confirm\?token=fresh-confirm-token-999/)
+    })
+
+    it('does not reactivate a confirmed or pending row', async () => {
+        let called = false
+        const confirmed = await reactivateUnsubscribedSubscriber(
+            pendingSubscriber({ status: 'confirmed' }),
+            { source: 'footer', ip: '198.51.100.7' },
+            async () => {
+                called = true
+            },
+        )
+        assert.deepStrictEqual(confirmed, { reactivated: false, emailSent: false })
+        const pending = await reactivateUnsubscribedSubscriber(
+            pendingSubscriber({ status: 'pending' }),
+            { source: 'footer', ip: '198.51.100.7' },
+            async () => {
+                called = true
+            },
+        )
+        assert.deepStrictEqual(pending, { reactivated: false, emailSent: false })
+        assert.strictEqual(called, false)
+    })
+})
+
+describe('RFC 8058 headers on newsletter sends', () => {
+    it('forwards optional headers in sendNewsletterEmail to Resend', async () => {
+        const savedEnable = process.env.ENABLE_EMAIL
+        const savedKey = process.env.RESEND_API_KEY
+        process.env.ENABLE_EMAIL = '1'
+        process.env.RESEND_API_KEY = 'test-key'
+        let capturedHeaders: Record<string, string> | undefined
+        try {
+            const result = await sendNewsletterEmail(
+                {
+                    to: 'reader@example.com',
+                    subject: 'Issue #12',
+                    html: '<p>Issue</p>',
+                    text: 'Issue',
+                    tags: [{ name: 'category', value: 'newsletter' }],
+                    headers: {
+                        'List-Unsubscribe': '<https://api.whyknot.live/api/newsletter/unsubscribe?token=abc>',
+                        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+                    },
+                },
+                {
+                    send: async (payload) => {
+                        capturedHeaders = payload.headers
+                        return { data: { id: 'msg_123' }, error: null }
+                    },
+                },
+            )
+            assert.strictEqual(result.ok, true)
+            assert.deepStrictEqual(capturedHeaders, {
+                'List-Unsubscribe': '<https://api.whyknot.live/api/newsletter/unsubscribe?token=abc>',
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            })
+        } finally {
+            if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
+            else process.env.ENABLE_EMAIL = savedEnable
+            if (savedKey === undefined) delete process.env.RESEND_API_KEY
+            else process.env.RESEND_API_KEY = savedKey
+        }
+    })
+
+    it('attaches per-recipient List-Unsubscribe and List-Unsubscribe-Post headers in sendIssueToSubscribers', async () => {
+        const issue = await buildIssueFromContent(
+            [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
+            [entry('D1'), entry('D2'), entry('D3')],
+            entry('U1'),
+            undefined,
+            { number: 12, slug: 'issue-12', subject: 'Issue twelve', date: '2026-12-06' },
+        )
+        const captured: Array<{ to: string; headers?: Record<string, string> }> = []
+        const run = await sendIssueToSubscribers({
+            issue,
+            recipients: [
+                { email: 'a@example.com', unsubscribeToken: 'tok-a' },
+                { email: 'b@example.com', unsubscribeToken: 'tok-b' },
+            ],
+            send: async (to, _subject, _html, _text, headers) => {
+                captured.push({ to, headers })
+                return true
+            },
+            siteBase: 'https://www.whyknot.live',
+            apiBase: 'https://api.whyknot.live',
+        })
+        assert.strictEqual(run.sent, 2)
+        assert.deepStrictEqual(captured[0].headers, {
+            'List-Unsubscribe': '<https://api.whyknot.live/api/newsletter/unsubscribe?token=tok-a>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        })
+        assert.deepStrictEqual(captured[1].headers, {
+            'List-Unsubscribe': '<https://api.whyknot.live/api/newsletter/unsubscribe?token=tok-b>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        })
+    })
+})
+
+describe('processNewsletterUnsubscribe and POST /newsletter/unsubscribe', () => {
+    const secret = 'fixture-newsletter-secret-123'
+
+    it('marks a confirmed subscriber unsubscribed on valid HMAC token', async () => {
+        const token = createUnsubscribeToken('reader@example.com', secret)
+        let markedToken = ''
+        const res = await processNewsletterUnsubscribe(token, {
+            secret,
+            findByToken: async () => pendingSubscriber({ status: 'confirmed', unsubscribeToken: token }),
+            markUnsubscribed: async (t) => {
+                markedToken = t
+            },
+        })
+        assert.deepStrictEqual(res, { status: 200, body: { ok: true } })
+        assert.strictEqual(markedToken, token)
+    })
+
+    it('returns already: true when subscriber is already unsubscribed', async () => {
+        const token = createUnsubscribeToken('reader@example.com', secret)
+        let called = false
+        const res = await processNewsletterUnsubscribe(token, {
+            secret,
+            findByToken: async () => pendingSubscriber({ status: 'unsubscribed', unsubscribeToken: token }),
+            markUnsubscribed: async () => {
+                called = true
+            },
+        })
+        assert.deepStrictEqual(res, { status: 200, body: { ok: true, already: true } })
+        assert.strictEqual(called, false)
+    })
+
+    it('rejects missing, unknown, and forged tokens', async () => {
+        const missing = await processNewsletterUnsubscribe('   ', {
+            secret,
+            findByToken: async () => null,
+            markUnsubscribed: async () => {},
+        })
+        assert.deepStrictEqual(missing, { status: 400, body: { error: 'missing_token' } })
+
+        const unknown = await processNewsletterUnsubscribe('unknown-token', {
+            secret,
+            findByToken: async () => null,
+            markUnsubscribed: async () => {},
+        })
+        assert.deepStrictEqual(unknown, { status: 404, body: { error: 'invalid_token' } })
+
+        const forged = await processNewsletterUnsubscribe('deadbeef'.repeat(8), {
+            secret,
+            findByToken: async () => pendingSubscriber({ status: 'confirmed', unsubscribeToken: 'deadbeef'.repeat(8) }),
+            markUnsubscribed: async () => {},
+        })
+        assert.deepStrictEqual(forged, { status: 404, body: { error: 'invalid_token' } })
+    })
+
+    it('returns 400 on POST /newsletter/unsubscribe when token is missing in both query and body', async () => {
+        const res = await newsletterRouter.request('/newsletter/unsubscribe', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: 'List-Unsubscribe=One-Click',
+        })
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(await res.json(), { error: 'missing_token' })
     })
 })

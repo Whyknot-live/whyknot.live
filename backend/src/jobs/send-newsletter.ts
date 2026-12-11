@@ -103,10 +103,18 @@ export const MAX_NEWSLETTER_SENDS_PER_RUN = 100
 export async function sendIssueToSubscribers(args: {
     issue: NewsletterIssue
     recipients: NewsletterSendRecipient[]
-    send: (email: string, subject: string, html: string, text: string) => Promise<boolean>
+    send: (
+        email: string,
+        subject: string,
+        html: string,
+        text: string,
+        headers?: Record<string, string>,
+    ) => Promise<boolean>
     siteBase?: string
+    apiBase?: string
 }): Promise<NewsletterSendRun> {
-    const base = args.siteBase ?? 'https://www.whyknot.live'
+    const base = (args.siteBase ?? 'https://www.whyknot.live').trim().replace(/\/+$/, '')
+    const apiBase = (args.apiBase ?? 'https://api.whyknot.live').trim().replace(/\/+$/, '')
     const sponsor = Boolean(args.issue.sponsor?.sponsored)
     const attempts: NewsletterSendAttempt[] = []
     const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN)
@@ -120,11 +128,17 @@ export async function sendIssueToSubscribers(args: {
     }
 
     for (const recipient of recipients) {
-        const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
+        const encodedToken = encodeURIComponent(recipient.unsubscribeToken)
+        const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodedToken}`
+        const oneClickUnsubscribeUrl = `${apiBase}/api/newsletter/unsubscribe?token=${encodedToken}`
+        const headers: Record<string, string> = {
+            'List-Unsubscribe': `<${oneClickUnsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }
         const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
         const text = buildNewsletterText(args.issue, { unsubscribeUrl })
         try {
-            const ok = await args.send(recipient.email, args.issue.subject, html, text)
+            const ok = await args.send(recipient.email, args.issue.subject, html, text, headers)
             attempts.push({ email: recipient.email, ok })
         } catch (err) {
             attempts.push({

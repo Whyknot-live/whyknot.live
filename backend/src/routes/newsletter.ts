@@ -109,6 +109,83 @@ export async function resendPendingConfirmation(
     return { resent: true, emailSent: result.ok }
 }
 
+/**
+ * A previously unsubscribed reader who submits their address again is asking to rejoin,
+ * not hitting a permanent lockout. Generates a fresh confirmation token, resets the row to
+ * `pending`, clears `unsubscribedAt`, and sends a new double-opt-in confirmation email.
+ */
+export async function reactivateUnsubscribedSubscriber(
+    existing: NewsletterSubscriberDoc | null,
+    input: { source: NewsletterSource; ip: string; query?: string },
+    update: (
+        email: string,
+        setFields: {
+            status: 'pending'
+            confirmToken: string
+            consentAt: Date
+            source: NewsletterSource
+            ip: string
+            query?: string
+        },
+    ) => Promise<void>,
+    send: (email: string, confirmUrl: string) => Promise<NewsletterEmailResult> = sendConfirmEmailIfEnabled,
+    createToken: () => string = createConfirmToken,
+): Promise<{ reactivated: boolean; emailSent: boolean; confirmToken?: string }> {
+    if (!existing || existing.status !== 'unsubscribed') {
+        return { reactivated: false, emailSent: false }
+    }
+    const confirmToken = createToken()
+    await update(existing.email, {
+        status: 'pending',
+        confirmToken,
+        consentAt: new Date(),
+        source: input.source,
+        ip: input.ip,
+        ...(input.query ? { query: input.query } : {}),
+    })
+    const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(confirmToken)}`
+    const result = await send(existing.email, confirmUrl)
+    return { reactivated: true, emailSent: result.ok, confirmToken }
+}
+
+export type UnsubscribeProcessResult =
+    | { status: 200; body: { ok: true; already?: true } }
+    | { status: 400; body: { error: 'missing_token' } }
+    | { status: 404; body: { error: 'invalid_token' } }
+
+/**
+ * Pure unsubscribe verification and state transition shared by GET /newsletter/unsubscribe
+ * (browser links) and POST /newsletter/unsubscribe (RFC 8058 one-click mail clients).
+ */
+export async function processNewsletterUnsubscribe(
+    rawToken: string,
+    deps: {
+        secret: string
+        findByToken: (token: string) => Promise<NewsletterSubscriberDoc | null>
+        markUnsubscribed: (token: string, at: Date) => Promise<void>
+    },
+): Promise<UnsubscribeProcessResult> {
+    const token = rawToken.trim()
+    if (!token) {
+        return { status: 400, body: { error: 'missing_token' } }
+    }
+    const existing = await deps.findByToken(token)
+    if (!existing) {
+        return { status: 404, body: { error: 'invalid_token' } }
+    }
+    // Defense in depth: recompute HMAC so forged tokens never match even on lookup collision.
+    if (!verifyUnsubscribeToken(existing.email, token, deps.secret)) {
+        apiLogger.warn('Newsletter unsubscribe token mismatch', { email: existing.email })
+        return { status: 404, body: { error: 'invalid_token' } }
+    }
+    if (existing.status === 'unsubscribed') {
+        return { status: 200, body: { ok: true, already: true } }
+    }
+    await deps.markUnsubscribed(token, new Date())
+    apiLogger.info('Newsletter unsubscribe', { email: existing.email })
+    return { status: 200, body: { ok: true } }
+}
+
 // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
 type LocalRateEntry = { count: number; expiresAt: number }
 const recent = new Map<string, LocalRateEntry>()
@@ -256,6 +333,30 @@ router.post('/newsletter/subscribe', async (c) => {
             if (outcome.resent) {
                 return c.json({ ok: true, pending: true, resent: true, emailSent: outcome.emailSent })
             }
+            const reactivated = await reactivateUnsubscribedSubscriber(
+                existing,
+                {
+                    source: parsed.data.source,
+                    ip,
+                    ...(parsed.data.query ? { query: parsed.data.query } : {}),
+                },
+                async (subscriberEmail, setFields) => {
+                    await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
+                        { email: subscriberEmail },
+                        {
+                            $set: setFields,
+                            $unset: { unsubscribedAt: '' },
+                        },
+                    )
+                },
+            )
+            if (reactivated.reactivated) {
+                apiLogger.info('Newsletter subscriber reactivated (pending double opt-in)', {
+                    email: parsed.data.email.trim().toLowerCase(),
+                    source: parsed.data.source,
+                })
+                return c.json({ ok: true, pending: true, reactivated: true, emailSent: reactivated.emailSent })
+            }
             return c.json({ error: 'already_exists' }, 409)
         }
         apiLogger.error('Newsletter subscription error', {
@@ -296,37 +397,78 @@ router.get('/newsletter/confirm', async (c) => {
     }
 })
 
+async function extractPostUnsubscribeToken(c: {
+    req: {
+        query: (key: string) => string | undefined
+        header: (name: string) => string | undefined
+        text: () => Promise<string>
+    }
+}): Promise<string> {
+    const queryToken = (c.req.query('token') ?? '').trim()
+    if (queryToken) return queryToken
+
+    const contentType = (c.req.header('content-type') ?? '').toLowerCase()
+    const raw = await c.req.text().catch(() => '')
+    if (!raw.trim()) return ''
+
+    if (contentType.includes('application/json')) {
+        try {
+            const parsed = JSON.parse(raw) as { token?: unknown }
+            return typeof parsed?.token === 'string' ? parsed.token.trim() : ''
+        } catch {
+            return ''
+        }
+    }
+
+    const params = new URLSearchParams(raw)
+    return (params.get('token') ?? '').trim()
+}
+
+async function handleUnsubscribe(token: string) {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    const db = getDb()
+    const secret = getNewsletterUnsubSecret()
+    return processNewsletterUnsubscribe(token, {
+        secret,
+        findByToken: (t) => db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').findOne({ unsubscribeToken: t }),
+        markUnsubscribed: async (t, at) => {
+            await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
+                { unsubscribeToken: t },
+                { $set: { status: 'unsubscribed', unsubscribedAt: at } },
+            )
+        },
+    })
+}
+
 router.get('/newsletter/unsubscribe', async (c) => {
     const token = (c.req.query('token') ?? '').trim()
     if (!token) {
         return c.json({ error: 'missing_token' }, 400)
     }
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
     try {
-        // No login required — the HMAC-signed token IS the credential.
-        const existing = await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').findOne({ unsubscribeToken: token })
-        if (!existing) {
-            return c.json({ error: 'invalid_token' }, 404)
-        }
-        // Defense in depth: recompute HMAC so forged tokens never match even on lookup collision.
-        const secret = getNewsletterUnsubSecret()
-        if (!verifyUnsubscribeToken(existing.email, token, secret)) {
-            apiLogger.warn('Newsletter unsubscribe token mismatch', { email: existing.email })
-            return c.json({ error: 'invalid_token' }, 404)
-        }
-        if (existing.status === 'unsubscribed') {
-            return c.json({ ok: true, already: true })
-        }
-        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
-            { unsubscribeToken: token },
-            { $set: { status: 'unsubscribed', unsubscribedAt: new Date() } },
-        )
-        apiLogger.info('Newsletter unsubscribe', { email: existing.email })
-        return c.json({ ok: true })
+        const result = await handleUnsubscribe(token)
+        return c.json(result.body, result.status)
     } catch (err) {
         apiLogger.error('Newsletter unsubscribe error', {
+            error: err instanceof Error ? err.message : 'Unknown error',
+        })
+        return c.json({ error: 'server_error' }, 500)
+    }
+})
+
+// RFC 8058 one-click unsubscribe: mail clients POST `List-Unsubscribe=One-Click`
+// to the List-Unsubscribe URL with the HMAC token in query or form body.
+router.post('/newsletter/unsubscribe', async (c) => {
+    const token = await extractPostUnsubscribeToken(c)
+    if (!token) {
+        return c.json({ error: 'missing_token' }, 400)
+    }
+    try {
+        const result = await handleUnsubscribe(token)
+        return c.json(result.body, result.status)
+    } catch (err) {
+        apiLogger.error('Newsletter one-click unsubscribe error', {
             error: err instanceof Error ? err.message : 'Unknown error',
         })
         return c.json({ error: 'server_error' }, 500)
@@ -353,6 +495,29 @@ router.get('/newsletter/issues', async (c) => {
         return c.json({ ok: true, issues })
     } catch (err) {
         apiLogger.error('Newsletter issues fetch error', {
+            error: err instanceof Error ? err.message : 'Unknown error',
+        })
+        return c.json({ error: 'server_error' }, 500)
+    }
+})
+
+router.get('/newsletter/issues/:slug', async (c) => {
+    const slug = (c.req.param('slug') ?? '').trim()
+    if (!slug) {
+        return c.json({ error: 'not_found' }, 404)
+    }
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    const db = getDb()
+    try {
+        const issue = await db.collection('newsletter_issues').findOne({ slug })
+        if (!issue) {
+            return c.json({ error: 'not_found' }, 404)
+        }
+        return c.json({ ok: true, issue })
+    } catch (err) {
+        apiLogger.error('Newsletter issue fetch error', {
+            slug,
             error: err instanceof Error ? err.message : 'Unknown error',
         })
         return c.json({ error: 'server_error' }, 500)
