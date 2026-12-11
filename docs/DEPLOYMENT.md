@@ -94,11 +94,30 @@ services, and it is not scoped to them: keep it out of the repo and rotate it if
 
 ## Deploying
 
-**By hand (the dashboard).** Render dashboard -> the service -> Manual deploy -> Deploy latest
-commit. Do this for `whyknot.live` and `whyknot.live-backend` whenever CI is not reporting a
-check (see below).
+**By CircleCI (automated production releases).** CircleCI drives production deployments through `scripts/deploy-render.ts` in both the `production-deployment` workflow (after manual approval at `hold-for-production` on `main`) and the `tagged-release` workflow (on `v*` tags). The script triggers Render API deploys for all three services at `CIRCLE_SHA1` with `clearCache: "do_not_clear"`, polls until every service is `live`, and prints Render build logs on failure.
 
-**By API** (what the agent uses). A personal API key from the workspace that owns the services:
+Configure a restricted CircleCI context named **`render-production`** (Organization Settings -> Contexts) and attach it only to `deploy-production`:
+
+| Context variable | Required | Value / Notes |
+|---|---|---|
+| `RENDER_API_KEY` | yes | Personal Render API key (keep restricted to this context; never commit or log) |
+| `RENDER_OWNER_ID` | recommended | Render workspace ID (`tea-d3ti3b6uk2gs73d5ll80`), required to fetch build logs on failure |
+| `RENDER_SERVICE_ID_PUBLIC` | yes | `srv-d3ti4gfdiees73diqvig` (`whyknot.live`) |
+| `RENDER_SERVICE_ID_ADMIN` | yes | `srv-d416v3mr433s73b6tqk0` (`admin.whyknot.live`) |
+| `RENDER_SERVICE_ID_BACKEND` | yes | `srv-d3v7mde3jp1c7389j1hg` (`whyknot.live-backend`) |
+
+Staging (`deploy-staging` on the `staging` branch) invokes `bun scripts/deploy-render.ts --env staging`, which requires `RENDER_API_KEY`, `RENDER_STAGING_SERVICE_ID_PUBLIC`, `RENDER_STAGING_SERVICE_ID_ADMIN`, and `RENDER_STAGING_SERVICE_ID_BACKEND`. Because no staging Render services are active yet, `deploy-staging` exits non-zero with a configuration error until staging services are provisioned.
+
+**Disabling duplicate Render auto-deploys.** When CircleCI drives releases via `deploy-production`, disable Render's built-in Auto-Deploy on all three services so a push to `main` does not trigger overlapping builds from both Render (`checksPass` / `commit`) and CircleCI:
+
+1. Open the [Render Dashboard](https://dashboard.render.com/) for each service (`whyknot.live`, `admin.whyknot.live`, `whyknot.live-backend`).
+2. Go to **Settings -> Build & Deploy -> Auto-Deploy** and set it to **Off**.
+3. Let CircleCI trigger deploys at the exact approved commit SHA (`CIRCLE_SHA1`) and run `smoke-tests` immediately after.
+
+**By hand (the dashboard).** Render dashboard -> the service -> Manual deploy -> Deploy latest
+commit. Useful for emergency rollbacks or ad-hoc deploys outside CircleCI.
+
+**By API (manual fallback).** A personal API key from the workspace that owns the services:
 
 ```bash
 KEY=$(grep '^RENDER_API_KEY=' backend/.env | cut -d= -f2-)
@@ -166,7 +185,21 @@ The per-service and per-deploy log paths (`/v1/services/<id>/logs`) return 404 o
 
 ## After a deploy
 
-Check the live site, not the build output:
+Check the live site, not the build output. CircleCI runs these checks automatically in the `smoke-tests` job after `deploy-production`, and you can run the same suite locally at any time:
+
+```bash
+bun scripts/smoke-test.ts
+```
+
+The script verifies all five live checks with bounded retries (so transient `503` responses while the backend warms up are retried before failing):
+
+- `GET https://api.whyknot.live/health` returns HTTP `200` and JSON with `"ok": true`
+- `GET https://www.whyknot.live/screener/` returns HTTP `200`
+- `GET https://admin.whyknot.live/` returns HTTP `200`
+- `GET https://api.whyknot.live/api/payments/config` returns HTTP `200` and valid JSON
+- `PATCH https://api.whyknot.live/api/submissions/anything` returns HTTP `401` (auth enforced)
+
+Equivalent manual `curl` commands:
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" https://www.whyknot.live/screener/

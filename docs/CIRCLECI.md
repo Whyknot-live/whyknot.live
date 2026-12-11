@@ -126,9 +126,10 @@ Runs when you push a version tag (e.g., `v1.0.0`, `v2.1.3`).
 
 **Triggered by**: Tags matching `v*` pattern
 
-- Runs all checks and builds
-- Automatically prepares release (no manual approval)
-- Only triggers on tags matching `v*.*.*` pattern
+- Runs all backend and frontend checks and builds
+- Deploys all three production Render services via `deploy-production` (no manual approval)
+- Runs `smoke-tests` immediately after `deploy-production` to verify live production endpoints
+- Only triggers on tags matching `v*` pattern
 
 **Example**:
 ```bash
@@ -199,7 +200,7 @@ git push origin v1.0.0
 - Scans both backend and frontend dependencies
 - Fails build if high-severity vulnerabilities found
 
-#### `hold-production`
+#### `hold-for-production`
 - **Type**: Manual Approval
 - **Runs on**: `main` branch only
 - **Purpose**: Final gate before production deployment
@@ -207,27 +208,25 @@ git push origin v1.0.0
 
 #### `deploy-staging`
 - **Runs on**: `staging` branch only
-- Automatically deploys to staging environment
-- Uses GitHub Environment: `staging` (no approval required)
-- Can be extended with actual deployment commands
+- Runs `bun scripts/deploy-render.ts --env staging`
+- Requires `RENDER_API_KEY` and staging service IDs (`RENDER_STAGING_SERVICE_ID_PUBLIC`, `RENDER_STAGING_SERVICE_ID_ADMIN`, `RENDER_STAGING_SERVICE_ID_BACKEND`)
+- Fails explicitly with an actionable configuration error while staging Render services are not provisioned
 
 #### `deploy-production`
-- **Runs on**: `main` branch only (after manual approval)
-- Deploys to production environment
-- Requires `hold-production` approval first
-- Uses GitHub Environment: `production` (with 15-minute wait timer + required reviewer)
-- Can be extended with actual deployment commands
+- **Runs on**: `main` branch (after `hold-for-production` approval) and `v*` tags
+- Uses the restricted CircleCI context `render-production`
+- Runs `bun scripts/deploy-render.ts --env production` to trigger Render deploys at `CIRCLE_SHA1` for `whyknot.live`, `admin.whyknot.live`, and `whyknot.live-backend`
+- Polls each deploy until `live`, and prints Render build logs before exiting non-zero on failure or timeout
 
 #### `smoke-tests`
-- **Runs on**: `main` branch only (after production deployment)
-- Runs basic health checks on production
-- Verifies deployment was successful
-- Can be extended with actual test commands
+- **Runs on**: `main` branch and `v*` tags (immediately after `deploy-production`)
+- Runs `bun scripts/smoke-test.ts` with bounded retries against `www.whyknot.live`, `admin.whyknot.live`, and `api.whyknot.live`
+- Fails the workflow if any health, static page, payments config, or auth-enforcement check fails
 
-#### `prepare-release` (Tagged Releases)
-- Verifies build artifacts exist
-- Displays release information (branch, commit, build number)
-- Prepares for deployment (can be extended with deploy steps)
+Run the same smoke test suite locally at any time:
+```bash
+bun scripts/smoke-test.ts
+```
 
 ## Setting Up CircleCI
 
@@ -240,55 +239,30 @@ git push origin v1.0.0
  - Select `whyknot.live` repository
  - CircleCI will automatically detect the config file
 
-2. **Configure GitHub Environments** (Recommended):
- 
- GitHub Environments provide better security and control for deployments:
- 
- **Create Production Environment**:
- ```
- GitHub: Settings > Environments > New environment
- 
- Name: production
- 
- Deployment protection rules:
- Required reviewers: @jayptl-me
- Wait timer: 15 minutes
- Allow administrators to bypass: UNCHECKED
- 
- Deployment branches:
- • Branch pattern: main
- • Tag pattern: v*
- 
- Add secrets:
- - PRODUCTION_API_KEY
- - PRODUCTION_DB_URI
- - PRODUCTION_DEPLOY_TOKEN
- 
- Add variables:
- - NODE_ENV = production
- - API_BASE_URL = https://api.whyknot.live
- ```
- 
- **Create Staging Environment**:
- ```
- Name: staging
- 
- Deployment branches:
- • Branch pattern: staging
- 
- Add staging-specific secrets and variables
- ```
+2. **Configure the `render-production` CircleCI Context**:
 
-3. **Environment Variables** (CircleCI - for CI checks only):
- ```
- Settings > Project Settings > Environment Variables
- ```
- 
- Add variables for CI/CD pipeline:
- - `MONGODB_URI` (for integration tests)
- - `SMTP_HOST`, `SMTP_USER`, etc. (for email testing)
- 
- **Note**: Deployment secrets should be in GitHub Environments, not CircleCI.
+   Store Render credentials only in a restricted CircleCI context attached to `deploy-production` (Organization Settings -> Contexts -> Create Context -> `render-production`):
+
+   | Variable | Required | Description |
+   |---|---|---|
+   | `RENDER_API_KEY` | yes | Personal Render API key (workspace-scoped; never commit or print) |
+   | `RENDER_OWNER_ID` | recommended | Render workspace ID (`tea-d3ti3b6uk2gs73d5ll80`) for fetching build logs on failure |
+   | `RENDER_SERVICE_ID_PUBLIC` | yes | Render service ID for `whyknot.live` (`srv-d3ti4gfdiees73diqvig`) |
+   | `RENDER_SERVICE_ID_ADMIN` | yes | Render service ID for `admin.whyknot.live` (`srv-d416v3mr433s73b6tqk0`) |
+   | `RENDER_SERVICE_ID_BACKEND` | yes | Render service ID for `whyknot.live-backend` (`srv-d3v7mde3jp1c7389j1hg`) |
+
+   For staging (once staging Render services exist), set `RENDER_API_KEY`, `RENDER_STAGING_SERVICE_ID_PUBLIC`, `RENDER_STAGING_SERVICE_ID_ADMIN`, and `RENDER_STAGING_SERVICE_ID_BACKEND` in a separate staging context rather than sharing `render-production`.
+
+3. **Disable Duplicate Render Auto-Deploys**:
+
+   Because CircleCI triggers Render deploys explicitly at `CIRCLE_SHA1`, disable Render's built-in Auto-Deploy (`checksPass` / `commit`) on `whyknot.live`, `admin.whyknot.live`, and `whyknot.live-backend` (Render Dashboard -> Service -> **Settings -> Build & Deploy -> Auto-Deploy -> Off**). Otherwise, pushing to `main` triggers overlapping builds from both Render and CircleCI.
+
+4. **Project Environment Variables** (CircleCI - for CI checks only):
+   ```
+   Settings > Project Settings > Environment Variables
+   ```
+
+   Add non-deployment variables needed for CI tests (if any). Keep Render deployment credentials exclusively inside the restricted `render-production` context.
 
 ### 2. Branch Protection Rules (Recommended)
 

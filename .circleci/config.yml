@@ -179,53 +179,27 @@ jobs:
     executor: bun-executor
     steps:
       - checkout
-      - attach_workspace:
-          at: .
       - run:
-          name: Deploy to staging
-          command: |
-            echo "Deploying to staging environment..."
-            echo "Using GitHub Environment: staging"
-            # GitHub Environment variables available:
-            # - $STAGING_API_KEY
-            # - $STAGING_DB_URI
-            # - $STAGING_DEPLOY_TOKEN
-            # Add your staging deployment commands here
-            # Example: railway deploy --environment staging
+          name: Deploy staging services to Render
+          command: bun scripts/deploy-render.ts --env staging
 
   # Deploy to production environment
   deploy-production:
     executor: bun-executor
     steps:
       - checkout
-      - attach_workspace:
-          at: .
       - run:
-          name: Deploy to production
-          command: |
-            echo "Deploying to production environment..."
-            echo "Using GitHub Environment: production"
-            echo "Protection: Required reviewer + 15 min wait timer"
-            # GitHub Environment variables available:
-            # - $PRODUCTION_API_KEY
-            # - $PRODUCTION_DB_URI
-            # - $PRODUCTION_DEPLOY_TOKEN
-            # - $NODE_ENV
-            # - $API_BASE_URL
-            # Add your production deployment commands here
-            # Example: railway deploy --environment production
+          name: Deploy production services to Render
+          command: bun scripts/deploy-render.ts --env production
 
   # Smoke tests after deployment
   smoke-tests:
     executor: bun-executor
     steps:
+      - checkout
       - run:
-          name: Run smoke tests
-          command: |
-            echo "Running smoke tests..."
-            # Add basic health check commands
-            # curl -f https://api.whyknot.live/health || exit 1
-            echo "✓ Smoke tests passed"
+          name: Run live smoke tests
+          command: bun scripts/smoke-test.ts
 
 # Define workflows
 workflows:
@@ -405,6 +379,7 @@ workflows:
 
       # Deploy to production (requires approval)
       - deploy-production:
+          context: render-production
           requires:
             - hold-for-production
           filters:
@@ -503,6 +478,7 @@ workflows:
               ignore: /.*/
 
       - deploy-production:
+          context: render-production
           requires:
             - backend-build
             - frontend-build
@@ -510,5 +486,14 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
+              ignore: /.*/
+
+      - smoke-tests:
+          requires:
+            - deploy-production
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
 
