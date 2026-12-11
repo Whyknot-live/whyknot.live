@@ -33,7 +33,7 @@ export const ALTERNATIVES_DERIVED_LABEL =
 
 /** Pinned method note, stating the ranking rule the derived fn actually uses. */
 export const ALTERNATIVES_METHOD_NOTE =
-    "Derived automatically from each site's recorded stack: most shared tools first, then same category, then score, then slug. This is not an editorial ranking and never a sponsored placement."
+    "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then score descending, then slug ascending. This is not an editorial ranking and never a sponsored placement."
 
 /** Mirrors `pages/sites/[slug].astro` and `lib/sitemap-pages.ts` exactly. */
 export function isIndexableSite(site: DerivedAlternativeSite): boolean {

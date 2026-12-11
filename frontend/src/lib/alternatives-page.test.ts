@@ -42,6 +42,13 @@ const library: DerivedAlternativeSite[] = [
     site('scan-unreviewed', ['Next.js'], { category: 'Commerce', score: 50, origin: 'scan', reviewed: false }),
     site('scan-reviewed', ['Vercel'], { category: 'Commerce', score: 30, origin: 'scan', reviewed: true }),
     site('solitary', ['Remix'], { category: 'Commerce', score: 70 }),
+    // Slug tie-break pair: equal shared count (1), category and score (40) to
+    // `one-low`, so only the final slug-asc step orders them (tie-a before tie-b).
+    site('tie-a', ['Next.js'], { category: 'Commerce', score: 40 }),
+    site('tie-b', ['Next.js'], { category: 'Commerce', score: 40 }),
+    // Subject's own category (default), a tool nobody else runs, highest score:
+    // same-category alone must not make it a derived alternative.
+    site('zero-same-cat', ['Astro'], { score: 99 }),
 ]
 
 describe('derivedAlternatives (the full /alternatives/<slug> relation)', () => {
@@ -56,13 +63,15 @@ describe('derivedAlternatives (the full /alternatives/<slug> relation)', () => {
             'one-high',
             'scan-unreviewed',
             'one-low',
+            'tie-a',
+            'tie-b',
             'scan-reviewed',
         ])
     })
 
     it('is the full list, not the profile top-3 truncation', () => {
         const rows = derivedAlternatives(library, subject)
-        assert.strictEqual(rows.length, 7)
+        assert.strictEqual(rows.length, 9)
         assert.ok(rows.length > 3, 'a full list must not stop at the profile cap of 3')
     })
 
@@ -70,6 +79,10 @@ describe('derivedAlternatives (the full /alternatives/<slug> relation)', () => {
         const slugs = derivedAlternatives(library, subject).map((r) => r.site.slug)
         assert.ok(!slugs.includes('subject'))
         assert.ok(!slugs.includes('solitary'))
+        assert.ok(
+            !slugs.includes('zero-same-cat'),
+            'zero-same-cat shares the subject category and scores 99, but no tool, so it is excluded',
+        )
     })
 
     it('reports the shared tools in the subject spelling, as the profile block does', () => {
@@ -100,15 +113,22 @@ describe('derivedAlternatives (the full /alternatives/<slug> relation)', () => {
 })
 
 describe('alternativesPageSubjects (which slugs get a page)', () => {
-    it('gives a page only to an indexable site with at least one derived alternative', () => {
+    it('gives a page only to an indexable site with at least one derived alternative (exact subject set)', () => {
         const slugs = alternativesPageSubjects(library).map((s) => s.slug)
-        assert.ok(slugs.includes('subject'))
-        assert.ok(slugs.includes('scan-reviewed'), 'a reviewed scan is indexable, so it gets a page')
-        assert.ok(!slugs.includes('solitary'), 'no derived alternative means no page, never an empty page')
-        assert.ok(
-            !slugs.includes('scan-unreviewed'),
-            'an unreviewed scan has a noindex profile, so it gets no alternatives page either',
-        )
+        // Exact sorted set: scan-reviewed present (reviewed scan is indexable),
+        // solitary + zero-same-cat absent (no derived alternative) and
+        // scan-unreviewed absent (noindex profile), no duplicates by construction.
+        assert.deepStrictEqual([...slugs].sort(), [
+            'one-high',
+            'one-low',
+            'one-same-cat',
+            'scan-reviewed',
+            'subject',
+            'three-shared',
+            'tie-a',
+            'tie-b',
+            'two-shared',
+        ])
     })
 
     it('gives no page at all when no site shares a tool with any other', () => {
@@ -156,12 +176,17 @@ describe('derived labelling (pinned honest wording)', () => {
     it('pins the method note, including the ranking rule from the derived fn', () => {
         assert.strictEqual(
             ALTERNATIVES_METHOD_NOTE,
-            'Derived automatically from each site\'s recorded stack: most shared tools first, then same category, then score, then slug. This is not an editorial ranking and never a sponsored placement.',
+            'Derived automatically from each site\'s recorded stack: shared tools descending, then same category first, then score descending, then slug ascending. This is not an editorial ranking and never a sponsored placement.',
         )
     })
 
     it('the built page renders through the pinned lib and the profile graph component', () => {
         const page = readFileSync(new URL('../pages/alternatives/[slug].astro', import.meta.url), 'utf8')
+        // Usages must occur outside the import block: the import lines alone
+        // (helpers + AlternativesGraph) must not satisfy this guard.
+        const importEnd = page.indexOf("from '../../lib/alternatives-page';")
+        assert.ok(importEnd > 0, 'alternatives/[slug].astro must import from ../../lib/alternatives-page')
+        const body = page.slice(importEnd)
         for (const needle of [
             'alternativesPageSubjects',
             'derivedAlternatives',
@@ -170,8 +195,18 @@ describe('derived labelling (pinned honest wording)', () => {
             'ALTERNATIVES_METHOD_NOTE',
             'AlternativesGraph',
         ]) {
-            assert.ok(page.includes(needle), `alternatives/[slug].astro must use ${needle} from the lib/component, not a copy`)
+            assert.ok(body.includes(needle), `alternatives/[slug].astro must use ${needle} outside its import block, not a copy`)
         }
+    })
+
+    it('the shared graph head wraps in primitives.css, so the profile button is not truncated at phone width', () => {
+        const css = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+        const head = css.match(/\.alt-graph-head\s*\{([^}]*)\}/)
+        assert.ok(head, 'primitives.css must define .alt-graph-head')
+        assert.ok(
+            head[1].includes('flex-wrap: wrap'),
+            '.alt-graph-head must wrap (flex-wrap: wrap), as the alternatives page already did page-locally',
+        )
     })
 })
 
@@ -194,10 +229,19 @@ describe('sitemap wiring for /alternatives/<slug>', () => {
     it('lists exactly the page subjects: no solitary, no unreviewed scan, no duplicates', () => {
         const pages = buildSitemapPages(input({ alternatives: alternativesPageSubjects(library) }))
         const urls = pages.map((p) => p.url)
-        assert.ok(urls.includes('/alternatives/subject'))
-        assert.ok(urls.includes('/alternatives/scan-reviewed'))
-        assert.strictEqual(urls.includes('/alternatives/solitary'), false)
-        assert.strictEqual(urls.includes('/alternatives/scan-unreviewed'), false)
+        const altUrls = urls.filter((u) => u.startsWith('/alternatives/'))
+        // Exact sorted set, identical to the subjects set above.
+        assert.deepStrictEqual([...altUrls].sort(), [
+            '/alternatives/one-high',
+            '/alternatives/one-low',
+            '/alternatives/one-same-cat',
+            '/alternatives/scan-reviewed',
+            '/alternatives/subject',
+            '/alternatives/three-shared',
+            '/alternatives/tie-a',
+            '/alternatives/tie-b',
+            '/alternatives/two-shared',
+        ])
         assert.strictEqual(new Set(urls).size, urls.length, 'no URL is listed twice')
     })
 

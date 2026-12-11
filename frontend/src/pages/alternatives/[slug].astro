@@ -64,18 +64,3 @@ const schema = {
         </p>
     </div>
 </Layout>
-
-<style>
-    /* The reused graph head is a no-wrap flex row (primitives.css .alt-graph-head); at phone
-       width its "Browse all sites" button truncates against the hint text. Let this page's
-       head wrap instead. Tokens only, so light and dark come from the same block. */
-    @media (max-width: 600px) {
-        :global(.alt-graph-head) {
-            flex-wrap: wrap;
-            gap: var(--space-2);
-        }
-        :global(.alt-graph-head .btn) {
-            white-space: nowrap;
-        }
-    }
-</style>
