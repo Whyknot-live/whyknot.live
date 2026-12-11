@@ -261,8 +261,6 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     line-height: 1.45;
     color: var(--color-text-muted);
 }
-.boost-note[hidden] { display: none; }
-
 .boost-button {
     display: inline-flex;
     align-items: center;
