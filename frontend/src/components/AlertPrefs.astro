@@ -152,7 +152,10 @@ const heading = name ? `${title} for ${name}` : title;
     }
 
     function emailMessageFor(state: WatchState): string {
-        return state.alertEmailState === 'pending' ? 'Check your inbox to confirm your alert email.' : 'Saved with your watch.';
+        // The email-state line above the note already carries the inbox instruction;
+        // the note itself only confirms the save, so the message never appears twice.
+        void state;
+        return 'Saved with your watch.';
     }
 
     async function init(root: HTMLElement): Promise<void> {

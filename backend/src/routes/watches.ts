@@ -25,6 +25,8 @@ import {
     WATCHES_COLLECTION,
     countWatchers,
     createWatchConfirmToken,
+    hashWatchConfirmToken,
+    WATCH_CONFIRM_TTL_MS,
     ensureWatchUniqueness,
     isDuplicateWatchError,
     normaliseDeviceKey,
@@ -204,16 +206,28 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                 if (input.email === null) {
                     emailUnset.email = 1
                     emailUnset.emailStatus = 1
-                    emailUnset.emailConfirmToken = 1
+                    emailUnset.emailConfirmTokenHash = 1
+                    emailUnset.emailConfirmExpiresAt = 1
                 } else {
                     const existing = await collection.findOne({ slug, deviceKey })
                     const existingEmail = typeof existing?.email === 'string' ? existing.email : null
-                    if (existingEmail !== input.email) {
+                    const existingConfirmed = existing?.emailStatus === 'confirmed'
+                    const existingExpiry = existing?.emailConfirmExpiresAt instanceof Date
+                        ? existing.emailConfirmExpiresAt
+                        : null
+                    const tokenStillValid =
+                        typeof existing?.emailConfirmTokenHash === 'string' &&
+                        existingExpiry !== null &&
+                        existingExpiry.valueOf() > at.valueOf()
+                    // Mint a fresh token only when the address is new/changed, or the stored
+                    // one is missing/expired — a confirmed same address is never re-pended.
+                    if (existingEmail !== input.email || (!existingConfirmed && !tokenStillValid)) {
                         confirmTokenToSend = createWatchConfirmToken()
                         confirmEmailToSend = input.email
                         emailSet.email = input.email
                         emailSet.emailStatus = 'pending'
-                        emailSet.emailConfirmToken = confirmTokenToSend
+                        emailSet.emailConfirmTokenHash = hashWatchConfirmToken(confirmTokenToSend)
+                        emailSet.emailConfirmExpiresAt = new Date(at.valueOf() + WATCH_CONFIRM_TTL_MS)
                     }
                 }
             }
@@ -292,7 +306,8 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
         }
     })
 
-    // Double opt-in confirm: the token in the confirm mail is the credential (newsletter pattern).
+    // Double opt-in confirm: the token in the confirm mail is the credential; only its
+    // SHA-256 hash is stored, it expires after 48h, and it is cleared on use (F2).
     router.get('/sites/:slug/watch-alerts/confirm', async (c) => {
         const slug = (c.req.param('slug') ?? '').trim()
         const token = (c.req.query('token') ?? '').trim()
@@ -302,16 +317,22 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
         try {
             const db = await resolveDb()
             const collection = db.collection(WATCHES_COLLECTION)
-            const existing = await collection.findOne({ slug, emailConfirmToken: token })
+            const tokenHash = hashWatchConfirmToken(token)
+            const existing = await collection.findOne({ slug, emailConfirmTokenHash: tokenHash })
             if (!existing) {
                 return c.json({ error: 'invalid_token' }, 404)
             }
-            if (existing.emailStatus === 'confirmed') {
-                return c.json({ ok: true, already: true })
+            const now = (deps.now ?? (() => new Date()))()
+            const expires = existing.emailConfirmExpiresAt instanceof Date ? existing.emailConfirmExpiresAt : null
+            if (!expires || expires.valueOf() <= now.valueOf()) {
+                return c.json({ error: 'confirm_expired' }, 400)
             }
             await collection.updateOne(
-                { slug, emailConfirmToken: token },
-                { $set: { emailStatus: 'confirmed' } },
+                { slug, emailConfirmTokenHash: tokenHash },
+                {
+                    $set: { emailStatus: 'confirmed' },
+                    $unset: { emailConfirmTokenHash: 1, emailConfirmExpiresAt: 1 },
+                },
             )
             return c.json({ ok: true })
         } catch (err) {

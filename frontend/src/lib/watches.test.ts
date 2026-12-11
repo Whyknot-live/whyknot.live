@@ -299,4 +299,27 @@ describe('talking to the server', () => {
         assert.ok(source.includes('data-alert-email-state'), 'the card must show the confirm state')
         assert.strictEqual(source.includes('not switched on yet'), false, 'stale no-mail copy must be gone')
     })
+
+    it('round-2 copy: one inbox instruction, coming-later only on undelivered types, scoped footer', async () => {
+        const { readFileSync } = await import('node:fs')
+        const prefs = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8')
+        assert.ok(
+            (prefs.match(/check your inbox/g) ?? []).length <= 1,
+            'the inbox instruction must appear at most once (no duplicated status line)',
+        )
+        for (const option of ALERT_OPTIONS) {
+            if (option.key === 'reviews') {
+                assert.strictEqual(option.description.includes('(coming later)'), false, 'reviews deliver now')
+            } else {
+                assert.ok(option.description.includes('(coming later)'), `${option.key} must carry the not-yet-delivering qualifier`)
+            }
+        }
+        const template = readFileSync(new URL('../../../backend/src/templates/watch-alert.ts', import.meta.url), 'utf8')
+        assert.strictEqual(
+            template.includes("stay subscribed to the site's other alert choices"),
+            false,
+            'the footer must not imply other alert types deliver',
+        )
+        assert.ok(template.includes('confirmed review alerts'), 'the footer must scope itself to confirmed review alerts')
+    })
 })

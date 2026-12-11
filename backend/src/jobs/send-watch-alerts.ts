@@ -152,17 +152,18 @@ async function attemptSend(
 }
 
 /**
- * Claim and send the review-approved fan-out for one slug. Insert-first: a
- * duplicate (same event, same address) is skipped by the unique fence, so a
- * repeated call or a second device can never double-send.
+ * Claim the review-approved fan-out for one slug: insert one pending outbox
+ * row per eligible address. Insert-first: a duplicate (same event, same
+ * address) is skipped by the unique fence, so a repeated call or a second
+ * device can never double-send. This is the part moderation awaits (F3);
+ * sending is `drainWatchAlertSends`, kicked off unawaited.
  */
-export async function queueReviewApprovedAlerts(
+export async function claimReviewApprovedAlerts(
     db: WatchAlertsDb,
     args: QueueReviewApprovedArgs,
     deps: QueueReviewApprovedDeps = {},
-): Promise<QueueReviewApprovedResult> {
+): Promise<{ rows: Record<string, unknown>[]; queued: number; duplicates: number }> {
     const now = deps.now ?? (() => new Date())
-    const send = deps.send ?? defaultSend
     const eventId = `${args.reviewId}:${args.moderatedAt.toISOString()}`
 
     const watchRows = await db.collection(WATCHES_COLLECTION).find({ slug: args.slug }).toArray()
@@ -176,7 +177,7 @@ export async function queueReviewApprovedAlerts(
         if (!byEmail.has(email)) byEmail.set(email, email)
     }
 
-    const inserted: Record<string, unknown>[] = []
+    const rows: Record<string, unknown>[] = []
     let duplicates = 0
     for (const email of byEmail.keys()) {
         try {
@@ -188,7 +189,7 @@ export async function queueReviewApprovedAlerts(
                 status: 'pending',
                 createdAt: now(),
             })
-            inserted.push({ _id: res.insertedId, slug: args.slug, email })
+            rows.push({ _id: res.insertedId, slug: args.slug, email })
         } catch (err) {
             if (isDuplicateKey(err)) {
                 duplicates += 1
@@ -197,13 +198,34 @@ export async function queueReviewApprovedAlerts(
             throw err
         }
     }
+    return { rows, queued: rows.length, duplicates }
+}
 
+/** Send claimed rows sequentially, capped per run; failures stay pending for the flush. */
+export async function drainWatchAlertSends(
+    db: WatchAlertsDb,
+    rows: Record<string, unknown>[],
+    deps: QueueReviewApprovedDeps = {},
+): Promise<{ sent: number; attempted: number; skipped: number }> {
+    const now = deps.now ?? (() => new Date())
+    const send = deps.send ?? defaultSend
+    const batch = rows.slice(0, MAX_WATCH_ALERT_SENDS_PER_RUN)
     let sent = 0
-    for (const row of inserted.slice(0, MAX_WATCH_ALERT_SENDS_PER_RUN)) {
+    for (const row of batch) {
         if (await attemptSend(db, row, send, now)) sent += 1
     }
-    const skipped = Math.max(0, inserted.length - Math.min(inserted.length, MAX_WATCH_ALERT_SENDS_PER_RUN))
-    return { queued: inserted.length, sent, duplicates, skipped }
+    return { sent, attempted: batch.length, skipped: rows.length - batch.length }
+}
+
+/** Claim then drain (the direct-call shape tests and flush-style callers use). */
+export async function queueReviewApprovedAlerts(
+    db: WatchAlertsDb,
+    args: QueueReviewApprovedArgs,
+    deps: QueueReviewApprovedDeps = {},
+): Promise<QueueReviewApprovedResult> {
+    const claim = await claimReviewApprovedAlerts(db, args, deps)
+    const drained = await drainWatchAlertSends(db, claim.rows, deps)
+    return { queued: claim.queued, sent: drained.sent, duplicates: claim.duplicates, skipped: drained.skipped }
 }
 
 export interface FlushWatchAlertsDeps {
