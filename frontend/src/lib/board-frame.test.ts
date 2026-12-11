@@ -37,6 +37,7 @@ describe('board stat frame (§10 step 3)', () => {
     it('ships hidden grid + hidden error, a status read-at line and a noscript note', () => {
         assert.match(frame, /class="board-stats-grid" id="board-stats-grid" hidden/)
         assert.match(frame, /id="board-stats-error"[^>]*hidden/)
+        assert.match(frame, /id="board-stats-error"[^>]*role="status"/, 'error sentence carries its own live region')
         assert.match(frame, /id="board-stats-readat"[^>]*role="status"/)
         assert.match(frame, /<noscript>/)
     })
@@ -66,6 +67,7 @@ describe('board stat frame (§10 step 3)', () => {
         assert.ok(gate > -1, 'the readability gate exists')
         assert.ok(paint > gate, 'counts are formatted only after the gate')
         assert.ok(reveal > paint, 'the grid is revealed only after every cell is painted')
+        assert.match(frame, /keys\.every\(\(key\) => isReadableCount\(stats\[key\]\)\)/, 'every shown figure gates the paint (not some)')
         assert.match(frame, /const keys = \['launches', 'votes', 'views'\] as const/)
     })
 
@@ -74,6 +76,8 @@ describe('board stat frame (§10 step 3)', () => {
         assert.ok(caught.length > 0, 'a catch branch exists')
         assert.match(caught, /error\.hidden = false/)
         assert.match(caught, /readAt\.textContent = ''/)
+        assert.doesNotMatch(caught, /\|\|\s*0/, 'no || 0 fallback in the catch')
+        assert.doesNotMatch(caught, /textContent\s*=\s*['"](?:0|—|–|-)/, 'catch assigns no zero/dash figure')
         assert.doesNotMatch(frame, /\?\?\s*0/, 'no invented zero fallback anywhere')
     })
 
@@ -101,14 +105,15 @@ describe('honest week-window chip, no fake countdown', () => {
     it('promises no close: no countdown, Monday, closing or time-left wording', () => {
         const scope = week.slice(Math.max(0, pillAt - 200), pillAt + 400)
         assert.doesNotMatch(scope, /data-countdown|closes|closing|Monday|days? left|time-left/i)
+        assert.doesNotMatch(week, /closes|days left|countdown|ends Monday/i, 'no countdown-promise wording anywhere on the week board')
         assert.doesNotMatch(week, /data-countdown/, 'the week board gains no countdown timer')
     })
 })
 
 describe('dual counters align down the board', () => {
-    it('comments counter is a fixed-width tabular column', () => {
+    it('comments counter is an at-least-7rem tabular column', () => {
         const comments = rule(primitives, '.launch-comments')
-        assert.match(comments, /min-width:/)
+        assert.match(comments, /min-width:\s*7rem/)
         assert.match(comments, /font-variant-numeric:\s*tabular-nums/)
         assert.match(comments, /var\(--font-mono\)/)
     })
@@ -122,6 +127,7 @@ describe('no invented availability on the boards', () => {
     it('no sponsor-availability read or open-slot claim is added', () => {
         for (const [name, src] of [['frame', frame], ['today', today], ['week', week]] as const) {
             assert.doesNotMatch(src, /sponsor\/availability/, `${name}: slot availability is not read on the board`)
+            assert.doesNotMatch(src, /open slots|spots open|available now/i, `${name}: no open-slot copy claims availability`)
         }
     })
 })
