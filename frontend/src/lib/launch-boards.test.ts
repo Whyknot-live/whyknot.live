@@ -188,7 +188,8 @@ describe('the month page renders rows, fallback and empty state from one ternary
         const emptyState = source.indexOf('<EmptyState')
         if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
         if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
-        if (/\{\s*fallback\s*&&/.test(source)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
         if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
         return true
     }
@@ -209,6 +210,30 @@ describe('the month page renders rows, fallback and empty state from one ternary
             'the fallback branch carries its dated line beside the row',
         )
         assert.strictEqual(monthThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet month" />)}',
+            '<EmptyState title="Quiet month" />',
+        ].join('\n')
+        assert.strictEqual(
+            monthThreeWay(trailing),
+            false,
+            'a second unconditional EmptyState outside the ternary must not pass',
+        )
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet month" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(
+            monthThreeWay(standalone),
+            false,
+            'a standalone fallback render beside the ternary must not pass',
+        )
     })
 
     it('negative control: the l57 doubled render fails the extraction', () => {
