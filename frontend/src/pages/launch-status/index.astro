@@ -29,7 +29,7 @@ const description = 'Where this listing sits in review.';
             <div id="listing-skeleton">
                 <KnotSkeleton variant="lines" punSeed="listing-loading" />
             </div>
-            <noscript><style>#listing-skeleton{display:none}</style></noscript>
+            <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style></noscript>
 
             <div id="listing-body" hidden>
                 <p class="card-tagline" id="listing-name" hidden></p>
@@ -48,7 +48,7 @@ const description = 'Where this listing sits in review.';
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
-    import { badgeVariant, fetchListing, readListingSlug } from '../../lib/launch-status';
+    import { badgeVariant, ERROR, fetchListing, readListingSlug } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
 
     const skeleton = document.getElementById('listing-skeleton');
@@ -75,46 +75,54 @@ const description = 'Where this listing sits in review.';
     }
 
     async function load() {
-        const slug = readListingSlug(window.location.pathname);
-        if (!slug) {
-            show({
-                eyebrow: 'No listing',
-                headline: 'Choose a listing to see its status',
-                body: 'This address names no listing. Open it from the link you were given.',
+        try {
+            const slug = readListingSlug(window.location.pathname);
+            if (!slug) {
+                show({
+                    eyebrow: 'No listing',
+                    headline: 'Choose a listing to see its status',
+                    body: 'This address names no listing. Open it from the link you were given.',
+                });
+                return;
+            }
+
+            // Read once, before the fetch: a storage-access throw lands in the catch
+            // below (show(ERROR)) instead of stranding the skeleton, and the edit
+            // link further down reuses this value instead of reading storage again.
+            const makerSession = readMakerSession(slug);
+            const outcome = await fetchListing(slug, {
+                apiBase: getApiBaseUrl(),
+                // A pitch in progress is only readable by the maker holding this listing's key, so the
+                // status page presents it. A stranger's request for the same slug gets a 404.
+                makerSession,
             });
-            return;
-        }
+            if (outcome.state !== 'ok') {
+                // A missing or unreachable listing still gets an honest, neutral badge.
+                show(outcome.copy, 'unknown');
+                return;
+            }
 
-        const outcome = await fetchListing(slug, {
-            apiBase: getApiBaseUrl(),
-            // A pitch in progress is only readable by the maker holding this listing's key, so the
-            // status page presents it. A stranger's request for the same slug gets a 404.
-            makerSession: readMakerSession(slug),
-        });
-        if (outcome.state !== 'ok') {
-            // A missing or unreachable listing still gets an honest, neutral badge.
-            show(outcome.copy, 'unknown');
-            return;
+            // The badge tone follows the listing's own status (queued, approved, ...), never the
+            // transport result: passing 'ok' here painted every approved listing as a warning.
+            show(outcome.copy, outcome.listingState);
+            if (name && outcome.listing.name) {
+                name.textContent = outcome.listing.name;
+                name.hidden = false;
+            }
+            if (tagline && outcome.listing.tagline) {
+                tagline.textContent = outcome.listing.tagline;
+                tagline.hidden = false;
+            }
+            // The maker key lives only in the browser that submitted the listing, so the
+            // edit link appears only there. Anyone else reads the status, not the form.
+            if (editLink && makerSession) {
+                editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
+                editLink.hidden = false;
+            }
+            document.title = `${outcome.copy.headline} | WhyKnot`;
+        } catch {
+            show(ERROR, 'unknown');
         }
-
-        // The badge tone follows the listing's own status (queued, approved, ...), never the
-        // transport result: passing 'ok' here painted every approved listing as a warning.
-        show(outcome.copy, outcome.listingState);
-        if (name && outcome.listing.name) {
-            name.textContent = outcome.listing.name;
-            name.hidden = false;
-        }
-        if (tagline && outcome.listing.tagline) {
-            tagline.textContent = outcome.listing.tagline;
-            tagline.hidden = false;
-        }
-        // The maker key lives only in the browser that submitted the listing, so the
-        // edit link appears only there. Anyone else reads the status, not the form.
-        if (editLink && readMakerSession(slug)) {
-            editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
-            editLink.hidden = false;
-        }
-        document.title = `${outcome.copy.headline} | WhyKnot`;
     }
 
     load();

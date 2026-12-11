@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 
 // REVERSE-ENGINEER §10 step 5 (11 Dec 2026), states skeleton slice: a knot
 // skeleton (character loop 1.3s, colour-pulse boxes 1.4s, indeterminate bar
@@ -17,6 +18,7 @@ const read = (rel: string) => (existsSync(new URL(rel, root)) ? readFileSync(new
 const skeleton = read('components/KnotSkeleton.astro')
 const frame = read('components/BoardStatFrame.astro')
 const launchStatus = read('pages/launch-status/index.astro')
+const launchStatusLib = read('lib/launch-status.ts')
 const designSystem = read('pages/design-system.astro')
 const primitives = read('styles/components/primitives.css')
 const globalCss = read('styles/global.css')
@@ -50,6 +52,25 @@ const reducedBlocks = (source: string): string[] => {
     return blocks
 }
 
+const stylesDir = new URL('styles/', root).pathname
+
+const walkCss = (dir: string): string[] => {
+    const out: string[] = []
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) out.push(...walkCss(full))
+        else if (entry.name.endsWith('.css')) out.push(full)
+    }
+    return out.sort()
+}
+
+/** Styles-wide count of `@media (prefers-reduced-motion: reduce)` blocks (plan §4 promised this). */
+const reducedCountInStyles = (): number =>
+    walkCss(stylesDir).reduce(
+        (total, file) => total + (readFileSync(file, 'utf8').match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).length,
+        0,
+    )
+
 /** The new knot-skeleton CSS block: from its header comment to its reduced block end. */
 const skeletonCss = (): string => {
     const start = primitives.indexOf('/* Knot skeleton')
@@ -71,6 +92,16 @@ describe('KnotSkeleton component (decorative, knot character)', () => {
         assert.match(skeleton, /variant.*cells.*lines|variant === 'cells'/, 'cells and lines variants exist')
     })
 
+    it('cells grid column count derives from the count prop, keeping the data-cells hook', () => {
+        assert.match(skeleton, /data-cells=\{isCells \? count : undefined\}/, 'data-cells hook retained (never data-count)')
+        assert.match(
+            skeleton,
+            /class="knot-skeleton-cells"[^>]*style=\{`grid-template-columns: repeat\(\$\{count\}, minmax\(0, 1fr\)\);`\}/,
+            'count=4 would lay out 4 columns: the inline style interpolates count',
+        )
+        assert.doesNotMatch(primitives, /\[data-cells="3"\]/, 'no hardcoded [data-cells="3"] grid in CSS')
+    })
+
     it('renders mark, indeterminate bar track, and boxes — no figures, no numbers', () => {
         assert.match(skeleton, /knot-skeleton-mark/)
         assert.match(skeleton, /knot-skeleton-bar/)
@@ -85,6 +116,7 @@ describe('knot-skeleton motion families (§6.3 numbers)', () => {
         const frames = primitives.match(/@keyframes knot-skeleton-tighten \{([\s\S]*?)\n\}/)
         assert.ok(frames, 'tighten keyframes exist')
         assert.match(frames![1], /scale\(0\.9[0-9]?\)/, 'the loop tightens (scale below 1)')
+        assert.match(frames![1], /scale\(1\.03\)/, 'the loop loosens past 1 (scale 1.03)')
     })
 
     it('boxes colour-pulse 1.4s between the skeleton tokens, never a gradient', () => {
@@ -96,17 +128,30 @@ describe('knot-skeleton motion families (§6.3 numbers)', () => {
         assert.doesNotMatch(skeletonCss(), /linear-gradient/, 'colour pulse, not a gradient sweep')
     })
 
-    it('rows fade by level (1 / 0.8 / 0.6) with per-box delays 0–330ms', () => {
-        assert.match(primitives, /\.knot-skeleton-lines > \.knot-skeleton-box:nth-child\(2\) \{[^}]*opacity:\s*0\.8/)
-        assert.match(primitives, /\.knot-skeleton-lines > \.knot-skeleton-box:nth-child\(3\) \{[^}]*opacity:\s*0\.6/)
+    it('rows fade by level (1 / 0.8 / 0.6) with per-variant delays: cells 0-330ms, lines 0-220ms', () => {
+        // Lines ladder: 0 / 110 / 220ms only (3 lines cannot take a 4th step honestly).
+        assert.match(primitives, /\.knot-skeleton-lines > \.knot-skeleton-box:nth-child\(1\) \{[^}]*animation-delay:\s*0ms/)
+        assert.match(primitives, /\.knot-skeleton-lines > \.knot-skeleton-box:nth-child\(2\) \{[^}]*opacity:\s*0\.8; animation-delay:\s*110ms/)
+        assert.match(primitives, /\.knot-skeleton-lines > \.knot-skeleton-box:nth-child\(3\) \{[^}]*opacity:\s*0\.6; animation-delay:\s*220ms/)
+        // Cells ladder: 0 / 110 / 220ms, with the 330ms step on the third cell's label box.
+        assert.match(primitives, /\.knot-skeleton-cell:nth-child\(1\) \.knot-skeleton-box \{[^}]*animation-delay:\s*0ms/)
         assert.match(primitives, /\.knot-skeleton-cell:nth-child\(2\) \{[^}]*opacity:\s*0\.8/)
+        assert.match(primitives, /\.knot-skeleton-cell:nth-child\(2\) \.knot-skeleton-box \{[^}]*animation-delay:\s*110ms/)
         assert.match(primitives, /\.knot-skeleton-cell:nth-child\(3\) \{[^}]*opacity:\s*0\.6/)
-        assert.match(skeletonCss(), /animation-delay:\s*330ms/, 'delays reach 330ms inside the block')
+        assert.match(primitives, /\.knot-skeleton-cell:nth-child\(3\) \.knot-skeleton-box \{[^}]*animation-delay:\s*220ms/)
+        assert.match(primitives, /\.knot-skeleton-cell:nth-child\(3\) \.knot-skeleton-box--label \{[^}]*animation-delay:\s*330ms/, 'cells third label reaches 330ms')
+        // Header comment must qualify per variant, never claim an unqualified 0-330ms for both.
+        assert.match(skeletonCss(), /cells 0-330ms/, 'header comment qualifies the 330ms reach as cells')
+        assert.match(skeletonCss(), /lines 0-220ms/, 'header comment qualifies the lines reach as 220ms')
+        assert.doesNotMatch(skeletonCss(), /per-box delays 0-330ms/, 'no unqualified 0-330ms claim remains')
     })
 
     it('indeterminate bar sweeps at 1.1s', () => {
         assert.match(primitives.match(/\.knot-skeleton-bar \{([^}]*)\}/)?.[1] ?? '', /animation:\s*knot-skeleton-bar 1\.1s[^;]*infinite/, 'the bar itself (not its track) sweeps at 1.1s')
-        assert.match(primitives, /@keyframes knot-skeleton-bar \{/)
+        const frames = primitives.match(/@keyframes knot-skeleton-bar \{([\s\S]*?)\n\}/)
+        assert.ok(frames, 'bar keyframes exist')
+        assert.match(frames![1], /translateX\(-110%\)/, 'the sweep starts off-track left at translateX(-110%)')
+        assert.match(frames![1], /translateX\(260%\)/, 'the sweep ends off-track right at translateX(260%)')
     })
 
     it('uses existing tokens only: no hex, no font-family in the new block', () => {
@@ -117,12 +162,37 @@ describe('knot-skeleton motion families (§6.3 numbers)', () => {
 })
 
 describe('reduced motion: static poster, pulse off, bar dimmed', () => {
-    it('one block kills mark, box and bar animations explicitly', () => {
+    it('one block kills mark, box and bar animations explicitly, each selector named in the kill rule', () => {
         const kill = reducedBlocks(primitives).find(
             (b) => b.includes('.knot-skeleton-mark') && b.includes('.knot-skeleton-box') && b.includes('.knot-skeleton-bar'),
         )
         assert.ok(kill, 'a reduced block names all three new families')
-        assert.match(kill!, /animation:\s*none/, 'all three families are killed')
+        const animAt = kill!.indexOf('animation: none')
+        assert.ok(animAt > -1, 'the kill rule carries animation: none')
+        const ruleOpen = kill!.lastIndexOf('{', animAt)
+        // Selector text of the animation:none rule: after the @media block's own '{', before the rule's '{'.
+        const selText = kill!.slice(kill!.indexOf('{') + 1, ruleOpen)
+        for (const sel of ['.knot-skeleton-mark', '.knot-skeleton-box', '.knot-skeleton-bar']) {
+            assert.ok(selText.includes(sel), `${sel} is individually named in the animation:none selector list`)
+        }
+        assert.match(kill!, /\.knot-skeleton-mark\s*\{[^}]*transform:\s*none/, 'mark transform is killed too, not just its animation')
+    })
+
+    it('descendant knot poster families are killed by their own reduced block', () => {
+        // The later poster reduced block in primitives.css kills the HeroKnot descendants inside the skeleton.
+        const posterKill = reducedBlocks(primitives).find((b) => b.includes('.knot-poster') && b.includes('.knot-thread'))
+        assert.ok(posterKill, 'a reduced block kills the descendant poster families')
+        const animAt = posterKill!.indexOf('animation: none')
+        assert.ok(animAt > -1, 'the poster kill rule carries animation: none')
+        const selText = posterKill!.slice(posterKill!.indexOf('{') + 1, posterKill!.lastIndexOf('{', animAt))
+        for (const sel of ['.knot-tick path', '.knot-thread', '.knot-end', '.knot-poster']) {
+            assert.ok(selText.includes(sel), `${sel} is individually named in the poster animation:none selector list`)
+        }
+    })
+
+    it('styles carry at least 19 reduced-motion blocks in total', () => {
+        const count = reducedCountInStyles()
+        assert.ok(count >= 19, `styles-wide @media (prefers-reduced-motion: reduce) count is ${count} (plan §4 promised >= 19)`)
     })
 
     it('bar is dimmed static and boxes rest at the base colour', () => {
@@ -164,8 +234,14 @@ describe('board stat frame: skeleton only during the real fetch', () => {
         assert.match(frame, /<noscript>[\s\S]*?#board-stats-skeleton\{display:none\}/)
     })
 
-    it('holds F15: hidden skeleton is beaten by the global rule, display restored after', () => {
+    it('holds F15: hidden wrappers carry no display rule of their own, so display is restored after unhide', () => {
         assert.match(globalCss, /\[hidden\]\s*\{\s*display:\s*none !important;/, 'global [hidden] !important rule present')
+        // Scope-read: within primitives.css the wrapper ids carry no display rule at all, so
+        // removing `hidden` restores the div's default block display (nothing to override back).
+        assert.doesNotMatch(primitives, /#board-stats-skeleton/, 'board skeleton wrapper has no primitives rule (scope: primitives.css)')
+        assert.doesNotMatch(primitives, /#listing-skeleton/, 'listing skeleton wrapper has no primitives rule (scope: primitives.css)')
+        assert.doesNotMatch(frame, /id="board-stats-skeleton"[^>]*style=/, 'board skeleton wrapper carries no inline display style')
+        assert.doesNotMatch(launchStatus, /id="listing-skeleton"[^>]*style=/, 'listing skeleton wrapper carries no inline display style')
     })
 })
 
@@ -179,15 +255,32 @@ describe('launch-status shell: skeleton under the retained status text', () => {
         assert.match(launchStatus, /id="listing-body" hidden/, 'body still ships hidden')
     })
 
-    it('show() hides the skeleton on every outcome', () => {
+    it('show() hides the skeleton on every outcome, and load() reaches show() on every path it can take', () => {
         const showAt = launchStatus.indexOf('function show(')
         const scope = launchStatus.slice(showAt, showAt + 700)
         assert.match(scope, /skeleton[^;]*hidden = true/, 'show() hides the skeleton before painting copy')
         assert.doesNotMatch(launchStatus, /listing-skeleton"[^>]*hidden/, 'skeleton ships visible while fetching')
+        const loadAt = launchStatus.indexOf('async function load()')
+        assert.ok(loadAt > -1, 'load() exists')
+        const loadScope = launchStatus.slice(loadAt, launchStatus.indexOf('\n    load();', loadAt))
+        assert.ok(loadScope.length > 0, 'load() scope is readable to its call site')
+        assert.match(loadScope, /try\s*\{/, 'load() body is wrapped in try so a pre-fetch throw (e.g. storage access in readMakerSession) cannot strand the skeleton')
+        assert.match(loadScope, /catch\s*\{[\s\S]*?show\(ERROR/, 'the catch path shows the shared ERROR copy, which hides skeleton and loading text')
+        assert.match(loadScope, /if \(!slug\) \{[\s\S]*?show\(/, 'no-slug path reaches show()')
+        assert.match(loadScope, /outcome\.state !== 'ok'\) \{[\s\S]*?show\(/, 'non-ok path reaches show()')
+        assert.ok((loadScope.match(/show\(/g) ?? []).length >= 4, 'no-slug, non-ok, ok and catch paths all call show()')
+        const tryAt = loadScope.indexOf('try {')
+        const makerAt = loadScope.indexOf('readMakerSession(slug)')
+        const fetchAt = loadScope.indexOf('fetchListing(')
+        assert.ok(tryAt > -1 && makerAt > tryAt && fetchAt > makerAt, 'maker session is read inside the try, before the fetch')
     })
 
-    it('noscript hides the skeleton', () => {
-        assert.match(launchStatus, /<noscript>[\s\S]*?#listing-skeleton\{display:none\}/)
+    it('fetchListing bounds its fetch with the board 10s timeout signal', () => {
+        assert.match(launchStatusLib, /doFetch\(url, \{ headers, signal: AbortSignal\.timeout\(10000\) \}\)/, 'fetchListing passes AbortSignal.timeout(10000), mirroring BoardStatFrame')
+    })
+
+    it('noscript hides the skeleton and the loading text (no stuck Reading… with JS off)', () => {
+        assert.match(launchStatus, /<noscript><style>#listing-skeleton\{display:none\}#listing-loading\{display:none\}<\/style><\/noscript>/)
     })
 })
 
