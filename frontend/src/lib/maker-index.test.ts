@@ -27,7 +27,7 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
         assert.equal(maker.verifiedAt.toISOString(), DAY);
     });
 
-    test('a derived maker invents nothing: the name is the handle, the bio is the one verified fact', () => {
+    test('a derived maker invents nothing: the name is the handle, the bio is the one ownership fact', () => {
         const maker = claimedMaker({
             makerHandle: 'Grace_H',
             domain: 'grace.dev',
@@ -35,7 +35,9 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
             reviewedAt: new Date(DAY),
         });
         assert.equal(maker.name, 'Grace_H');
-        assert.equal(maker.bio, 'Verified owner of grace.dev.');
+        // The badge beside the name carries the verified state; the bio states ownership only,
+        // so a claim-created page never says "verified" in badge, bio and domain line at once.
+        assert.equal(maker.bio, 'Owner of grace.dev.');
         assert.equal(maker.editorMaintained, false);
         assert.equal(maker.claimStatus, 'claimed');
     });

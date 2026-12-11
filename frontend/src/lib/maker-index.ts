@@ -63,7 +63,7 @@ export function claimedMaker(claim: ApprovedClaim): DerivedMaker {
     return {
         slug: handle,
         name: claim.makerHandle,
-        bio: `Verified owner of ${claim.domain}.`,
+        bio: `Owner of ${claim.domain}.`,
         domain: claim.domain,
         verified: true,
         verifiedAt: claim.reviewedAt,
