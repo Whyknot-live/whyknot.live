@@ -37,9 +37,15 @@ const steps = [
             <p class="scan-log" id="scan-log" aria-live="polite">Starting the scan.</p>
 
             <div class="scan-error" id="scan-error" role="alert" hidden>
-                <p class="scan-error-title">The scan could not complete.</p>
+                <div class="scan-error-head">
+                    <p class="scan-error-title">The scan could not complete.</p>
+                    <span class="scan-error-code" id="scan-error-code" hidden></span>
+                </div>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <div class="scan-error-actions">
+                    <button type="button" class="btn btn-primary scan-error-retry" id="scan-retry">Retry scan</button>
+                    <a href="/screener" class="btn btn-secondary scan-error-back" id="scan-error-back">Try another link</a>
+                </div>
             </div>
         </section>
     </div>
@@ -47,16 +53,27 @@ const steps = [
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
+    import {
+        SCAN_STEP_SCHEDULE,
+        classifyScanFailure,
+        type ScanFailureClassification,
+        type ScanStepId,
+    } from '../../lib/screener-recovery';
 
     const params = new URLSearchParams(window.location.search);
-    let targetUrl = params.get('url') ?? '';
-    targetUrl = targetUrl.trim();
+    let targetUrl = (params.get('url') ?? '').trim();
 
     const targetEl = document.getElementById('scan-target');
     const logEl = document.getElementById('scan-log');
     const errorEl = document.getElementById('scan-error');
+    const errorCodeEl = document.getElementById('scan-error-code');
     const errorMsgEl = document.getElementById('scan-error-msg');
+    const retryBtn = document.getElementById('scan-retry') as HTMLButtonElement | null;
+    const backLink = document.getElementById('scan-error-back') as HTMLAnchorElement | null;
     const stepEls = Array.from(document.querySelectorAll<HTMLElement>('[data-step]'));
+
+    let pendingTimers: number[] = [];
+    let inFlight = false;
 
     function normalizeInput(raw: string): string {
         let value = raw.trim();
@@ -67,17 +84,74 @@ const steps = [
         return value;
     }
 
-    function setStep(activeId: string) {
+    function clearStepTimers() {
+        for (const id of pendingTimers) {
+            window.clearTimeout(id);
+        }
+        pendingTimers = [];
+    }
+
+    function setStep(activeId: ScanStepId) {
         let reachedActive = false;
         for (const el of stepEls) {
             const status = el.querySelector('[data-status]');
+            el.classList.remove('is-failed');
             if (el.dataset.step === activeId) {
                 reachedActive = true;
+                el.classList.remove('is-done');
                 el.classList.add('is-active');
                 if (status) status.textContent = 'Running';
             } else if (!reachedActive) {
+                el.classList.remove('is-active');
                 el.classList.add('is-done');
                 if (status) status.textContent = 'Done';
+            } else {
+                el.classList.remove('is-active', 'is-done');
+                if (status) status.textContent = 'Waiting';
+            }
+        }
+    }
+
+    function completeAllSteps() {
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-failed');
+            el.classList.add('is-done');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Done';
+        }
+    }
+
+    function resetScanState() {
+        clearStepTimers();
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-done', 'is-failed');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Waiting';
+        }
+        if (logEl) {
+            logEl.hidden = false;
+            logEl.textContent = 'Starting the scan.';
+        }
+        if (errorEl) errorEl.hidden = true;
+        if (errorCodeEl) {
+            errorCodeEl.hidden = true;
+            errorCodeEl.textContent = '';
+        }
+        if (errorMsgEl) errorMsgEl.textContent = '';
+    }
+
+    function scheduleSteps() {
+        clearStepTimers();
+        for (const item of SCAN_STEP_SCHEDULE) {
+            if (item.delayMs === 0) {
+                setStep(item.id);
+                log(item.logMessage);
+            } else {
+                const timerId = window.setTimeout(() => {
+                    setStep(item.id);
+                    log(item.logMessage);
+                }, item.delayMs);
+                pendingTimers.push(timerId);
             }
         }
     }
@@ -86,18 +160,50 @@ const steps = [
         if (logEl) logEl.textContent = message;
     }
 
-    function fail(message: string) {
+    function applyActionPriority(retryable: boolean) {
+        if (retryBtn) {
+            retryBtn.classList.toggle('btn-primary', retryable);
+            retryBtn.classList.toggle('btn-secondary', !retryable);
+        }
+        if (backLink) {
+            backLink.classList.toggle('btn-primary', !retryable);
+            backLink.classList.toggle('btn-secondary', retryable);
+        }
+    }
+
+    function fail(classification: ScanFailureClassification) {
+        clearStepTimers();
         if (logEl) logEl.hidden = true;
-        if (errorMsgEl) errorMsgEl.textContent = message;
+        if (errorMsgEl) errorMsgEl.textContent = classification.message;
+        if (errorCodeEl) {
+            errorCodeEl.textContent = classification.code;
+            errorCodeEl.hidden = !classification.code;
+        }
+        applyActionPriority(classification.retryable);
         if (errorEl) errorEl.hidden = false;
+
+        let markedFailed = false;
         for (const el of stepEls) {
-            el.classList.remove('is-active');
-            const status = el.querySelector('[data-status]');
-            if (status && status.textContent === 'Running') status.textContent = 'Failed';
+            if (el.classList.contains('is-active')) {
+                el.classList.remove('is-active');
+                el.classList.add('is-failed');
+                const status = el.querySelector('[data-status]');
+                if (status) status.textContent = 'Failed';
+                markedFailed = true;
+            }
+        }
+        if (!markedFailed && stepEls.length > 0) {
+            const firstStep = stepEls[0];
+            firstStep.classList.remove('is-active', 'is-done');
+            firstStep.classList.add('is-failed');
+            const status = firstStep.querySelector('[data-status]');
+            if (status) status.textContent = 'Failed';
         }
     }
 
     async function run() {
+        if (inFlight) return;
+
         targetUrl = normalizeInput(targetUrl);
         if (!targetUrl) {
             window.location.href = '/screener';
@@ -105,17 +211,22 @@ const steps = [
         }
         if (targetEl) targetEl.textContent = targetUrl;
 
+        inFlight = true;
+        if (retryBtn) retryBtn.disabled = true;
+        resetScanState();
+
         let apiBase = '';
         try {
             apiBase = getApiBaseUrl();
         } catch {
-            fail('The Screener is temporarily unavailable. Please try again later.');
+            fail(classifyScanFailure(null, 'service_unavailable'));
+            inFlight = false;
+            if (retryBtn) retryBtn.disabled = false;
             return;
         }
 
         try {
-            setStep('fetch');
-            log('Fetching the page and measuring response time.');
+            scheduleSteps();
 
             const res = await fetch(`${apiBase}/api/screener/scan`, {
                 method: 'POST',
@@ -126,14 +237,15 @@ const steps = [
             const data = await res.json().catch(() => null);
 
             if (!res.ok || !data || !data.ok || !data.audit) {
-                const message = (data && data.message) || 'The site could not be reached or analyzed.';
-                fail(message);
+                const errorCode = data && typeof data.error === 'string' ? data.error : null;
+                const message = data && typeof data.message === 'string' ? data.message : null;
+                fail(classifyScanFailure(res.status, errorCode, message));
                 return;
             }
 
             const audit = data.audit;
-
-            setStep('report');
+            clearStepTimers();
+            completeAllSteps();
             log('Scan complete. Opening the report.');
 
             try {
@@ -142,13 +254,23 @@ const steps = [
                 // sessionStorage may be unavailable; the report page refetches by id
             }
 
-            setTimeout(() => {
+            const redirectTimer = window.setTimeout(() => {
                 window.location.href = '/screener/report/' + audit.scanId;
             }, 400);
+            pendingTimers.push(redirectTimer);
         } catch {
-            fail('The Screener could not be reached. Please try again later.');
+            fail(classifyScanFailure(null, 'network_unreachable'));
+        } finally {
+            inFlight = false;
+            if (retryBtn) retryBtn.disabled = false;
         }
     }
 
-    run();
+    retryBtn?.addEventListener('click', () => {
+        void run();
+    });
+
+    window.addEventListener('pagehide', clearStepTimers);
+
+    void run();
 </script>

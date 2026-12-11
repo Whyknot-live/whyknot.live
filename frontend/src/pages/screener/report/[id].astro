@@ -33,6 +33,17 @@ export async function getStaticPaths() {
                 <a href="/screener" class="btn btn-primary">Run a new scan</a>
             </div>
 
+            <div class="report-error" id="report-error" role="alert" hidden>
+                <h1 id="report-error-title" class="report-empty-title">Could not load report</h1>
+                <p class="report-empty-desc" id="report-error-msg">
+                    The Screener could not be reached. Check your connection and try again.
+                </p>
+                <div class="report-error-actions">
+                    <button type="button" class="btn btn-primary" id="report-retry">Try again</button>
+                    <a href="/screener" class="btn btn-secondary">Run a new scan</a>
+                </div>
+            </div>
+
             <div class="report-body" id="report-body" hidden>
                 <header class="report-header">
                     <div class="report-header-main">
@@ -90,11 +101,15 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import { classifyReportFailure } from '../../../lib/screener-recovery';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
+    const errorEl = document.getElementById('report-error');
+    const errorMsgEl = document.getElementById('report-error-msg');
+    const retryBtn = document.getElementById('report-retry') as HTMLButtonElement | null;
     const bodyEl = document.getElementById('report-body');
 
     const domainEl = document.getElementById('report-domain');
@@ -133,16 +148,42 @@ export async function getStaticPaths() {
         return (n / (1024 * 1024)).toFixed(2) + ' MB';
     }
 
+    let isLoading = false;
+
+    function showLoading() {
+        if (loadingEl) loadingEl.hidden = false;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errorEl) errorEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = true;
+    }
+
     function showEmpty() {
         if (loadingEl) loadingEl.hidden = true;
+        if (errorEl) errorEl.hidden = true;
         if (bodyEl) bodyEl.hidden = true;
         if (emptyEl) emptyEl.hidden = false;
+    }
+
+    function showError(message?: string) {
+        if (loadingEl) loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = true;
+        if (errorMsgEl && message) errorMsgEl.textContent = message;
+        if (errorEl) errorEl.hidden = false;
     }
 
     function render(audit: Audit) {
         if (!loadingEl || !bodyEl) return;
         loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errorEl) errorEl.hidden = true;
         bodyEl.hidden = false;
+
+        if (barsEl) barsEl.replaceChildren();
+        if (metaEl) metaEl.replaceChildren();
+        if (headersEl) headersEl.replaceChildren();
+        if (techEl) techEl.replaceChildren();
+        if (findingsEl) findingsEl.replaceChildren();
 
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
@@ -236,42 +277,65 @@ export async function getStaticPaths() {
     }
 
     async function load() {
+        if (isLoading) return;
+
         if (!scanId) {
             showEmpty();
             return;
         }
 
-        // Prefer the audit cached by the scan page (freshest, same tab).
+        isLoading = true;
+        if (retryBtn) retryBtn.disabled = true;
+        showLoading();
+
         try {
-            const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
-            if (cached) {
-                render(JSON.parse(cached) as Audit);
+            // Prefer the audit cached by the scan page (freshest, same tab).
+            try {
+                const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
+                if (cached) {
+                    render(JSON.parse(cached) as Audit);
+                    return;
+                }
+            } catch {
+                // ignore malformed cache
+            }
+
+            let apiBase = '';
+            try {
+                apiBase = getApiBaseUrl();
+            } catch {
+                showError('The Screener service is temporarily unavailable. Try again in a moment.');
                 return;
             }
-        } catch {
-            // ignore malformed cache
-        }
 
-        let apiBase = '';
-        try {
-            apiBase = getApiBaseUrl();
-        } catch {
-            showEmpty();
-            return;
-        }
+            try {
+                const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.ok && data.audit) {
+                    render(data.audit as Audit);
+                    return;
+                }
 
-        try {
-            const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
-            const data = await res.json().catch(() => null);
-            if (res.ok && data && data.ok && data.audit) {
-                render(data.audit as Audit);
-            } else {
-                showEmpty();
+                const message = data && typeof data.message === 'string' ? data.message : null;
+                const failure = classifyReportFailure(res.status, message);
+                if (failure.kind === 'expired') {
+                    showEmpty();
+                } else {
+                    showError(failure.message);
+                }
+            } catch {
+                const failure = classifyReportFailure(null);
+                showError(failure.message);
             }
-        } catch {
-            showEmpty();
+        } finally {
+            isLoading = false;
+            if (retryBtn) retryBtn.disabled = false;
         }
     }
 
-    load();
+    retryBtn?.addEventListener('click', () => {
+        void load();
+    });
+
+    void load();
 </script>

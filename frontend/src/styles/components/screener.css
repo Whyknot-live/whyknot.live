@@ -354,6 +354,11 @@
     opacity: 1;
 }
 
+.scan-step.is-failed {
+    opacity: 1;
+    border-left: 4px solid var(--color-danger);
+}
+
 .scan-step-dot {
     width: 10px;
     height: 10px;
@@ -368,6 +373,10 @@
 
 .scan-step.is-done .scan-step-dot {
     background: var(--color-success);
+}
+
+.scan-step.is-failed .scan-step-dot {
+    background: var(--color-danger);
 }
 
 .scan-step-body {
@@ -399,6 +408,18 @@
     flex-shrink: 0;
 }
 
+.scan-step.is-active .scan-step-status {
+    color: var(--color-on-primary-container);
+}
+
+.scan-step.is-done .scan-step-status {
+    color: var(--color-on-primary-container);
+}
+
+.scan-step.is-failed .scan-step-status {
+    color: var(--color-on-error-container);
+}
+
 .scan-log {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
@@ -406,29 +427,68 @@
     margin: 0;
 }
 
+.scan-error[hidden],
+.scan-error-code[hidden],
+.report-loading[hidden],
+.report-empty[hidden],
+.report-error[hidden] {
+    display: none;
+}
+
 .scan-error {
     margin-top: var(--space-6);
     padding: var(--space-5);
     background: var(--color-error-container);
     border: 1px solid var(--color-danger-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
+}
+
+.scan-error-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
 }
 
 .scan-error-title {
     font-family: var(--font-sans);
-    font-size: var(--text-title);
+    font-size: var(--text-title-sm);
     font-weight: 600;
-    color: var(--color-error);
-    margin: 0 0 var(--space-2);
+    color: var(--color-on-error-container);
+    margin: 0;
+}
+
+.scan-error-code {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--color-on-error-container);
+    background: color-mix(in srgb, var(--color-danger-border) 42%, transparent);
+    border: 1px solid var(--color-danger-border);
+    border-radius: var(--radius-full);
+    padding: var(--space-1) var(--space-2-5);
 }
 
 .scan-error-msg {
     font-family: var(--font-sans);
     font-size: var(--text-base);
     color: var(--color-text);
-    margin: 0 0 var(--space-4);
+    margin: 0 0 var(--space-5);
 }
 
+.scan-error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.scan-error-retry,
 .scan-error-back {
     display: inline-flex;
 }
@@ -444,7 +504,8 @@
     color: var(--color-text-muted);
 }
 
-.report-empty {
+.report-empty,
+.report-error {
     text-align: center;
     padding: var(--space-16) 0;
 }
@@ -461,7 +522,16 @@
     font-family: var(--font-sans);
     font-size: var(--text-base);
     color: var(--color-text-muted);
-    margin: 0 0 var(--space-6);
+    margin: 0 auto var(--space-6);
+    max-width: 44ch;
+}
+
+.report-error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-3);
 }
 
 .report-header {
