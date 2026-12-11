@@ -23,6 +23,8 @@
  * Pure: no Astro, no network. The page passes its own row in, and a test can pass a fixture.
  */
 
+import { score, text } from './coerce'
+
 /** The label `siteFromRow` gives a site the scan could not categorise. */
 export const SCAN_CATEGORY = 'Scanned'
 
@@ -55,10 +57,6 @@ export interface FaqPair {
 
 const DEFAULT_ORIGIN = 'https://www.whyknot.live'
 
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
 function sentence(value: string): string {
     return /[.!?]$/.test(value) ? value : `${value}.`
 }
@@ -67,10 +65,6 @@ function list(items: string[]): string {
     if (items.length <= 1) return items[0] ?? ''
     if (items.length === 2) return `${items[0]} and ${items[1]}`
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-}
-
-function realScore(value: unknown): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null
 }
 
 function day(value: unknown): string | null {
@@ -95,7 +89,7 @@ export function siteFaqPairs(site: SchemaSite): FaqPair[] {
     const tagline = text(site.tagline)
     const category = realCategory(site)
     const stack = (site.stack ?? []).map((item) => text(item)).filter((item): item is string => item !== null)
-    const score = realScore(site.score)
+    const overall = score(site.score)
 
     let first: FaqPair
     if (tagline && category) {
@@ -111,20 +105,20 @@ export function siteFaqPairs(site: SchemaSite): FaqPair[] {
     let second: FaqPair
     if (stack.length > 0) {
         second = { question: `What does ${name} run on?`, answer: `${name} uses ${list(stack)}.` }
-    } else if (score !== null) {
+    } else if (overall !== null) {
         const parts: string[] = []
         for (const [label, value] of [
-            ['performance', realScore(site.performance)],
-            ['accessibility', realScore(site.accessibility)],
-            ['SEO', realScore(site.seo)],
-            ['best practices', realScore(site.bestPractices)],
+            ['performance', score(site.performance)],
+            ['accessibility', score(site.accessibility)],
+            ['SEO', score(site.seo)],
+            ['best practices', score(site.bestPractices)],
         ] as const) {
             if (value !== null) parts.push(`${label} ${value} out of 100`)
         }
         const scanned = day(site.scannedAt)
         second = {
             question: `How did ${name} score?`,
-            answer: `${name} scored ${score} out of 100 overall in the WhyKnot scan${scanned ? ` on ${scanned}` : ''}${
+            answer: `${name} scored ${overall} out of 100 overall in the WhyKnot scan${scanned ? ` on ${scanned}` : ''}${
                 parts.length > 0 ? `, with ${list(parts)}` : ''
             }.`,
         }
@@ -144,7 +138,7 @@ export function siteSchemaGraph(site: SchemaSite, origin: string = DEFAULT_ORIGI
     const name = text(site.name) ?? site.slug
     const description = text(site.tagline)
     const category = realCategory(site)
-    const score = realScore(site.score)
+    const overall = score(site.score)
     const price = typeof site.price === 'number' && Number.isFinite(site.price) && site.price >= 0 ? site.price : null
 
     const application: Record<string, unknown> = {
@@ -165,10 +159,10 @@ export function siteSchemaGraph(site: SchemaSite, origin: string = DEFAULT_ORIGI
             priceCurrency: text(site.priceCurrency) ?? 'USD',
         }
     }
-    if (score !== null) {
+    if (overall !== null) {
         application.aggregateRating = {
             '@type': 'AggregateRating',
-            ratingValue: score,
+            ratingValue: overall,
             bestRating: 100,
             worstRating: 0,
             // One rating: the score WhyKnot's own scan measured. Not a count of user reviews.
