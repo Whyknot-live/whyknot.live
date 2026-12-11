@@ -13,7 +13,7 @@
  * (GOAL-10 slice A, `jobs/send-watch-alerts.ts`); the other choices remain stored preferences
  * with no delivery yet, and no surface may imply otherwise.
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 export const WATCHES_COLLECTION = 'watches'
 
@@ -77,6 +77,14 @@ export function normaliseWatchEmail(value: unknown): string | null {
 export function createWatchConfirmToken(): string {
     return randomBytes(32).toString('hex')
 }
+
+/** Only the SHA-256 hash of a confirm token is stored (round-2 hardening F2). */
+export function hashWatchConfirmToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex')
+}
+
+/** Confirm links live 48 hours; an expired token is refused and must be re-requested. */
+export const WATCH_CONFIRM_TTL_MS = 48 * 60 * 60 * 1000
 
 export type WatchInput =
     | { ok: true; watching: boolean; alerts: WatchAlerts; email?: string | null }

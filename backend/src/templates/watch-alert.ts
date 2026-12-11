@@ -110,7 +110,7 @@ export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl }: Watch
                                     Or paste this link:<br><a href="${safeUrl}" style="color: #0aa895; word-break: break-all;">${safeUrl}</a>
                                 </p>
                                 <p style="margin: 20px 0 0; font-size: 12px; line-height: 1.6; color: #486664; padding-top: 20px; border-top: 1px solid rgba(78,104,102,0.28);">
-                                    You're receiving this because you watch ${safeSlug} and asked for review alerts. <a href="${safeUnsub}" style="color: #0aa895;">Unsubscribe from review alerts</a> — one click, no login. You will stay subscribed to the site's other alert choices.
+                                    You're receiving this because you confirmed review alerts for ${safeSlug}. <a href="${safeUnsub}" style="color: #0aa895;">Unsubscribe from review alerts</a> — one click, no login. This email only covers review alerts.
                                 </p>
                             </td>
                         </tr>
@@ -132,7 +132,8 @@ A review you were watching is now public on the profile.
 
 Read it: ${siteUrl}
 
-Unsubscribe from review alerts for ${siteSlug}: ${unsubscribeUrl}
+You're receiving this because you confirmed review alerts for ${siteSlug}.
+Unsubscribe from review alerts: ${unsubscribeUrl}
 WhyKnot Live · hello@whyknot.live
     `.trim()
 }

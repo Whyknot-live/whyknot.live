@@ -30,6 +30,7 @@ const EMAIL = 'watcher@example.com'
 
 function matches(row: Row, filter: Row): boolean {
     return Object.entries(filter).every(([key, cond]) => {
+        if (key === '$or') return (cond as Row[]).some((sub) => matches(row, sub))
         if (key === '_id') return String(row[key]) === String(cond)
         if (cond && typeof cond === 'object' && !Array.isArray(cond) && !(cond instanceof Date)) {
             const c = cond as Row
@@ -385,7 +386,7 @@ describe('double opt-in on the watches route', () => {
         await withEnv(async () => {
             const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
             const state: FakeState = {
-                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed', emailConfirmToken: 'old-token' })],
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed', emailConfirmTokenHash: 'old-hash' })],
                 reviews: [],
                 sends: [],
             }
@@ -455,6 +456,154 @@ describe('signed unsubscribe', () => {
             const router = createWatchesRouter({ db: async () => fakeDb(state) as never })
             const res = await router.request('/admin/watch-alerts/flush', { method: 'POST' })
             assert.strictEqual(res.status, 401)
+        })
+    })
+})
+
+describe('round-2 hardening: legacy reviews (F1)', () => {
+    it('moderates a status-less legacy review (approve and reject) with no fan-out', async () => {
+        await withEnv(async () => {
+            const legacyApprove = reviewRow({ _id: '64b64c0000000000000000aa', status: undefined })
+            const legacyReject = reviewRow({ _id: '64b64c0000000000000000bb', status: undefined })
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [legacyApprove, legacyReject],
+                sends: [],
+            }
+            const db = fakeDb(state)
+            const approved = await moderate(db, '64b64c0000000000000000aa', 'approved', new Date('2026-12-05T12:00:00.000Z'))
+            assert.strictEqual(approved.status, 200)
+            assert.strictEqual(state.reviews[0].status, 'approved')
+            const rejected = await moderate(db, '64b64c0000000000000000bb', 'rejected', new Date('2026-12-05T12:00:00.000Z'))
+            assert.strictEqual(rejected.status, 200)
+            assert.strictEqual(state.reviews[1].status, 'rejected')
+            assert.strictEqual(state.sends.length, 0)
+        })
+    })
+
+    it('duplicate moderate on a pending-then-approved review still 404s (transition guard intact)', async () => {
+        await withEnv(async () => {
+            const state: FakeState = { watches: [], reviews: [reviewRow()], sends: [] }
+            const db = fakeDb(state)
+            const first = await moderate(db, '64b64c000000000000000001', 'approved', new Date('2026-12-05T12:00:00.000Z'))
+            assert.strictEqual(first.status, 200)
+            const dup = await moderate(db, '64b64c000000000000000001', 'approved', new Date('2026-12-05T13:00:00.000Z'))
+            assert.strictEqual(dup.status, 404)
+        })
+    })
+})
+
+describe('round-2 hardening: hashed expiring confirm tokens (F2)', () => {
+    const { createHash } = require('node:crypto') as typeof import('node:crypto')
+    const sha256 = (t: string) => createHash('sha256').update(t).digest('hex')
+
+    it('stores only the SHA-256 hash plus a 48h expiry, and clears both on confirm', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = { watches: [], reviews: [], sends: [] }
+            const db = fakeDb(state)
+            const now = new Date('2026-12-05T12:00:00.000Z')
+            const router = createWatchesRouter({ db: async () => db as never, now: () => now, sendEmail: capturingSend(captured) })
+            const put = await router.request('/sites/acme.test/watches', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Watch-Key': KEY_A },
+                body: JSON.stringify({ watching: true, email: EMAIL }),
+            })
+            assert.strictEqual(put.status, 200)
+            const raw = /token=([0-9a-f]{64})/.exec(captured[0].text)?.[1]
+            assert.ok(raw)
+            const stored = state.watches[0]
+            assert.strictEqual(stored.emailConfirmTokenHash, sha256(raw))
+            assert.strictEqual(stored.emailConfirmToken, undefined)
+            assert.ok(stored.emailConfirmExpiresAt instanceof Date)
+            assert.strictEqual((stored.emailConfirmExpiresAt as Date).toISOString(), '2026-12-07T12:00:00.000Z')
+
+            const confirm = await router.request(`/sites/acme.test/watch-alerts/confirm?token=${raw}`)
+            assert.strictEqual(confirm.status, 200)
+            assert.strictEqual(state.watches[0].emailStatus, 'confirmed')
+            assert.strictEqual(state.watches[0].emailConfirmTokenHash, undefined)
+            assert.strictEqual(state.watches[0].emailConfirmExpiresAt, undefined)
+
+            const reuse = await router.request(`/sites/acme.test/watch-alerts/confirm?token=${raw}`)
+            assert.strictEqual(reuse.status, 404)
+        })
+    })
+
+    it('refuses an expired confirm token', async () => {
+        await withEnv(async () => {
+            const raw = 'e'.repeat(64)
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'pending', emailConfirmTokenHash: sha256(raw), emailConfirmExpiresAt: new Date('2026-12-01T00:00:00.000Z') })],
+                reviews: [],
+                sends: [],
+            }
+            const router = createWatchesRouter({ db: async () => fakeDb(state) as never, now: () => new Date('2026-12-05T12:00:00.000Z') })
+            const res = await router.request(`/sites/acme.test/watch-alerts/confirm?token=${raw}`)
+            assert.strictEqual(res.status, 400)
+            assert.deepStrictEqual(await res.json(), { error: 'confirm_expired' })
+            assert.strictEqual(state.watches[0].emailStatus, 'pending')
+        })
+    })
+
+    it('an email change kills the old token', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const oldRaw = 'a'.repeat(64)
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'pending', emailConfirmTokenHash: sha256(oldRaw), emailConfirmExpiresAt: new Date('2026-12-09T00:00:00.000Z') })],
+                reviews: [],
+                sends: [],
+            }
+            const db = fakeDb(state)
+            const router = createWatchesRouter({ db: async () => db as never, sendEmail: capturingSend(captured) })
+            const res = await router.request('/sites/acme.test/watches', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Watch-Key': KEY_A },
+                body: JSON.stringify({ watching: true, email: 'other@example.com' }),
+            })
+            assert.strictEqual(res.status, 200)
+            const old = await router.request(`/sites/acme.test/watch-alerts/confirm?token=${oldRaw}`)
+            assert.strictEqual(old.status, 404)
+        })
+    })
+})
+
+describe('round-2 hardening: moderation does not await sends (F3)', () => {
+    it('moderate responds after claiming rows while a send is still blocked; resolving + flush completes it', async () => {
+        await withEnv(async () => {
+            let release: (() => void) | null = null
+            let sendCalls = 0
+            const blockingSend = () => {
+                sendCalls += 1
+                return new Promise<{ ok: boolean }>((resolve) => {
+                    release = () => resolve({ ok: true })
+                })
+            }
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [reviewRow()],
+                sends: [],
+            }
+            const db = fakeDb(state)
+            const router = createAdminReviewsRouter({ db: async () => db as never, now: () => new Date('2026-12-05T12:00:00.000Z'), watchAlertSend: blockingSend as never })
+            const responsePromise = router.request(`/admin/reviews/64b64c000000000000000001/moderate`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                body: JSON.stringify({ status: 'approved' }),
+            })
+            const raced = await Promise.race([
+                Promise.resolve(responsePromise).then((r) => `responded:${r.status}`),
+                new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 400)),
+            ])
+            assert.strictEqual(raced, 'responded:200')
+            assert.strictEqual(state.reviews[0].status, 'approved')
+            assert.strictEqual(state.sends.length, 1)
+            assert.strictEqual(state.sends[0].status, 'pending')
+            assert.ok(sendCalls >= 1, 'the drain kicked off its first send without blocking the response')
+            ;(release as (() => void) | null)?.()
+            const flushed = await flushPendingWatchAlerts(db, { send: async () => ({ ok: true }) })
+            assert.ok(flushed.sent >= 1)
+            assert.strictEqual(state.sends[0].status, 'sent')
         })
     })
 })

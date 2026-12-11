@@ -19,7 +19,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { REVIEWS_COLLECTION, reviewStatusOf, type ReviewStatus } from '../utils/reviews'
-import { queueReviewApprovedAlerts, type WatchAlertsDb } from '../jobs/send-watch-alerts'
+import { claimReviewApprovedAlerts, drainWatchAlertSends, type WatchAlertSend, type WatchAlertsDb } from '../jobs/send-watch-alerts'
 import { verifyAdminToken } from './admin'
 
 type Row = Record<string, unknown>
@@ -43,6 +43,8 @@ export interface AdminReviewsDb {
 export interface AdminReviewsDeps {
     db?: () => Promise<AdminReviewsDb>
     now?: () => Date
+    /** Watch-alert sender override (tests); production sends via Resend in the drain. */
+    watchAlertSend?: WatchAlertSend
 }
 
 async function defaultDb(): Promise<AdminReviewsDb> {
@@ -110,24 +112,41 @@ export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
             const db = await resolveDb()
             const moderatedAt = now()
             const collection = db.collection(REVIEWS_COLLECTION)
-            // Transition guard: only a still-pending row can be decided, so a duplicate
-            // moderate call cannot re-fire the watch-alert fan-out below.
+            // Read the row first: fan-out fires only when the pre-write status was
+            // explicitly 'pending'. Legacy rows written before the queue existed carry
+            // no status at all (read as approved); they stay moderatable below but
+            // never claimed a watch-alert event.
+            const preRow = await collection.findOne?.({ _id: new ObjectId(id) })
+            const preStatus = preRow?.status
+            // Transition guard: only a still-pending (or legacy status-less) row can be
+            // decided, so a duplicate moderate call cannot re-fire the fan-out below.
             const result = await collection.updateOne(
-                { _id: new ObjectId(id), status: 'pending' },
+                { _id: new ObjectId(id), $or: [{ status: 'pending' }, { status: { $exists: false } }] },
                 { $set: { status: body.data.status, moderatedAt } },
             )
             if (!result.matchedCount) return c.json({ ok: false, error: 'not_found' }, 404)
-            if (body.data.status === 'approved') {
+            if (body.data.status === 'approved' && preStatus === 'pending') {
                 // Best-effort fan-out: the approval is already committed, so a mail-side
-                // failure is logged loudly and never fails the moderation.
+                // failure is logged loudly and never fails the moderation. Only the
+                // outbox claims (inserts) are awaited; sends drain unawaited (F3) and
+                // leftovers stay pending for the admin flush.
                 try {
-                    const row = await collection.findOne?.({ _id: new ObjectId(id) })
-                    const slug = typeof row?.slug === 'string' ? row.slug : ''
+                    const slug = typeof preRow?.slug === 'string' ? preRow.slug : ''
                     if (slug) {
-                        await queueReviewApprovedAlerts(db as unknown as WatchAlertsDb, {
+                        const alertsDb = db as unknown as WatchAlertsDb
+                        const claim = await claimReviewApprovedAlerts(alertsDb, {
                             slug,
                             reviewId: id,
                             moderatedAt,
+                        }, { now: () => moderatedAt })
+                        void drainWatchAlertSends(alertsDb, claim.rows, {
+                            now: () => moderatedAt,
+                            send: deps.watchAlertSend,
+                        }).catch((drainErr) => {
+                            apiLogger.error('Watch alert drain failed after approval', {
+                                error: drainErr instanceof Error ? drainErr.message : 'Unknown error',
+                                reviewId: id,
+                            })
                         })
                     }
                 } catch (fanErr) {

@@ -166,8 +166,8 @@ export interface AlertOption {
 }
 
 /**
- * The four choices, in the visitor's words. Each describes the event it covers, and none promises
- * a delivery channel this unit does not have.
+ * The four choices, in the visitor's words. Each describes the event it covers; only reviews
+ * deliver today (email to a confirmed address), the rest are marked as coming later.
  */
 export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
@@ -178,17 +178,17 @@ export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
         key: 'score',
         title: 'Score changes',
-        description: 'When a later audit moves a score on this profile.',
+        description: 'When a later audit moves a score on this profile (coming later).',
     },
     {
         key: 'verification',
         title: 'Verification changes',
-        description: 'When the owner claim is approved or withdrawn.',
+        description: 'When the owner claim is approved or withdrawn (coming later).',
     },
     {
         key: 'digest',
         title: 'Weekly digest',
-        description: 'One weekly summary with this site and the week in launches.',
+        description: 'One weekly summary with this site and the week in launches (coming later).',
     },
 ]
 
