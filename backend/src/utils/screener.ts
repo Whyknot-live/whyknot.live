@@ -9,6 +9,12 @@
  * Plus Technology Fingerprinting and Prioritized Actionable Findings.
  */
 
+import {
+    extractFirstHtmlTag,
+    extractHtmlAttr,
+    extractHtmlTags,
+    extractTitleText
+} from './html-scan'
 import { SsrfError, safeFetch, type SafeFetchResponse } from './ssrf'
 import {
     normalizeUrl,
@@ -85,12 +91,138 @@ export interface ScreenerAuditResult {
     findings: Finding[]
 }
 
-/** Extract attribute value from an HTML tag string */
-function extractAttr(tag: string, attrName: string): string | null {
-    const re = new RegExp(`${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')
-    const match = tag.match(re)
-    if (!match) return null
-    return (match[1] ?? match[2] ?? match[3] ?? '').trim()
+export interface ScreenerHtmlData {
+    title: string
+    description: string
+    lang: string | null
+    charset: string | null
+    canonical: string | null
+    ogTitle: string | null
+    ogDescription: string | null
+    ogImage: string | null
+    twitterCard: string | null
+    hasJsonLd: boolean
+    hasViewport: boolean
+    scripts: number
+    stylesheets: number
+    imagesCount: number
+    imagesMissingAltCount: number
+    linksCount: number
+    h1Count: number
+    domNodesEstimated: number
+}
+
+/** Extract HTML metadata, structured data flags, and tag metrics in linear time. */
+export function extractScreenerHtmlData(html: string, precomputedLowerHtml?: string): ScreenerHtmlData {
+    const lowerHtml = precomputedLowerHtml ?? html.toLowerCase()
+    const title = extractTitleText(html, lowerHtml).trim()
+
+    const htmlTag = extractFirstHtmlTag(html, 'html', lowerHtml)
+    const lang = htmlTag ? extractHtmlAttr(htmlTag, 'lang') : null
+
+    let description = ''
+    let charset: string | null = null
+    let ogTitle: string | null = null
+    let ogDescription: string | null = null
+    let ogImage: string | null = null
+    let twitterCard: string | null = null
+    let hasViewport = false
+
+    const metaTags = extractHtmlTags(html, 'meta', lowerHtml)
+    for (const tag of metaTags) {
+        const name = extractHtmlAttr(tag, 'name')?.toLowerCase() ?? null
+        const property = extractHtmlAttr(tag, 'property')?.toLowerCase() ?? null
+        const content = extractHtmlAttr(tag, 'content')
+
+        if (name === 'description' && !description && content !== null) {
+            description = content
+        }
+        if (name === 'twitter:card' && twitterCard === null && content !== null) {
+            twitterCard = content
+        }
+        if (name === 'viewport') {
+            hasViewport = true
+        }
+        if (property === 'og:title' && ogTitle === null && content !== null) {
+            ogTitle = content
+        }
+        if (property === 'og:description' && ogDescription === null && content !== null) {
+            ogDescription = content
+        }
+        if (property === 'og:image' && ogImage === null && content !== null) {
+            ogImage = content
+        }
+        if (charset === null) {
+            const tagCharset = extractHtmlAttr(tag, 'charset')
+            if (tagCharset !== null) {
+                charset = tagCharset
+            }
+        }
+    }
+
+    if (charset === null && html.includes('charset=')) {
+        charset = 'utf-8'
+    }
+
+    let canonical: string | null = null
+    let stylesheets = 0
+    const linkTags = extractHtmlTags(html, 'link', lowerHtml)
+    for (const tag of linkTags) {
+        const rel = extractHtmlAttr(tag, 'rel')?.toLowerCase() ?? null
+        if (rel === 'canonical' && canonical === null) {
+            const href = extractHtmlAttr(tag, 'href')
+            if (href !== null) {
+                canonical = href
+            }
+        }
+        if (rel === 'stylesheet') {
+            stylesheets++
+        }
+    }
+
+    const scriptTags = extractHtmlTags(html, 'script', lowerHtml)
+    const scripts = scriptTags.length
+    let hasJsonLd = false
+    for (const tag of scriptTags) {
+        if (extractHtmlAttr(tag, 'type')?.toLowerCase() === 'application/ld+json') {
+            hasJsonLd = true
+            break
+        }
+    }
+
+    const imgTags = extractHtmlTags(html, 'img', lowerHtml)
+    const imagesCount = imgTags.length
+    let imagesMissingAltCount = 0
+    for (const img of imgTags) {
+        if (extractHtmlAttr(img, 'alt', { quotedOnly: true }) === null) {
+            imagesMissingAltCount++
+        }
+    }
+
+    const linksCount = extractHtmlTags(html, 'a', lowerHtml).length
+    const h1Count = extractHtmlTags(html, 'h1', lowerHtml).length
+    const domNodesEstimated = Math.max(20, Math.floor((html.match(/<[a-z0-9]+/gi) || []).length * 0.85))
+
+    return {
+        title,
+        description,
+        lang,
+        charset,
+        canonical,
+        ogTitle,
+        ogDescription,
+        ogImage,
+        twitterCard,
+        hasJsonLd,
+        hasViewport,
+        scripts,
+        stylesheets,
+        imagesCount,
+        imagesMissingAltCount,
+        linksCount,
+        h1Count,
+        domNodesEstimated
+    }
 }
 
 /** Generate a unique scan ID */
@@ -210,58 +342,30 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     securityScore = Math.min(100, securityScore)
 
     // 4. HTML Extraction & Heuristics
-    const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i)
-    const title = titleMatch ? titleMatch[1].trim() : ''
-
-    const metaDescMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) ||
-                          html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)
-    const description = metaDescMatch ? metaDescMatch[1].trim() : ''
-
-    const htmlTagMatch = html.match(/<html[^>]*>/i)
-    const lang = htmlTagMatch ? extractAttr(htmlTagMatch[0], 'lang') : null
-
-    const charsetMatch = html.match(/<meta[^>]+charset=["']([^"']*)["']/i)
-    const charset = charsetMatch ? charsetMatch[1].trim() : (html.includes('charset=') ? 'utf-8' : null)
-
-    const canonicalMatch = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']*)["']/i) ||
-                           html.match(/<link[^>]+href=["']([^"']*)["'][^>]+rel=["']canonical["']/i)
-    const canonical = canonicalMatch ? canonicalMatch[1].trim() : null
-
-    // OpenGraph & Twitter
-    const ogTitleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)
-    const ogTitle = ogTitleMatch ? ogTitleMatch[1].trim() : null
-
-    const ogDescMatch = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i)
-    const ogDescription = ogDescMatch ? ogDescMatch[1].trim() : null
-
-    const ogImageMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i)
-    const ogImage = ogImageMatch ? ogImageMatch[1].trim() : null
-
-    const twitterCardMatch = html.match(/<meta[^>]+name=["']twitter:card["'][^>]+content=["']([^"']*)["']/i)
-    const twitterCard = twitterCardMatch ? twitterCardMatch[1].trim() : null
-
-    const hasJsonLd = /<script[^>]+type=["']application\/ld\+json["']/i.test(html)
-
-    // Metric counts
-    const scripts = (html.match(/<script\b[^>]*>/gi) || []).length
-    const stylesheets = (html.match(/<link\b[^>]+rel=["']stylesheet["'][^>]*>/gi) || []).length
-    
-    const imgTags = html.match(/<img\b[^>]*>/gi) || []
-    const imagesCount = imgTags.length
-    let imagesMissingAltCount = 0
-    for (const img of imgTags) {
-        if (!/alt\s*=\s*["'][^"']*["']/i.test(img)) {
-            imagesMissingAltCount++
-        }
-    }
-
-    const linksCount = (html.match(/<a\b[^>]*>/gi) || []).length
-    const h1Count = (html.match(/<h1\b[^>]*>/gi) || []).length
-    const domNodesEstimated = Math.max(20, Math.floor((html.match(/<[a-z0-9]+/gi) || []).length * 0.85))
+    const lowerHtml = html.toLowerCase()
+    const {
+        title,
+        description,
+        lang,
+        charset,
+        canonical,
+        ogTitle,
+        ogDescription,
+        ogImage,
+        twitterCard,
+        hasJsonLd,
+        hasViewport,
+        scripts,
+        stylesheets,
+        imagesCount,
+        imagesMissingAltCount,
+        linksCount,
+        h1Count,
+        domNodesEstimated
+    } = extractScreenerHtmlData(html, lowerHtml)
 
     // 5. Tech Stack Detection
     const techStack: TechItem[] = []
-    const lowerHtml = html.toLowerCase()
     const serverHeader = (res.headers.get('server') ?? '').toLowerCase()
 
     // Frameworks & Generators
@@ -386,7 +490,7 @@ export async function runScreenerAudit(targetUrl: string): Promise<ScreenerAudit
     // Accessibility (0-100)
     let a11y = 100
     if (!lang) a11y -= 25
-    if (!/<meta[^>]+name=["']viewport["']/i.test(html)) a11y -= 25
+    if (!hasViewport) a11y -= 25
     if (imagesCount > 0 && imagesMissingAltCount > 0) {
         const ratio = imagesMissingAltCount / imagesCount
         a11y -= Math.round(ratio * 30)

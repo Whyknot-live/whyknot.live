@@ -259,7 +259,29 @@ describe('Claim meta matcher', () => {
   it('rejects wrong tokens and unrelated meta tags', () => {
     assert.strictEqual(matchMetaHtml(tag.replace(TOKEN, 'wrongtoken'), TOKEN), false)
     assert.strictEqual(matchMetaHtml('<meta name="description" content="hi">', TOKEN), false)
+    assert.strictEqual(matchMetaHtml(`<meta data-name="whyknot-verify" content="${TOKEN}">`, TOKEN), false)
+    assert.strictEqual(matchMetaHtml(`<meta name="whyknot-verify' content="${TOKEN}">`, TOKEN), false)
     assert.strictEqual(matchMetaHtml('', TOKEN), false)
+  })
+
+  it('still matches a valid meta tag after malformed unclosed meta fragments', () => {
+    const html = `<meta name="description" <meta name="whyknot-verify" content="${TOKEN}">`
+    assert.strictEqual(matchMetaHtml(html, TOKEN), true)
+  })
+
+  it('handles adversarial unclosed <meta name="whyknot-verify" payloads in linear time under 25ms', () => {
+    const payloads = [
+      '<meta name="whyknot-verify" '.repeat(350),
+      '<meta name="whyknot-verify" '.repeat(35000), // ~980 KB unclosed
+      '<meta name="whyknot-verify" '.repeat(35000) + '>', // ~980 KB with single trailing >
+    ]
+    for (const html of payloads) {
+      const start = performance.now()
+      const matched = matchMetaHtml(html, TOKEN)
+      const elapsedMs = performance.now() - start
+      assert.strictEqual(matched, false)
+      assert.ok(elapsedMs < 25, `Expected <25ms on ${html.length}B payload, got ${elapsedMs.toFixed(2)}ms`)
+    }
   })
 })
 
