@@ -243,8 +243,9 @@ export interface LaunchWeekContext<T> {
  * anchor since the B1 fix (2026-12-11), which filters to live rows the same
  * way — so a build never changes a past week's rank by being run later, and
  * the rank-1 launch here is the winner the archive crowns. Velocity ties
- * break by slug ascending (locally, after `rankedBoard`, whose own board
- * callers keep their input order). Scheduled entries are not live: they
+ * break by votes descending, then slug ascending (locally, after
+ * `rankedBoard`, whose own board callers keep their input order) — the same
+ * tie-break `weeklyWinners` uses. Scheduled entries are not live: they
  * count toward no total, take no rank, and never appear as siblings.
  */
 export function launchWeekContext<T extends ScoredLaunchInput & { status?: string | null }>(
@@ -260,13 +261,15 @@ export function launchWeekContext<T extends ScoredLaunchInput & { status?: strin
         weekLive.map((launch) => ({ ...launch, publishedAt: new Date(toTime(launch.publishedAt)) })),
         anchor,
     )
-        // m2 tie-break, local to this builder: equal velocity orders by slug
-        // ascending, so input order can never flip a rank (rankedBoard's
-        // bare velocity sort is deliberately left alone for its board callers).
+        // m2/N1 tie-break, local to this builder: equal velocity orders by
+        // votes descending, then slug ascending — the weeklyWinners order —
+        // so input order can never flip a rank (rankedBoard's bare velocity
+        // sort is deliberately left alone for its board callers).
         .map((row) => ({ launch: row.launch, velocity: launchEventVelocity(row.launch, anchor) }))
         .sort(
             (a, b) =>
                 b.velocity - a.velocity ||
+                b.launch.votes - a.launch.votes ||
                 (a.launch.slug < b.launch.slug ? -1 : a.launch.slug > b.launch.slug ? 1 : 0),
         );
     const ownIndex = ranked.findIndex((row) => row.launch.slug === subject.slug);

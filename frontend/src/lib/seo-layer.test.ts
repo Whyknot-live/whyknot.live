@@ -110,6 +110,22 @@ describe('launchWeekContext', () => {
         }
     });
 
+    it('N1: velocity ties break by votes descending, then slug (matches weeklyWinners)', () => {
+        // b2 probe shape: equal velocity (4 + 2*3 = 10, same publishedAt) with
+        // differing votes. weeklyWinners crowns the higher-vote row; the context
+        // rank-1 must be the same launch in both input orders — and the winners
+        // archive board order must carry the same votes tie-break.
+        const aaa = { slug: 'aaa', votes: 4, comments: 2, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
+        const bbb = { slug: 'bbb', votes: 10, comments: 0, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
+        for (const order of [[aaa, bbb], [bbb, aaa]]) {
+            assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'bbb');
+            assert.strictEqual(launchWeekContext(order, bbb).rank, 1, 'bbb must rank #1 on the votes tie-break');
+            assert.strictEqual(launchWeekContext(order, aaa).rank, 2);
+        }
+        const winnersPage = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8');
+        assert.match(winnersPage, /launchVelocity\(b, now\) - launchVelocity\(a, now\) \|\| b\.votes - a\.votes/);
+    });
+
     it('negative control: fixture mutations flip rank and total', () => {
         // Gamma out-votes everyone that week -> rank 1 (was 2).
         const boosted = library.map((l) => (l.slug === 'gamma' ? { ...l, votes: 500 } : l));
