@@ -7,6 +7,7 @@ import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { SITE_SCANS_COLLECTION, persistSiteScan } from '../utils/sites'
+import { SCREENER_REPORTS_COLLECTION, loadScreenerReport, persistScreenerReport } from '../utils/screener-reports'
 
 const router = new Hono()
 
@@ -37,7 +38,13 @@ async function storeCompletedScan(audit: ScreenerAuditResult): Promise<void> {
             persistSiteScan(getDb().collection(SITE_SCANS_COLLECTION), audit, new Date()),
             STORE_TIMEOUT_MS
         )
-        if (!stored) {
+        // The report link must outlive this process (T-080): persist the whole
+        // audit per scanId, with no expiry, beside the one-per-host site summary.
+        const reportStored = await withTimeout(
+            persistScreenerReport(getDb().collection(SCREENER_REPORTS_COLLECTION), audit, new Date()),
+            STORE_TIMEOUT_MS
+        )
+        if (!stored || !reportStored) {
             apiLogger.warn('Screener scan not stored', { scanId: audit.scanId })
         }
     } catch (err: unknown) {
@@ -162,7 +169,24 @@ router.get('/screener/report/:id', async (c) => {
     if (cached) {
         return c.json({ ok: true, audit: cached }, 200)
     }
-    return c.json({ error: 'not_found', message: 'Scan report not found or expired.' }, 404)
+    // Cache miss is not expiry (T-080): the scan persisted its whole audit at scan
+    // time, so an old link resolves from the store at any age. A store hit re-seeds
+    // the cache; a store outage falls through to the same 404 as an unknown id.
+    try {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        const stored = await withTimeout(
+            loadScreenerReport(getDb().collection(SCREENER_REPORTS_COLLECTION), id),
+            STORE_TIMEOUT_MS
+        )
+        if (stored) {
+            scanCache.set(id, stored)
+            return c.json({ ok: true, audit: stored }, 200)
+        }
+    } catch {
+        // fall through to not_found
+    }
+    return c.json({ error: 'not_found', message: 'Scan report not found.' }, 404)
 })
 
 /**
