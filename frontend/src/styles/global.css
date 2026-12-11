@@ -4,3 +4,10 @@
 
 @import './tokens.css';
 @import './components/index.css';
+
+/* Every hidden element stays hidden even when an author rule sets display
+   on its class. Tripled attribute (0,3,0): Astro scoping raises page/component
+   single-class rules to (0,2,0), which tied and beat the doubled form on
+   order — the triple beats those at any order. The guard flags any future
+   (0,3,0)+ display rule on a hidden element. Replaces the five locals. */
+[hidden][hidden][hidden] { display: none; }
