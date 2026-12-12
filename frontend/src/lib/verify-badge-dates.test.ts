@@ -11,7 +11,8 @@
  * from the row's `verifyState` field, which carries verified/stale/expired
  * for store claims and verified/unverified for editorial ones) to also pass
  * `date` derived from `verifiedAt` via `formatDate`, and the maker page to
- * mount `ClaimStatus` live polling beside its static build-time badge.
+ * mount `ClaimStatus` owning the one dated chip (one-chip ruling, 12 Dec 2026:
+ * the page's static badge is deleted; SSR state+date flow into ClaimStatus).
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,6 +46,17 @@ function hasClaimStatusMount(source: string): boolean {
     return (
         /import\s+ClaimStatus\s+from\s+['"][^'"]*ClaimStatus\.astro['"]/.test(source) &&
         /<ClaimStatus\s+makerHandle=\{maker\.slug\}/.test(source)
+    )
+}
+
+/** One-chip shape: no static badge on the page; ClaimStatus (chip owner) mounted with SSR state+date, not labelOnly. */
+function hasOneChipMount(source: string): boolean {
+    return (
+        allBadgeTags(source).length === 0 &&
+        hasClaimStatusMount(source) &&
+        /<ClaimStatus\b[^>]*initialState=\{[^}]*verifyState[^}]*\}/.test(source) &&
+        /<ClaimStatus\b[^>]*initialDate=\{[^}]*verifiedAt[^}]*formatDate\(/.test(source) &&
+        !/<ClaimStatus\b[^>]*\blabelOnly\b/.test(source)
     )
 }
 
@@ -85,7 +97,9 @@ function hasUnavailableBranch(source: string): boolean {
 /** The verifyState-badge usages each page must keep (a deleted usage must not pass vacuously). */
 const EXPECTED: Array<[rel: string, verifyStateBadges: number]> = [
     ['pages/sites/[slug].astro', 2],
-    ['pages/maker/[handle].astro', 1],
+    // One-chip ruling (12 Dec 2026): the maker page carries NO static VerifyBadge —
+    // ClaimStatus owns the one dated chip via its initialState/initialDate props.
+    ['pages/maker/[handle].astro', 0],
     ['pages/launches/[slug].astro', 1],
     ['pages/index.astro', 1],
     ['pages/trending/index.astro', 1],
@@ -116,21 +130,17 @@ describe('verification badges carry their verified date', () => {
         )
     })
 
-    // Reconciliation (VM3, pick A): the maker page carries ONE verified statement
-    // (the static dated badge in the name row, HEAD simplification) plus the live
-    // ClaimStatus LABEL — ClaimStatus must not render a second badge chip beside
-    // it (audit-bar item 2: two badges saying the same thing is a fail).
-    it('maker/[handle] mounts ClaimStatus labelOnly so only the static badge states verification', () => {
+    // One-chip ruling (12 Dec 2026, supersedes the 903076e labelOnly arrangement):
+    // ClaimStatus owns the ONE dated chip — the page carries no static VerifyBadge,
+    // and ClaimStatus receives the SSR state+date so first paint is already dated.
+    it('maker/[handle] carries no static badge; ClaimStatus owns the one chip with SSR state+date', () => {
         const source = readPage('pages/maker/[handle].astro')
-        assert.ok(
-            /<ClaimStatus\s+makerHandle=\{maker\.slug\}\s+labelOnly\s*\/>/.test(source),
-            'maker/[handle] must render <ClaimStatus makerHandle={maker.slug} labelOnly />',
-        )
         assert.strictEqual(
             allBadgeTags(source).length,
-            1,
-            'maker/[handle] must carry exactly one static VerifyBadge (the name-row statement)',
+            0,
+            'maker/[handle] must carry no static VerifyBadge (ClaimStatus owns the one chip)',
         )
+        assert.ok(hasOneChipMount(source), 'maker/[handle] must mount the chip-owning ClaimStatus with initialState+initialDate')
     })
 })
 
@@ -151,8 +161,11 @@ describe('sweep: every verifyState badge everywhere carries its date (F2)', () =
                 if (!/date=\{[^}]*verifiedAt/.test(tag)) missing.push(`${rel}: ${tag.trim()}`)
             }
         }
-        // 6 page usages + SiteCard — a deleted or added usage must not pass silently.
-        assert.strictEqual(verifyStateTotal, 7, `sweep must find exactly 7 verifyState badges across ${files.length} .astro files, found ${verifyStateTotal}`)
+        // 5 page usages + SiteCard = 6 (maker page static badge deleted by the one-chip
+        // ruling; ClaimStatus's internal badge uses initialState, not the verifyState
+        // shape, and is pinned by hasOneChipMount instead) — a deleted or added usage
+        // must not pass silently.
+        assert.strictEqual(verifyStateTotal, 6, `sweep must find exactly 6 verifyState badges across ${files.length} .astro files, found ${verifyStateTotal}`)
         assert.deepEqual(missing, [], 'every verifyState badge must carry date derived from verifiedAt in the same tag')
     })
 
@@ -257,10 +270,12 @@ describe('negative controls', () => {
         assert.equal(hasUnavailableBranch(fixture), false)
     })
 
-    it('negative control: a badge-full ClaimStatus mount (no labelOnly) would duplicate the static badge', () => {
-        const fixture = `import ClaimStatus from '../../components/ClaimStatus.astro';\n<ClaimStatus makerHandle={maker.slug} />`
-        assert.equal(/<ClaimStatus\s+makerHandle=\{maker\.slug\}\s+labelOnly\s*\/>/.test(fixture), false)
-        assert.ok(hasClaimStatusMount(fixture), 'the fixture still mounts ClaimStatus — only the duplication guard separates it')
+    it('negative control: a static badge beside a chip-owning ClaimStatus fails the one-chip check', () => {
+        const dup = `import ClaimStatus from '../../components/ClaimStatus.astro';\n<VerifyBadge state={maker.verifyState} date={formatDate(maker.verifiedAt)} />\n<ClaimStatus makerHandle={maker.slug} initialState={maker.verifyState} initialDate={formatDate(maker.verifiedAt)} />`
+        assert.equal(hasOneChipMount(dup), false, 'a static badge plus the owning ClaimStatus is two chips')
+        const labelOnly = `import ClaimStatus from '../../components/ClaimStatus.astro';\n<ClaimStatus makerHandle={maker.slug} labelOnly />`
+        assert.equal(hasOneChipMount(labelOnly), false, 'labelOnly renders no chip at all — the old arrangement must not pass')
+        assert.ok(hasClaimStatusMount(labelOnly), 'the fixture still mounts ClaimStatus — only the one-chip guard separates it')
     })
 
     it('a page without the ClaimStatus mount fails the same check', () => {
