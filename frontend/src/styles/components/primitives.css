@@ -1064,7 +1064,7 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 
 /* ---------- Search input ---------- */
 .search-input { display: flex; gap: var(--space-2); align-items: center; }
-.search-input input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.search-input input[type="search"] { flex: 1 1 auto; min-width: 0; width: auto; }
 
 /* ---------- Dropdown menu ---------- */
 .dropdown { position: relative; display: inline-block; }
@@ -1478,6 +1478,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .scan-bar input {
     flex: 1 1 auto;
     min-width: 0;
+    width: auto;
     border: 0;
     background: transparent;
     box-shadow: none;
