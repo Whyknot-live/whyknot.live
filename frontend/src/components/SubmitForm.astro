@@ -32,14 +32,25 @@ import SlotPicker from './SlotPicker.astro';
             />
         </div>
         <div class="cluster">
-            <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
+            <button type="button" class="btn btn-primary" id="submit-preview-btn">
+                <span class="btn-content">
+                    <span class="btn-text">Preview</span>
+                    <span class="btn-loader is-hidden" aria-hidden="true">
+                        <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                            <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                        </svg>
+                        <span class="btn-loader-label">Fetching preview...</span>
+                    </span>
+                </span>
+            </button>
         </div>
         <div class="card" data-preview-box hidden>
             <h3 data-preview-title></h3>
             <p class="card-tagline" data-preview-description></p>
             <p class="form-note" data-preview-stack></p>
         </div>
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-error" data-form-error role="alert" hidden></p>
         <div class="cluster">
             <button type="button" class="btn" data-next-step>Continue</button>
         </div>
@@ -99,7 +110,7 @@ import SlotPicker from './SlotPicker.astro';
             ></textarea>
             <p class="form-note"><span data-story-count>0</span> words (80–150 recommended, optional).</p>
         </div>
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-error" data-form-error role="alert" hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="button" class="btn" data-next-step>Continue</button>
@@ -120,10 +131,21 @@ import SlotPicker from './SlotPicker.astro';
                 <a class="btn btn-ghost" href="/pricing">See skip-the-queue pricing</a>
             </div>
         </div>
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-error" data-form-error role="alert" hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
-            <button type="submit" class="btn btn-primary" id="submit-final-btn">Submit launch</button>
+            <button type="submit" class="btn btn-primary" id="submit-final-btn">
+                <span class="btn-content">
+                    <span class="btn-text">Submit launch</span>
+                    <span class="btn-loader is-hidden" aria-hidden="true">
+                        <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                            <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                        </svg>
+                        <span class="btn-loader-label">Submitting...</span>
+                    </span>
+                </span>
+            </button>
         </div>
     </fieldset>
 
@@ -140,6 +162,7 @@ import SlotPicker from './SlotPicker.astro';
 </form>
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { setButtonLoading } from '../lib/form-async-state';
     import { saveMakerSession } from '../lib/maker-session';
 
     const form = document.getElementById('submit-form');
@@ -174,6 +197,7 @@ import SlotPicker from './SlotPicker.astro';
         if (box) {
             box.textContent = message;
             box.hidden = false;
+            box.classList.add('show');
         }
     }
 
@@ -183,6 +207,7 @@ import SlotPicker from './SlotPicker.astro';
         if (box) {
             box.textContent = '';
             box.hidden = true;
+            box.classList.remove('show');
         }
     }
 
@@ -223,9 +248,7 @@ import SlotPicker from './SlotPicker.astro';
             showStepError(1, 'Submissions are temporarily unavailable. Please try again later.');
             return;
         }
-        previewBtn.disabled = true;
-        const orig = previewBtn.textContent;
-        previewBtn.textContent = 'Fetching preview…';
+        setButtonLoading(previewBtn as HTMLButtonElement | null, true, 'Fetching preview...');
         try {
             const res = await fetch(`${apiBaseUrl}/api/scrape-preview`, {
                 method: 'POST',
@@ -256,8 +279,7 @@ import SlotPicker from './SlotPicker.astro';
             console.error('Scrape preview error:', error);
             showStepError(1, error instanceof Error ? error.message : 'Preview failed. Please try again.');
         } finally {
-            previewBtn.disabled = false;
-            previewBtn.textContent = orig;
+            setButtonLoading(previewBtn as HTMLButtonElement | null, false);
         }
     });
 
@@ -318,9 +340,7 @@ import SlotPicker from './SlotPicker.astro';
             makerHandle: handleInput?.value.trim() ?? '',
             story: storyInput?.value.trim() || undefined
         };
-        finalBtn.disabled = true;
-        const orig = finalBtn.textContent;
-        finalBtn.textContent = 'Submitting…';
+        setButtonLoading(finalBtn as HTMLButtonElement | null, true, 'Submitting...');
         try {
             const res = await fetch(`${apiBaseUrl}/api/submit`, {
                 method: 'POST',
@@ -357,8 +377,7 @@ import SlotPicker from './SlotPicker.astro';
             console.error('Submit error:', error);
             showStepError(3, error instanceof Error ? error.message : 'Submit failed. Please try again.');
         } finally {
-            finalBtn.disabled = false;
-            finalBtn.textContent = orig;
+            setButtonLoading(finalBtn as HTMLButtonElement | null, false);
         }
     });
 
