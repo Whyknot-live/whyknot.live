@@ -266,10 +266,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const data = (await response.json()) as { ok?: boolean; count?: number; reviews?: QueueRow[]; replies?: ReplyQueueRow[] };
         if (!data.ok || !Array.isArray(data.reviews)) throw new Error('bad answer');
         const rows = data.reviews;
-        renderReplies(Array.isArray(data.replies) ? data.replies : []);
+        const replyRows = Array.isArray(data.replies) ? data.replies : [];
+        renderReplies(replyRows);
         resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'review' : 'reviews'}`;
         controlPanel.style.display = 'grid';
-        if (rows.length === 0) {
+        if (rows.length === 0 && replyRows.length === 0) {
           emptyBody.textContent =
             status === 'pending'
               ? 'No reviews are waiting for an editor.'
@@ -277,6 +278,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           emptyState.style.display = 'block';
           return;
         }
+        if (rows.length === 0) return;
         render(rows);
         tableContainer.style.display = 'block';
       } catch (error) {
