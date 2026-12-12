@@ -2,7 +2,8 @@
 /* AlternativesGraph — the comparison block on a site profile (roadmap row 13).
 
    The rows are derived, never a fixture: `alternativeSites()` ranks peers by shared stack, then
-   same category, then score (frontend/src/lib/alternatives.ts). Every row says why it is there, so
+   same category, then slug — symmetrised so every displayed edge links back
+   (frontend/src/lib/alternatives.ts). Every row says why it is there, so
    a reader is never asked to guess what "alternative" was taken to mean. Deliberately not a
    ranking input and never sponsored: the rules do not read sponsorship (constraint C3). */
 import ScoreRing from './ScoreRing.astro';
