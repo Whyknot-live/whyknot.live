@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('./styles/admin.css', import.meta.url), 'utf8')
 const commentsPage = readFileSync(new URL('./pages/comments.astro', import.meta.url), 'utf8')
+const reviewsPage = readFileSync(new URL('./pages/reviews.astro', import.meta.url), 'utf8')
+const tokens = readFileSync(new URL('./styles/tokens.css', import.meta.url), 'utf8')
 
 /** Body of the first rule whose selector text matches `selector`. */
 function ruleBody(source: string, selector: RegExp): string {
@@ -67,5 +69,82 @@ describe('J-4: Hide/Restore are real shared admin buttons', () => {
 
     it('the comments queue applies .control-button to its action buttons', () => {
         assert.match(commentsPage, /button\.className = 'control-button'/)
+    })
+
+    it('the reviews queue applies .control-button to Approve/Reject (FSA-04c)', () => {
+        assert.match(reviewsPage, /button\.className = 'control-button'/, 'reviews actionButton carries the shared class')
+    })
+
+    it('negative control: an unstyled action button fails the class pin (FSA-04c)', () => {
+        const fixture = `function actionButton(label) { const b = document.createElement('button'); b.type = 'button'; return b }`
+        assert.doesNotMatch(fixture, /button\.className = 'control-button'|b\.className = 'control-button'/, 'the pre-fix reviews button must not pass')
+    })
+})
+
+// FSA-04c carry-out (contrast review §6.1): the shared button's light text was
+// accent-200 (#56e4d5) on a pale teal gradient wash — computed 1.26–1.45:1.
+// The class now carries a light-only override to the 600 step (dark untouched,
+// measured 5.3–8.9:1). Token-pair calc mirroring frontend contrast-tokens.test.ts.
+type Rgb = { r: number; g: number; b: number }
+const hexRgb = (hex: string): Rgb => ({
+    r: parseInt(hex.slice(1, 3), 16),
+    g: parseInt(hex.slice(3, 5), 16),
+    b: parseInt(hex.slice(5, 7), 16),
+})
+const tokenHex = (name: string, after = 0): string => {
+    const m = tokens.slice(after).match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))
+    assert.ok(m, `${name} token exists`)
+    return m![1]
+}
+const luminance = ({ r, g, b }: Rgb): number => {
+    const f = (c: number) => {
+        c /= 255
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+}
+const ratio = (a: Rgb, b: Rgb): number => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+}
+const over = (top: Rgb, alpha: number, bot: Rgb): Rgb => ({
+    r: top.r * alpha + bot.r * (1 - alpha),
+    g: top.g * alpha + bot.g * (1 - alpha),
+    b: top.b * alpha + bot.b * (1 - alpha),
+})
+const STOPS: [Rgb, number][] = [
+    [{ r: 32, g: 197, b: 181 }, 0.15],
+    [{ r: 47, g: 221, b: 204 }, 0.1],
+    [{ r: 32, g: 197, b: 181 }, 0.25], // hover stop
+    [{ r: 47, g: 221, b: 204 }, 0.2], // hover stop
+]
+const worstRatio = (text: Rgb, bg: Rgb): number =>
+    Math.min(...STOPS.map(([stop, alpha]) => ratio(text, over(stop, alpha, bg))))
+
+describe('FSA-04c: .control-button text clears 4.5:1 in both themes', () => {
+    const lightBg = hexRgb(tokenHex('--color-bg'))
+    const darkBg = hexRgb(tokenHex('--color-bg', tokens.indexOf('[data-theme=dark]')))
+    const baseText = () => {
+        const m = buttonBody().match(/color:\s*var\((--[\w-]+)\)/)
+        assert.ok(m, '.control-button declares a token text colour')
+        return hexRgb(tokenHex(m![1]))
+    }
+    const lightOverrideText = (): Rgb | null => {
+        const m = css.match(/:root:not\(\[data-theme=dark\]\) \.control-button\s*\{[^}]*color:\s*var\((--[\w-]+)\)/)
+        return m ? hexRgb(tokenHex(m[1])) : null
+    }
+
+    it('light text (override when present, else base) clears 4.5 over every gradient stop incl. hover', () => {
+        const text = lightOverrideText() ?? baseText()
+        assert.ok(worstRatio(text, lightBg) >= 4.5, `worst light ratio ${worstRatio(text, lightBg).toFixed(2)} >= 4.5`)
+    })
+
+    it('dark keeps the base text and clears 4.5 over every gradient stop incl. hover', () => {
+        assert.ok(worstRatio(baseText(), darkBg) >= 4.5, `worst dark ratio ${worstRatio(baseText(), darkBg).toFixed(2)} >= 4.5`)
+    })
+
+    it('negative control: the pre-fix accent-200-on-light pair fails the same computation', () => {
+        const pale = hexRgb(tokenHex('--color-accent-200'))
+        assert.ok(worstRatio(pale, lightBg) < 4.5, 'accent-200 on the light wash must not pass')
     })
 })
