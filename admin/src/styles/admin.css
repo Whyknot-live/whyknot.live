@@ -581,14 +581,17 @@ body {
 .filter-field input,
 .filter-field select {
   width: 100%;
+  min-height: 3rem;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
+  /* Visible token surface in both themes (J-1/J-9): translucent white vanished on light. */
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: var(--color-text);
   font-size: 0.95rem;
+  line-height: 1.4;
   transition: all 0.3s ease;
   appearance: none;
 }
@@ -598,7 +601,7 @@ body {
   outline: none;
   border-color: rgba(32, 197, 181, 0.45);
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-surface);
 }
 
 .control-actions {
@@ -611,11 +614,17 @@ body {
 
 .result-count {
   font-size: 0.9rem;
+  line-height: 1.4;
   color: var(--color-text-muted);
   min-width: 140px;
+  /* Bottom-aligned in the controls grid: pad so the count's text line
+     centres on the select's text line (J-9, one aligned row; tuned by
+     measured centre delta in the capture probe). */
+  padding-bottom: 1.5rem;
 }
 
 .control-button {
+  min-height: 2.75rem;
   padding: 0.75rem 1.4rem;
   border-radius: 0.75rem;
   border: 1px solid rgba(32, 197, 181, 0.35);
@@ -638,6 +647,12 @@ body {
   opacity: 0.6;
   cursor: not-allowed;
   transform: none;
+}
+
+.control-button:focus-visible {
+  outline: 2px solid rgba(32, 197, 181, 0.45);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
 }
 
 /* Interest Breakdown Card */
