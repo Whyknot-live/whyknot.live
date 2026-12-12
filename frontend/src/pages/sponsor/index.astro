@@ -72,7 +72,7 @@ const TIERS = [
                         <h3 style="margin: 0">{tier.name}</h3>
                         <SponsoredTag />
                     </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
+                    <p><strong class="price-amount">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}
