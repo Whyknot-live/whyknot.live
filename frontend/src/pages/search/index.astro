@@ -7,11 +7,9 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import HeroKnot from '../../components/HeroKnot.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
-import { knotPun } from '../../data/knot-puns';
 
 const title = 'Search | WhyKnot';
 const description = 'Search the WhyKnot library of exceptional websites, collections, and topics.';
-const emptyNote = knotPun('search-empty');
 ---
 
 <Layout title={title} description={description} noindex constrainContent>
@@ -31,7 +29,6 @@ const emptyNote = knotPun('search-empty');
             <button type="submit" class="btn">Search</button>
         </form>
         <p class="card-tagline" aria-live="polite" data-search-status>Type to search across every page.</p>
-        <p class="hand-note" data-search-note hidden>{emptyNote}</p>
         <div data-search-empty hidden>
             <HeroKnot size="sm" static tone="ghost" caption={null} punSeed="search-empty" />
             <div style="margin-top: var(--space-5)">
@@ -54,13 +51,11 @@ const emptyNote = knotPun('search-empty');
         const input = document.querySelector('[data-search-input]');
         const results = document.querySelector('[data-search-results]');
         const status = document.querySelector('[data-search-status]');
-        const note = document.querySelector('[data-search-note]');
         const empty = document.querySelector('[data-search-empty]');
         const fallback = document.querySelector('[data-search-fallback]');
         if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
 
         const setEmpty = (visible) => {
-            if (note instanceof HTMLElement) note.hidden = !visible;
             if (empty instanceof HTMLElement) empty.hidden = !visible;
         };
 
@@ -109,7 +104,7 @@ const emptyNote = knotPun('search-empty');
                 row.appendChild(main);
                 results.appendChild(row);
             }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
+            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words or browse Discover.`;
         };
 
         form.addEventListener('submit', (event) => {
