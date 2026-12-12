@@ -89,7 +89,7 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
   }
 }
 
-export function getRedisClient(): PinnedRedisClient {
+function getRedisClient(): PinnedRedisClient {
   if (!redisClient || !redisClient.isOpen) {
     throw new Error('Redis client is not connected. Call connectRedis() first.')
   }
@@ -147,89 +147,6 @@ export async function rateLimitCheck(
     remaining,
     resetAt
   }
-}
-
-/**
- * Cache helper for storing data with TTL
- * Optimized for free tier with shorter default TTLs
- */
-export async function cacheSet(
-  key: string,
-  value: string,
-  ttlSeconds: number = 300 // Default 5 minutes (reduced from no limit)
-): Promise<void> {
-  const client = getRedisClient()
-  const redisKey = `c:${key}` // Shorter prefix
-
-  await client.setEx(redisKey, ttlSeconds, value)
-}
-
-/**
- * Cache helper for retrieving data
- */
-export async function cacheGet(key: string): Promise<string | null> {
-  const client = getRedisClient()
-  const redisKey = `c:${key}`
-  return await client.get(redisKey)
-}
-
-/**
- * Delete cached data
- */
-export async function cacheDelete(key: string): Promise<void> {
-  const client = getRedisClient()
-  const redisKey = `c:${key}`
-  await client.del(redisKey)
-}
-
-/**
- * Check if key exists in cache
- */
-export async function cacheExists(key: string): Promise<boolean> {
-  const client = getRedisClient()
-  const redisKey = `c:${key}`
-  const exists = await client.exists(redisKey)
-  return exists === 1
-}
-
-/**
- * Session storage helper
- * Optimized for free tier with shorter TTL and keys
- */
-export async function sessionSet(
-  sessionId: string,
-  data: Record<string, unknown>,
-  ttlSeconds: number = 3600 // Default 1 hour (reduced from 24h)
-): Promise<void> {
-  const client = getRedisClient()
-  const key = `s:${sessionId}` // Shorter prefix
-  await client.setEx(key, ttlSeconds, JSON.stringify(data))
-}
-
-/**
- * Session retrieval helper
- */
-export async function sessionGet(sessionId: string): Promise<Record<string, unknown> | null> {
-  const client = getRedisClient()
-  const key = `s:${sessionId}`
-  const data = await client.get(key)
-
-  if (!data) return null
-
-  try {
-    return JSON.parse(data)
-  } catch {
-    return null
-  }
-}
-
-/**
- * Delete session
- */
-export async function sessionDelete(sessionId: string): Promise<void> {
-  const client = getRedisClient()
-  const key = `s:${sessionId}`
-  await client.del(key)
 }
 
 /**
