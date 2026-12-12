@@ -94,10 +94,12 @@ function fakeDb(options: FakeOptions = {}) {
                 Object.assign(row, set)
                 return { matchedCount: 1, modifiedCount: 1 }
             },
-            createIndex: async (keys) => {
+            createIndex: async (keys, indexOptions, commandOptions) => {
                 indexCalls += 1
                 if (options.refuseIndex) throw new Error('index refused')
                 assert.deepStrictEqual(keys, REVIEW_UNIQUE_INDEX)
+                assert.deepStrictEqual(indexOptions, { unique: true })
+                assert.strictEqual(commandOptions, undefined)
                 return 'ok'
             },
         })
