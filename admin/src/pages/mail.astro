@@ -719,6 +719,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       return { rising, deals, underdog: underdog[0] };
     }
 
+    // The exact payload the preview was built from. Arm/confirm are only valid
+    // for it: any edit disarms (below), and confirm re-checks identity — edited
+    // content can never send under an old preview (FSA-05d round 2).
+    let previewedPayload: string | null = null;
+
+    function disarmNewsletter(message: string): void {
+      if (confirmRow) confirmRow.hidden = true;
+      if (armBtn) armBtn.disabled = true;
+      previewedPayload = null;
+      newsletterSay(message);
+    }
+
+    for (const fieldId of ['newsletterRising', 'newsletterDeals', 'newsletterUnderdog']) {
+      document.getElementById(fieldId)?.addEventListener('input', () => {
+        if (previewedPayload !== null) disarmNewsletter('Content changed since the preview — preview again before sending.');
+      });
+    }
+
     previewBtn?.addEventListener('click', async () => {
       const issue = readIssue();
       if (!issue) return;
@@ -739,6 +757,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           previewFrame.srcdoc = html;
           previewFrame.hidden = false;
         }
+        previewedPayload = JSON.stringify(issue);
         if (armBtn) armBtn.disabled = false;
         newsletterSay('Preview ready. Read it over — sending is the next step, and it asks again first.');
       } catch {
@@ -763,6 +782,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     confirmBtn?.addEventListener('click', async () => {
       const issue = readIssue();
       if (!issue) return;
+      if (previewedPayload === null || JSON.stringify(issue) !== previewedPayload) {
+        disarmNewsletter('Content changed since the preview — preview again before sending.');
+        return;
+      }
       if (confirmBtn) confirmBtn.disabled = true;
       newsletterSay('Sending…');
       try {
@@ -779,6 +802,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
         if (confirmRow) confirmRow.hidden = true;
+        previewedPayload = null;
         newsletterSay(`Sent to ${data.recipients ?? 0} subscribers (${data.sent ?? 0} delivered, ${data.failed ?? 0} failed, ${data.skipped ?? 0} skipped).`);
       } catch {
         newsletterSay('The roundup was not sent. Check your connection, then try again — if a mail may have left, check the archive first.');

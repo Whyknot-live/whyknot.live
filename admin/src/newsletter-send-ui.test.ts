@@ -53,6 +53,29 @@ describe('FSA-05d: newsletter preview/send UI wiring', () => {
         assert.doesNotMatch(loadFlow.slice(0, 400), /newsletter\/send/, 'no send in the arm wiring')
     })
 
+    it('editing after arm disarms: input listener hides confirm and re-locks send (round-2)', () => {
+        const at = page.indexOf("getElementById(fieldId)?.addEventListener('input'")
+        assert.ok(at > -1, 'editor fields carry an input listener')
+        const slice = page.slice(at, at + 400)
+        assert.match(slice, /disarmNewsletter\(/, 'edit calls the disarm path')
+        const disarmAt = page.indexOf('function disarmNewsletter')
+        const disarmFn = page.slice(disarmAt, disarmAt + 400)
+        assert.match(disarmFn, /confirmRow\.hidden = true/, 'disarm hides the confirm row')
+        assert.match(disarmFn, /armBtn\.disabled = true/, 'disarm re-locks the arm until a fresh preview')
+    })
+
+    it('confirm sends only the exact previewed payload (snapshot identity pin, round-2)', () => {
+        assert.match(page, /previewedPayload/, 'preview stores its payload snapshot')
+        const confirmAt = page.indexOf("confirmBtn?.addEventListener('click'")
+        const slice = page.slice(confirmAt, confirmAt + 700)
+        assert.match(slice, /previewedPayload/, 'confirm checks the snapshot before sending')
+    })
+
+    it('negative control: a page without the input disarm fails the round-2 pin', () => {
+        const fixture = `<textarea id="newsletterRising"></textarea><button id="newsletterArmBtn">Send</button>`
+        assert.doesNotMatch(fixture, /addEventListener\('input'/)
+    })
+
     it('negative control: a one-click send page fails the two-step pin', () => {
         const fixture = `<button onclick="fetch('/admin/newsletter/send')">Send now</button>`
         assert.doesNotMatch(fixture, /newsletterArmBtn/)
