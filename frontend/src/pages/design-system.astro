@@ -455,7 +455,18 @@ const showcaseCollections = (await getCollection('collections'))
  <div class="demo-group">
  <button class="btn">Normal</button>
  <button class="btn" disabled>Disabled</button>
-  <button class="btn btn-loading">Loading</button>
+ <button class="btn btn-primary is-loading" disabled aria-busy="true">
+  <span class="btn-content">
+   <span class="btn-text is-hidden">Submit launch</span>
+   <span class="btn-loader" aria-hidden="true">
+    <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+     <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+     <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <span class="btn-loader-label">Submitting...</span>
+   </span>
+  </span>
+ </button>
   </div>
   </div>
   </div>
@@ -599,6 +610,67 @@ const showcaseCollections = (await getCollection('collections'))
 				<div class="form-group ds-col-full">
 					<label for="demo-textarea" class="form-label">Multi-line Text Area</label>
 					<textarea id="demo-textarea" placeholder="Enter technical description or evidence details..."></textarea>
+				</div>
+			</div>
+
+			<div class="subsection">
+				<h3 class="subsection-title">Async Form States &amp; Alert Banners</h3>
+				<p class="section-description">
+					Shared client states rendered via <code>form-async-state.ts</code>: calm loading rows, neutral empty notices, and bordered alerts with a 44px pill retry action.
+				</p>
+				<div class="component-demo">
+					<div class="form-loading-row" role="status" aria-live="polite">
+						<svg class="spinner form-loading-spinner" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" opacity="0.25" />
+							<path d="M12 3a9 9 0 0 1 9 9" />
+						</svg>
+						<span class="form-loading-text">Scanning launch queue availability...</span>
+					</div>
+
+					<div class="form-state-banner" data-tone="empty" role="status" aria-live="polite">
+						<div class="form-state-banner-body">
+							<svg class="form-state-banner-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="9" />
+								<path d="M12 7.5V12l3 2.5" />
+							</svg>
+							<div class="form-state-banner-copy">
+								<p class="form-state-banner-title">No free launch days remain in this window.</p>
+								<p class="form-state-banner-detail">Use skip-the-queue below to pick an exact launch day.</p>
+							</div>
+						</div>
+					</div>
+
+					<div class="form-state-banner" data-tone="error" role="alert">
+						<div class="form-state-banner-body">
+							<svg class="form-state-banner-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="9.5" />
+								<line x1="12" y1="8" x2="12" y2="12.5" />
+								<line x1="12" y1="16" x2="12.01" y2="16" />
+							</svg>
+							<div class="form-state-banner-copy">
+								<p class="form-state-banner-title">Queue schedule is temporarily offline.</p>
+								<p class="form-state-banner-detail">Check your connection and retry without losing your launch details.</p>
+							</div>
+						</div>
+						<button type="button" class="form-alert-retry">
+							<svg class="form-alert-retry-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<polyline points="22 4 22 10 16 10" />
+								<path d="M20.49 15a9 9 0 1 1-2.12-9.36L22 10" />
+							</svg>
+							<span>Retry availability</span>
+						</button>
+					</div>
+
+					<div class="form-state-banner" data-tone="success" role="status" aria-live="polite">
+						<div class="form-state-banner-body">
+							<svg class="form-state-banner-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M4.5 12.5 10 18 19.5 6.5" />
+							</svg>
+							<div class="form-state-banner-copy">
+								<p class="form-state-banner-title">Saved. The listing now reads as you wrote it.</p>
+							</div>
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
