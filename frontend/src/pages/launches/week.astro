@@ -8,7 +8,8 @@ import BoardStatFrame from '../../components/BoardStatFrame.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { formatDate, formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
-import { boardCounts, boardRows, launchedWeeks, nextWeekKey, nextWeekStart, weekBounds, weekFallback } from '../../lib/launch-boards';
+import { boardCounts, boardRows, launchedWeeks, nextWeekKey, nextWeekStart, railWinner, weekBounds, weekFallback } from '../../lib/launch-boards';
+import BoardRail from '../../components/BoardRail.astro';
 
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from this calendar week (Monday to Sunday), newest first.';
@@ -41,6 +42,12 @@ const range = formatDayRange(weekAgo, today);
 const eyebrow =
     board.length > 0 ? `Launch board \u00b7 ${week} \u00b7 ${range}` : 'Launch board';
 const latestArchivedWeek = launchedWeeks(launches).at(-1);
+// Right rail (decider #10 option B): last COMPLETED week's winner + runners-up,
+// derived in launch-boards like every other board filter.
+const rail = railWinner(launches, week);
+const railWinnerLaunch = rail?.winner;
+const railWeek = rail?.week ?? '';
+const railPlaces = rail?.places ?? [];
 // The far-future page always generates (research §3.2), so the link is unconditional.
 const upcomingWeek = nextWeekKey();
 ---
@@ -51,6 +58,8 @@ const upcomingWeek = nextWeekKey();
         <SectionHeader level={1} eyebrow={eyebrow} title="This week" />
         <LaunchBoardTabs current="week" counts={counts} />
         <BoardStatFrame />
+        <div class="board-layout">
+          <div class="board-main">
         {board.length > 0 && (
             <p class="week-window-pill" style="font-variant-numeric: tabular-nums">
                 Closes Monday · <span data-week-countdown data-target={closeTarget}>\u2014</span>
@@ -80,6 +89,13 @@ const upcomingWeek = nextWeekKey();
                     punSeed="week-empty"
                 />
             )}
+        </div>
+          </div>
+          <BoardRail
+            winner={railWinnerLaunch ? { name: railWinnerLaunch.name, slug: railWinnerLaunch.slug, tagline: railWinnerLaunch.tagline } : null}
+            winnerWeek={railWeek ?? ''}
+            places={railPlaces.map((l) => ({ name: l.name, slug: l.slug }))}
+          />
         </div>
         {latestArchivedWeek && (
             <p class="method-note" style="margin-top: var(--space-5)">
