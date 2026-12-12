@@ -229,6 +229,51 @@ describe('recheckApprovedClaims runner', () => {
     assert.equal((rows[0].lastPassAt as Date).toISOString(), oldPass.toISOString())
   })
 
+  it('a badge-state flip queues one verification alert; a repeat run with no flip queues none', async () => {
+    const claims = [claimRow({ lastPassAt: daysAgo(10), lastCheckedAt: daysAgo(1), lastCheckOk: true })]
+    const watches: Row[] = [{
+      slug: 'ada.example', deviceKey: 'd'.repeat(20), watching: true,
+      alerts: { reviews: true, score: true, verification: true, digest: false },
+      email: 'watcher@example.com', emailStatus: 'confirmed',
+    }]
+    const sends: Row[] = []
+    const matchAll = (r: Row, f: Row) => Object.entries(f).every(([k, v]) => r[k] === v)
+    const db = {
+      collection: (name: string) => {
+        const rows = name === 'claims' ? claims : name === 'watches' ? watches : name === 'watch_alert_sends' ? sends : []
+        return {
+          find: (filter: Row) => ({ toArray: async () => rows.filter((r) => matchAll(r, filter)) }),
+          findOne: async (filter: Row) => rows.find((r) => matchAll(r, filter)) ?? null,
+          updateOne: async (filter: Row, update: Row) => {
+            const row = rows.find((r) => r.claimId === filter.claimId)
+            if (!row) return { matchedCount: 0, modifiedCount: 0 }
+            Object.assign(row, (update.$set as Row) ?? {})
+            return { matchedCount: 1, modifiedCount: 1 }
+          },
+          insertOne: async (doc: Row) => {
+            if (name === 'watch_alert_sends' && sends.some((s) => s.slug === doc.slug && s.alertKey === doc.alertKey && s.eventId === doc.eventId && s.email === doc.email)) {
+              throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+            }
+            const row = { _id: `s${sends.length + 1}`, ...doc }
+            rows.push(row)
+            return { insertedId: row._id }
+          },
+          countDocuments: async (filter: Row) => rows.filter((r) => matchAll(r, filter)).length,
+        }
+      },
+    } as unknown as RecheckClaimsDb
+    const failing = { now: () => RUN_NOW, runCheck: async () => ({ ok: false, detail: 'dns_txt_not_found' }) }
+    const first = await recheckApprovedClaims(db, failing)
+    assert.equal(first.failed, 1)
+    assert.equal(sends.length, 1, 'verified -> stale queues exactly one verification alert row')
+    assert.equal(sends[0].alertKey, 'verification')
+    assert.equal(sends[0].slug, 'ada.example')
+    assert.equal(sends[0].status, 'pending')
+    const second = await recheckApprovedClaims(db, failing)
+    assert.equal(second.failed, 1)
+    assert.equal(sends.length, 1, 'still stale on the next run: no transition, no second row')
+  })
+
   it('only approved claims are rechecked', async () => {
     const rows = [
       claimRow({ claimId: 'a', domain: 'a.example' }),
