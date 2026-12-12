@@ -270,8 +270,10 @@
 }
 
 .stat-number {
+  font-family: var(--font-mono);
   font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--color-accent-500);
   margin-bottom: 0.5rem;
   line-height: 1;

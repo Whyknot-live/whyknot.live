@@ -532,8 +532,9 @@
 }
 
 .report-score-ring .score-ring-num {
-    font-family: var(--font-display);
+    font-family: var(--font-mono);
     font-size: var(--text-4xl);
+    font-variant-numeric: tabular-nums;
     color: var(--color-text);
     line-height: 1;
 }

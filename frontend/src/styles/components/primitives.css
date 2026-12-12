@@ -44,8 +44,10 @@
     /* Anchored directly in SVG coordinate space without CSS rotation */
 }
 .score-ring .ring-num {
+    font-family: var(--font-mono);
     font-size: var(--text-md);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     fill: var(--color-text);
 }
 .score-ring[data-size="sm"] { --ring-size: 2.5rem; }
@@ -73,7 +75,7 @@
     font-size: var(--text-sm);
 }
 .score-bar .score-bar-name { color: var(--color-text-muted); font-weight: 600; }
-.score-bar .score-bar-val { font-variant-numeric: tabular-nums; font-weight: 700; }
+.score-bar .score-bar-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; }
 .score-bar .score-bar-track {
     height: 0.45rem;
     border-radius: var(--radius-full);
@@ -309,7 +311,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     background: linear-gradient(180deg, rgba(32, 197, 181, 0.16), transparent);
 }
 .boost-button svg { width: 0.9em; height: 0.9em; }
-.boost-button .boost-count { font-variant-numeric: tabular-nums; }
+.boost-button .boost-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .boost-button[data-boosted="true"] {
     background: var(--color-accent-400);
     border-color: var(--color-accent-400);
@@ -446,7 +448,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-top: 1px solid var(--color-border);
 }
 .card-foot .perf-note { font-size: var(--text-sm); color: var(--color-text-muted); }
-.card-foot .perf-note strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.card-foot .perf-note strong { color: var(--color-text); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 /* The ring keeps its size in the foot, and the note beside it gives up width first. A card this
    narrow has no room for the ring's own label, which used to squeeze to one letter per line and
    overflow the card edge; the ring's aria-label still names the score. */
@@ -541,7 +543,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .maker-top { display: flex; gap: var(--space-3); align-items: center; }
 .maker-bio { margin: 0; color: var(--color-text-muted); font-size: var(--text-md); }
 .maker-stats { display: flex; gap: var(--space-4); }
-.maker-stats .stat-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.maker-stats .stat-num { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; }
 .maker-stats .stat-label { font-size: var(--text-xs); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 
 .collection-count {
@@ -684,7 +686,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     .stat-grid[data-cols="3"] { grid-template-columns: repeat(3, 1fr); }
 }
 .stat { display: grid; gap: 0.2rem; }
-.stat .stat-num { font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .stat-num { font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat .stat-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); font-weight: 600; }
 
 /* ---------- Data table ---------- */
@@ -713,7 +715,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .data-table tbody tr:last-child th,
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent-400) 6%, transparent); }
-.data-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+.data-table .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .data-table code { font-size: 0.85em; }
 
 /* ---------- Tabs (static; enhance with JS per page) ---------- */
@@ -1513,6 +1515,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     border-bottom: 1px solid var(--color-border);
 }
 .stat-band .band-num {
+    font-family: var(--font-mono);
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -2127,7 +2130,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .launch-fact { display: grid; gap: 2px; min-width: 0; }
 .launch-fact dt { font-size: var(--text-xs); color: var(--color-text-muted); font-weight: 500; }
-.launch-fact dd { margin: 0; font-size: var(--text-sm); color: var(--color-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.launch-fact dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .launch-fact dd a { color: inherit; text-decoration-color: var(--color-border); text-underline-offset: 3px; }
 .launch-fact dd a:hover { color: var(--color-accent); }
 @media (min-width: 768px) {
@@ -2151,3 +2154,15 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .comment-input:hover { border-color: var(--input-border-hover); }
 .comment-input:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--input-focus-ring); }
 .comment-input:disabled { cursor: not-allowed; opacity: 0.85; }
+
+/* ---------- Numeric typography primitives (CountUp & pricing) ---------- */
+.count-up-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.price-amount {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+}
