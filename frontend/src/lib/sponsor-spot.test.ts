@@ -95,3 +95,28 @@ describe('sponsor form layout (J-11/J-12/J-16)', () => {
         assert.strictEqual(/grid-template-columns: max-content/.test(fixture), false)
     })
 })
+
+describe('sponsor submit affordance is honest in empty/error states (J-20)', () => {
+    /**
+     * True only when the submit button's disabled state is DERIVED from the
+     * chosen date (synced in setDateOptions and after submit restores), so
+     * no-dates / availability-error states cannot look bookable.
+     */
+    const hasHonestSubmitSync = (source: string): boolean =>
+        /function syncSubmitDisabled\(\)/.test(source) &&
+        /submitBtn\.disabled = !hasDate/.test(source) &&
+        !/btn\.disabled = false/.test(source)
+
+    it('derives submit disabled from the chosen date and never blanket re-enables it', () => {
+        assert.strictEqual(hasHonestSubmitSync(page), true)
+        assert.match(page, /const hasDate = \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(getDateValue\(\)\)/)
+    })
+
+    it('negative control: the pre-fix enabled-looking submit fails the same check', () => {
+        const fixture = [
+            "setDateOptions([{ value: '', label: 'No dates available', disabled: true }])",
+            "btn.disabled = false; btn.textContent = orig;",
+        ].join('\n')
+        assert.strictEqual(hasHonestSubmitSync(fixture), false)
+    })
+})
