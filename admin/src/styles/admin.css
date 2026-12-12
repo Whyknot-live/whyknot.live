@@ -770,6 +770,12 @@ body {
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Light only (J-2): accent-300 header text is 1.55:1 on the light wash; the 600 step clears 4.5:1.
+   Dark keeps accent-300 (measured 6.66:1 on the dark wash). */
+:root:not([data-theme=dark]) .data-table th {
+  color: var(--color-accent-600);
+}
+
 .data-table td {
   padding: 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
