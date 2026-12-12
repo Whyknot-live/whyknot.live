@@ -146,7 +146,7 @@ const { slug, siteName } = Astro.props;
 </style>
 
 <script>
-    import { readSiteReviews, averageLabel, reviewFormProblem, writeReview, MAX_BODY } from '../lib/reviews';
+    import { readSiteReviews, averageLabel, reviewFormProblem, writeHelpfulVote, writeReview, MAX_BODY } from '../lib/reviews';
     import { readAnyMakerSession } from '../lib/maker-session';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
@@ -156,7 +156,7 @@ const { slug, siteName } = Astro.props;
         return root.querySelector<T>(selector);
     }
 
-    function cardHtml(review: { author: string; handle: string; rating: number; date: string; body: string }): string {
+    function cardHtml(review: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number }): string {
         // Built by hand so the island stays dependency-free; every field is text, never markup.
         const when = new Date(review.date);
         const readable = Number.isNaN(when.getTime())
@@ -186,7 +186,23 @@ const { slug, siteName } = Astro.props;
         const body = document.createElement('p');
         body.className = 'review-body';
         body.textContent = review.body;
-        node.append(head, rating, body);
+        const foot = document.createElement('div');
+        foot.className = 'review-helpful-row';
+        const helpfulCount = review.helpfulCount ?? 0;
+        if (review.id) {
+            const vote = document.createElement('button');
+            vote.type = 'button';
+            vote.className = 'btn btn-ghost btn-sm';
+            vote.dataset.helpfulReview = review.id;
+            vote.textContent = `Helpful · ${helpfulCount}`;
+            foot.append(vote);
+        } else {
+            const countOnly = document.createElement('span');
+            countOnly.className = 'review-helpful-count';
+            countOnly.textContent = `Helpful · ${helpfulCount}`;
+            foot.append(countOnly);
+        }
+        node.append(head, rating, body, foot);
         return node.outerHTML;
     }
 
@@ -211,7 +227,7 @@ const { slug, siteName } = Astro.props;
             note.textContent = message;
         }
 
-        function paint(served: { average: number | null; count: number; reviews: { author: string; handle: string; rating: number; date: string; body: string }[] }): void {
+        function paint(served: { average: number | null; count: number; reviews: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number }[] }): void {
             if (!list || !summary) return;
             summary.textContent = averageLabel(served.average, served.count);
             list.innerHTML = served.reviews.map((review) => cardHtml(review)).join('');
@@ -225,6 +241,33 @@ const { slug, siteName } = Astro.props;
             form.hidden = true;
             gate.hidden = false;
         }
+
+        // Helpful votes (FSA-03): one click path for every painted card. Without a
+        // session there is no vote to cast — say so in the note line, never fake one.
+        list.addEventListener('click', async (event) => {
+            const target = event.target as HTMLElement | null;
+            const btn = target?.closest<HTMLButtonElement>('[data-helpful-review]');
+            if (!btn || btn.disabled) return;
+            const held = readAnyMakerSession();
+            if (!held) {
+                say('Submit a launch to mark reviews helpful — the session it creates in this browser is the one used here.');
+                return;
+            }
+            const reviewId = btn.dataset.helpfulReview ?? '';
+            if (!reviewId) return;
+            btn.disabled = true;
+            const result = await writeHelpfulVote({ apiBase, slug, reviewId, token: held.token });
+            if (result.kind === 'ok') {
+                btn.textContent = `Helpful · ${result.helpfulCount}`;
+                return;
+            }
+            btn.disabled = false;
+            say(
+                result.kind === 'unauthorized'
+                    ? 'This browser no longer holds a maker session. Submit a launch to vote.'
+                    : 'That vote did not save. Please try again.',
+            );
+        });
 
         bodyField?.addEventListener('input', () => {
             if (count && bodyField) count.textContent = `${bodyField.value.trim().length} / ${MAX_BODY}`;

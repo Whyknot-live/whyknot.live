@@ -83,7 +83,7 @@ export function verifiedClaimsTruncationWarning(rowCount: number, limit: number)
 /** How long a passed check stays fresh without another pass (Jay: 90 days). */
 export const CLAIM_BADGE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000
 
-export type ClaimBadgeState = 'verified' | 'stale' | 'expired'
+export type ClaimBadgeState = 'verified' | 'stale' | 'expired' | 'failed'
 
 function validTime(value: unknown): number | null {
   if (value instanceof Date) {
@@ -106,6 +106,10 @@ function validTime(value: unknown): number | null {
  * still `verified`. With no derivable pass instant the honest fallback is
  * `verified` (approved rows always carry `reviewedAt`).
  *
+ * FSA-06: a claim that never passed at all (`lastPassAt` missing) whose latest
+ * check failed is `failed` — there was never a verified moment to go stale
+ * from. Passed-then-failed stays `stale`.
+ *
  * Boundary: this derives only store claims. The checked-in editorial
  * `domainClaim` path on the frontend has no recheck data and never expires
  * here — content republication is its re-attestation.
@@ -119,10 +123,13 @@ export function claimBadgeState(
   },
   now: Date = new Date()
 ): ClaimBadgeState {
-  const base = validTime(claim.lastPassAt) ?? validTime(claim.reviewedAt)
-  if (base === null) return 'verified'
+  const passedAt = validTime(claim.lastPassAt)
+  const base = passedAt ?? validTime(claim.reviewedAt)
   const checkedAt = validTime(claim.lastCheckedAt)
-  if (claim.lastCheckOk === false && checkedAt !== null && checkedAt > base) return 'stale'
+  const latestFailed = claim.lastCheckOk === false && checkedAt !== null
+  if (passedAt === null && latestFailed && (base === null || checkedAt > base)) return 'failed'
+  if (base === null) return 'verified'
+  if (latestFailed && checkedAt > base) return 'stale'
   const nowMs = validTime(now) ?? Date.now()
   if (nowMs - base > CLAIM_BADGE_WINDOW_MS) return 'expired'
   return 'verified'

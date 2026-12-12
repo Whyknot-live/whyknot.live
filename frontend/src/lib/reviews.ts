@@ -10,11 +10,15 @@
  */
 
 export type PublicReview = {
+    /** Row id for the helpful-vote path; empty when an older server omits it. */
+    id?: string
     author: string
     handle: string
     rating: number
     date: string
     body: string
+    /** Helpful votes from signed-in makers; a legacy row without one reads as zero (FSA-03). */
+    helpfulCount: number
 }
 
 export type ReviewSummary = {
@@ -60,12 +64,17 @@ function isWholeRating(value: unknown): value is number {
 function isReview(value: unknown): value is PublicReview {
     if (!value || typeof value !== 'object') return false
     const row = value as Record<string, unknown>
+    const helpfulOk =
+        row.helpfulCount === undefined ||
+        (typeof row.helpfulCount === 'number' && Number.isInteger(row.helpfulCount) && row.helpfulCount >= 0)
     return (
         typeof row.author === 'string' &&
         typeof row.handle === 'string' &&
         isWholeRating(row.rating) &&
         typeof row.date === 'string' &&
-        typeof row.body === 'string'
+        typeof row.body === 'string' &&
+        helpfulOk &&
+        (row.id === undefined || typeof row.id === 'string')
     )
 }
 
@@ -201,4 +210,56 @@ export async function writeReview(input: WriteInput): Promise<WriteResult> {
         summary,
         review: isReview(payload.review) ? payload.review : null,
     }
+}
+
+export interface HelpfulVoteInput {
+    apiBase: string
+    slug: string
+    reviewId: string
+    token: string
+    fetchImpl?: typeof fetch
+}
+
+export type HelpfulVoteResult =
+    | { kind: 'ok'; helpfulCount: number; created: boolean }
+    | { kind: 'unauthorized' }
+    | { kind: 'not_found' }
+    | { kind: 'unavailable' }
+    | { kind: 'unconfigured' }
+    | { kind: 'failed'; status: number }
+
+/**
+ * One helpful vote from the browser (FSA-03). Same credential rules as writing:
+ * the maker session travels in the header only. A duplicate answers the same
+ * count with created:false — a second tap is not an error.
+ */
+export async function writeHelpfulVote(input: HelpfulVoteInput): Promise<HelpfulVoteResult> {
+    const base = input.apiBase.trim()
+    if (!base) return { kind: 'unconfigured' }
+    if (!input.token) return { kind: 'unauthorized' }
+    const doFetch = input.fetchImpl ?? fetch
+    let response: Response
+    try {
+        response = await doFetch(`${reviewsUrl(base, input.slug)}/${encodeURIComponent(input.reviewId)}/helpful`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${input.token}` },
+        })
+    } catch {
+        return { kind: 'failed', status: 0 }
+    }
+    if (response.status === 401) return { kind: 'unauthorized' }
+    if (response.status === 404) return { kind: 'not_found' }
+    if (response.status === 503) return { kind: 'unavailable' }
+    if (!response.ok) return { kind: 'failed', status: response.status }
+    let payload: Record<string, unknown> | null
+    try {
+        payload = (await response.json()) as Record<string, unknown>
+    } catch {
+        return { kind: 'failed', status: response.status }
+    }
+    const helpfulCount = payload?.helpfulCount
+    if (payload?.ok !== true || typeof helpfulCount !== 'number' || !Number.isInteger(helpfulCount) || helpfulCount < 0) {
+        return { kind: 'failed', status: response.status }
+    }
+    return { kind: 'ok', helpfulCount, created: payload.created === true }
 }
