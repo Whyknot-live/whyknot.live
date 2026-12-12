@@ -110,6 +110,14 @@ function readSiteReviews(collection: ReviewsCollection, slug: string) {
         .toArray()
 }
 
+/** The published cards a reader may see, newest first, capped — the one list both GET and POST serve. */
+function publishedReviews(rows: Awaited<ReturnType<typeof readSiteReviews>>) {
+    return rows
+        .map((row) => toPublicReview(row))
+        .filter((review): review is NonNullable<typeof review> => review !== null)
+        .slice(0, MAX_REVIEWS)
+}
+
 export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
     const router = new Hono()
     const resolveDb = deps.db ?? defaultDb
@@ -125,10 +133,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             const db = await resolveDb()
             const rows = await readSiteReviews(db.collection(REVIEWS_COLLECTION), slug)
             const summary = summariseReviews(rows)
-            const reviews = rows
-                .map((row) => toPublicReview(row))
-                .filter((review): review is NonNullable<typeof review> => review !== null)
-                .slice(0, MAX_REVIEWS)
+            const reviews = publishedReviews(rows)
             return c.json({ ok: true, average: summary.average, count: summary.count, reviews })
         } catch (err) {
             apiLogger.error('Public reviews error', {
@@ -244,6 +249,10 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 status: 'pending',
                 average: summary.average,
                 count: summary.count,
+                // The published list rides along in the GET shape (FSA-04b): the page paints
+                // this answer as-is, so omitting it cleared every card until reload. The
+                // pending row itself is excluded by the same derivation GET uses.
+                reviews: publishedReviews(rows),
                 review: toPublicReview({ ...doc, authorName: session.makerHandle }),
             })
         } catch (err) {
