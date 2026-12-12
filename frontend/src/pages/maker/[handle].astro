@@ -28,7 +28,7 @@ const byDomain = sitesForMaker(maker.domain, sites);
 const byLaunch = sites.filter((site) => siteSlugs.has(site.slug) && !byDomain.some((row) => row.slug === site.slug));
 const products = [...byDomain, ...byLaunch];
 
-const title = `${maker.name} (@${maker.slug}) | WhyKnot Maker`;
+const title = `${maker.name} (@${maker.slug}) | Makers | WhyKnot`;
 const description = `${maker.name}: ${maker.bio}`;
 const linkEntries = Object.entries(maker.links);
 ---

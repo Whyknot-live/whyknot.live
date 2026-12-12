@@ -1,10 +1,10 @@
 ---
 import { serializeJsonLd } from "../lib/json-ld";
+import { formatPageTitle } from "../lib/head-meta";
 
 export interface Props {
   title?: string;
   description?: string;
-  keywords?: string;
   image?: string;
   type?: "website" | "article" | "product";
   publishedTime?: string;
@@ -16,9 +16,8 @@ export interface Props {
 }
 
 const {
-  title = "WhyKnot - Discover websites worth finding",
+  title,
   description = "A curated directory of innovative websites, creative tools and web experiences.",
-  keywords = "innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery",
   image = "/images/og-image.png",
   type = "website",
   publishedTime,
@@ -28,6 +27,8 @@ const {
   noindex = false,
   schema,
 } = Astro.props;
+
+const resolvedTitle = formatPageTitle(title);
 
 // Derive site from Astro.site when available to avoid hardcoding
 const site = Astro.site?.origin ?? "https://www.whyknot.live";
@@ -70,9 +71,8 @@ const finalSchema = schema || defaultSchema;
 <meta name="color-scheme" content="light dark" />
 
 <!-- SEO Meta Tags -->
-<title>{title}</title>
+<title>{resolvedTitle}</title>
 <meta name="description" content={description} />
-<meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
 <link rel="canonical" href={currentUrl} />
 {noindex && <meta name="robots" content="noindex, nofollow" />}
@@ -80,7 +80,7 @@ const finalSchema = schema || defaultSchema;
 <!-- Open Graph / Facebook -->
 <meta property="og:type" content={type} />
 <meta property="og:url" content={currentUrl} />
-<meta property="og:title" content={title} />
+<meta property="og:title" content={resolvedTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={imageUrl} />
 <meta property="og:image:width" content="1200" />
@@ -106,7 +106,7 @@ const finalSchema = schema || defaultSchema;
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:url" content={currentUrl} />
-<meta name="twitter:title" content={title} />
+<meta name="twitter:title" content={resolvedTitle} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:creator" content="@whyknot_live" />
@@ -131,17 +131,7 @@ const finalSchema = schema || defaultSchema;
   set:html={serializeJsonLd(finalSchema)}
 />
 
-<!-- Additional Meta for Search Engines -->
-<meta name="revisit-after" content="7 days" />
-<meta name="rating" content="general" />
-<meta name="distribution" content="web" />
-<meta name="language" content="EN" />
-<meta name="geo.region" content="US" />
-<meta name="geo.placename" content="United States" />
-
 <!-- Privacy and Security -->
-<meta http-equiv="X-Content-Type-Options" content="nosniff" />
-<meta http-equiv="X-XSS-Protection" content="1; mode=block" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <!-- Performance Hints -->
