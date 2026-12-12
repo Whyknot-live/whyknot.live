@@ -39,7 +39,11 @@
 }
 
 .status-filter {
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--input-height-lg);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
   border: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 55%, transparent);
@@ -55,10 +59,19 @@
   border-color: var(--color-accent-400);
 }
 
+.status-filter:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .status-filter[aria-pressed='true'] {
   background: var(--color-accent-600);
   border-color: var(--color-accent-700);
-  color: #ffffff;
+  color: var(--color-text-inverse);
+}
+
+:root[data-theme='dark'] .status-filter[aria-pressed='true'] {
+  color: var(--color-on-surface-emphasis);
 }
 
 /* Status badge per submission state */
@@ -105,7 +118,11 @@
 }
 
 .action-btn {
-  padding: 0.5rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--input-height-lg);
+  padding: var(--space-2) var(--space-3-5);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
@@ -114,6 +131,11 @@
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.action-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .action-btn:hover:not(:disabled) {
