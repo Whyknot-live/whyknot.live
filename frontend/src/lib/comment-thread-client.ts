@@ -135,11 +135,20 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
         status.hidden = message.length === 0
     }
 
+    // Pending state (J-22): the built thread ships empty while the client fills it, so paint an
+    // honest loading line before the fetch instead of a blank gap that then pops. render() and
+    // the failure branches replace it with what the server sent; the silent paths clear it.
+    const pending = el('p', 'card-tagline', 'Loading the discussion…')
+    pending.dataset.commentLoading = ''
+    pending.setAttribute('role', 'status')
+    thread.replaceChildren(pending)
+
     const loaded = await listComments({ apiBase: options.apiBase, slug: options.slug })
 
     if (loaded.kind === 'unconfigured') {
         // A build with no API host: keep the built-in empty state and say nothing, because there
         // is nothing true to say.
+        thread.replaceChildren()
         return
     }
     if (loaded.kind === 'unavailable' || loaded.kind === 'failed') {
@@ -154,7 +163,10 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
         )
         return
     }
-    if (loaded.kind === 'not_found') return
+    if (loaded.kind === 'not_found') {
+        thread.replaceChildren()
+        return
+    }
 
     const session = readAnyMakerSession(undefined, options.slug)
 
