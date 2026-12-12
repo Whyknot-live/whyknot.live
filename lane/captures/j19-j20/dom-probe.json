@@ -3,7 +3,7 @@
     {
       "screen": "success-slot-1140-light.png",
       "url": "/payment/success/?plan=sponsor",
-      "successCopy": "Sponsored slot booked. Receipt sent by email with GST invoice. Your labeled placement appears on its date — it never changes a score, a rank, or a badge.",
+      "successCopy": "Sponsored slot booked. Receipt sent by email with GST invoice. Your labeled placement appears on its date \u2014 it never changes a score, a rank, or a badge.",
       "submitDisabled": null,
       "submitText": null,
       "dateLabel": null,
@@ -53,6 +53,24 @@
       "dateLabel": "No dates available",
       "rupeeCount": 4,
       "availabilityMode": "empty",
+      "pageerrors": []
+    },
+    {
+      "screen": "submit-alltaken-1140-light.png",
+      "submitDisabled": true,
+      "submitText": "Continue to payment",
+      "dateLabel": "2026-12-12 (taken)",
+      "note": "Next 30 days, 1 slot/day per type. Taken dates are marked paid.",
+      "rupeeCount": 4,
+      "pageerrors": []
+    },
+    {
+      "screen": "submit-alltaken-390-light.png",
+      "submitDisabled": true,
+      "submitText": "Continue to payment",
+      "dateLabel": "2026-12-12 (taken)",
+      "note": "Next 30 days, 1 slot/day per type. Taken dates are marked paid.",
+      "rupeeCount": 4,
       "pageerrors": []
     }
   ],
