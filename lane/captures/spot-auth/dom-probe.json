@@ -1,0 +1,71 @@
+{
+  "frames": [
+    {
+      "screen": "sponsor-spot-anon-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "slotLabel": "Boost (₹2,500/day)",
+      "slotDataValue": "launch-boost",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-spot-anon-1140-dark.png",
+      "status": 200,
+      "theme": "dark",
+      "slotLabel": "Boost (₹2,500/day)",
+      "slotDataValue": "launch-boost",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-spot-anon-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "slotLabel": "Boost (₹2,500/day)",
+      "slotDataValue": "launch-boost",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-spot-session-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "slotLabel": "Newsletter (₹15,000/issue)",
+      "slotDataValue": "newsletter",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-spot-session-1140-dark.png",
+      "status": 200,
+      "theme": "dark",
+      "slotLabel": "Newsletter (₹15,000/issue)",
+      "slotDataValue": "newsletter",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-spot-session-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "slotLabel": "Newsletter (₹15,000/issue)",
+      "slotDataValue": "newsletter",
+      "checkoutAttr": "false",
+      "closedCopy": true,
+      "fieldsetDisabled": true,
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
