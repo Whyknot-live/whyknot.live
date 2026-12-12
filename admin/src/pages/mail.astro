@@ -145,6 +145,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
+    import {
+      bindLogoutButton,
+      createPaginationController,
+      formatAdminDate,
+      formatResultRange,
+      requireAdminAuth,
+    } from '../lib/admin-queue';
+
     type MailAddress = { name: string; email: string };
 
     type MailListRow = {
@@ -181,11 +189,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const LIMIT = 25;
 
     let page = 1;
-    let totalPages = 1;
     let query = '';
     let selectedId: string | null = null;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const notice = document.getElementById('notice') as HTMLDivElement;
     const searchForm = document.getElementById('searchForm') as HTMLFormElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
@@ -228,8 +234,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const replyStatus = document.getElementById('replyStatus') as HTMLSpanElement;
     const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement;
 
-    logoutBtn.addEventListener('click', () => {
-      void window.adminAPI.logout();
+    bindLogoutButton();
+
+    const pagination = createPaginationController({
+      prevBtn,
+      nextBtn,
+      pageInfo,
+      onPageChange: (nextPage) => {
+        page = nextPage;
+        void loadList();
+      },
     });
 
     function showNotice(message: string, kind: 'success' | 'error') {
@@ -252,14 +266,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     function formatTime(value: string): string {
-      const date = new Date(value);
-      if (Number.isNaN(date.getTime())) return '-';
-      return date.toLocaleString('en-GB', {
-        year: 'numeric',
-        month: 'short',
+      return formatAdminDate(value, {
+        locale: 'en-GB',
         day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
+        method: 'toLocaleString',
+        invalidFallback: '-',
       });
     }
 
@@ -456,21 +467,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         if (!data.ok) throw new Error(data.error || 'list_failed');
 
         const messages = (data.messages ?? []) as MailListRow[];
-        totalPages = Math.max(1, Number(data.totalPages ?? 1));
+        const totalPages = Math.max(1, Number(data.totalPages ?? 1));
 
         rowsEl.replaceChildren();
         messages.forEach((row) => rowsEl.appendChild(renderRow(row)));
 
         const total = Number(data.total ?? messages.length);
-        const start = total === 0 ? 0 : (page - 1) * LIMIT + 1;
-        const end = total === 0 ? 0 : start + messages.length - 1;
-        resultCount.textContent = total === 0
-          ? '0 messages'
-          : `${start}–${end} of ${total}`;
+        resultCount.textContent = formatResultRange({
+          page,
+          limit: LIMIT,
+          rowCount: messages.length,
+          total,
+          emptyLabel: '0 messages',
+          separator: '–',
+          localizeNumbers: false,
+        });
 
-        pageInfo.textContent = `Page ${page} of ${totalPages}`;
-        prevBtn.disabled = page <= 1;
-        nextBtn.disabled = page >= totalPages;
+        pagination.update(page, totalPages);
 
         setVisible(loadingState, false);
         const hasRows = messages.length > 0;
@@ -527,18 +540,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     retryBtn.addEventListener('click', () => {
-      void loadList();
-    });
-
-    prevBtn.addEventListener('click', () => {
-      if (page <= 1) return;
-      page -= 1;
-      void loadList();
-    });
-
-    nextBtn.addEventListener('click', () => {
-      if (page >= totalPages) return;
-      page += 1;
       void loadList();
     });
 
@@ -637,12 +638,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) {
-        window.location.href = '/';
-        return;
+    void requireAdminAuth().then((isAuth) => {
+      if (isAuth) {
+        void loadList();
       }
-      void loadList();
+      return isAuth;
     });
   </script>
 </AdminLayout>
