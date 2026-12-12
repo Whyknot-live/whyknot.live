@@ -29,6 +29,12 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
 }
+@media (max-width: 768px) {
+    .cookie-consent .btn {
+        min-height: var(--input-height-lg);
+        height: auto;
+    }
+}
 @media (max-width: 480px) {
     .cookie-consent .cluster { width: 100%; }
     .cookie-consent .btn { flex: 1; }
