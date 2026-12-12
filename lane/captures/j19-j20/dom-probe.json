@@ -1,0 +1,60 @@
+{
+  "frames": [
+    {
+      "screen": "success-slot-1140-light.png",
+      "url": "/payment/success/?plan=sponsor",
+      "successCopy": "Sponsored slot booked. Receipt sent by email with GST invoice. Your labeled placement appears on its date — it never changes a score, a rank, or a badge.",
+      "submitDisabled": null,
+      "submitText": null,
+      "dateLabel": null,
+      "rupeeCount": 0,
+      "kind": "slot via stub order + mock razorpay",
+      "pageerrors": []
+    },
+    {
+      "screen": "success-plan-1140-light.png",
+      "url": "/payment/success/?plan=verified",
+      "successCopy": "Plan: Claim your site. Receipt sent by email with GST invoice. Entitlement is active. Claim your profile or submit your launch.",
+      "submitDisabled": null,
+      "submitText": null,
+      "dateLabel": null,
+      "rupeeCount": 0,
+      "kind": "plan direct landing",
+      "pageerrors": []
+    },
+    {
+      "screen": "submit-nodates-1140-light.png",
+      "url": "/sponsor/?spot=newsletter",
+      "successCopy": "Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges. Always labeled, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field.",
+      "submitDisabled": true,
+      "submitText": "Continue to payment",
+      "dateLabel": "No dates available",
+      "rupeeCount": 4,
+      "availabilityMode": "empty",
+      "pageerrors": []
+    },
+    {
+      "screen": "submit-availerror-1140-light.png",
+      "url": "/sponsor/?spot=newsletter",
+      "successCopy": "Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges. Always labeled, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field.",
+      "submitDisabled": true,
+      "submitText": "Continue to payment",
+      "dateLabel": "Availability unavailable",
+      "rupeeCount": 4,
+      "availabilityMode": "error",
+      "pageerrors": []
+    },
+    {
+      "screen": "submit-nodates-390-light.png",
+      "url": "/sponsor/?spot=newsletter",
+      "successCopy": "Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges. Always labeled, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field.",
+      "submitDisabled": true,
+      "submitText": "Continue to payment",
+      "dateLabel": "No dates available",
+      "rupeeCount": 4,
+      "availabilityMode": "empty",
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
