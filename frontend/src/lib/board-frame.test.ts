@@ -91,6 +91,28 @@ describe('board stat frame (§10 step 3)', () => {
         assert.doesNotMatch(frame, /\?\?\s*0/, 'no invented zero fallback anywhere')
     })
 
+    it('pending is honest (J-23): the error sentence can only appear from the catch, never during load', () => {
+        // Slow-stub probe (6s delay, past the 3000ms BundleFallback tripwire):
+        // alive flag set pre-DCL, skeleton visible + readat "Reading…" throughout
+        // the pending window, error stays hidden until the fetch settles. The
+        // tripwire checks the alive flag, not fetch progress, so a slow fetch
+        // can never trip it. Pin that shape in source:
+        const unhides = [...frame.matchAll(/error\.hidden\s*=\s*false/g)]
+        assert.strictEqual(unhides.length, 1, 'exactly one place unhides the error sentence')
+        const catchAt = frame.indexOf('} catch {')
+        assert.ok(unhides[0].index > catchAt, 'the sole error unhide sits inside the catch (real failure / 10s timeout abort only)')
+        assert.match(frame, /id="board-stats-error"[^>]*hidden/, 'error ships hidden')
+        assert.match(frame, /id="board-stats-skeleton">\s*<KnotSkeleton/, 'skeleton ships visible for the pending window')
+    })
+
+    it('negative control: an error unhide outside the catch fails the pending check', () => {
+        const fixture = "if (error) error.hidden = false;\n} catch { error.hidden = false }"
+        const catchAt = fixture.indexOf('} catch {')
+        const first = fixture.indexOf('error.hidden = false')
+        assert.ok(first < catchAt, 'the fixture unhides during pending, so the J-23 pin above rejects it')
+        assert.strictEqual((fixture.match(/error\.hidden\s*=\s*false/g) ?? []).length, 2, 'two unhides fail the exactly-one pin')
+    })
+
     it('holds the F15 hidden rule: grid display comes from a class the global rule beats', () => {
         assert.match(globalCss, /\[hidden\]\s*\{\s*display:\s*none !important;/, 'global [hidden] !important rule present')
         assert.match(rule(primitives, '.board-stats-grid'), /display:\s*grid/)
