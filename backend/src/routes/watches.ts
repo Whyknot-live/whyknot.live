@@ -32,6 +32,8 @@ import {
     normaliseDeviceKey,
     parseWatchInput,
     toWatchState,
+    WATCH_ALERT_KEYS,
+    type WatchAlertKey,
 } from '../utils/watches'
 import { getSiteBase, sendNewsletterEmail } from '../utils/email'
 import { buildWatchConfirmHtml, buildWatchConfirmText } from '../templates/watch-alert'
@@ -344,8 +346,10 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
         }
     })
 
-    // Signed per-type unsubscribe: flips only the reviews pref, on every row for this
-    // email+slug. No login — the HMAC token is the credential.
+    // Signed per-type unsubscribe: flips only the requested pref (default reviews, so
+    // links sent before per-type tokens existed keep working), on every row for this
+    // email+slug. No login — the HMAC token (signed over that type) is the credential;
+    // a token minted for another type does not verify here.
     router.get('/sites/:slug/watch-alerts/unsubscribe', async (c) => {
         const slug = (c.req.param('slug') ?? '').trim()
         const token = (c.req.query('token') ?? '').trim()
@@ -356,16 +360,20 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
         if (!email) {
             return c.json({ error: 'missing_email' }, 400)
         }
+        const typeParam = (c.req.query('type') ?? '').trim()
+        const alertKey: WatchAlertKey = (WATCH_ALERT_KEYS as readonly string[]).includes(typeParam)
+            ? (typeParam as WatchAlertKey)
+            : 'reviews'
         try {
             const secret = getWatchAlertSecret()
-            if (!verifyWatchUnsubToken(email, slug, token, secret)) {
+            if (!verifyWatchUnsubToken(email, slug, token, secret, alertKey)) {
                 return c.json({ error: 'invalid_token' }, 404)
             }
             const db = await resolveDb()
             const collection = db.collection(WATCHES_COLLECTION)
             await collection.updateMany?.(
                 { slug, email },
-                { $set: { 'alerts.reviews': false } },
+                { $set: { [`alerts.${alertKey}`]: false } },
             )
             return c.json({ ok: true })
         } catch (err) {

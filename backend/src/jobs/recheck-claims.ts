@@ -13,6 +13,9 @@
  */
 import { apiLogger } from '../utils/logger'
 import { runCheck as defaultRunCheck, type CheckResult, type ClaimMethod } from '../utils/verify-checks'
+import { claimBadgeState } from '../routes/claim'
+import { queueVerificationStateAlerts, type WatchAlertsDb } from './send-watch-alerts'
+import { siteSlugFromHost } from '../utils/sites'
 
 export const MAX_RECHECK_PER_RUN = 100
 
@@ -112,6 +115,7 @@ export async function recheckApprovedClaims(
             continue
         }
         const at = now()
+        const beforeState = claimBadgeState(claim, at)
         const set: Record<string, unknown> = {
             lastCheckedAt: at,
             lastCheckOk: result.ok,
@@ -133,6 +137,28 @@ export async function recheckApprovedClaims(
                 error: redactToken(err instanceof Error ? err.message : 'Unknown error', token),
             })
             continue
+        }
+        // Verification-state slice (gap 4): a recheck that actually flips the derived
+        // badge state claims watch alerts for the site's watchers. Failure here never
+        // fails the recheck (mail failures never fail their trigger, house rule).
+        try {
+            const afterState = claimBadgeState({ ...claim, ...set }, at)
+            if (afterState !== beforeState) {
+                await queueVerificationStateAlerts(db as unknown as WatchAlertsDb, {
+                    slug: siteSlugFromHost(domain),
+                    claimId,
+                    fromState: beforeState,
+                    toState: afterState,
+                    at,
+                }, { now: () => at })
+            }
+        } catch (err) {
+            apiLogger.warn('verification alert claim failed; recheck unaffected', {
+                job: 'recheck-claims',
+                claimId,
+                domain,
+                error: redactToken(err instanceof Error ? err.message : 'Unknown error', token),
+            })
         }
         if (result.ok) {
             passed += 1
