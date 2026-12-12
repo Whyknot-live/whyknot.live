@@ -189,6 +189,44 @@ describe('dual counters align down the board', () => {
     })
 })
 
+describe('right rail (decider #10 option B): stacked below 1024, two-column at/above', () => {
+    const layout = read('styles/components/layout.css')
+    const rail = read('components/BoardRail.astro')
+
+    const hasRailGrid = (source: string) =>
+        /@media \(min-width:\s*1024px\)[\s\S]{0,400}\.board-layout\s*\{[^}]*grid-template-columns:/.test(source) &&
+        /\.board-layout\s*\{[^}]*display:\s*grid/.test(source)
+
+    it('pins the ≥1024px two-column grid with a single-column default (stacked)', () => {
+        assert.strictEqual(hasRailGrid(layout), true, 'layout.css carries the rail grid + breakpoint')
+    })
+
+    it('today and week mount the rail after the rows (stacks below on narrow screens)', () => {
+        for (const [name, page] of [['today', today], ['week', week]] as const) {
+            assert.match(page, /<BoardRail[\s>]/, `${name} board mounts BoardRail`)
+            const rowsAt = page.indexOf('<ol class="launch-rows"')
+            const railAt = page.indexOf('<BoardRail')
+            assert.ok(railAt > rowsAt, `${name}: rail markup follows the rows in DOM order`)
+        }
+    })
+
+    it('winner card renders only when a winner exists (quiet-week NC at source level)', () => {
+        assert.match(rail, /winner &&/, 'rail guards the winner card on a resolved winner')
+        assert.doesNotMatch(rail, /King of the week/, 'no crown/gold treatment language (C3-taste)')
+    })
+
+    it('slot chips never claim open without a payload (honest unavailable path)', () => {
+        assert.match(rail, /Availability unavailable/, 'failure copy exists and claims no open slots')
+        assert.match(rail, /sponsorSlotAvailabilityLabel/, 'chip copy comes from the sponsor honesty helper')
+        assert.doesNotMatch(rail, /open slots|spots open|available now/i, 'no invented availability copy')
+    })
+
+    it('negative control: single-column-only CSS fails the rail grid check', () => {
+        const fixture = '.board-layout { display: grid; grid-template-columns: 1fr; }'
+        assert.strictEqual(hasRailGrid(fixture), false)
+    })
+})
+
 describe('no invented availability on the boards', () => {
     it('no sponsor-availability read or open-slot claim is added', () => {
         for (const [name, src] of [['frame', frame], ['today', today], ['week', week]] as const) {
