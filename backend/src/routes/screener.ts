@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
-import { getClientAddress } from '../utils/request'
+import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
@@ -57,25 +57,18 @@ const scanCache = new Map<string, ScreenerAuditResult>()
 const domainLatestScan = new Map<string, string>() // domain -> scanId
 
 // Rate limiting (10 scans per 5 minutes per IP)
-type RateEntry = { count: number; expiresAt: number }
-const rateMap = new Map<string, RateEntry>()
-const RATE_WINDOW_MS = 5 * 60 * 1000
-const MAX_SCANS_PER_WINDOW = 10
-
-function checkRateLimit(ip: string): { allowed: boolean; remaining: number; resetAt: number } {
-    const now = Date.now()
-    const entry = rateMap.get(ip)
-    if (!entry || entry.expiresAt <= now) {
-        rateMap.set(ip, { count: 1, expiresAt: now + RATE_WINDOW_MS })
-        return { allowed: true, remaining: MAX_SCANS_PER_WINDOW - 1, resetAt: now + RATE_WINDOW_MS }
-    }
-    entry.count += 1
-    return {
-        allowed: entry.count <= MAX_SCANS_PER_WINDOW,
-        remaining: Math.max(0, MAX_SCANS_PER_WINDOW - entry.count),
-        resetAt: entry.expiresAt
-    }
-}
+const screenerScanRateLimit = rateLimitMiddleware({
+    maxRequests: 10,
+    windowSeconds: 300,
+    keyPrefix: 'screener-scan',
+    redisMode: 'disabled',
+    maxLocalKeys: 1000,
+    endpointName: 'screener-scan',
+    buildErrorBody: () => ({
+        error: 'rate_limited',
+        message: 'Scan rate limit reached. Please wait a few minutes before scanning again.'
+    })
+})
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
@@ -83,25 +76,11 @@ router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
  * POST /api/screener/scan
  * Performs live technical audit on the submitted URL
  */
-router.post('/screener/scan', async (c) => {
+router.post('/screener/scan', screenerScanRateLimit, async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = scanSchema.safeParse(body)
     if (!parsed.success) {
         return c.json({ error: 'invalid_request', message: 'Please provide a valid website URL.' }, 400)
-    }
-
-    const ip = getClientAddress(c)
-    const rate = checkRateLimit(ip)
-    c.header('X-RateLimit-Limit', String(MAX_SCANS_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(rate.remaining))
-    c.header('X-RateLimit-Reset', String(rate.resetAt))
-
-    if (!rate.allowed) {
-        apiLogger.warn('Screener scan rate limited', { ip })
-        return c.json({
-            error: 'rate_limited',
-            message: 'Scan rate limit reached. Please wait a few minutes before scanning again.'
-        }, 429)
     }
 
     try {

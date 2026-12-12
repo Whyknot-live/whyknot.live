@@ -1,11 +1,10 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
-import { connectRedis, rateLimitCheck } from '../utils/redis'
-import { getClientAddress } from '../utils/request'
+import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
 import {
@@ -125,86 +124,21 @@ const checkSchema = z.object({
   claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
 })
 
-// Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
-type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
-const WINDOW = 60 * 1000 // 1 minute
-const MAX_PER_WINDOW = 10
-const MAX_TRACKED_IPS = 1000
-
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-function pruneRecent(now: number) {
-  for (const [ip, entry] of recent) {
-    if (entry.expiresAt <= now) {
-      recent.delete(ip)
-    }
-  }
-  if (recent.size <= MAX_TRACKED_IPS) {
-    return
-  }
-  const entries = Array.from(recent.entries())
-  entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-  for (const [ip] of entries) {
-    recent.delete(ip)
-    if (recent.size <= MAX_TRACKED_IPS) {
-      break
-    }
-  }
-}
-
-async function enforceRateLimit(c: Context): Promise<Response | null> {
-  const env = validateEnv()
-  const ip = getClientAddress(c)
-  const key = `claim:${ip}`
-  const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL
-
-  if (useRedis && env.REDIS_URL) {
-    try {
-      await connectRedis(env.REDIS_URL)
-      const rateLimit = await rateLimitCheck(key, MAX_PER_WINDOW, 60)
-      c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-      c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-      c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-      if (!rateLimit.allowed) {
-        apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'claim' })
-        return c.json({ error: 'rate_limited' }, 429)
-      }
-      return null
-    } catch (redisError) {
-      apiLogger.error('Redis rate limit error, falling back to in-memory', {
-        error: redisError instanceof Error ? redisError.message : 'Unknown error',
-      })
-    }
-  }
-
-  const now = Date.now()
-  pruneRecent(now)
-  const entry = recent.get(key)
-  if (!entry || entry.expiresAt <= now) {
-    const resetAt = now + WINDOW
-    recent.set(key, { count: 1, expiresAt: resetAt })
-    c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(MAX_PER_WINDOW - 1))
-    c.header('X-RateLimit-Reset', String(resetAt))
-    return null
-  }
-  entry.count += 1
-  c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-  c.header('X-RateLimit-Remaining', String(Math.max(0, MAX_PER_WINDOW - entry.count)))
-  c.header('X-RateLimit-Reset', String(entry.expiresAt))
-  if (entry.count > MAX_PER_WINDOW) {
-    apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'claim' })
-    return c.json({ error: 'rate_limited' }, 429)
-  }
-  return null
-}
+const claimRateLimit = rateLimitMiddleware({
+  maxRequests: 10,
+  windowSeconds: 60,
+  keyPrefix: 'claim',
+  redisMode: 'flag',
+  redisKeyPrefix: 'claim',
+  maxLocalKeys: 1000,
+  endpointName: 'claim',
+  buildErrorBody: () => ({ error: 'rate_limited' }),
+})
 
 // POST /api/claim/start — open a claim, mint a verification token.
-router.post('/claim/start', async (c) => {
-  const limited = await enforceRateLimit(c)
-  if (limited) return limited
-
+router.post('/claim/start', claimRateLimit, async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = startSchema.safeParse(body)
   if (!parsed.success) {
@@ -272,10 +206,7 @@ router.post('/claim/start', async (c) => {
 })
 
 // POST /api/claim/check — run the live DNS/file/meta check for a pending claim.
-router.post('/claim/check', async (c) => {
-  const limited = await enforceRateLimit(c)
-  if (limited) return limited
-
+router.post('/claim/check', claimRateLimit, async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = checkSchema.safeParse(body)
   if (!parsed.success) {

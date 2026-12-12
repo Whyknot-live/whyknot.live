@@ -1,11 +1,10 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay'
-import { connectRedis, rateLimitCheck } from '../utils/redis'
-import { getClientAddress } from '../utils/request'
+import { rateLimitMiddleware } from '../middleware/security'
 import { verify } from 'hono/jwt'
 import { getCookie } from 'hono/cookie'
 import { apiLogger } from '../utils/logger'
@@ -398,92 +397,29 @@ export function buildSlotEvent(input: SlotEventInput, now: Date = new Date()): S
     return { slot: input.slot, kind: input.kind, createdAt: now }
 }
 
-// Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
-// configured, in-memory otherwise). Separate from the shared /api limiter so
-// impressions cannot starve other API calls from the same visitor.
-type LocalRateEntry = { count: number; expiresAt: number }
-const recentEvents = new Map<string, LocalRateEntry>()
-const EVENT_WINDOW = 60 * 1000 // 1 minute
-const EVENT_MAX_PER_WINDOW = 30
-const EVENT_MAX_TRACKED_IPS = 1000
-
-function pruneEventRecent(now: number) {
-    for (const [key, entry] of recentEvents) {
-        if (entry.expiresAt <= now) {
-            recentEvents.delete(key)
-        }
-    }
-    if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recentEvents.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [key] of entries) {
-        recentEvents.delete(key)
-        if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
-
-async function enforceEventRateLimit(c: Context): Promise<Response | null> {
-    const env = validateEnv()
-    const ip = getClientAddress(c)
-    const key = `sponsor-event:${ip}`
-    const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL
-
-    if (useRedis && env.REDIS_URL) {
-        try {
-            await connectRedis(env.REDIS_URL)
-            const rateLimit = await rateLimitCheck(key, EVENT_MAX_PER_WINDOW, 60)
-            c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-            c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-            c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-            if (!rateLimit.allowed) {
-                apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'sponsor-event' })
-                return c.json({ error: 'rate_limited' }, 429)
-            }
-            return null
-        } catch (redisError) {
-            apiLogger.error('Redis rate limit error, falling back to in-memory', {
-                error: redisError instanceof Error ? redisError.message : 'Unknown error'
-            })
-        }
-    }
-
-    const now = Date.now()
-    pruneEventRecent(now)
-    const entry = recentEvents.get(key)
-    if (!entry || entry.expiresAt <= now) {
-        const resetAt = now + EVENT_WINDOW
-        recentEvents.set(key, { count: 1, expiresAt: resetAt })
-        c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-        c.header('X-RateLimit-Remaining', String(EVENT_MAX_PER_WINDOW - 1))
-        c.header('X-RateLimit-Reset', String(resetAt))
-        return null
-    }
-    entry.count += 1
-    c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(Math.max(0, EVENT_MAX_PER_WINDOW - entry.count)))
-    c.header('X-RateLimit-Reset', String(entry.expiresAt))
-    if (entry.count > EVENT_MAX_PER_WINDOW) {
-        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'sponsor-event' })
-        return c.json({ error: 'rate_limited' }, 429)
-    }
-    return null
-}
+// Per-IP budget for the beacon: Redis when configured, bounded in-memory
+// otherwise. Separate from the shared /api limiter so impressions cannot starve
+// other API calls from the same visitor.
+const sponsorEventRateLimit = rateLimitMiddleware({
+    maxRequests: 30,
+    windowSeconds: 60,
+    keyPrefix: 'sponsor-event',
+    redisMode: 'flag',
+    redisKeyPrefix: 'sponsor-event',
+    maxLocalKeys: 1000,
+    endpointName: 'sponsor-event',
+    buildErrorBody: () => ({ error: 'rate_limited' })
+})
 
 // POST /sponsor/event — public beacon: records a slot impression or click.
 // No PII: slot id + event type only. The timestamp is server time; no client
 // input beyond the two enum fields (Zod-validated). Errors stay generic.
-router.post('/sponsor/event', async (c) => {
+router.post('/sponsor/event', sponsorEventRateLimit, async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = parseSlotEvent(body)
     if (!parsed) {
         return c.json({ error: 'invalid_request' }, 400)
     }
-    const limited = await enforceEventRateLimit(c)
-    if (limited) return limited
     const env = validateEnv()
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     try {
