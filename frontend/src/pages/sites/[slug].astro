@@ -29,6 +29,7 @@ import {
 import { alternativeSites, stackHref } from '../../lib/alternatives';
 import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
 import { categoryHref } from '../../lib/links';
+import { validHttpsImageUrl } from '../../lib/og-meta';
 
 export async function getStaticPaths() {
     const [sites, entries] = await Promise.all([getFlatSites(), getCollection('sites')]);
@@ -72,9 +73,11 @@ const allSites = await getFlatSites();
 const similar = similarSites(allSites, site, 3);
 const alternatives = alternativeSites(allSites, site, 3);
 const related = collectionsForSite(await getFlatCollections(), site.slug);
+const ogImage = validHttpsImageUrl(site.screenshot);
+const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefined;
 ---
 
-<Layout title={title} description={description} schema={schema} constrainContent noindex={unreviewedScan}>
+<Layout title={title} description={description} image={ogImage} imageAlt={ogImageAlt} schema={schema} constrainContent noindex={unreviewedScan}>
     <div class="container section">
         <Breadcrumbs
             trail={[
