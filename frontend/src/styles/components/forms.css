@@ -29,6 +29,7 @@
 .form-input,
 .form-textarea,
 .form-select {
+  flex: 0 0 auto;
   width: 100%;
   height: var(--input-height);
   padding: 0 var(--input-padding-x);
@@ -203,7 +204,8 @@
 }
 
 .newsletter-input {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   height: var(--input-height);
   padding: 0 var(--input-padding-x);
   border: 1px solid var(--input-border);
@@ -295,6 +297,11 @@
   
   .newsletter-form {
     flex-direction: column;
+  }
+
+  .newsletter-form .newsletter-input {
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .newsletter-form .newsletter-button {
