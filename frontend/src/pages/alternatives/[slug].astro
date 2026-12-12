@@ -1,0 +1,66 @@
+---
+/* /alternatives/[slug] — the full derived alternatives list for one site.
+   Subjects are indexable sites with at least one derived alternative
+   (lib/alternatives-page.ts); rows come from the same derived fn the profile
+   block uses, widened to the full list. Unknown or ineligible slugs 404 via
+   static paths. */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+import AlternativesGraph from '../../components/AlternativesGraph.astro';
+import { getFlatSites, type FlatSite } from '../../lib/content';
+import {
+    ALTERNATIVES_DERIVED_LABEL,
+    ALTERNATIVES_METHOD_NOTE,
+    alternativesHref,
+    alternativesPageDescription,
+    alternativesPageSubjects,
+    alternativesPageTitle,
+    derivedAlternatives,
+} from '../../lib/alternatives-page';
+
+export async function getStaticPaths() {
+    const sites = await getFlatSites();
+    return alternativesPageSubjects(sites).map((site) => ({
+        params: { slug: site.slug },
+        props: { site, sites },
+    }));
+}
+
+const { site, sites } = Astro.props as { site: FlatSite; sites: FlatSite[] };
+const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
+const rows = derivedAlternatives(sites, site);
+const title = alternativesPageTitle(site.name);
+const description = alternativesPageDescription(site.name, rows.length);
+const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    description,
+    url: `${origin}${alternativesHref(site.slug)}`,
+};
+---
+
+<Layout title={title} description={description} schema={schema} constrainContent>
+    <div class="container section">
+        <Breadcrumbs
+            trail={[
+                { label: 'Discover', href: '/discover' },
+                { label: site.name, href: `/sites/${site.slug}` },
+                { label: 'Alternatives' },
+            ]}
+        />
+        <SectionHeader
+            level={1}
+            eyebrow="Alternatives, derived"
+            title={`${site.name} alternatives`}
+            description={description}
+        />
+        <p class="field-hint" style="margin-bottom: var(--space-4)">{ALTERNATIVES_DERIVED_LABEL}</p>
+        <AlternativesGraph subjectName={site.name} rows={rows} />
+        <p class="method-note" style="margin-top: var(--space-6)">
+            {ALTERNATIVES_METHOD_NOTE}
+            <a href={`/sites/${site.slug}`}>{site.name} profile</a>
+        </p>
+    </div>
+</Layout>

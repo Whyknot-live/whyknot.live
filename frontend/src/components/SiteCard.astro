@@ -2,7 +2,7 @@
 /* SiteCard — discovery grid unit. Screenshot-led, score-backed, trust-labeled.
    Links to /sites/[slug] (Phase 2 route). */
 import ScoreRing from './ScoreRing.astro';
-import VerifyBadge from './VerifyBadge.astro';
+import VerifyBadge, { type VerifyState } from './VerifyBadge.astro';
 import TechBadge from './TechBadge.astro';
 
 export interface SiteCardData {
@@ -16,6 +16,9 @@ export interface SiteCardData {
     score: number;
     performance: number;
     verified: boolean;
+    verifiedAt?: Date;
+    /** GOAL-14 recheck state; absent rows derive verified/unverified from the boolean. */
+    verifyState?: VerifyState;
     stack: string[];
     publishedAt: Date;
 }
@@ -35,6 +38,7 @@ const domain = (() => {
     }
 })();
 const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
+const verifiedDateStr = site.verifiedAt ? (site.verifiedAt instanceof Date ? site.verifiedAt.toISOString().slice(0, 10) : String(site.verifiedAt).slice(0, 10)) : undefined;
 ---
 
 <article class="card site-card spot-card">
@@ -48,7 +52,7 @@ const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().s
             <span class="meta-sep" aria-hidden="true">·</span>
             <span>{site.category}</span>
             <span class="meta-sep" aria-hidden="true">·</span>
-            <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+            <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? verifiedDateStr : undefined} />
         </div>
         <h3>{site.name}</h3>
         <p class="card-tagline">{site.tagline}</p>

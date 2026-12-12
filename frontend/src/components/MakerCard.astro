@@ -10,11 +10,13 @@ export interface Props {
     products?: number;
     launches?: number;
     verification?: VerifyState;
+    /** Last-pass day (yyyy-mm-dd) shown for verified/stale/expired, the states VerifyBadge dates. */
+    verifiedDate?: string;
     /** False when the page already shows this maker's verification beside their name. */
     showVerification?: boolean;
 }
 
-const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', showVerification = true } = Astro.props;
+const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', verifiedDate, showVerification = true } = Astro.props;
 ---
 
 <article class="card maker-card spot-card">
@@ -24,7 +26,7 @@ const { handle, name, bio, products = 0, launches = 0, verification = 'unverifie
             <h3><a href={`/maker/${handle}`}>{name}</a></h3>
             <div class="card-meta-row">
                 <span>@{handle}</span>
-                {showVerification && <VerifyBadge state={verification} />}
+                {showVerification && <VerifyBadge state={verification} date={(verification === 'verified' || verification === 'stale' || verification === 'expired') ? verifiedDate : undefined} />}
             </div>
         </div>
     </div>

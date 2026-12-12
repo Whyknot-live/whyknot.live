@@ -15,7 +15,6 @@ export interface LaunchCardData {
     maker: string;
     votes: number;
     comments: number;
-    rank: number;
     badge: LaunchBadge;
     publishedAt: Date;
     sponsored?: boolean;

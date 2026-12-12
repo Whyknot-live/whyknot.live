@@ -554,6 +554,43 @@
     margin: 0 0 var(--space-4);
 }
 
+.report-receipt {
+    margin-top: var(--space-10);
+}
+
+.report-receipt-desc {
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+    margin: 0 0 var(--space-4);
+    max-width: 42rem;
+}
+
+.report-receipt-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.report-receipt-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+}
+
+.report-receipt-status {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
 .report-scores,
 .report-meta-grid,
 .report-security,

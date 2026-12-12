@@ -190,10 +190,33 @@ export async function connectMongo(uri: string, dbName: string) {
             { scannedAt: -1 },
             { background: true }
         )
+        // Screener reports: one full audit per scanId (utils/screener-reports.ts).
+        // Deliberately no TTL index: T-080 makes report links non-expiring, so
+        // nothing may delete a report by age.
+        await db.collection('screener_reports').createIndex(
+            { scanId: 1 },
+            { unique: true, background: true }
+        )
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
         await db.collection('watches').createIndex(
             { slug: 1, deviceKey: 1 },
+            { unique: true, background: true }
+        )
+        // Watch alerts outbox: one send per (slug, alert type, event, address) — the
+        // insert-first claim that dedupes two devices with the same email (GOAL-10).
+        await db.collection('watch_alert_sends').createIndex(
+            { slug: 1, alertKey: 1, eventId: 1, email: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('watch_alert_sends').createIndex(
+            { status: 1 },
+            { background: true }
+        )
+        // Comment reports: one row per (comment, reporter), the fence that stops a
+        // second report by the same person becoming a second vote (Q6 moderation).
+        await db.collection('comment_reports').createIndex(
+            { commentId: 1, reporterHandle: 1 },
             { unique: true, background: true }
         )
         dbLogger.info('MongoDB indexes created successfully')
