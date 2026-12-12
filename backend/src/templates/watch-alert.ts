@@ -75,12 +75,20 @@ export interface WatchAlertEmailInput {
     siteSlug: string
     siteUrl: string
     unsubscribeUrl: string
+    /** Per-type copy (gap-4 slices); omitted = the original review-approved copy, byte-identical. */
+    headline?: string
+    introLine?: string
+    unsubscribeKind?: string
 }
 
-export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl }: WatchAlertEmailInput): string {
+export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl, headline, introLine, unsubscribeKind }: WatchAlertEmailInput): string {
     const safeSlug = escapeHtml(siteSlug)
     const safeUrl = escapeHtml(siteUrl)
     const safeUnsub = escapeHtml(unsubscribeUrl)
+    const safeHeadline = escapeHtml(headline ?? `A review was approved on ${siteSlug}.`)
+    const safeTitle = headline ? safeHeadline : `A review was approved on ${safeSlug}`
+    const safeIntro = escapeHtml(introLine ?? 'A review you were watching is now public on the profile.')
+    const safeKind = escapeHtml(unsubscribeKind ?? 'review alerts')
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -90,10 +98,10 @@ export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl }: Watch
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="supported-color-schemes" content="light">
-    <title>A review was approved on ${safeSlug}</title>
+    <title>${safeTitle}</title>
 </head>
 <body style="margin: 0; padding: 0; width: 100%; -webkit-font-smoothing: antialiased; background-color: #f2fbfa;">
-    <div role="article" aria-roledescription="email" aria-label="A review was approved on ${safeSlug}" lang="en">
+    <div role="article" aria-roledescription="email" aria-label="${safeTitle}" lang="en">
         <table align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin: 0; padding: 0; width: 100%; background-color: #f2fbfa;">
             <tr>
                 <td align="center" style="padding: 32px 16px;">
@@ -101,16 +109,16 @@ export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl }: Watch
                         <tr>
                             <td style="padding: 40px 48px 32px; text-align: center;">
                                 <div style="font-size: 28px; color: #20c5b5; letter-spacing: 0.02em; text-transform: uppercase;">whyknot.live</div>
-                                <h1 style="margin: 16px 0 0; font-size: 26px; line-height: 1.25; color: #092a28;">A review was approved on ${safeSlug}.</h1>
+                                <h1 style="margin: 16px 0 0; font-size: 26px; line-height: 1.25; color: #092a28;">${safeHeadline}</h1>
                                 <p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #486664;">
-                                    A review you were watching is now public on the profile.
+                                    ${safeIntro}
                                 </p>
                                 <p style="margin: 24px 0 0;"><a href="${safeUrl}" style="display: inline-block; padding: 12px 24px; font-size: 15px; font-weight: 700; color: #042726; background-color: #20c5b5; text-decoration: none; border-radius: 8px;">Read the profile</a></p>
                                 <p style="margin: 20px 0 0; font-size: 13px; line-height: 1.6; color: #486664;">
                                     Or paste this link:<br><a href="${safeUrl}" style="color: #0aa895; word-break: break-all;">${safeUrl}</a>
                                 </p>
                                 <p style="margin: 20px 0 0; font-size: 12px; line-height: 1.6; color: #486664; padding-top: 20px; border-top: 1px solid rgba(78,104,102,0.28);">
-                                    You're receiving this because you confirmed review alerts for ${safeSlug}. <a href="${safeUnsub}" style="color: #0aa895;">Unsubscribe from review alerts</a> — one click, no login. This email only covers review alerts.
+                                    You're receiving this because you confirmed ${safeKind} for ${safeSlug}. <a href="${safeUnsub}" style="color: #0aa895;">Unsubscribe from ${safeKind}</a> — one click, no login. This email only covers ${safeKind}.
                                 </p>
                             </td>
                         </tr>
@@ -124,16 +132,19 @@ export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl }: Watch
     `.trim()
 }
 
-export function buildWatchAlertText({ siteSlug, siteUrl, unsubscribeUrl }: WatchAlertEmailInput): string {
+export function buildWatchAlertText({ siteSlug, siteUrl, unsubscribeUrl, headline, introLine, unsubscribeKind }: WatchAlertEmailInput): string {
+    const safeHeadline = headline ?? `a review was approved on ${siteSlug}`
+    const safeIntro = introLine ?? 'A review you were watching is now public on the profile.'
+    const safeKind = unsubscribeKind ?? 'review alerts'
     return `
-WhyKnot — a review was approved on ${siteSlug}
+WhyKnot — ${safeHeadline}
 
-A review you were watching is now public on the profile.
+${safeIntro}
 
 Read it: ${siteUrl}
 
-You're receiving this because you confirmed review alerts for ${siteSlug}.
-Unsubscribe from review alerts: ${unsubscribeUrl}
+You're receiving this because you confirmed ${safeKind} for ${siteSlug}.
+Unsubscribe from ${safeKind}: ${unsubscribeUrl}
 WhyKnot Live · hello@whyknot.live
     `.trim()
 }
