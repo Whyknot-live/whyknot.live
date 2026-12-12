@@ -16,6 +16,9 @@
 
 export const REVIEWS_COLLECTION = 'reviews'
 
+/** Helpful votes live in their own collection, one row per (review, voter) — FSA-03. */
+export const REVIEW_HELPFUL_COLLECTION = 'review_helpful_votes'
+
 /** A review shorter than this is not a review, and longer than this is an essay. */
 export const MIN_BODY = 20
 export const MAX_BODY = 600
@@ -32,15 +35,21 @@ export type ReviewDocument = {
     updatedAt: Date | null
     /** Absent on rows written before the editor queue (5 Dec 2026); those publish as before. */
     status?: ReviewStatus
+    /** Denormalised helpful-vote count; absent on rows written before FSA-03 reads as zero. */
+    helpfulCount?: number
 }
 
 /** What a card may print. Nothing else leaves the server. */
 export type PublicReview = {
+    /** The row id, so a card can address its own helpful vote (FSA-03). Empty on id-less rows. */
+    id: string
     author: string
     handle: string
     rating: number
     date: string
     body: string
+    /** Helpful votes from signed-in makers; never part of the average (FSA-03). */
+    helpfulCount: number
 }
 
 export type ReviewSummary = {
@@ -176,7 +185,7 @@ export function toPublicReview(row: Record<string, unknown> | null | undefined):
     if (!handle) return null
     const when = row.updatedAt instanceof Date ? row.updatedAt : row.createdAt
     const date = when instanceof Date && !Number.isNaN(when.getTime()) ? when.toISOString() : ''
-    return { author, handle, rating, date, body }
+    return { id: row._id ? String(row._id) : '', author, handle, rating, date, body, helpfulCount: helpfulCountOf(row) }
 }
 
 /**
@@ -240,4 +249,37 @@ export async function ensureReviewUniqueness(collection: ReviewIndexCollection):
     } catch {
         return false
     }
+}
+
+/** The helpful-vote fence: one vote per (review, voter), keyed like reviews are. */
+export const REVIEW_HELPFUL_UNIQUE_INDEX: Record<string, 1 | -1> = { reviewId: 1, voterHandle: 1 }
+
+export async function ensureReviewHelpfulUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
+    if (typeof collection.createIndex !== 'function') return true
+    try {
+        await collection.createIndex(REVIEW_HELPFUL_UNIQUE_INDEX, { unique: true, background: true })
+        return true
+    } catch {
+        return false
+    }
+}
+
+/** One accepted helpful vote as stored. Pure so the clock is the caller's. */
+export function buildHelpfulVoteDocument(input: {
+    reviewId: string
+    slug: string
+    voterHandle: string
+    now: Date
+}): { reviewId: string; slug: string; voterHandle: string; createdAt: Date } | null {
+    const reviewId = input.reviewId.trim()
+    const slug = input.slug.trim()
+    const voterHandle = reviewAuthorKey(input.voterHandle)
+    if (!reviewId || !slug || !voterHandle) return null
+    return { reviewId, slug, voterHandle, createdAt: input.now }
+}
+
+/** The count a card may print: a stored non-negative integer, else zero (legacy rows). */
+export function helpfulCountOf(row: Record<string, unknown> | null | undefined): number {
+    const value = row?.helpfulCount
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
 }

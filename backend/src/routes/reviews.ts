@@ -32,12 +32,18 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
+import { ObjectId } from 'mongodb'
 import {
     MAX_REVIEWS,
+    REVIEW_HELPFUL_COLLECTION,
     REVIEWS_COLLECTION,
+    buildHelpfulVoteDocument,
     buildReviewDocument,
+    ensureReviewHelpfulUniqueness,
     ensureReviewUniqueness,
+    helpfulCountOf,
     isDuplicateReviewError,
+    isPublishedReview,
     parseReviewInput,
     reviewAuthorKey,
     summariseReviews,
@@ -55,6 +61,7 @@ export interface ReviewsCollection {
         filter: Record<string, unknown>,
         update: Record<string, unknown>
     ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+    deleteOne(filter: Record<string, unknown>): Promise<unknown>
     createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
 }
 
@@ -96,6 +103,19 @@ function reviewFenceReady(db: ReviewsDb): Promise<boolean> {
         return ready
     })
 }
+
+const helpfulFenceReady = new WeakMap<object, true>()
+
+function helpfulFenceOk(db: ReviewsDb): Promise<boolean> {
+    const collection = db.collection(REVIEW_HELPFUL_COLLECTION)
+    if (helpfulFenceReady.get(db)) return Promise.resolve(true)
+    return ensureReviewHelpfulUniqueness(collection).then((ready) => {
+        if (ready) helpfulFenceReady.set(db, true)
+        return ready
+    })
+}
+
+const REVIEW_ID_RE = /^[0-9a-f]{24}$/i
 
 /**
  * Every row for one site, newest first. A profile's reviews are tens, not millions, so the whole
@@ -257,6 +277,75 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             })
         } catch (err) {
             apiLogger.error('Review failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+                slug,
+            })
+            return c.json({ ok: false, error: 'server_error' }, 503)
+        }
+    })
+
+    // FSA-03 helpful votes: one per (review, maker-session voter), mirroring the launch
+    // vote pattern in routes/votes.ts — auth first, unique fence, duplicate answers
+    // created:false with the current count. Only a published review can receive one;
+    // the count never touches the average or any editorial score.
+    router.post('/sites/:slug/reviews/:id/helpful', async (c) => {
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        if (!token || !session) {
+            apiLogger.warn('Helpful vote without a valid maker session', { slug: c.req.param('slug') })
+            return c.json({ ok: false, error: 'unauthorized' }, 401)
+        }
+
+        const voterHandle = reviewAuthorKey(session.makerHandle)
+        if (!voterHandle) {
+            return c.json({ ok: false, error: 'invalid_request' }, 400)
+        }
+
+        const slug = (c.req.param('slug') ?? '').trim()
+        const id = (c.req.param('id') ?? '').trim()
+        if (!slug || !REVIEW_ID_RE.test(id)) {
+            return c.json({ ok: false, error: 'not_found' }, 404)
+        }
+
+        try {
+            const db = await resolveDb()
+            const reviews = db.collection(REVIEWS_COLLECTION)
+            const review = await reviews.findOne({ _id: new ObjectId(id), slug })
+            if (!review || !isPublishedReview(review)) {
+                return c.json({ ok: false, error: 'not_found' }, 404)
+            }
+
+            if (!(await helpfulFenceOk(db))) {
+                apiLogger.error('Helpful vote refused: the unique fence is missing', { slug })
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+            }
+
+            const doc = buildHelpfulVoteDocument({ reviewId: id, slug, voterHandle: session.makerHandle, now: now() })
+            if (!doc) {
+                return c.json({ ok: false, error: 'invalid_request' }, 400)
+            }
+
+            const helpful = db.collection(REVIEW_HELPFUL_COLLECTION)
+            try {
+                await helpful.insertOne({ ...doc })
+            } catch (err) {
+                if (isDuplicateReviewError(err)) {
+                    return c.json({ ok: true, helpfulCount: helpfulCountOf(review), created: false })
+                }
+                throw err
+            }
+
+            const bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } })
+            if (!bumped.matchedCount) {
+                // Never count a vote the row cannot show: take the vote row back.
+                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
+                return c.json({ ok: false, error: 'server_error' }, 503)
+            }
+
+            const fresh = await reviews.findOne({ _id: review._id }).catch(() => null)
+            return c.json({ ok: true, helpfulCount: helpfulCountOf(fresh ?? review) + (fresh ? 0 : 1), created: true })
+        } catch (err) {
+            apiLogger.error('Helpful vote failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
             })
