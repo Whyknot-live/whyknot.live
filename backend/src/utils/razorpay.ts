@@ -19,20 +19,6 @@ export function isPaymentsConfigured(): boolean {
     return Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET)
 }
 
-export function getPaymentsPublicConfig() {
-    const env = validateEnv()
-    return {
-        configured: isPaymentsConfigured(),
-        keyId: env.RAZORPAY_KEY_ID ?? '',
-        currency: env.RAZORPAY_CURRENCY ?? 'INR',
-        plans: {
-            verified: { amountPaise: PLANS.verified.amountPaise, currency: env.RAZORPAY_CURRENCY ?? 'INR' },
-            pro: { planIdConfigured: Boolean(env.RAZORPAY_PLAN_PRO_ID) },
-            team: { planIdConfigured: Boolean(env.RAZORPAY_PLAN_TEAM_ID) }
-        }
-    }
-}
-
 let singleton: Razorpay | null = null
 
 export function getRazorpay(): Razorpay {

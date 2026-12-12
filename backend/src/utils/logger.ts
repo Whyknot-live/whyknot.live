@@ -166,7 +166,6 @@ export const emailLogger = new Logger({ service: 'email' })
 export const authLogger = new Logger({ service: 'auth' })
 export const apiLogger = new Logger({ service: 'api' })
 export const securityLogger = new Logger({ service: 'security' })
-export const healthLogger = new Logger({ service: 'health' })
 
 /**
  * Create a custom logger for a specific service
