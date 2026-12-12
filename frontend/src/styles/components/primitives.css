@@ -1445,8 +1445,11 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     align-items: center;
     justify-content: center;
     font-weight: 700;
-    color: var(--color-text-inverse);
-    background: linear-gradient(135deg, var(--color-accent-400), var(--color-blue-500));
+    /* J-6: white initials on the darkened token stops — ≥4.5:1 against BOTH
+       stops in both themes (measured; accent-400/blue-500 failed at 2.16
+       light / 4.20 dark). Existing tokens only; tokens.css untouched. */
+    color: white;
+    background: linear-gradient(135deg, var(--color-accent-600), var(--color-blue-600));
     flex-shrink: 0;
 }
 .avatar[data-size="sm"] { width: 2rem; height: 2rem; font-size: var(--text-sm); }
