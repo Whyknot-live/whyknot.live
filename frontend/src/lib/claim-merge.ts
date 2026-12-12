@@ -22,7 +22,7 @@
  */
 
 /** Badge states a store claim can carry after recheck (GOAL-14). */
-export type ClaimBadgeState = 'verified' | 'stale' | 'expired'
+export type ClaimBadgeState = 'verified' | 'stale' | 'expired' | 'failed'
 
 /** The verify-state field rows carry into the pages: recheck states plus unverified. */
 export type ClaimVerifyState = ClaimBadgeState | 'unverified'
@@ -97,7 +97,7 @@ export function parseApprovedClaim(raw: unknown): ApprovedClaim | null {
     // lapsed badge — it derives the same safe default.
     const badgeRaw = typeof row.badgeState === 'string' ? row.badgeState.trim().toLowerCase() : ''
     const badgeState: ClaimBadgeState =
-        badgeRaw === 'stale' || badgeRaw === 'expired' ? badgeRaw : 'verified'
+        badgeRaw === 'stale' || badgeRaw === 'expired' || badgeRaw === 'failed' ? badgeRaw : 'verified'
     const passStamp = row.lastPassAt
     const parsedPass = passStamp instanceof Date ? passStamp : new Date(String(passStamp ?? ''))
     const lastPassAt = Number.isNaN(parsedPass.valueOf()) ? reviewedAt : parsedPass
