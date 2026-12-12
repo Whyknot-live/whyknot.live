@@ -771,11 +771,131 @@ describe('POST /sponsor/order requires the launch owner maker session', () => {
         assert.strictEqual(orders[0].slug, 'quiet-mail')
     })
 
-    it('scope-out pin: a matching owner of a still-queued submission proceeds (eligibility is the separate GOAL-06 row)', async () => {
+    // Deliberate pin change (GOAL-06 eligibility unit): the queued-owner scope-out
+    // pin above this describe is replaced — eligibility is now enforced (below).
+})
+
+// ---------- Sponsored eligibility enforced on the order path (GOAL-06) ----------
+// Ordering pins: session (401) → payments-configured (503) → owner match (403
+// forbidden) → eligibility (403 not_eligible) → create. Eligibility derives from
+// the resolved submission: listed = catalog-public status, screened = the same
+// approval act (the store records no second screening field). A refusal happens
+// before any Razorpay order call or slot_orders write.
+describe('POST /sponsor/order enforces listed+screened eligibility', () => {
+    const SECRET = 'spot-auth-test-secret-at-least-32-chars'
+    type Row = Record<string, unknown>
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const inWindow = (addDays: number) => new Date(Date.now() + addDays * DAY_MS).toISOString().slice(0, 10)
+
+    function eligRouter(submissions: Row[], orders: Row[], paymentsConfigured = true) {
+        const reads: string[] = []
+        let created = 0
+        const matches = (row: Row, filter: Row) =>
+            Object.entries(filter).every(([key, value]) => row[key] === value)
+        const db = {
+            collection: (name: string) => {
+                const rows = name === 'submissions' ? submissions : name === 'slot_orders' ? orders : []
+                return {
+                    findOne: async (filter: Row) => {
+                        reads.push(name)
+                        return rows.find((row) => matches(row, filter)) ?? null
+                    },
+                    insertOne: async (doc: Row) => {
+                        rows.push(doc)
+                        return { insertedId: doc.orderId }
+                    },
+                }
+            },
+        }
+        const router = createSponsorRouter({
+            db: async () => db,
+            secret: () => SECRET,
+            paymentsConfigured: () => paymentsConfigured,
+            createRazorpayOrder: async () => {
+                created += 1
+                return { id: 'order_test_1', amount: 250000, currency: 'INR' }
+            },
+            keyId: () => 'rzp_test_key',
+            currency: () => 'INR',
+        })
+        return { router, reads, createdCount: () => created }
+    }
+
+    const submission = (over: Row = {}): Row => ({
+        slug: 'quiet-mail',
+        makerHandle: 'ada',
+        url: 'https://quietmail.example',
+        urlNormalized: 'https://quietmail.example',
+        status: 'approved',
+        ...over,
+    })
+    const payload = (over: Row = {}): Row => ({
+        email: 'ada@example.com',
+        slot: 'launch-boost',
+        date: inWindow(3),
+        url: 'https://quietmail.example',
+        ...over,
+    })
+    const tokenFor = (slug: string, makerHandle: string) => signMakerSession({ slug, makerHandle }, SECRET)
+    async function postOrder(router: ReturnType<typeof createSponsorRouter>, body: Row, token?: string) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        if (token) headers.Authorization = `Bearer ${token}`
+        return router.request('/sponsor/order', { method: 'POST', headers, body: JSON.stringify(body) })
+    }
+
+    it('a queued (unlisted) submission owned by the session is refused before any order write', async () => {
         const orders: Row[] = []
-        const { router } = spotRouter([submission({ status: 'queued' })], orders)
+        const { router, createdCount } = eligRouter([submission({ status: 'queued' })], orders)
         const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
-        assert.strictEqual(res.status, 200, 'auth slice resolves ownership regardless of status; listed+screened gating stays carried')
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'not_eligible' })
+        assert.strictEqual(orders.length, 0, 'no slot_orders row written')
+        assert.strictEqual(createdCount(), 0, 'no Razorpay order created')
+    })
+
+    it('a rejected submission is refused the same way', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission({ status: 'rejected' })], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'not_eligible' })
+        assert.strictEqual(orders.length, 0)
+        assert.strictEqual(createdCount(), 0)
+    })
+
+    it('ordering: a non-owner of an ineligible submission still gets forbidden, never not_eligible', async () => {
+        const orders: Row[] = []
+        const { router } = eligRouter([submission({ status: 'queued' })], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'bob'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'forbidden' })
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('ordering: payments-unconfigured 503 stays first — eligibility never leaks before it, and nothing is read', async () => {
+        const orders: Row[] = []
+        const { router, reads, createdCount } = eligRouter([submission({ status: 'queued' })], orders, false)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 503)
+        assert.deepStrictEqual(await res.json(), { error: 'payments_not_configured' })
+        assert.deepStrictEqual(reads, [], 'no database work before the 503')
+        assert.strictEqual(createdCount(), 0)
+    })
+
+    it('ordering: anonymous still gets 401 before eligibility or payments', async () => {
+        const orders: Row[] = []
+        const { router, reads } = eligRouter([submission({ status: 'queued' })], orders, false)
+        const res = await postOrder(router, payload())
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(reads, [])
+    })
+
+    it('negative control: an approved (listed+screened) owner proceeds exactly as before', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission()], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 200)
         assert.strictEqual(orders.length, 1)
+        assert.strictEqual(createdCount(), 1)
     })
 })
