@@ -1,0 +1,13 @@
+project=whyknotlive
+sha=fab3699becbb66892e475e9b65c243930b8c9eac
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/fab3699bec-20261212T142206Z.json (14 checks)
+visual=backend-only unit: test receipt is the proof (burn-down non-UI clause); captures NOT RUN named — no screen touched (payments never configured, 503-first preserved)
+reviews=code 8e3e4c8 APPROVE (lane/research/money-gap4-review-2026-12-12.md in books, judge thread; dedupe-before-limit ordering + fence verified, re-runs BE payments 74/0; gaps1-3 closed-by-evidence confirmed)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes). Tool exit 1 = report-only note on hand-merge 4565b9be message format; candidate answers passed, not a rollback.
+pushed=no
+bundle=~/work/to-mac/whyknotlive-fab3699becbb66892e475e9b65c243930b8c9eac.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: test-driven-development — dedupe/limit/race pins are the proof for this backend-only unit (captures NOT RUN named)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle exact refs, no push from VM3
