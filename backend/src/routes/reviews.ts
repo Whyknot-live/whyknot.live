@@ -335,7 +335,16 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 throw err
             }
 
-            const bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } })
+            let bumped: { matchedCount?: number }
+            try {
+                bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } })
+            } catch (err) {
+                // Never count a vote the row cannot show, and never orphan the fence row
+                // where a retry would read created:false against a count that never moved
+                // (votes.ts rollback pattern): take the vote row back, then fail.
+                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
+                throw err
+            }
             if (!bumped.matchedCount) {
                 // Never count a vote the row cannot show: take the vote row back.
                 await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)

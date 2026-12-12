@@ -40,6 +40,8 @@ interface FakeOptions {
     refuseIndex?: boolean
     /** The store answers "no row" to a read, then refuses the insert as a duplicate (a race). */
     raceOnInsert?: boolean
+    /** The store throws on any $inc update (the insert→$inc window, FSA-03 round 2). */
+    incThrows?: boolean
 }
 
 /**
@@ -124,6 +126,7 @@ function fakeDb(options: FakeOptions = {}) {
                 return { acknowledged: true }
             },
             updateOne: async (filter, update) => {
+                if (options.incThrows && (update as { $inc?: unknown }).$inc) throw new Error('store hiccup on $inc')
                 const row = rows.find((candidate) => matches(candidate, filter))
                 if (!row) return { matchedCount: 0, modifiedCount: 0 }
                 const set = (update as { $set?: Row }).$set ?? {}
@@ -597,6 +600,33 @@ describe('POST helpful votes (FSA-03)', () => {
             assert.strictEqual(response.status, 404, `${slug}/${id}`)
         }
         assert.strictEqual(fake.helpfulRows.length, 0)
+    })
+
+    it('a throwing $inc rolls the vote row back, and the retry counts once (round-2 must-fix)', async () => {
+        const row = publishedRow()
+        const options: FakeOptions = { reviews: [row], incThrows: true }
+        const fake = fakeDb(options)
+        const router = routerFor(fake.db)
+        const failed = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.strictEqual(failed.status, 503)
+        assert.strictEqual(fake.helpfulRows.length, 0, 'the fence row must not outlive a failed count bump')
+        assert.strictEqual(row.helpfulCount, undefined)
+
+        options.incThrows = false
+        const retry = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.deepStrictEqual(await retry.json(), { ok: true, helpfulCount: 1, created: true })
+        assert.strictEqual(fake.helpfulRows.length, 1)
+    })
+
+    it('stores the normalized voter handle, so case variants dedupe to one vote', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row] })
+        const router = routerFor(fake.db)
+        const first = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'Jay' })
+        assert.strictEqual(first.status, 200)
+        assert.strictEqual(fake.helpfulRows[0].voterHandle, 'jay', 'stored under the reviewAuthorKey-normalized handle')
+        const dupe = await vote(router, 'acme.test', String(row._id), { slug: 'y', makerHandle: 'JAY' })
+        assert.deepStrictEqual(await dupe.json(), { ok: true, helpfulCount: 1, created: false })
     })
 
     it('a legacy status-less review is votable and starts at zero', async () => {
