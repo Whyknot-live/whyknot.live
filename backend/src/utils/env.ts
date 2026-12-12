@@ -57,7 +57,7 @@ const envSchema = z.object({
 export function validateEnv() {
   const result = envSchema.safeParse(process.env)
   if (!result.success) {
-    console.error('Invalid environment variables:', result.error.format())
+    console.error('Invalid environment variables:', z.treeifyError(result.error))
     throw new Error('Invalid environment variables')
   }
   return result.data

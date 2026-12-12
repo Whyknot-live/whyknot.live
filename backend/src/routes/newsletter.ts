@@ -24,7 +24,7 @@ export const NEWSLETTER_SOURCES = ['footer', 'search-zero', 'archive'] as const
 export type NewsletterSource = (typeof NEWSLETTER_SOURCES)[number]
 
 const subscribeSchema = z.object({
-    email: z.string().email().max(EMAIL_MAX_LENGTH),
+    email: z.email().max(EMAIL_MAX_LENGTH),
     source: z.enum(NEWSLETTER_SOURCES),
     query: z.string().trim().max(QUERY_MAX_LENGTH).optional(),
     // Honeypot — legit clients always send empty/missing; bots fill it in.
@@ -51,7 +51,7 @@ export interface NewsletterSubscriberDoc {
  * Pure email check shared with tests. Keeps route + job validation in sync.
  */
 export function isValidNewsletterEmail(email: unknown): boolean {
-    const result = z.string().email().max(EMAIL_MAX_LENGTH).safeParse(email)
+    const result = z.email().max(EMAIL_MAX_LENGTH).safeParse(email)
     return result.success
 }
 
@@ -188,7 +188,7 @@ router.post('/newsletter/subscribe', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = subscribeSchema.safeParse(body)
     if (!parsed.success) {
-        apiLogger.debug('Invalid newsletter subscription', { errors: parsed.error.format() })
+        apiLogger.debug('Invalid newsletter subscription', { errors: z.treeifyError(parsed.error) })
         return c.json({ error: 'invalid_email' }, 400)
     }
 

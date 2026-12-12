@@ -257,7 +257,7 @@ export class SsrfError extends Error {
 export type LookupAllFn = (hostname: string) => Promise<LookupAddress[]>
 
 const defaultLookupAll: LookupAllFn = (hostname) =>
-  dnsLookup(hostname, { all: true, verbatim: true })
+  dnsLookup(hostname, { all: true, order: 'verbatim' })
 
 function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   if (timeoutMs <= 0) {
