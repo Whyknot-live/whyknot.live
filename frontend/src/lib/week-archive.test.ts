@@ -114,8 +114,11 @@ describe('the week archive page source', () => {
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
 
-    it('builds static paths from launchedWeeks off one raw launch list', () => {
-        assert.match(src, /launchedWeeks\(launches\)/)
+    it('builds static paths from archiveWeekPaths off one raw launch list', () => {
+        // Research §4.6 deliberate update (board-states round 2): paths now come
+        // from the module helper (launched weeks + exactly the next week); the
+        // page no longer calls launchedWeeks itself.
+        assert.match(src, /archiveWeekPaths\(launches\)/)
         assert.match(src, /archivedWeekBoard\(launches, week\)/)
         assert.strictEqual((src.match(/getFlatLaunches\(/g) ?? []).length, 1, 'the page reads the raw launch list exactly once')
     })

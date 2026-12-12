@@ -12,18 +12,21 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import {
+    archiveWeekPaths,
     boardClock,
     boardCounts,
     boardRows,
     calendarWeekStart,
     monthFallback,
+    nextWeekKey,
     nextWeekStart,
+    todayFallback,
     todayLaunches,
     weekBounds,
     weekFallback,
     type BoardLaunch,
 } from './launch-boards'
-import { isIn30dWindow, isoWeekBounds, weekKey } from './launch-events'
+import { isIn30dWindow, isoWeekBounds, launchDayBounds, weekKey } from './launch-events'
 import { backingVelocity, decayedVelocity, rankedBoard } from './ranking'
 
 /** The six keys, in the tab-bar order. */
@@ -81,19 +84,19 @@ describe('the board counts are the rows', () => {
     }
 
     it('returns the exact rows each board is expected to hold', () => {
-        // Live-only fixture: a-newest, 2,200 days back, anchors the newest-live
-        // Today window. Week (calendar, decider ruling #6a) and Month (F13) count
-        // from the wall clock, so a fixture years in the past holds no week or
-        // month rows at all: week 1 -> 0, month 2 -> 0.
+        // Live-only fixture: a-newest, 2,200 days back. Today (calendar day,
+        // ruling #7), Week (calendar, #6a) and Month (F13) all count from the
+        // wall clock now, so a fixture years in the past holds no rows on any of
+        // them: today 1 -> 0, week 1 -> 0, month 2 -> 0.
         assert.deepStrictEqual(boardCounts(LIVE), {
-            today: 1,
+            today: 0,
             week: 0,
             month: 0,
             rising: 2,
             upcoming: 0,
             winners: 2,
         })
-        assert.strictEqual(boardRows('today', LIVE)[0].launch.slug, 'a-newest')
+        assert.strictEqual(boardRows('today', LIVE).length, 0, 'a-newest is on no wall-clock window; the page shows its fallback instead')
     })
 })
 
@@ -266,6 +269,172 @@ describe('the week fallback is the newest live launch, dated', () => {
             weekFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
             null,
         )
+    })
+})
+
+describe('the today board is anchored on the wall-clock calendar day (UTC)', () => {
+    // Timezone basis, pinned: the UTC calendar day via toISOString slice — the
+    // same day truncation weekKey uses (launch-events.ts). Fixtures are relative
+    // to today's UTC midnight at runtime (research §4.2 pattern).
+    const now = new Date()
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    const at = (ms: number) => new Date(ms).toISOString()
+    const dayFixture = [
+        launch('yesterday-end', at(start - 1)),
+        launch('today-start', at(start)),
+        launch('today-late', at(start + DAY - 1)),
+        launch('tomorrow-start', at(start + DAY)),
+    ]
+
+    it('includes today 00:00 UTC through today 23:59:59.999; excludes yesterday and tomorrow', () => {
+        assert.deepStrictEqual(
+            slugs(todayLaunches(dayFixture)).sort(),
+            ['today-late', 'today-start'],
+        )
+        assert.deepStrictEqual(slugs(boardRows('today', dayFixture)).sort(), ['today-late', 'today-start'])
+    })
+
+    it('negative control: the old newest-live-day filter WOULD return yesterday-only rows as "today"', () => {
+        // Pre-ruling todayLaunches, reconstructed: published ISO date equals the
+        // newest LIVE launch's day. On a yesterday-only library that calls
+        // yesterday "today" — restoring that filter must red the pin above.
+        const sub = [launch('yesterday-only', at(start - DAY + 3600000))]
+        const { today } = launchDayBounds(sub)
+        const trailing = sub.filter((entry) => entry.publishedAt.toISOString().slice(0, 10) === today)
+        assert.strictEqual(trailing.length, 1, 'the fixture really does separate trailing-day from calendar-day')
+        assert.deepStrictEqual(todayLaunches(sub), [])
+    })
+
+    it('keeps scheduled entries off today even inside the day window', () => {
+        const rows = todayLaunches([
+            ...dayFixture,
+            launch('sched-today', at(start + 3600000), { status: 'scheduled' }),
+        ])
+        assert.ok(!slugs(rows).includes('sched-today'))
+    })
+
+    it('boardClock(today) is the wall clock now, never the newest live launch', () => {
+        const before = Date.now()
+        const clock = boardClock('today', LIVE)
+        const after = Date.now()
+        assert.ok(clock >= before && clock <= after, 'today anchors on Date.now() (research §3.1 pick), not newestLive')
+    })
+})
+
+describe('the today fallback is the newest live launch, dated', () => {
+    it('returns the newest live launch on the years-old fixture', () => {
+        assert.strictEqual(todayFallback(LIVE)?.slug, 'a-newest')
+    })
+
+    it('ignores scheduled entries newer than every live launch', () => {
+        assert.strictEqual(todayFallback(SCHEDULED)?.slug, 'b-live-new')
+    })
+
+    it('returns null when there is no live launch at all', () => {
+        assert.strictEqual(todayFallback([]), null)
+        assert.strictEqual(
+            todayFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
+            null,
+        )
+    })
+})
+
+describe('the today page renders rows, fallback and empty state from one ternary', () => {
+    function todayThreeWay(source: string): boolean {
+        const rowsBranch = source.indexOf('board.length > 0 ?')
+        const fallbackBranch = source.search(/\)\s*:\s*fallback\s*\?\s*\(/)
+        const datedLine = source.indexOf('formatDate(fallback.publishedAt)')
+        const emptyState = source.indexOf('<EmptyState')
+        if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
+        if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
+        if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
+        return true
+    }
+
+    const pageSource = () =>
+        withoutComments(readFileSync(new URL('../pages/launches/index.astro', import.meta.url), 'utf8'))
+
+    it('keeps one ternary on the real page so the three states cannot co-occur', () => {
+        const src = pageSource()
+        assert.match(
+            src,
+            /const fallback = board\.length === 0 \? todayFallback\(launches\) : null/,
+            'the fallback is computed from the raw list only for an empty board',
+        )
+        assert.match(
+            src,
+            /Nothing today yet\. Showing the most recent launch, from/,
+            'the fallback branch carries its dated line beside the row',
+        )
+        assert.strictEqual(todayThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="No launches today yet" />)}',
+            '<EmptyState title="No launches today yet" />',
+        ].join('\n')
+        assert.strictEqual(todayThreeWay(trailing), false)
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="No launches today yet" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(todayThreeWay(standalone), false)
+    })
+})
+
+describe('the far-future week is generated, beyond-next weeks are not', () => {
+    const fixedNow = Date.parse('2026-12-12T15:00:00.000Z') // Saturday of 2026-W50
+    const launched = [
+        launch('w45', '2026-11-04T10:00:00.000Z'),
+        launch('w46', '2026-11-11T10:00:00.000Z'),
+    ]
+
+    it('nextWeekKey is the ISO week after the current one, year boundary included', () => {
+        assert.strictEqual(nextWeekKey(fixedNow), '2026-W51')
+        assert.strictEqual(nextWeekKey(Date.parse('2026-12-31T12:00:00.000Z')), '2027-W01')
+    })
+
+    it('archiveWeekPaths appends only the next week to the launched weeks, deduped and sorted', () => {
+        assert.deepStrictEqual(archiveWeekPaths(launched, fixedNow), ['2026-W45', '2026-W46', '2026-W51'])
+        assert.deepStrictEqual(archiveWeekPaths([], fixedNow), ['2026-W51'], 'even an empty library generates the far-future page')
+        assert.deepStrictEqual(
+            archiveWeekPaths([launch('next-live', '2026-12-16T10:00:00.000Z')], fixedNow),
+            ['2026-W51'],
+            'no duplicate when a live launch already sits in the next week',
+        )
+        assert.ok(
+            !archiveWeekPaths(launched, fixedNow).includes('2026-W52'),
+            'beyond-next weeks stay unrouted (honest 404), never enumerated',
+        )
+    })
+
+    it('the archive page builds paths only through archiveWeekPaths and renders the designed empty branch', () => {
+        const src = withoutComments(
+            readFileSync(new URL('../pages/launches/week/[week].astro', import.meta.url), 'utf8'),
+        )
+        assert.match(src, /archiveWeekPaths\(launches\)/, 'paths come from the module helper (research §3.2/§4.6)')
+        assert.match(src, /board\.length > 0/, 'the winner link is gated on rows existing (crash guard, research §2)')
+        assert.match(src, /<EmptyState/, 'an empty generated week renders the designed state, not a bare list')
+        assert.match(src, /Nothing scheduled yet/, 'far-future copy states the fact before the CTA (research verbatim)')
+        assert.doesNotMatch(src, /2026-W\d\d/, 'no fabricated week key is hardcoded in the page')
+    })
+
+    it('the sitemap never enumerates week-archive URLs, so the next week stays out by construction', () => {
+        const sitemap = readFileSync(new URL('./sitemap-pages.ts', import.meta.url), 'utf8')
+        assert.doesNotMatch(sitemap, /archiveWeekPaths|nextWeekKey/, 'sitemap does not read the far-future helper')
+        assert.doesNotMatch(sitemap, /\/launches\/week\/\$\{/, 'no week-archive URL template in the sitemap source')
+    })
+
+    it('winners pages are never generated for the empty week (paths stay weeklyWinners keys)', () => {
+        const winners = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8')
+        assert.match(winners, /weeklyWinners\(launches\)/)
+        assert.doesNotMatch(winners, /archiveWeekPaths/)
     })
 })
 
