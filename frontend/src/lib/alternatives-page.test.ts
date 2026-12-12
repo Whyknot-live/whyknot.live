@@ -52,20 +52,20 @@ const library: DerivedAlternativeSite[] = [
 ]
 
 describe('derivedAlternatives (the full /alternatives/<slug> relation)', () => {
-    it('ranks by shared-tool count desc, then the derived fn ties (same category, score, slug)', () => {
-        // The existing derived order in alternatives.ts:80-85, reused so the page
-        // agrees with the profile block: shared desc, same category first, score
-        // desc, slug asc. A three-shared low scorer still beats a one-shared 90.
+    it('ranks by shared-tool count desc, then same category, then slug (no score — reciprocity ruling)', () => {
+        // The derived order in alternatives.ts, reused so the page agrees with the
+        // profile block: shared desc, same category first, slug asc. Score never
+        // orders edges (decider ruling A), so the one-shared group is pure slug asc.
         assert.deepStrictEqual(derivedAlternatives(library, subject).map((r) => r.site.slug), [
             'three-shared',
             'two-shared',
             'one-same-cat',
             'one-high',
-            'scan-unreviewed',
             'one-low',
+            'scan-reviewed',
+            'scan-unreviewed',
             'tie-a',
             'tie-b',
-            'scan-reviewed',
         ])
     })
 
@@ -176,7 +176,7 @@ describe('derived labelling (pinned honest wording)', () => {
     it('pins the method note, including the ranking rule from the derived fn', () => {
         assert.strictEqual(
             ALTERNATIVES_METHOD_NOTE,
-            'Derived automatically from each site\'s recorded stack: shared tools descending, then same category first, then score descending, then slug ascending. This is not an editorial ranking and never a sponsored placement.',
+            'Derived automatically from each site\'s recorded stack: shared tools descending, then same category first, then slug ascending. Score never orders these edges. This is not an editorial ranking and never a sponsored placement.',
         )
     })
 

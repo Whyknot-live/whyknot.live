@@ -4,7 +4,7 @@ import { alternativeSites, type Alternative, type AlternativeCandidate } from '.
  * The `/alternatives/<slug>` pages: derived only, never curated.
  *
  * The relation is the one `alternatives.ts` already derives for the profile
- * block (shared stack, then same category, then score, then slug), widened in
+ * block (shared stack, then same category, then slug), widened in
  * exactly two ways: the full list instead of the profile's top-3 slice, and
  * only peers sharing at least one tool (a zero-overlap profile fallback row is
  * not an alternative). Widening to the full list is what makes the relation
@@ -33,7 +33,7 @@ export const ALTERNATIVES_DERIVED_LABEL =
 
 /** Pinned method note, stating the ranking rule the derived fn actually uses. */
 export const ALTERNATIVES_METHOD_NOTE =
-    "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then score descending, then slug ascending. This is not an editorial ranking and never a sponsored placement."
+    "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then slug ascending. Score never orders these edges. This is not an editorial ranking and never a sponsored placement."
 
 /** Mirrors `pages/sites/[slug].astro` and `lib/sitemap-pages.ts` exactly. */
 export function isIndexableSite(site: DerivedAlternativeSite): boolean {
