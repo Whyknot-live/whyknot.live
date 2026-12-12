@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { formatCount, isReadableCount, readAtLabel } from './stats-format'
+import { dailyViewsSeries, formatCount, isReadableCount, readAtLabel } from './stats-format'
 
 describe('formatCount', () => {
     it('groups a count the same way for every reader', () => {
@@ -128,5 +128,28 @@ describe('the page reads its numbers from the API, never from the build', () => 
         const draw = page.indexOf('cell.textContent = formatCount')
         assert.ok(guard > 0 && draw > 0 && guard < draw, 'the guard must run before any figure is drawn')
         assert.match(page, /throw new Error\('not a count'\)/)
+    })
+})
+
+// Sparkline series (decider #10 pick A): honest daily counts or no sparkline at all.
+describe('dailyViewsSeries', () => {
+    it('keeps a real series of daily counts', () => {
+        assert.deepStrictEqual(dailyViewsSeries([0, 3, 3, 10]), [0, 3, 3, 10])
+    })
+
+    it('refuses fewer than two points rather than drawing a dot pretending to be a trend', () => {
+        assert.strictEqual(dailyViewsSeries([5]), null)
+        assert.strictEqual(dailyViewsSeries([]), null)
+    })
+
+    it('refuses malformed series instead of plotting them', () => {
+        assert.strictEqual(dailyViewsSeries([1, -1]), null)
+        assert.strictEqual(dailyViewsSeries([1, Number.NaN]), null)
+        assert.strictEqual(dailyViewsSeries('nope'), null)
+        assert.strictEqual(dailyViewsSeries(undefined), null)
+    })
+
+    it('negative control: the demo-only invented values are data-shaped, so the wiring pin lives in board-frame (consumes viewsByDay, never constants)', () => {
+        assert.deepStrictEqual(dailyViewsSeries([82, 84, 83, 87, 89, 91]), [82, 84, 83, 87, 89, 91])
     })
 })
