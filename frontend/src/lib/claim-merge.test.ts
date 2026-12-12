@@ -84,6 +84,12 @@ test('parse: a missing badgeState derives verified and lastPassAt falls back to 
     assert.equal(parsed.lastPassAt.toISOString(), DAY);
 });
 
+test('parse: a failed badgeState from the recheck producer passes through (FSA-06)', () => {
+    const parsed = parseApprovedClaim(row({ badgeState: 'failed', lastPassAt: '2026-08-15T00:00:00.000Z' }));
+    assert.ok(parsed);
+    assert.equal(parsed.badgeState, 'failed');
+});
+
 test('parse: an unknown badgeState derives verified rather than guessing a lapsed state', () => {
     for (const badgeState of ['pending', 'bogus', 42, null]) {
         const parsed = parseApprovedClaim(row({ badgeState }));
