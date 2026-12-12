@@ -125,6 +125,12 @@
     height: 1.85rem;
     padding: 0 0.75rem;
 }
+@media (max-width: 600px), (pointer: coarse) {
+    .quick-chips-list .chip {
+        height: auto;
+        min-height: 2.75rem;
+    }
+}
 .quick-chips-list .chip-all {
     color: var(--color-accent-300);
     border-color: color-mix(in srgb, var(--color-accent-400) 35%, transparent);

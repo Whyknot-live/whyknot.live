@@ -475,6 +475,15 @@
 .toc-list a:focus { color: var(--color-accent-300); }
 .toc-list a:focus-visible { outline: 2px solid var(--color-outline-focus); outline-offset: 2px; border-radius: 4px; }
 
+@media (max-width: 600px), (pointer: coarse) {
+  .toc-list a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-block: var(--space-2);
+  }
+}
+
 /* Sections */
 .policy-content,
 .terms-content-body { max-width: none; }
