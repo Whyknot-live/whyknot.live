@@ -106,10 +106,16 @@ const emailId = `newsletter-email-${variant}`;
                 if (el instanceof HTMLElement) {
                     if (message) el.textContent = message;
                     el.hidden = false;
+                    // The winning display rule (waitlist.css) only paints .show notes;
+                    // flipping `hidden` alone left the copy computed display:none (FSA-05b).
+                    el.classList.add('show');
                 }
             };
             const hide = (el: unknown) => {
-                if (el instanceof HTMLElement) el.hidden = true;
+                if (el instanceof HTMLElement) {
+                    el.hidden = true;
+                    el.classList.remove('show');
+                }
             };
             const setBusy = (busy: boolean) => {
                 if (submit instanceof HTMLButtonElement) submit.disabled = busy;
@@ -171,7 +177,7 @@ const emailId = `newsletter-email-${variant}`;
                             // The route cannot say whether that row is confirmed or still waiting for
                             // a mail, so the form claims neither: it repeats only that the address is
                             // stored ("See you Sunday" was false for a subscriber who never confirmed).
-                            show(success, 'That address is already on the list.');
+                            show(success, 'That address is already stored. If you unsubscribed before, email hello@whyknot.live to rejoin.');
                             return true;
                         }
                         if (res.status === 429) show(error, 'Too many tries. Please wait a minute and retry.');
