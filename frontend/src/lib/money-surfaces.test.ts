@@ -384,6 +384,31 @@ describe('hide-amounts: no ₹ renders while checkout is unconfigured', () => {
     })
 })
 
+describe('payment success copy derives from purchase kind (J-19)', () => {
+    const successPage = read('../pages/payment/success.astro')
+
+    /** The slot-branch copy literal, or null when no sponsor branch exists. */
+    const slotCopy = (source: string): string | null =>
+        source.match(/if \(successPlan === 'sponsor'\) \{[^}]*textContent = '([^']+)'/)?.[1] ?? null
+
+    it('slot purchases get slot copy with no Claim-plan or entitlement claim', () => {
+        const copy = slotCopy(successPage)
+        assert.ok(copy, 'a sponsor branch sets the success description client-side')
+        assert.match(copy, /Sponsored slot booked/)
+        assert.doesNotMatch(copy, /Entitlement is active|Claim your site/, 'slot copy must not claim a Claim plan/entitlement (J-19)')
+    })
+
+    it('plan success copy is unchanged: server default still names the Claim plan + entitlement', () => {
+        assert.match(successPage, /const plan = Astro\.url\.searchParams\.get\('plan'\) \?\? 'Claim your site'/)
+        assert.match(successPage, /Entitlement is active/)
+    })
+
+    it('negative control: the pre-fix success page (no sponsor branch) fails the same check', () => {
+        const fixture = "const plan = Astro.url.searchParams.get('plan') ?? 'Claim your site';\n// Plan: ${plan}. Entitlement is active."
+        assert.strictEqual(slotCopy(fixture), null)
+    })
+})
+
 describe('C3: sponsored stays neutral on money surfaces', () => {
     it('the .sponsored-tag rule uses only the neutral sponsored tokens', () => {
         const blocks = [...primitives.matchAll(/\.sponsored-tag\s*\{([\s\S]*?)\}/g)].map((m) => m[1])

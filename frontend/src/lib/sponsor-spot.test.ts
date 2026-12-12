@@ -95,3 +95,63 @@ describe('sponsor form layout (J-11/J-12/J-16)', () => {
         assert.strictEqual(/grid-template-columns: max-content/.test(fixture), false)
     })
 })
+
+describe('sponsor submit affordance is honest in empty/error states (J-20)', () => {
+    /**
+     * True only when the submit button's disabled state is DERIVED from the
+     * chosen date (synced in setDateOptions and after submit restores), so
+     * no-dates / availability-error states cannot look bookable.
+     */
+    const hasHonestSubmitSync = (source: string): boolean =>
+        /function syncSubmitDisabled\(\)/.test(source) &&
+        /submitBtn\.disabled = !hasDate/.test(source) &&
+        !/btn\.disabled = false/.test(source)
+
+    it('derives submit disabled from the chosen date and never blanket re-enables it', () => {
+        assert.strictEqual(hasHonestSubmitSync(page), true)
+        // Round-2 deliberate update: hasDate is now `let` (downgraded to false
+        // when the chosen option is disabled — all-taken state, review finding 1).
+        assert.match(page, /let hasDate = \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(getDateValue\(\)\)/)
+    })
+
+    it('negative control: the pre-fix enabled-looking submit fails the same check', () => {
+        const fixture = [
+            "setDateOptions([{ value: '', label: 'No dates available', disabled: true }])",
+            "btn.disabled = false; btn.textContent = orig;",
+        ].join('\n')
+        assert.strictEqual(hasHonestSubmitSync(fixture), false)
+    })
+
+    // Review finding 1 (all-dates-taken): setDateOptions falls back to items[0]
+    // when every date is taken — a disabled option whose value is still a date
+    // string. Format-only predicate passes it; the sync must require an
+    // ENABLED chosen option in both render paths (wk-select aria-disabled and
+    // native option.disabled).
+    const syncScope = () => {
+        const start = page.indexOf('function syncSubmitDisabled')
+        const end = page.indexOf('function chooseDateOption', start)
+        return start > -1 && end > start ? page.slice(start, end) : ''
+    }
+
+    it('requires an enabled chosen option, not just a date-shaped value (all-taken)', () => {
+        const scope = syncScope()
+        assert.ok(scope.length > 0, 'syncSubmitDisabled scope found')
+        assert.match(scope, /aria-disabled/, 'wk-select path reads the chosen option aria-disabled')
+        assert.match(scope, /selectedOptions/, 'native path reads the chosen option disabled state')
+    })
+
+    it('syncs once at init before the first refresh (no enabled-looking window)', () => {
+        assert.match(page, /syncSubmitDisabled\(\);\s*\n\s*refreshAvailability\(preselectedSpot/)
+    })
+
+    it('negative control: the format-only predicate fails the enabled-option check', () => {
+        const fixture = `function syncSubmitDisabled() {
+        if (!submitBtn) return;
+        const hasDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(getDateValue());
+        submitBtn.disabled = !hasDate;
+    }`
+        const scope = fixture.slice(fixture.indexOf('function syncSubmitDisabled'))
+        assert.doesNotMatch(scope, /aria-disabled/)
+        assert.doesNotMatch(scope, /selectedOptions/)
+    })
+})
