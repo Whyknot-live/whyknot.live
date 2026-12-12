@@ -93,16 +93,6 @@ export function nextWeekStart(nowMs: number): number {
     return calendarWeekStart(nowMs) + WEEK_MS;
 }
 
-/**
- * 00:00 UTC of the calendar day containing `nowMs` — the day-truncation basis
- * `weekKey` already uses, so "today" on the Today board is the same UTC day the
- * ISO week key sees (ruling #7: no second day definition).
- */
-export function calendarDayStart(nowMs: number): number {
-    const d = new Date(nowMs);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
 /** ISO week key of the week after the one containing `nowMs` (the far-future page). */
 export function nextWeekKey(nowMs: number = Date.now()): string {
     return weekKey(nextWeekStart(nowMs));
@@ -152,13 +142,10 @@ export function boardClock(key: LaunchBoardKey, launches: BoardLaunch[]): number
  * Exported so the page can hand this exact list and clock to `rankedBoard`,
  * the one function allowed to number a board.
  */
-export function todayLaunches<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): T[] {
-    const start = calendarDayStart(nowMs);
-    const end = start + DAY_MS;
-    return liveOnly(launches).filter((launch) => {
-        const time = launch.publishedAt.valueOf();
-        return time >= start && time < end;
-    });
+export function todayLaunches<T extends BoardLaunch>(launches: T[]): T[] {
+    const live = liveOnly(launches);
+    const today = new Date().toISOString().slice(0, 10);
+    return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
 }
 
 /**
@@ -334,11 +321,15 @@ export function launchedWeeks<T extends BoardLaunch>(launches: T[]): string[] {
  * with a designed empty state and no fake rows. Weeks beyond next stay
  * unrouted (honest 404, never enumerated), and a finished empty week is
  * likewise unrouted: no link leads to it and listing it would invent a board
- * that never ran (declined in the build receipt, with evidence).
+ * that never ran (declined in the build receipt, with evidence). The sitemap
+ * never enumerates week-archive URLs and winners pages generate only from
+ * `weeklyWinners` keys, so the generated next week stays out of both by
+ * construction (pinned in launch-boards.test.ts).
  */
-export function weekArchiveWeeks(launched: string[], nowMs: number = Date.now()): string[] {
+export function archiveWeekPaths<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): string[] {
+    const weeks = launchedWeeks(launches);
     const next = nextWeekKey(nowMs);
-    return launched.includes(next) ? [...launched] : [...launched, next].sort();
+    return weeks.includes(next) ? weeks : [...weeks, next].sort();
 }
 
 /**
