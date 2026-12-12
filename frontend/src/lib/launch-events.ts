@@ -1,9 +1,8 @@
 /**
  * launch-events — pure helpers for the P1 launch-events slice.
  *
- * No Astro, no DOM, no I/O. Safe to import from .astro pages and to duplicate
- * into `backend/src/utils/launch-events.ts` (kept in sync for `bun test`
- * coverage — frontend has no test runner).
+ * No Astro, no DOM, no I/O. Safe to import from .astro pages and covered
+ * directly by `frontend/src/lib/launch-events.test.ts` under `bun test`.
  */
 
 import { backingVelocity, type VotesBySource } from './ranking';

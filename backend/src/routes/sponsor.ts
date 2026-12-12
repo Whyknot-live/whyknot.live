@@ -504,7 +504,7 @@ router.post('/sponsor/event', async (c) => {
 // The fields launch-board ordering actually reads: the stored `rank` (archive
 // order) plus the velocity inputs every boost-adjacent board sorts by —
 // votes + triple-weighted comments per day live over publishedAt (see
-// launchEventVelocity in utils/launch-events.ts, mirrored in the frontend lib).
+// launchEventVelocity in frontend/src/lib/launch-events.ts).
 // This is the single source the C3 proof derives from: /sponsor/metrics counts
 // how many of these contain a sponsored string, so a sponsored field leaking
 // into ranking flips the metric (and its test) off zero instead of passing.

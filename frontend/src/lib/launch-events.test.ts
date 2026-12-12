@@ -156,3 +156,25 @@ describe('isUpcoming / isIn30dWindow', () => {
         assert.strictEqual(isIn30dWindow('2026-09-10T00:00:00Z', now), false);
     });
 });
+
+describe('launch-events velocity uses the published weights', () => {
+    const day = '2021-01-04T12:00:00Z';
+
+    // The failure this replaces: winners were picked on raw counts, so a week could be won by
+    // unverified votes while /legal/methodology promised a verified vote is worth four times one.
+    it('picks the verified week-winner when raw totals are equal', () => {
+        const proven = { slug: 'proven', publishedAt: day, votes: 20, comments: 0, votesBySource: { verified: 20 } };
+        const loose = { slug: 'loose', publishedAt: day, votes: 20, comments: 0, votesBySource: { unverified: 20 } };
+        const winners = weeklyWinners([loose, proven], '2021-01-20T00:00:00Z');
+        assert.strictEqual(winners.get('2021-W01')?.slug, 'proven');
+    });
+
+    // Negative control: a store row that predates the tally still ranks on its stored count at full
+    // weight, so an empty breakdown does not zero a week.
+    it('falls back to the stored count when the row has no tally', () => {
+        const plain = { slug: 'plain', publishedAt: day, votes: 30, comments: 0 };
+        const small = { slug: 'small', publishedAt: day, votes: 10, comments: 0, votesBySource: { unverified: 10 } };
+        const winners = weeklyWinners([small, plain], '2021-01-20T00:00:00Z');
+        assert.strictEqual(winners.get('2021-W01')?.slug, 'plain');
+    });
+});
