@@ -58,6 +58,8 @@ export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
     { url: '/tools/inspector', changefreq: 'monthly', priority: '0.5' },
     { url: '/tools/og-card', changefreq: 'monthly', priority: '0.5' },
     { url: '/maker/claim', changefreq: 'monthly', priority: '0.6' },
+    { url: '/makers', changefreq: 'weekly', priority: '0.7' },
+    { url: '/screener', changefreq: 'monthly', priority: '0.7' },
     { url: '/submit', changefreq: 'monthly', priority: '0.6' },
     { url: '/verify', changefreq: 'monthly', priority: '0.6' },
     { url: '/verified', changefreq: 'weekly', priority: '0.7' },

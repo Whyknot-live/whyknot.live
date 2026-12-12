@@ -9,7 +9,7 @@ const copy =
         ? 'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.'
         : 'Checkout was closed before completion. No charge was made.';
 ---
-<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete.">
+<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete." noindex>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
         <SectionHeader level={1} eyebrow="Payment not completed" title="No charge made." description={copy} />

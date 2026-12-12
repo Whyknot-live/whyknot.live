@@ -102,41 +102,70 @@ describe('buildSitemapPages', () => {
 })
 
 describe('the sitemap names every indexable page the build produces', () => {
-    // The promise at the top of sitemap-pages.ts, made checkable: a new top-level page cannot
-    // ship without a line, and a page deliberately kept out of search cannot be listed by mistake.
+    // The promise at the top of sitemap-pages.ts, made checkable: a new static page (top-level or
+    // nested) cannot ship without a line, and a page deliberately kept out of search cannot be
+    // listed by mistake.
     const pagesDir = new URL('../pages/', import.meta.url)
 
-    function topLevelPages(): string[] {
-        return readdirSync(pagesDir)
-            .filter((name) => name.endsWith('.astro'))
-            .sort()
+    function staticPageFiles(dir: URL = pagesDir, prefix = ''): string[] {
+        const results: string[] = []
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (entry.name.includes('[') || entry.name.includes(']')) continue
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+            if (entry.isDirectory()) {
+                results.push(...staticPageFiles(new URL(`${entry.name}/`, dir), rel))
+            } else if (entry.name.endsWith('.astro')) {
+                results.push(rel)
+            }
+        }
+        return results.sort()
     }
 
-    function isNoindex(name: string): boolean {
-        return readFileSync(new URL(name, pagesDir), 'utf8').includes('noindex')
+    function routeUrlForPage(relPath: string): string {
+        if (relPath === 'index.astro') return '/'
+        if (relPath.endsWith('/index.astro')) return `/${relPath.slice(0, -'/index.astro'.length)}`
+        return `/${relPath.replace(/\.astro$/, '')}`
+    }
+
+    function isNoindex(relPath: string): boolean {
+        return readFileSync(new URL(relPath, pagesDir), 'utf8').includes('noindex')
     }
 
     // A 404 is never invited into search, and /sitemap is only a redirect to /sitemap.xml.
     const neverListed = new Set(['404.astro', 'sitemap.astro'])
 
-    it('gives every indexable top-level page a line', () => {
+    it('gives every indexable static page (top-level and nested) a line', () => {
         const listed = new Set(STATIC_PAGES.map((page) => page.url))
-        for (const name of topLevelPages()) {
-            if (neverListed.has(name) || isNoindex(name)) continue
-            const url = name === 'index.astro' ? '/' : `/${name.replace(/\.astro$/, '')}`
-            assert.ok(listed.has(url), `${name} builds ${url} but the sitemap has no line for it`)
+        for (const relPath of staticPageFiles()) {
+            if (neverListed.has(relPath) || isNoindex(relPath)) continue
+            const url = routeUrlForPage(relPath)
+            assert.ok(listed.has(url), `${relPath} builds ${url} but the sitemap has no line for it`)
         }
     })
 
-    it('does not list a page that is kept out of search', () => {
+    it('does not list any page that is kept out of search', () => {
         const listed = new Set(STATIC_PAGES.map((page) => page.url))
-        for (const name of topLevelPages()) {
-            if (!isNoindex(name)) continue
-            const url = `/${name.replace(/\.astro$/, '')}`
-            assert.strictEqual(listed.has(url), false, `${name} is noindex but the sitemap lists ${url}`)
+        for (const relPath of staticPageFiles()) {
+            if (!isNoindex(relPath)) continue
+            const url = routeUrlForPage(relPath)
+            assert.strictEqual(listed.has(url), false, `${relPath} is noindex but the sitemap lists ${url}`)
         }
-        for (const name of neverListed) {
-            assert.strictEqual(listed.has(`/${name.replace(/\.astro$/, '')}`), false)
+        for (const relPath of neverListed) {
+            assert.strictEqual(listed.has(routeUrlForPage(relPath)), false)
+        }
+    })
+
+    it('marks transactional pages and rewritten dynamic shells as noindex', () => {
+        const expectedNoindex = [
+            'payment/success.astro',
+            'payment/failure.astro',
+            'newsletter/confirm.astro',
+            'screener/scan.astro',
+            'screener/report/[id].astro',
+            'launch-status/index.astro',
+        ]
+        for (const relPath of expectedNoindex) {
+            assert.ok(isNoindex(relPath), `${relPath} must declare noindex`)
         }
     })
 

@@ -1,5 +1,6 @@
 ---
 import { serializeJsonLd } from "../lib/json-ld";
+import { normalizeCanonicalUrl } from "../lib/canonical-url";
 
 export interface Props {
   title?: string;
@@ -31,7 +32,7 @@ const {
 
 // Derive site from Astro.site when available to avoid hardcoding
 const site = Astro.site?.origin ?? "https://www.whyknot.live";
-const currentUrl = canonical || new URL(Astro.url.pathname, site).href;
+const currentUrl = normalizeCanonicalUrl(canonical || Astro.url.pathname, site);
 const imageUrl = new URL(image, site).href;
 
 // Default structured data for Organization
@@ -74,7 +75,7 @@ const finalSchema = schema || defaultSchema;
 <meta name="description" content={description} />
 <meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
-<link rel="canonical" href={currentUrl} />
+{!noindex && <link rel="canonical" href={currentUrl} />}
 {noindex && <meta name="robots" content="noindex, nofollow" />}
 
 <!-- Open Graph / Facebook -->
