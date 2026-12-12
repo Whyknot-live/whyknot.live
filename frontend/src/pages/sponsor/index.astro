@@ -389,6 +389,7 @@ const TIERS = [
                 if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
                 if (data.error === 'unauthorized') throw new Error('Your maker session has ended. Submit or edit your launch in this browser, then come back.');
                 if (data.error === 'forbidden') throw new Error('That launch belongs to a different maker session. Open it with the session that submitted it.');
+                if (data.error === 'not_eligible') throw new Error('Listed + screened launches only. If your launch is still in the review queue, submit it first. Slots open once screening passes.');
                 throw new Error(data.error ?? 'Order failed');
             }
             await loadRazorpay();

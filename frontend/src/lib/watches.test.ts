@@ -320,6 +320,22 @@ describe('talking to the server', () => {
             false,
             'the footer must not imply other alert types deliver',
         )
-        assert.ok(template.includes('confirmed review alerts'), 'the footer must scope itself to confirmed review alerts')
+        // Deliberate pin update (alert-slices round 2, grade 9141297a79 red): the footer
+        // no longer hardcodes "confirmed review alerts" — it scopes per alert kind via
+        // safeKind, which is the same honesty at per-type grain. Pinned equivalently:
+        assert.ok(template.includes('confirmed ${safeKind}'), 'the footer must scope confirmation to the specific alert kind')
+        assert.ok(template.includes('This email only covers ${safeKind}'), 'the footer must scope this email to only that kind')
+        assert.ok(template.includes('Unsubscribe from ${safeKind}'), 'per-kind unsubscribe wording must be present')
+        assert.strictEqual(
+            template.includes('digest'),
+            false,
+            'the template must carry no digest copy: digest delivery is deferred (no event source), never implied',
+        )
+        const sender = readFileSync(new URL('../../../backend/src/jobs/send-watch-alerts.ts', import.meta.url), 'utf8')
+        assert.strictEqual(
+            /alertKey:\s*'digest'/.test(sender),
+            false,
+            'the sender must never claim a digest outbox row while digest delivery is deferred',
+        )
     })
 })

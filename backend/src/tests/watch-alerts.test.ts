@@ -17,7 +17,10 @@ import { createAdminReviewsRouter } from '../routes/admin-reviews'
 import {
     flushPendingWatchAlerts,
     queueReviewApprovedAlerts,
+    queueScoreChangedAlerts,
+    queueVerificationStateAlerts,
     createWatchUnsubToken,
+    verifyWatchUnsubToken,
     type WatchAlertSend,
     type WatchAlertsDb,
 } from '../jobs/send-watch-alerts'
@@ -450,6 +453,31 @@ describe('signed unsubscribe', () => {
         })
     })
 
+    it('per-type unsubscribe flips only that pref, and a cross-type token is refused', async () => {
+        await withEnv(async () => {
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [],
+                sends: [],
+            }
+            const db = fakeDb(state)
+            const router = createWatchesRouter({ db: async () => db as never })
+            const secret = process.env.ADMIN_JWT_SECRET as string
+            const scoreToken = createWatchUnsubToken(EMAIL, 'acme.test', secret, 'score')
+            assert.strictEqual(verifyWatchUnsubToken(EMAIL, 'acme.test', scoreToken, secret, 'score'), true)
+            assert.strictEqual(verifyWatchUnsubToken(EMAIL, 'acme.test', scoreToken, secret), false, 'a score token must not verify as reviews')
+
+            const crossType = await router.request(`/sites/acme.test/watch-alerts/unsubscribe?email=${encodeURIComponent(EMAIL)}&type=score&token=${createWatchUnsubToken(EMAIL, 'acme.test', secret)}`)
+            assert.strictEqual(crossType.status, 404)
+            assert.strictEqual((state.watches[0].alerts as Row).score, true)
+
+            const res = await router.request(`/sites/acme.test/watch-alerts/unsubscribe?email=${encodeURIComponent(EMAIL)}&type=score&token=${scoreToken}`)
+            assert.strictEqual(res.status, 200)
+            assert.strictEqual((state.watches[0].alerts as Row).score, false)
+            assert.strictEqual((state.watches[0].alerts as Row).reviews, true, 'only the score pref flips')
+        })
+    })
+
     it('flush endpoint requires admin auth', async () => {
         await withEnv(async () => {
             const state: FakeState = { watches: [], reviews: [], sends: [] }
@@ -604,6 +632,125 @@ describe('round-2 hardening: moderation does not await sends (F3)', () => {
             const flushed = await flushPendingWatchAlerts(db, { send: async () => ({ ok: true }) })
             assert.ok(flushed.sent >= 1)
             assert.strictEqual(state.sends[0].status, 'sent')
+        })
+    })
+})
+
+// ---------- Gap-4 slices: score-change + verification-state delivery ----------
+//
+// Same outbox fence as reviews (unique slug+alertKey+eventId+email): pref-off queues
+// nothing, a real transition queues one deduped row per address, flush sends once and
+// a retry sends nothing. No real mail: capturing fake senders only.
+describe('score-change watch alerts', () => {
+    const args = {
+        slug: 'acme.test',
+        scanId: 'scan-1',
+        previousScore: 61,
+        score: 74,
+        scannedAt: new Date('2026-12-12T10:00:00.000Z'),
+    }
+
+    it('pref off queues nothing and sends nothing', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed', alerts: { reviews: true, score: false, verification: true, digest: false } })],
+                reviews: [], sends: [],
+            }
+            const res = await queueScoreChangedAlerts(fakeDb(state), args, { send: capturingSend(captured), now: () => args.scannedAt })
+            assert.strictEqual(res.queued, 0)
+            assert.strictEqual(state.sends.length, 0)
+            assert.strictEqual(captured.length, 0)
+        })
+    })
+
+    it('pref on + real change sends once; a repeat call dedupes and a flush retry sends nothing', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [], sends: [],
+            }
+            const db = fakeDb(state)
+            const first = await queueScoreChangedAlerts(db, args, { send: capturingSend(captured), now: () => args.scannedAt })
+            assert.strictEqual(first.queued, 1)
+            assert.strictEqual(first.sent, 1)
+            assert.strictEqual(captured.length, 1)
+            assert.strictEqual(captured[0].subject, 'Score changed on acme.test')
+            assert.strictEqual(state.sends.length, 1)
+            assert.strictEqual(state.sends[0].alertKey, 'score')
+            assert.strictEqual(state.sends[0].status, 'sent')
+
+            const again = await queueScoreChangedAlerts(db, args, { send: capturingSend(captured), now: () => args.scannedAt })
+            assert.strictEqual(again.queued, 0)
+            assert.strictEqual(again.duplicates, 1)
+            assert.strictEqual(captured.length, 1, 'the fence blocks a second send for the same scan')
+
+            const flush = await flushPendingWatchAlerts(db, { send: capturingSend(captured) })
+            assert.strictEqual(flush.attempted, 0)
+            assert.strictEqual(captured.length, 1)
+        })
+    })
+
+    it('unchanged score and first-ever scan queue nothing', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [], sends: [],
+            }
+            const db = fakeDb(state)
+            const same = await queueScoreChangedAlerts(db, { ...args, previousScore: 74 }, { send: capturingSend(captured) })
+            assert.strictEqual(same.queued, 0)
+            const firstScan = await queueScoreChangedAlerts(db, { ...args, previousScore: undefined }, { send: capturingSend(captured) })
+            assert.strictEqual(firstScan.queued, 0, 'no previous score means no change to report')
+            assert.strictEqual(state.sends.length, 0)
+        })
+    })
+})
+
+describe('verification-state watch alerts', () => {
+    const args = {
+        slug: 'acme.test',
+        claimId: 'claim-1',
+        fromState: 'stale',
+        toState: 'verified',
+        at: new Date('2026-12-12T10:00:00.000Z'),
+    }
+
+    it('pref off queues nothing', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed', alerts: { reviews: true, score: true, verification: false, digest: false } })],
+                reviews: [], sends: [],
+            }
+            const res = await queueVerificationStateAlerts(fakeDb(state), args, { send: capturingSend(captured), now: () => args.at })
+            assert.strictEqual(res.queued, 0)
+            assert.strictEqual(state.sends.length, 0)
+        })
+    })
+
+    it('a real transition sends once and dedupes the repeat; no transition queues nothing', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [], sends: [],
+            }
+            const db = fakeDb(state)
+            const first = await queueVerificationStateAlerts(db, args, { send: capturingSend(captured), now: () => args.at })
+            assert.strictEqual(first.queued, 1)
+            assert.strictEqual(first.sent, 1)
+            assert.strictEqual(captured[0].subject, 'Verification changed on acme.test')
+            assert.strictEqual(state.sends[0].alertKey, 'verification')
+
+            const again = await queueVerificationStateAlerts(db, args, { send: capturingSend(captured), now: () => args.at })
+            assert.strictEqual(again.duplicates, 1)
+            assert.strictEqual(captured.length, 1)
+
+            const noChange = await queueVerificationStateAlerts(db, { ...args, fromState: 'verified' }, { send: capturingSend(captured), now: () => args.at })
+            assert.strictEqual(noChange.queued, 0)
         })
     })
 })
