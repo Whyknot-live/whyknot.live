@@ -148,3 +148,20 @@ describe('FSA-04c: .control-button text clears 4.5:1 in both themes', () => {
         assert.ok(worstRatio(pale, lightBg) < 4.5, 'accent-200 on the light wash must not pass')
     })
 })
+
+// Maker-replies review should-fix 2: the "Nothing here" empty state keyed on
+// pending reviews only, contradicting pending maker replies beside it (frame
+// 03). Source pin (house pattern): the empty branch must require BOTH lists
+// empty, so a replies-only queue shows the reply table with no empty state.
+describe('maker-replies: reviews empty state accounts for pending replies', () => {
+    const guardsBothLists = (source: string) => /rows\.length === 0\s*&&\s*replyRows\.length === 0/.test(source)
+
+    it('pins the empty state on reviews AND replies both being empty', () => {
+        assert.strictEqual(guardsBothLists(reviewsPage), true, 'empty branch checks replyRows too')
+    })
+
+    it('negative control: the pre-fix reviews-only branch fails the same check', () => {
+        const fixture = `if (rows.length === 0) { emptyState.style.display = 'block'; return; }`
+        assert.strictEqual(guardsBothLists(fixture), false, 'reviews-only guard must not pass')
+    })
+})
