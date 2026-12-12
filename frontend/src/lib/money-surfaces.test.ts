@@ -12,6 +12,13 @@
  * paise, and the neutral SponsoredTag tokens. Amounts with no config
  * source (pinned week, Pro/Team) are deliberately NOT asserted — they are
  * a Jay price pick in lane/ASK.md, never invented here.
+ *
+ * Hide-amounts interim (Jay, 12 Dec): while checkout is UNCONFIGURED every
+ * ₹ amount is hidden on pricing + sponsor (names/periods/buttons and the
+ * opening-at-launch label remain). Amounts return only behind the same
+ * isCheckoutOpen gate; backend paise stay the truth and are not deleted.
+ * The price-truth describe below is reworked for that: frontend-render
+ * assertions invert for the closed state, backend assertions stay.
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
@@ -304,10 +311,12 @@ describe('price strings equal backend paise (no invented amounts)', () => {
                 new RegExp(`name:\\s*'${name}',\\s*\\n\\s*price:\\s*'${shown}'`),
                 `${name} tier card price is ${shown} (next to its tier name)`,
             )
+            // Hide-amounts rework: the select label carries the amount ONLY in
+            // the checkoutOpen branch; closed renders the plain name.
             assert.match(
                 sponsorPage,
-                new RegExp(`\\{ value: '${selectValue}', label: '${name} \\(${shown}/${period}\\)' \\}`),
-                `${name} slot-select price is ${shown} (in its select option)`,
+                new RegExp(`\\{ value: '${selectValue}', label: checkoutOpen \\? '${name} \\(${shown}/${period}\\)' : '${name}' \\}`),
+                `${name} slot-select amount ${shown} sits behind the checkoutOpen gate, plain name when closed`,
             )
         }
     })
@@ -320,6 +329,58 @@ describe('price strings equal backend paise (no invented amounts)', () => {
 
     it('the checkout switch stays pinned false in render.yaml', () => {
         assert.match(renderYaml, /PUBLIC_CHECKOUT_OPEN\s*\n\s*value:\s*"false"/)
+    })
+})
+
+describe('hide-amounts: no ₹ renders while checkout is unconfigured', () => {
+    /**
+     * Every ₹ in a page source must sit behind the gate: either in a TIERS
+     * `price:` data declaration (rendered only when checkoutOpen, see the
+     * price-render gates below) or inside the open branch of a
+     * `checkoutOpen ?` / `checkoutAvailable ?` ternary. A bare rendered
+     * amount — card, select label, or script string — fails this.
+     */
+    const everyRupeeGated = (source: string): boolean =>
+        [...source.matchAll(/₹/g)].every((m) => {
+            const before = source.slice(Math.max(0, (m.index ?? 0) - 90), m.index)
+            return /(?:price:\s*'|checkoutOpen \? '|checkoutAvailable \? ')[^']*$/.test(before)
+        })
+
+    it('every ₹ site on both money pages is gated (data declaration or open branch only)', () => {
+        assert.strictEqual(everyRupeeGated(pricingPage), true, 'pricing: amounts only in TIERS data, rendered behind checkoutOpen')
+        assert.strictEqual(everyRupeeGated(sponsorPage), true, 'sponsor: amounts only in tiers/select/preselect open branches')
+    })
+
+    it('pricing renders the paid price only when checkout is open (Free tier always shows)', () => {
+        assert.match(
+            pricingPage,
+            /checkoutOpen \|\| !tier\.paid\) && <strong/,
+            'paid-tier price render is gated on checkoutOpen; the Free tier (paid=null) is exempt',
+        )
+    })
+
+    it('sponsor cards and the preselect script string gate their amounts on the open state', () => {
+        assert.match(sponsorPage, /\{checkoutOpen && <strong style="font-size: var\(--text-2xl\)">\{tier\.price\}/)
+        assert.match(sponsorPage, /checkoutAvailable \? 'Newsletter \(₹15,000\/issue\)' : 'Newsletter'/)
+        assert.match(sponsorPage, /checkoutAvailable \? 'Boost \(₹2,500\/day\)' : 'Boost'/)
+    })
+
+    it('negative control: a bare rendered ₹ amount fails the gate check, a gated one passes', () => {
+        const bare = '<p><strong style="font-size: var(--text-2xl)">₹2,500</strong> <span class="card-tagline">per day</span></p>'
+        assert.strictEqual(everyRupeeGated(bare), false, 'an ungated rendered amount must not pass')
+        const gated = "<p>{checkoutOpen && <strong style=\"font-size: var(--text-2xl)\">{tier.price}</strong>}</p>"
+        assert.strictEqual(everyRupeeGated(gated.replace('{tier.price}', '₹2,500')), false, 'even a gated render with a literal amount in markup is not the shipped shape (amounts live in data)')
+        const dataOnly = "price: '₹2,500',"
+        assert.strictEqual(everyRupeeGated(dataOnly), true, 'the data declaration itself is the allowed site')
+    })
+
+    it('configured shape pinned without inventing amounts: gate ternaries + backend-equal data strings remain', () => {
+        // The amounts still exist exactly once per surface as data (cross-checked
+        // against backend paise in the price-truth describe) and return only
+        // through these gates — no second hardcoded copy in render paths.
+        assert.match(pricingPage, /const checkoutOpen = isCheckoutOpen\(import\.meta\.env\)/)
+        assert.match(sponsorPage, /const checkoutOpen = isCheckoutOpen\(import\.meta\.env\)/)
+        assert.match(renderYaml, /PUBLIC_CHECKOUT_OPEN\s*\n\s*value:\s*"false"/, 'the one switch stays pinned false in render.yaml')
     })
 })
 
