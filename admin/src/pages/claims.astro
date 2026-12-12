@@ -220,32 +220,40 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const row = document.createElement('tr');
 
           const handleCell = document.createElement('td');
+          handleCell.setAttribute('data-label', 'Handle');
           const handleStrong = document.createElement('strong');
           handleStrong.textContent = `@${claim.makerHandle ?? ''}`;
           handleCell.appendChild(handleStrong);
 
           const domainCell = document.createElement('td');
+          domainCell.setAttribute('data-label', 'Domain');
           domainCell.textContent = claim.domain ?? '';
 
           const methodCell = document.createElement('td');
+          methodCell.setAttribute('data-label', 'Method');
           const methodBadge = document.createElement('span');
           methodBadge.className = 'interest-badge';
           methodBadge.textContent = claim.method ?? '';
           methodCell.appendChild(methodBadge);
 
           const emailCell = document.createElement('td');
+          emailCell.setAttribute('data-label', 'Owner email');
           emailCell.textContent = claim.ownerEmail ?? '';
 
           const statusCell = document.createElement('td');
+          statusCell.setAttribute('data-label', 'Status');
           statusCell.textContent = claim.status ?? '';
 
           const checksCell = document.createElement('td');
+          checksCell.setAttribute('data-label', 'Checks');
           checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
 
           const dateCell = document.createElement('td');
+          dateCell.setAttribute('data-label', 'Created');
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');
+          actionsCell.setAttribute('data-label', 'Actions');
           const approveBtn = document.createElement('button');
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';

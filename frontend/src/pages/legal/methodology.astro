@@ -137,15 +137,15 @@ const description =
                     <tbody>
                         <tr>
                             <th scope="row">Maker with a verified domain</th>
-                            <td class="num">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
-                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag, rechecked.</td>
-                            <td>Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
+                            <td class="num" data-label="Weight">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
+                            <td data-label="What it can establish">That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag, rechecked.</td>
+                            <td data-label="What it cannot">Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
                         </tr>
                         <tr>
                             <th scope="row">Anyone else</th>
-                            <td class="num">{VOTE_WEIGHTS.unverified.toFixed(2)}</td>
-                            <td>That a person wanted this seen. Real signal, cheapest to fake.</td>
-                            <td>Who they are. Unverified votes are counted, at a quarter, and never counted as equal.</td>
+                            <td class="num" data-label="Weight">{VOTE_WEIGHTS.unverified.toFixed(2)}</td>
+                            <td data-label="What it can establish">That a person wanted this seen. Real signal, cheapest to fake.</td>
+                            <td data-label="What it cannot">Who they are. Unverified votes are counted, at a quarter, and never counted as equal.</td>
                         </tr>
                     </tbody>
                 </table>

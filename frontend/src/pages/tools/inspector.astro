@@ -208,6 +208,7 @@ const description =
                     th.scope = 'row';
                     th.textContent = row.label;
                     const td = document.createElement('td');
+                    td.setAttribute('data-label', row.label);
                     const value = facts[row.key];
                     td.textContent = value ?? 'Not set';
                     if (!value) td.className = 'tool-missing';

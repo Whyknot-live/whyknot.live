@@ -19,6 +19,7 @@ import SiteReviews from '../../components/SiteReviews.astro';
 import WatchButton from '../../components/WatchButton.astro';
 import AlertPrefs from '../../components/AlertPrefs.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
+import AccordionItem from '../../components/AccordionItem.astro';
 import {
     getFlatSites,
     getFlatCollections,
@@ -129,43 +130,43 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                         <thead><tr><th scope="col">Fact</th><th scope="col">Value</th><th scope="col">Provenance</th></tr></thead>
                         <tbody>
                             <tr>
-                                <td>Website</td>
-                                <td><a href={site.url}>{site.url}</a></td>
-                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
+                                <td data-label="Fact">Website</td>
+                                <td data-label="Value"><a href={site.url}>{site.url}</a></td>
+                                <td data-label="Provenance"><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                             <tr>
-                                <td>Verification</td>
-                                <td><VerifyBadge state={site.verified ? 'verified' : 'unverified'} /></td>
-                                <td><SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} /></td>
+                                <td data-label="Fact">Verification</td>
+                                <td data-label="Value"><VerifyBadge state={site.verified ? 'verified' : 'unverified'} /></td>
+                                <td data-label="Provenance"><SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} /></td>
                             </tr>
                             {site.audience && (
-                                <tr><td>Who it is for</td><td>{site.audience}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr><td data-label="Fact">Who it is for</td><td data-label="Value">{site.audience}</td><td data-label="Provenance"><SourceLine source="editor" timestamp={published} /></td></tr>
                             )}
                             {site.businessModel && (
-                                <tr><td>Business model</td><td>{site.businessModel}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr><td data-label="Fact">Business model</td><td data-label="Value">{site.businessModel}</td><td data-label="Provenance"><SourceLine source="editor" timestamp={published} /></td></tr>
                             )}
                             {site.intent && (
-                                <tr><td>Intent</td><td>{site.intent}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr><td data-label="Fact">Intent</td><td data-label="Value">{site.intent}</td><td data-label="Provenance"><SourceLine source="editor" timestamp={published} /></td></tr>
                             )}
                             {site.industry && (
-                                <tr><td>Industry</td><td>{site.industry}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr><td data-label="Fact">Industry</td><td data-label="Value">{site.industry}</td><td data-label="Provenance"><SourceLine source="editor" timestamp={published} /></td></tr>
                             )}
                             {site.style && (
-                                <tr><td>Visual style</td><td>{site.style}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr><td data-label="Fact">Visual style</td><td data-label="Value">{site.style}</td><td data-label="Provenance"><SourceLine source="editor" timestamp={published} /></td></tr>
                             )}
                             {site.stack.length > 0 && (
                                 <tr>
-                                    <td>Technology</td>
-                                    <td>
+                                    <td data-label="Fact">Technology</td>
+                                    <td data-label="Value">
                                         <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} href={stackHref(tech)} />)}</span>
                                     </td>
-                                    <td><SourceLine source="detected" timestamp={published} confidence="med" /></td>
+                                    <td data-label="Provenance"><SourceLine source="detected" timestamp={published} confidence="med" /></td>
                                 </tr>
                             )}
                             <tr>
-                                <td>Added to library</td>
-                                <td><time datetime={published}>{published}</time></td>
-                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
+                                <td data-label="Fact">Added to library</td>
+                                <td data-label="Value"><time datetime={published}>{published}</time></td>
+                                <td data-label="Provenance"><SourceLine source={editorialSource} timestamp={published} /></td>
                             </tr>
                         </tbody>
                     </table>
@@ -196,11 +197,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             <section aria-labelledby="profile-questions" style="margin-top: var(--space-8)">
                 <h2 id="profile-questions">Questions</h2>
                 <div class="faq-list">
-                    {faq.map((pair) => (
-                        <details class="faq-item">
-                            <summary class="faq-question">{pair.question}</summary>
+                    {faq.map((pair, index) => (
+                        <AccordionItem title={pair.question} id={`site-faq-${index + 1}`} className="faq-item">
                             <p class="faq-answer">{pair.answer}</p>
-                        </details>
+                        </AccordionItem>
                     ))}
                 </div>
             </section>
