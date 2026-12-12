@@ -23,6 +23,7 @@ import {
     formatDate,
 } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import { validHttpsImageUrl } from '../../lib/og-meta';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -41,9 +42,11 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
 
 const makerStory = launch.makerStory;
 const facts = launchFacts(launch, site, formatDate);
+const ogImage = validHttpsImageUrl(site?.screenshot);
+const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undefined;
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} image={ogImage} imageAlt={ogImageAlt} constrainContent>
     <div class="container section">
         <Breadcrumbs
             trail={[
