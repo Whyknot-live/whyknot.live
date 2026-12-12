@@ -58,7 +58,7 @@ const defaultSchema = {
   },
 };
 
-const finalSchema = schema || defaultSchema;
+const finalSchema = schema ?? (noindex ? null : defaultSchema);
 
 // Analytics and advertising remain disabled until an explicit owner decision.
 ---
@@ -74,7 +74,7 @@ const finalSchema = schema || defaultSchema;
 <meta name="description" content={description} />
 <meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
-<link rel="canonical" href={currentUrl} />
+{!noindex && <link rel="canonical" href={currentUrl} />}
 {noindex && <meta name="robots" content="noindex, nofollow" />}
 
 <!-- Open Graph / Facebook -->
@@ -125,11 +125,15 @@ const finalSchema = schema || defaultSchema;
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
 <!-- JSON-LD Structured Data -->
-<script
-  type="application/ld+json"
-  is:inline
-  set:html={serializeJsonLd(finalSchema)}
-/>
+{
+  finalSchema && (
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={serializeJsonLd(finalSchema)}
+    />
+  )
+}
 
 <!-- Additional Meta for Search Engines -->
 <meta name="revisit-after" content="7 days" />
