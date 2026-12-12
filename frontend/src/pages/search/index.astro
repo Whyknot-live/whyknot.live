@@ -48,7 +48,88 @@ const emptyNote = knotPun('search-empty');
     </div>
 </Layout>
 
+<style is:global>
+    /* is:global: result rows are built at runtime, so Astro's scoped cid
+       attribute never matches them (measured: excerpt stayed at the
+       primitives.css --text-sm / clamp-2 rule under a scoped style). */
+    .search-result-title {
+        font-size: var(--text-lg);
+        line-height: var(--leading-tight);
+    }
+    .leaderboard-main .search-result-excerpt {
+        font-size: var(--text-base);
+        line-height: var(--leading-base);
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .leaderboard-main .search-result-meta {
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        white-space: nowrap;
+    }
+    .search-mark {
+        background: color-mix(in srgb, var(--color-accent-400) 38%, transparent);
+        color: inherit;
+        border-radius: var(--radius-sm);
+        padding: 0 0.12em;
+    }
+</style>
+
 <script>
+    /* excerptSegments:start */
+    // Pagefind excerpts carry <mark> highlights plus plain text. Split into
+    // text/mark segments without handing the raw string to the DOM as HTML:
+    // every other tag is dropped (script/style content with it), entities in
+    // text decode once, and the page paints segments as text nodes and real
+    // <mark> elements only.
+    function excerptSegments(raw) {
+        const segments = [];
+        let inMark = false;
+        let skipping = null;
+        const push = (text) => {
+            if (!text) return;
+            const decoded = text
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .replace(/&nbsp;/g, ' ')
+                .replace(/&amp;/g, '&');
+            const last = segments[segments.length - 1];
+            if (last && last.mark === inMark) last.text += decoded;
+            else segments.push({ text: decoded, mark: inMark });
+        };
+        const token = /<\/?[a-zA-Z][\w-]*\b[^>]*>|[^<]+|</g;
+        for (const match of String(raw ?? '').matchAll(token)) {
+            const piece = match[0];
+            if (!piece.startsWith('<') || piece === '<') {
+                if (!skipping) push(piece);
+                continue;
+            }
+            const tag = /^<(\/?)([a-zA-Z][\w-]*)/.exec(piece);
+            const name = tag?.[2]?.toLowerCase();
+            const closing = tag?.[1] === '/';
+            const selfClosing = piece.endsWith('/>');
+            if (skipping) {
+                if (closing && name === skipping) skipping = null;
+                continue;
+            }
+            if (name === 'script' || name === 'style') {
+                if (!closing && !selfClosing) skipping = name;
+                continue;
+            }
+            if (name === 'mark') {
+                if (!selfClosing) inMark = !closing;
+                continue;
+            }
+            // Every other tag is dropped; its text arrives as text tokens.
+        }
+        return segments;
+    }
+    /* excerptSegments:end */
+
     async function initSearch() {
         const form = document.querySelector('[data-search-form]');
         const input = document.querySelector('[data-search-input]');
@@ -101,11 +182,26 @@ const emptyNote = knotPun('search-empty');
                 const main = document.createElement('span');
                 main.className = 'leaderboard-main';
                 const name = document.createElement('strong');
+                name.className = 'search-result-title';
                 name.textContent = item.meta?.title ?? item.url;
                 const excerpt = document.createElement('span');
-                excerpt.textContent = item.excerpt ?? '';
+                excerpt.className = 'search-result-excerpt';
+                for (const seg of excerptSegments(item.excerpt ?? '')) {
+                    if (seg.mark) {
+                        const mark = document.createElement('mark');
+                        mark.className = 'search-mark';
+                        mark.textContent = seg.text;
+                        excerpt.appendChild(mark);
+                    } else {
+                        excerpt.appendChild(document.createTextNode(seg.text));
+                    }
+                }
+                const meta = document.createElement('span');
+                meta.className = 'search-result-meta';
+                meta.textContent = item.url;
                 main.appendChild(name);
                 main.appendChild(excerpt);
+                main.appendChild(meta);
                 row.appendChild(main);
                 results.appendChild(row);
             }
