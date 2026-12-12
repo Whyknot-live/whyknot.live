@@ -903,6 +903,9 @@ select {
 :root[data-theme="dark"] {
     --btn-primary-bg: var(--color-primary);
     --btn-primary-bg-hover: var(--color-accent-200);
+    /* Dark CTA (pill-disabled carry-out): white on accent-400 is 2.16:1 — the deep step
+       on the vibrant fill measures 5.52:1 rest / 7.64:1 hover, same pairing as light primary. */
+    --btn-primary-fg: var(--color-accent-800);
     --btn-primary-border: color-mix(in srgb, var(--color-primary) 65%, transparent);
 
     --btn-secondary-bg: var(--color-secondary);
@@ -910,7 +913,7 @@ select {
     --btn-secondary-border: color-mix(in srgb, var(--color-secondary) 65%, transparent);
 
     --btn-ghost-bg: color-mix(in srgb, var(--color-accent-300) 25%, transparent);
-    --btn-ghost-bg-hover: color-mix(in srgb, var(--color-accent-300) 40%, transparent);
+    --btn-ghost-bg-hover: color-mix(in srgb, var(--color-accent-300) 28%, transparent);
     --btn-ghost-border: color-mix(in srgb, var(--color-accent-300) 30%, transparent);
     --btn-ghost-fg: var(--color-accent-150);
 
