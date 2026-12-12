@@ -238,6 +238,12 @@
     padding: 0.5rem 0.75rem; 
   }
 
+  .nav-logo {
+    min-width: var(--input-height-lg);
+    min-height: var(--input-height-lg);
+    justify-content: center;
+  }
+
   .nav-links {
     display: none;
   }
@@ -273,17 +279,19 @@
 }
 
 /* Focus States */
+.nav-logo:focus-visible,
 .nav-link:focus-visible,
 .mobile-nav-link:focus-visible,
 .mobile-menu-btn:focus-visible {
   outline: 2px solid var(--color-outline-focus);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .main-nav,
+  .nav-logo,
   .nav-link,
   .mobile-nav,
   .hamburger-line,
