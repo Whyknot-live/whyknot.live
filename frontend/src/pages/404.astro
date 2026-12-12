@@ -3,15 +3,15 @@ import Layout from "../layouts/Layout.astro";
 import HeroKnot from "../components/HeroKnot.astro";
 ---
 
-<Layout title="Signal Lost | WhyKnot" description="The coordinates do not resolve. Recalibrate to verified territory." constrainContent>
+<Layout title="Page Not Found | WhyKnot" description="The requested page does not exist or has moved." noindex constrainContent>
 	<section class="section container">
 		<div class="card not-found">
-			<HeroKnot size="md" static tone="default" caption="http 404 · signal lost" punSeed="404" />
-			<h1 class="error-title">Coordinates Unresolved</h1>
+			<HeroKnot size="md" static tone="default" caption="http 404" punSeed="404" />
+			<h1 class="error-title">Page Not Found</h1>
 			<p class="card-tagline">
-				The requested resource does not exist at this trajectory. It may have moved or decoupled.
+				The requested page does not exist or has moved.
 			</p>
-			<p class="hand-note">The coordinates do not resolve. Recalibrate ↓</p>
+			<p class="hand-note">Start from one of these pages.</p>
 			<div class="cluster">
 				<a class="btn" href="/">Home</a>
 				<a class="btn btn-secondary" href="/discover">Discovery Library</a>
