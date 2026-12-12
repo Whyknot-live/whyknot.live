@@ -321,16 +321,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Position cell
           const posCell = document.createElement('td');
+          posCell.setAttribute('data-label', '#');
           posCell.textContent = position.toString();
           
           // Email cell
           const emailCell = document.createElement('td');
+          emailCell.setAttribute('data-label', 'Email');
           const emailStrong = document.createElement('strong');
           emailStrong.textContent = user.email;
           emailCell.appendChild(emailStrong);
           
           // Interests cell
           const interestsCell = document.createElement('td');
+          interestsCell.setAttribute('data-label', 'Interests');
           if (Array.isArray(user.interests) && user.interests.length > 0) {
             user.interests.forEach((interest: string) => {
               const badge = document.createElement('span');
@@ -347,6 +350,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Date cell
           const dateCell = document.createElement('td');
+          dateCell.setAttribute('data-label', 'Joined');
           dateCell.textContent = formatDate(user.createdAt);
           
           row.appendChild(posCell);

@@ -98,8 +98,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     }
 
-    function cell(text: string): HTMLTableCellElement {
+    function cell(text: string, label: string): HTMLTableCellElement {
       const td = document.createElement('td');
+      td.setAttribute('data-label', label);
       td.textContent = text;
       return td;
     }
@@ -135,6 +136,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const tr = document.createElement('tr');
 
         const site = document.createElement('td');
+        site.setAttribute('data-label', 'Site');
         const link = document.createElement('a');
         link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
         link.target = '_blank';
@@ -143,13 +145,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         site.append(link);
         tr.append(site);
 
-        tr.append(cell(row.author || row.handle || '-'));
-        tr.append(cell(row.rating === null ? '-' : `${row.rating} / 5`));
-        tr.append(cell(row.body));
-        tr.append(cell(formatDate(row.updatedAt ?? row.createdAt)));
-        tr.append(cell(row.status));
+        tr.append(cell(row.author || row.handle || '-', 'Author'));
+        tr.append(cell(row.rating === null ? '-' : `${row.rating} / 5`, 'Rating'));
+        tr.append(cell(row.body, 'Review'));
+        tr.append(cell(formatDate(row.updatedAt ?? row.createdAt), 'Written'));
+        tr.append(cell(row.status, 'Status'));
 
         const actions = document.createElement('td');
+        actions.setAttribute('data-label', 'Actions');
         if (row.status !== 'approved') {
           const approve = actionButton('Approve', () => {});
           approve.addEventListener('click', () => void moderate(row.id, 'approved', approve));
