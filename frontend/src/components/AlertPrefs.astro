@@ -140,15 +140,22 @@ const heading = name ? `${title} for ${name}` : title;
         if (note) note.textContent = message;
     }
 
-    function paintEmail(card: Card, state: WatchState): void {
+    function paintEmail(card: Card, state: WatchState, emailDirty: boolean): void {
         if (card.emailInput) card.emailInput.disabled = !state.watching;
         if (!card.emailState) return;
+        // The server returns confirmation state only, never the address, so the
+        // state line may describe the field only while the field holds the saved
+        // address: present, and not edited since that save. Over an empty or
+        // freshly edited field it would claim an address nobody can see.
+        const value = (card.emailInput?.value ?? '').trim();
         card.emailState.textContent =
-            state.alertEmailState === 'confirmed'
-                ? 'Alert email confirmed — review-approved alerts will be sent there.'
-                : state.alertEmailState === 'pending'
-                  ? 'Confirmation sent — check your inbox to confirm your alert email.'
-                  : '';
+            value === '' || emailDirty
+                ? ''
+                : state.alertEmailState === 'confirmed'
+                  ? 'Alert email confirmed — review-approved alerts will be sent there.'
+                  : state.alertEmailState === 'pending'
+                    ? 'Confirmation sent — check your inbox to confirm your alert email.'
+                    : '';
     }
 
     function emailMessageFor(state: WatchState): string {
@@ -195,7 +202,7 @@ const heading = name ? `${title} for ${name}` : title;
         }
         last = read.state;
         paint(card.switches, last);
-        paintEmail(card, last);
+        paintEmail(card, last, emailDirty);
         say(
             card.note,
             last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
@@ -210,7 +217,7 @@ const heading = name ? `${title} for ${name}` : title;
             if (!detail || detail.slug !== slug) return;
             last = detail.state;
             paint(card.switches, last);
-            paintEmail(card, last);
+            paintEmail(card, last, emailDirty);
             say(
                 card.note,
                 last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
@@ -220,7 +227,7 @@ const heading = name ? `${title} for ${name}` : title;
         async function save(): Promise<void> {
             if (!last.watching) {
                 paint(card.switches, last);
-                paintEmail(card, last);
+                paintEmail(card, last, emailDirty);
                 say(card.note, 'Turn on Watch to save an alert choice.');
                 return;
             }
@@ -243,7 +250,7 @@ const heading = name ? `${title} for ${name}` : title;
                 // Put the switches back where the server last had them, so a failed save never
                 // leaves the page claiming a choice that was not stored.
                 paint(card.switches, last);
-                paintEmail(card, last);
+                paintEmail(card, last, emailDirty);
                 say(
                     card.note,
                     result.kind === 'unavailable'
@@ -258,7 +265,7 @@ const heading = name ? `${title} for ${name}` : title;
             last = result.state;
             emailDirty = false;
             paint(card.switches, last);
-            paintEmail(card, last);
+            paintEmail(card, last, emailDirty);
             say(card.note, emailMessageFor(last));
         }
 
@@ -270,6 +277,9 @@ const heading = name ? `${title} for ${name}` : title;
 
         card.emailInput?.addEventListener('input', () => {
             emailDirty = true;
+            // The saved state no longer describes what is being typed: clear its
+            // line now rather than leaving stale copy over the new address.
+            paintEmail(card, last, emailDirty);
         });
         card.emailInput?.addEventListener('change', () => {
             if (!emailDirty) return;

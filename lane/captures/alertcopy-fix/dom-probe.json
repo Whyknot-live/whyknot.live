@@ -1,0 +1,233 @@
+{
+  "slug": "arcade-atlas",
+  "deviceKeySeeded": "alertcopyfixdevicekey0001",
+  "emailSeededServerSide": "watcher@example.com",
+  "contexts": {
+    "light": {
+      "theme": "light",
+      "snap": {
+        "themeAttr": "light",
+        "emailValue": "",
+        "emailStateText": "",
+        "noteText": "Saved with your watch.",
+        "reviewsSummary": "No reviews yet",
+        "bodyHasCouldNotLoad": false,
+        "bodyHasReviewsUnavailable": false,
+        "comingLaterCount": 1
+      },
+      "pageerrors": [],
+      "watchesGet": {
+        "method": "GET",
+        "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+        "status": 200,
+        "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+      },
+      "reviewsGet": {
+        "method": "GET",
+        "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/reviews",
+        "status": 200,
+        "body": "{\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+      },
+      "network": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:4321/sites/arcade-atlas/",
+          "status": 200,
+          "body": "<!DOCTYPE html><html lang=\"en\"> <head><link rel=\"stylesheet\" href=\"/_astro/global.CYgZIBEd.css\"><!-- Essential Meta Tags --><meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> <meta name=\"color-scheme\" content=\"light dark\"> <!-- SEO Meta Tags --> <title>Arcade Atlas: A playful field guide to places worth getting lost in. | WhyKnot</title> <meta name=\"description\" content=\"Arcade Atlas: A playful field guide to places worth getting lost in. Scored 96/100 by WhyKnot with performance 94/100.\"> <meta name=\"keywords\" content=\"innovative websites, web tools, d"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/reviews",
+          "status": 200,
+          "body": "{\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        },
+        {
+          "method": "PUT",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        }
+      ],
+      "screenshot": "/home/ubuntu/work/lanes/whyknot-alertcopy-fix/lane/captures/alertcopy-fix/alertcopy-fix-light-1140.png",
+      "afterTypeUnsaved": {
+        "value": "watcher@example.com",
+        "state": ""
+      },
+      "afterSave": {
+        "value": "watcher@example.com",
+        "state": "Alert email confirmed — review-approved alerts will be sent there.",
+        "note": "Saved with your watch."
+      },
+      "puts": [
+        {
+          "method": "PUT",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        }
+      ]
+    },
+    "dark": {
+      "theme": "dark",
+      "snap": {
+        "themeAttr": "dark",
+        "emailValue": "",
+        "emailStateText": "",
+        "noteText": "Saved with your watch.",
+        "reviewsSummary": "No reviews yet",
+        "bodyHasCouldNotLoad": false,
+        "bodyHasReviewsUnavailable": false,
+        "comingLaterCount": 1
+      },
+      "pageerrors": [],
+      "watchesGet": {
+        "method": "GET",
+        "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+        "status": 200,
+        "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+      },
+      "reviewsGet": {
+        "method": "GET",
+        "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/reviews",
+        "status": 200,
+        "body": "{\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+      },
+      "network": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:4321/sites/arcade-atlas/",
+          "status": 200,
+          "body": "<!DOCTYPE html><html lang=\"en\"> <head><link rel=\"stylesheet\" href=\"/_astro/global.CYgZIBEd.css\"><!-- Essential Meta Tags --><meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> <meta name=\"color-scheme\" content=\"light dark\"> <!-- SEO Meta Tags --> <title>Arcade Atlas: A playful field guide to places worth getting lost in. | WhyKnot</title> <meta name=\"description\" content=\"Arcade Atlas: A playful field guide to places worth getting lost in. Scored 96/100 by WhyKnot with performance 94/100.\"> <meta name=\"keywords\" content=\"innovative websites, web tools, d"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/reviews",
+          "status": 200,
+          "body": "{\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:10000/api/sites/arcade-atlas/watches",
+          "status": 200,
+          "body": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+        }
+      ],
+      "screenshot": "/home/ubuntu/work/lanes/whyknot-alertcopy-fix/lane/captures/alertcopy-fix/alertcopy-fix-dark-1140.png"
+    }
+  },
+  "checks": [
+    {
+      "name": "light theme attr",
+      "ok": true,
+      "detail": "data-theme=light"
+    },
+    {
+      "name": "light server says confirmed",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+    },
+    {
+      "name": "light server payload carries no address",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+    },
+    {
+      "name": "light empty field shows no confirmed copy",
+      "ok": true,
+      "detail": "value=\"\" state=\"\""
+    },
+    {
+      "name": "light empty-but-healthy reviews label",
+      "ok": true,
+      "detail": "summary=\"No reviews yet\""
+    },
+    {
+      "name": "light no load-error copy",
+      "ok": true,
+      "detail": "couldNotLoad=false unavailable=false"
+    },
+    {
+      "name": "light reviews GET ok-empty",
+      "ok": true,
+      "detail": "status=200 body={\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+    },
+    {
+      "name": "light comingLaterCount is 1 (digest only)",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "typed-but-unsaved field clears stale state copy",
+      "ok": true,
+      "detail": "{\"value\":\"watcher@example.com\",\"state\":\"\"}"
+    },
+    {
+      "name": "present saved email shows confirmed copy",
+      "ok": true,
+      "detail": "{\"value\":\"watcher@example.com\",\"state\":\"Alert email confirmed — review-approved alerts will be sent there.\",\"note\":\"Saved with your watch.\"}"
+    },
+    {
+      "name": "save PUT recorded",
+      "ok": true,
+      "detail": "puts=1 (native change + dispatched change can both fire)"
+    },
+    {
+      "name": "dark theme attr",
+      "ok": true,
+      "detail": "data-theme=dark"
+    },
+    {
+      "name": "dark server says confirmed",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+    },
+    {
+      "name": "dark server payload carries no address",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":1,\"watching\":true,\"alerts\":{\"reviews\":true,\"score\":true,\"verification\":true,\"digest\":false},\"alertEmailConfirmed\":true,\"alertEmailState\":\"confirmed\"}"
+    },
+    {
+      "name": "dark empty field shows no confirmed copy",
+      "ok": true,
+      "detail": "value=\"\" state=\"\""
+    },
+    {
+      "name": "dark empty-but-healthy reviews label",
+      "ok": true,
+      "detail": "summary=\"No reviews yet\""
+    },
+    {
+      "name": "dark no load-error copy",
+      "ok": true,
+      "detail": "couldNotLoad=false unavailable=false"
+    },
+    {
+      "name": "dark reviews GET ok-empty",
+      "ok": true,
+      "detail": "status=200 body={\"ok\":true,\"average\":null,\"count\":0,\"reviews\":[]}"
+    },
+    {
+      "name": "dark comingLaterCount is 1 (digest only)",
+      "ok": true,
+      "detail": "count=1"
+    }
+  ]
+}
