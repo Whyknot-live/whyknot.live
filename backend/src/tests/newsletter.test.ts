@@ -6,6 +6,7 @@ import {
     createUnsubscribeToken,
     verifyUnsubscribeToken,
     resendPendingConfirmation,
+    duplicateSubscribeStatus,
     type NewsletterSubscriberDoc,
 } from '../routes/newsletter'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
@@ -433,5 +434,28 @@ describe('a pending duplicate resends the confirmation', () => {
             throw new Error('must not send')
         })
         assert.deepStrictEqual(outcome, { resent: false, emailSent: false })
+    })
+})
+
+// FSA-05c: past the pending resend, a duplicate is a 409 and the row is left
+// untouched — but the 409 body must say which row it was, or the form cannot
+// tell a confirmed subscriber from one who unsubscribed. Only those two
+// statuses are named; anything else stays unnamed so the form falls back to
+// neutral copy.
+describe('a duplicate past the resend names its row status (FSA-05c)', () => {
+    it('names a confirmed row', () => {
+        assert.strictEqual(duplicateSubscribeStatus(pendingSubscriber({ status: 'confirmed' })), 'confirmed')
+    })
+
+    it('names an unsubscribed row', () => {
+        assert.strictEqual(duplicateSubscribeStatus(pendingSubscriber({ status: 'unsubscribed' })), 'unsubscribed')
+    })
+
+    it('withholds the status for a pending row (the resend path owns pending)', () => {
+        assert.strictEqual(duplicateSubscribeStatus(pendingSubscriber({ status: 'pending' })), null)
+    })
+
+    it('withholds the status when the lookup found nothing', () => {
+        assert.strictEqual(duplicateSubscribeStatus(null), null)
     })
 })
