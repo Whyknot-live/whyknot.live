@@ -55,10 +55,19 @@ describe('board stat frame (§10 step 3)', () => {
         assert.strictEqual(/this week/i.test(frame), false, 'lifetime totals never claim to be week totals')
     })
 
-    it('reads GET /stats with no cache and a timeout, like /stats itself', () => {
-        assert.match(frame, /fetch\(`\$\{getApiBaseUrl\(\)\}\/stats`/)
+    it('reads GET /api/stats with no cache and a timeout, like /stats itself', () => {
+        assert.match(frame, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/)
         assert.match(frame, /cache:\s*'no-store'/)
         assert.match(frame, /AbortSignal\.timeout\(10000\)/)
+    })
+
+    it('negative control: the suffix-less /stats path (J-21 production 404) fails', () => {
+        // PUBLIC_API_BASE_URL is suffix-less (render.yaml) and the backend mounts
+        // the stats router under /api, so `${base}/stats` 404s in production.
+        // A fetcher with the bare path must fail this guard.
+        const bare = 'await fetch(`${getApiBaseUrl()}/stats`, {'
+        assert.doesNotMatch(frame, /fetch\(`\$\{getApiBaseUrl\(\)\}\/stats`/, 'frame must not fetch the bare /stats path')
+        assert.strictEqual(/fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/.test(bare), false, 'the bare-path fixture fails the /api/stats pin')
     })
 
     it('paints nothing until every displayed figure is a readable count', () => {
