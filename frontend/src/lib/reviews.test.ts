@@ -3,13 +3,17 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import {
     MAX_BODY,
+    MAX_REPLY_BODY,
     MIN_BODY,
+    MIN_REPLY_BODY,
     averageLabel,
     readReviews,
     readSiteReviews,
+    replyFormProblem,
     reviewFormProblem,
     reviewsUrl,
     writeHelpfulVote,
+    writeMakerReply,
     writeReview,
 } from './reviews'
 
@@ -297,5 +301,80 @@ describe('helpful votes (FSA-03)', () => {
     it('negative control: the pre-FSA-03 component had no helpful wiring', () => {
         const fixture = `<article class="review-card">card without any vote control</article>`
         assert.doesNotMatch(fixture, /data-helpful-review/)
+    })
+})
+
+// Maker replies (FSA-03 remainder): the verified maker answers on the card;
+// the server gate decides who that is, the client only maps its answers.
+describe('maker replies (FSA-03 remainder)', () => {
+    const base = { apiBase: 'https://api.example.com', slug: 'acme.test', reviewId: 'abc123' }
+    const REPLY = {
+        id: 'r1',
+        author: 'jay',
+        handle: 'jay',
+        date: '2026-12-05T12:00:00.000Z',
+        body: 'Thanks for the careful read — fixed now.',
+    }
+
+    it('keeps served replies on the review, and refuses a malformed reply row', () => {
+        const withReply = readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, replies: [REPLY] }] })
+        assert.deepStrictEqual(withReply?.reviews[0].replies, [REPLY])
+        assert.strictEqual(
+            readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, replies: [{ ...REPLY, body: 42 }] }] }),
+            null,
+        )
+        assert.strictEqual(
+            readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, replies: 'none' }] }),
+            null,
+        )
+        // An older server without replies still reads cleanly.
+        assert.deepStrictEqual(readReviews(ANSWER)?.reviews, [REVIEW])
+    })
+
+    it('measures a reply at the server limits: 1 and 601 refused, 2 and 600 sent', () => {
+        assert.ok(replyFormProblem('x'.repeat(MIN_REPLY_BODY - 1)))
+        assert.strictEqual(replyFormProblem('x'.repeat(MIN_REPLY_BODY)), null)
+        assert.strictEqual(replyFormProblem('x'.repeat(MAX_REPLY_BODY)), null)
+        assert.ok(replyFormProblem('x'.repeat(MAX_REPLY_BODY + 1)))
+    })
+
+    it('posts with the token in the header to the nested replies path', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, created: true, status: 'pending' }))
+        const result = await writeMakerReply({ ...base, token: 'tok', body: REPLY.body, fetchImpl })
+        assert.deepStrictEqual(result, { kind: 'ok', created: true })
+        assert.strictEqual(calls[0].url, 'https://api.example.com/api/sites/acme.test/reviews/abc123/replies')
+        assert.strictEqual(calls[0].init?.method, 'POST')
+        const headers = calls[0].init?.headers as Record<string, string>
+        assert.strictEqual(headers.Authorization, 'Bearer tok')
+        assert.strictEqual(JSON.parse(String(calls[0].init?.body)).body, REPLY.body)
+    })
+
+    it('maps the gate refusals to their own kinds: 401 unauthorized, 403 forbidden, 404, 503', async () => {
+        const cases: [number, string][] = [
+            [401, 'unauthorized'],
+            [403, 'forbidden'],
+            [404, 'not_found'],
+            [503, 'unavailable'],
+        ]
+        for (const [status, kind] of cases) {
+            const { fetchImpl } = recorder(() => jsonResponse({ ok: false }, status))
+            const result = await writeMakerReply({ ...base, token: 'tok', body: REPLY.body, fetchImpl })
+            assert.strictEqual(result.kind, kind, `status ${status}`)
+        }
+    })
+
+    it('needs a token and a sendable body before it sends anything', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, created: true, status: 'pending' }))
+        assert.deepStrictEqual(await writeMakerReply({ ...base, token: '', body: REPLY.body, fetchImpl }), { kind: 'unauthorized' })
+        const tooLong = await writeMakerReply({ ...base, token: 'tok', body: 'x'.repeat(MAX_REPLY_BODY + 1), fetchImpl })
+        assert.strictEqual(tooLong.kind, 'invalid')
+        assert.strictEqual(calls.length, 0)
+    })
+
+    it('the card carries a maker reply form wired by delegation, labelled as the maker', () => {
+        const component = readFileSync(new URL('../components/SiteReviews.astro', import.meta.url), 'utf8')
+        assert.match(component, /data-maker-reply/, 'the form carries the review id')
+        assert.match(component, /Maker reply/, 'published replies are labelled as the maker')
+        assert.match(component, /writeMakerReply/, 'the submit path calls the lib')
     })
 })

@@ -137,6 +137,32 @@ const { slug, siteName } = Astro.props;
         color: var(--color-text-muted);
         margin: 0;
     }
+    .review-replies {
+        display: grid;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+        padding-left: var(--space-3);
+        border-left: 2px solid var(--color-border);
+    }
+    .review-reply-label {
+        margin: 0;
+        font-size: var(--text-xs);
+        font-weight: 600;
+        color: var(--color-text-muted);
+    }
+    .review-reply-body {
+        margin: 0;
+        font-size: var(--text-sm);
+        line-height: 1.5;
+    }
+    .maker-reply-form {
+        margin-top: var(--space-3);
+        display: grid;
+        gap: var(--space-2);
+    }
+    .maker-reply-form .reviews-label {
+        font-size: var(--text-xs);
+    }
     .reviews-note:empty {
         display: none;
     }
@@ -146,7 +172,7 @@ const { slug, siteName } = Astro.props;
 </style>
 
 <script>
-    import { readSiteReviews, averageLabel, reviewFormProblem, writeHelpfulVote, writeReview, MAX_BODY } from '../lib/reviews';
+    import { readSiteReviews, averageLabel, replyFormProblem, reviewFormProblem, writeHelpfulVote, writeMakerReply, writeReview, MAX_BODY, MAX_REPLY_BODY } from '../lib/reviews';
     import { readAnyMakerSession } from '../lib/maker-session';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
@@ -156,7 +182,7 @@ const { slug, siteName } = Astro.props;
         return root.querySelector<T>(selector);
     }
 
-    function cardHtml(review: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number }): string {
+    function cardHtml(review: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number; replies?: { author: string; handle: string; date: string; body: string }[] }, canReply: boolean): string {
         // Built by hand so the island stays dependency-free; every field is text, never markup.
         const when = new Date(review.date);
         const readable = Number.isNaN(when.getTime())
@@ -203,6 +229,50 @@ const { slug, siteName } = Astro.props;
             foot.append(countOnly);
         }
         node.append(head, rating, body, foot);
+        // Published maker replies (FSA-03 remainder), labelled with the maker
+        // handle the server stored — pending replies never reach this paint.
+        const replies = review.replies ?? [];
+        if (replies.length > 0) {
+            const wrap = document.createElement('div');
+            wrap.className = 'review-replies';
+            for (const reply of replies) {
+                const item = document.createElement('div');
+                item.className = 'review-reply';
+                const label = document.createElement('p');
+                label.className = 'review-reply-label';
+                label.textContent = `Maker reply · @${reply.handle.replace(/^@/, '')}`;
+                const text = document.createElement('p');
+                text.className = 'review-reply-body';
+                text.textContent = reply.body;
+                item.append(label, text);
+                wrap.append(item);
+            }
+            node.append(wrap);
+        }
+        // The reply form shows to a session holder; who counts as the verified
+        // maker of this site is the server's gate, and its 403 says so plainly.
+        if (canReply && review.id) {
+            const form = document.createElement('form');
+            form.className = 'maker-reply-form';
+            form.dataset.makerReply = review.id;
+            const label = document.createElement('label');
+            label.className = 'reviews-label';
+            label.textContent = 'Reply as the maker of this site';
+            const field = document.createElement('textarea');
+            field.className = 'reviews-textarea';
+            field.rows = 2;
+            field.minLength = 2;
+            field.maxLength = MAX_REPLY_BODY;
+            field.required = true;
+            field.dataset.makerReplyBody = '';
+            field.placeholder = 'Your reply — an editor reads it before it appears.';
+            const send = document.createElement('button');
+            send.type = 'submit';
+            send.className = 'btn btn-ghost btn-sm';
+            send.textContent = 'Send reply';
+            form.append(label, field, send);
+            node.append(form);
+        }
         return node.outerHTML;
     }
 
@@ -227,10 +297,11 @@ const { slug, siteName } = Astro.props;
             note.textContent = message;
         }
 
-        function paint(served: { average: number | null; count: number; reviews: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number }[] }): void {
+        function paint(served: { average: number | null; count: number; reviews: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number; replies?: { author: string; handle: string; date: string; body: string }[] }[] }): void {
             if (!list || !summary) return;
             summary.textContent = averageLabel(served.average, served.count);
-            list.innerHTML = served.reviews.map((review) => cardHtml(review)).join('');
+            const canReply = readAnyMakerSession() !== null;
+            list.innerHTML = served.reviews.map((review) => cardHtml(review, canReply)).join('');
         }
 
         const session = readAnyMakerSession();
@@ -267,6 +338,59 @@ const { slug, siteName } = Astro.props;
                     ? 'This browser no longer holds a maker session. Submit a launch to vote.'
                     : 'That vote did not save. Please try again.',
             );
+        });
+
+        // Maker replies (FSA-03 remainder): one delegated submit for every
+        // painted card. The server decides who the verified maker is; a 403
+        // is said plainly, never painted as if the reply had landed.
+        list.addEventListener('submit', async (event) => {
+            const form = event.target as HTMLFormElement;
+            const reviewId = form?.dataset?.makerReply ?? '';
+            if (!reviewId) return;
+            event.preventDefault();
+            const field = form.querySelector<HTMLTextAreaElement>('[data-maker-reply-body]');
+            const send = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+            if (!field) return;
+            const problem = replyFormProblem(field.value);
+            if (problem) {
+                say(problem);
+                return;
+            }
+            const held = readAnyMakerSession();
+            if (!held) {
+                say('This browser no longer holds a maker session. Submit a launch to reply.');
+                return;
+            }
+            if (send) send.disabled = true;
+            say('Sending your reply…');
+            const result = await writeMakerReply({ apiBase, slug, reviewId, token: held.token, body: field.value });
+            if (send) send.disabled = false;
+            if (result.kind === 'ok') {
+                say('Your reply was sent. An editor reads it before it appears.');
+                field.value = '';
+                return;
+            }
+            if (result.kind === 'forbidden') {
+                say('Only the verified maker of this site can reply to its reviews.');
+                return;
+            }
+            if (result.kind === 'unauthorized') {
+                say('This browser no longer holds a maker session. Submit a launch to reply.');
+                return;
+            }
+            if (result.kind === 'invalid') {
+                say(result.reason);
+                return;
+            }
+            if (result.kind === 'not_found') {
+                say('That review no longer exists.');
+                return;
+            }
+            if (result.kind === 'unavailable') {
+                say('Replies are unavailable right now. Nothing was saved.');
+                return;
+            }
+            say('Your reply did not save. Please try again.');
         });
 
         bodyField?.addEventListener('input', () => {

@@ -18,7 +18,7 @@ import { z } from 'zod'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { REVIEWS_COLLECTION, reviewStatusOf, type ReviewStatus } from '../utils/reviews'
+import { REVIEW_REPLIES_COLLECTION, REVIEWS_COLLECTION, replyStatusOf, reviewStatusOf, type ReviewStatus } from '../utils/reviews'
 import { claimReviewApprovedAlerts, drainWatchAlertSends, type WatchAlertSend, type WatchAlertsDb } from '../jobs/send-watch-alerts'
 import { verifyAdminToken } from './admin'
 
@@ -72,6 +72,23 @@ function toQueueItem(row: Row) {
     }
 }
 
+/** One reply row as the same queue prints it: the review it answers, its maker, and the words. */
+function toReplyQueueItem(row: Row) {
+    const created = row.createdAt instanceof Date ? row.createdAt.toISOString() : ''
+    const updated = row.updatedAt instanceof Date ? row.updatedAt.toISOString() : null
+    return {
+        id: row._id === undefined || row._id === null ? '' : String(row._id),
+        reviewId: typeof row.reviewId === 'string' ? row.reviewId : '',
+        slug: typeof row.slug === 'string' ? row.slug : '',
+        author: typeof row.authorName === 'string' ? row.authorName : '',
+        handle: typeof row.authorHandle === 'string' ? row.authorHandle : '',
+        body: typeof row.body === 'string' ? row.body : '',
+        status: replyStatusOf(row),
+        createdAt: created,
+        updatedAt: updated,
+    }
+}
+
 export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
     const router = new Hono()
     const resolveDb = deps.db ?? defaultDb
@@ -89,7 +106,14 @@ export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
             const reviews = rows
                 .filter((row) => reviewStatusOf(row) === requested)
                 .map(toQueueItem)
-            return c.json({ ok: true, status: requested, count: reviews.length, reviews })
+            // Maker replies (FSA-03 remainder) ride in this same queue: the
+            // pending list an editor already reads now also carries the words
+            // a verified maker sent back, decided by the same act below.
+            const replyRows = await db.collection(REVIEW_REPLIES_COLLECTION).find({}).sort({ createdAt: -1 }).toArray()
+            const replies = replyRows
+                .filter((row) => replyStatusOf(row) === requested)
+                .map(toReplyQueueItem)
+            return c.json({ ok: true, status: requested, count: reviews.length, reviews, replies })
         } catch (err) {
             apiLogger.error('Admin review list failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
@@ -159,6 +183,36 @@ export function createAdminReviewsRouter(deps: AdminReviewsDeps = {}): Hono {
             return c.json({ ok: true, status: body.data.status })
         } catch (err) {
             apiLogger.error('Admin review moderation failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ error: 'server_error' }, 503)
+        }
+    })
+
+    // The reply half of the same queue act: approve/reject touches `status`
+    // and `moderatedAt` only, and only a still-pending reply can be decided —
+    // replies are always born with a status, so there is no legacy clause and
+    // a duplicate moderate cannot re-decide a row.
+    router.post('/admin/review-replies/:id/moderate', verifyAdminToken, async (c) => {
+        const id = (c.req.param('id') ?? '').trim()
+        if (!ObjectId.isValid(id)) return c.json({ error: 'invalid_id' }, 400)
+
+        const body = await c.req
+            .json()
+            .then((value) => moderateSchema.safeParse(value))
+            .catch(() => null)
+        if (!body || !body.success) return c.json({ error: 'invalid_request' }, 400)
+
+        try {
+            const db = await resolveDb()
+            const result = await db.collection(REVIEW_REPLIES_COLLECTION).updateOne(
+                { _id: new ObjectId(id), status: 'pending' },
+                { $set: { status: body.data.status, moderatedAt: now() } },
+            )
+            if (!result.matchedCount) return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: true, status: body.data.status })
+        } catch (err) {
+            apiLogger.error('Admin reply moderation failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
             })
             return c.json({ error: 'server_error' }, 503)
