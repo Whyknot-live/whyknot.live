@@ -34,6 +34,7 @@ import { verifyMakerSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ObjectId } from 'mongodb'
 import { claimBadgeState } from './claim'
+import { bareSiteHost, replyTargetHost, type EditorialSiteRegistry } from '../utils/editorial-sites'
 import {
     MAX_REVIEWS,
     REVIEW_HELPFUL_COLLECTION,
@@ -82,6 +83,12 @@ export interface ReviewsDeps {
     secret?: () => string
     /** The clock, so a test can assert the stored dates. */
     now?: () => Date
+    /**
+     * Editorial slug -> entry registry override for tests. Production defaults
+     * to the frontend's checked-in `sites.json` (`utils/editorial-sites.ts`),
+     * the same collection the site pages are built from.
+     */
+    editorialSites?: EditorialSiteRegistry
 }
 
 async function defaultDb(): Promise<ReviewsDb> {
@@ -152,21 +159,17 @@ const REVIEW_ID_RE = /^[0-9a-f]{24}$/i
  *   stronger than the email the spec line names.
  * - the claim must be THIS maker's (session handle, case-insensitive, the
  *   `utils/votes.ts` approved-claim rule) for THIS site (claim domain vs the
- *   review slug, which is the site host — `utils/sites.ts` `siteSlugFromHost`;
- *   a leading `www.` is the same host, the `claim-merge` rule).
+ *   review slug's target host — `utils/editorial-sites.ts` `replyTargetHost`:
+ *   the canonical URL host for an editorial entry-id slug, resolved from the
+ *   frontend's checked-in `sites.json`; the slug itself as host for a scanned
+ *   profile — `utils/sites.ts` `siteSlugFromHost`; a leading `www.` is the
+ *   same host, the `claim-merge` rule). An editorial entry with no resolvable
+ *   host, and any slug with no entry and no matching claim, fails closed.
  *
  * A claim row with no derivable approval instant never passes: `claimBadgeState`
  * falls back to `'verified'` for pass-less rows, and `verifiedClaimRow`
  * refuses them for exactly that reason, so `reviewedAt` is required here too.
  */
-function bareReplyHost(value: unknown): string {
-    if (typeof value !== 'string') return ''
-    let host = value.trim().toLowerCase().replace(/^https?:\/\//, '')
-    host = host.split(/[/?#]/)[0]
-    const colon = host.lastIndexOf(':')
-    if (colon !== -1 && /^\d+$/.test(host.slice(colon + 1))) host = host.slice(0, colon)
-    return host.replace(/\.+$/, '').replace(/^www\./, '')
-}
 
 function validClaimTime(value: unknown): boolean {
     if (value instanceof Date) return !Number.isNaN(value.valueOf())
@@ -176,7 +179,7 @@ function validClaimTime(value: unknown): boolean {
 
 export function isVerifiedMakerReplyClaim(
     row: Record<string, unknown> | null | undefined,
-    input: { makerHandleKey: string; slug: string; now: Date },
+    input: { makerHandleKey: string; slug: string; now: Date; editorialSites?: EditorialSiteRegistry },
 ): boolean {
     if (!row || row.status !== 'approved') return false
     if (!validClaimTime(row.reviewedAt)) return false
@@ -184,8 +187,8 @@ export function isVerifiedMakerReplyClaim(
     if (badge !== 'verified') return false
     if (typeof row.makerHandle !== 'string') return false
     if (reviewAuthorKey(row.makerHandle) !== input.makerHandleKey) return false
-    const domain = bareReplyHost(row.domain)
-    return domain.length > 0 && domain === bareReplyHost(input.slug)
+    const domain = bareSiteHost(row.domain)
+    return domain.length > 0 && domain === replyTargetHost(input.slug, input.editorialSites)
 }
 
 function escapeRegExp(value: string): string {
@@ -446,7 +449,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             }
             const at = now()
             const verified = claimRows.some((row) =>
-                isVerifiedMakerReplyClaim(row, { makerHandleKey: authorHandle, slug, now: at }),
+                isVerifiedMakerReplyClaim(row, { makerHandleKey: authorHandle, slug, now: at, editorialSites: deps.editorialSites }),
             )
             if (!verified) {
                 apiLogger.warn('Maker reply by a session with no verified claim for this site', { slug })
