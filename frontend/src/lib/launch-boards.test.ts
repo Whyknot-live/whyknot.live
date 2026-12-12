@@ -11,8 +11,19 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { boardClock, boardCounts, boardRows, monthFallback, todayLaunches, type BoardLaunch } from './launch-boards'
-import { isIn30dWindow } from './launch-events'
+import {
+    boardClock,
+    boardCounts,
+    boardRows,
+    calendarWeekStart,
+    monthFallback,
+    nextWeekStart,
+    todayLaunches,
+    weekBounds,
+    weekFallback,
+    type BoardLaunch,
+} from './launch-boards'
+import { isIn30dWindow, isoWeekBounds, weekKey } from './launch-events'
 import { backingVelocity, decayedVelocity, rankedBoard } from './ranking'
 
 /** The six keys, in the tab-bar order. */
@@ -71,11 +82,12 @@ describe('the board counts are the rows', () => {
 
     it('returns the exact rows each board is expected to hold', () => {
         // Live-only fixture: a-newest, 2,200 days back, anchors the newest-live
-        // windows (Today, This week). Month counts from the wall clock (F13), so
-        // a fixture years in the past holds no month rows at all: month 2 -> 0.
+        // Today window. Week (calendar, decider ruling #6a) and Month (F13) count
+        // from the wall clock, so a fixture years in the past holds no week or
+        // month rows at all: week 1 -> 0, month 2 -> 0.
         assert.deepStrictEqual(boardCounts(LIVE), {
             today: 1,
-            week: 1,
+            week: 0,
             month: 0,
             rising: 2,
             upcoming: 0,
@@ -172,6 +184,142 @@ describe('the month fallback is the newest live launch, dated', () => {
             monthFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
             null,
         )
+    })
+})
+
+describe('the week board is anchored on the wall-clock calendar week', () => {
+    // Timezone basis, pinned: UTC, Monday-first ISO weeks — the basis weekKey and
+    // isoWeekBounds already use (launch-events.ts). This unit introduces no second
+    // week definition; calendarWeekStart/nextWeekStart must agree with them.
+    const { monday } = isoWeekBounds(new Date())
+    const at = (offsetMs: number) => new Date(monday.valueOf() + offsetMs).toISOString()
+    const fixture = [
+        launch('prev-sunday', at(-1), { votes: 9 }),
+        launch('this-monday', at(0), { votes: 1 }),
+        launch('midweek', at(2 * DAY), { votes: 2 }),
+        launch('next-monday', at(7 * DAY), { votes: 3 }),
+    ]
+
+    it('includes this Monday 00:00 and midweek; excludes last Sunday and next Monday', () => {
+        assert.deepStrictEqual(slugs(boardRows('week', fixture)).sort(), ['midweek', 'this-monday'])
+    })
+
+    it('negative control: the old trailing-7d window from the newest launch WOULD include prev-sunday', () => {
+        // The pre-ruling CLOCKS.week behaviour, reconstructed: newest live - 7d.
+        // On this sub-fixture (newest = midweek) prev-sunday sits within 7 days
+        // before it, so a trailing window includes it — this separates the two
+        // anchors, and restoring the trailing clock must red the boundary test.
+        const sub = fixture.filter((entry) => entry.slug !== 'next-monday')
+        const newest = Math.max(...sub.map((entry) => entry.publishedAt.valueOf()))
+        const trailing = sub.filter((entry) => entry.publishedAt.valueOf() >= newest - 7 * DAY).map((entry) => entry.slug)
+        assert.ok(trailing.includes('prev-sunday'), 'the fixture really does separate trailing from calendar')
+        assert.ok(!slugs(boardRows('week', sub)).includes('prev-sunday'))
+    })
+
+    it('uses the wall clock, not the newest launch: a newest launch 40 days old leaves the week empty', () => {
+        assert.deepStrictEqual(boardRows('week', [launch('old', ago(40))]), [])
+    })
+
+    it('keeps scheduled entries off the calendar week even inside it', () => {
+        const rows = boardRows('week', [...fixture, launch('sched-monday', at(DAY), { status: 'scheduled' })])
+        assert.ok(!slugs(rows).includes('sched-monday'))
+    })
+
+    it('calendarWeekStart/nextWeekStart agree with isoWeekBounds and weekKey, year boundary included', () => {
+        const cases: Array<[string, string, string]> = [
+            // [inside the week, its Monday 00:00 UTC, next Monday 00:00 UTC]
+            ['2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z', '2026-12-14T00:00:00.000Z'], // Monday exactly
+            ['2026-12-13T23:59:59.999Z', '2026-12-07T00:00:00.000Z', '2026-12-14T00:00:00.000Z'], // Sunday end
+            ['2026-12-31T12:00:00.000Z', '2026-12-28T00:00:00.000Z', '2027-01-04T00:00:00.000Z'], // Thu of ISO W53
+        ]
+        for (const [inside, start, next] of cases) {
+            const now = Date.parse(inside)
+            assert.strictEqual(calendarWeekStart(now), Date.parse(start), `${inside} starts ${start}`)
+            assert.strictEqual(nextWeekStart(now), Date.parse(next), `${inside} closes ${next}`)
+            assert.strictEqual(isoWeekBounds(now).monday.valueOf(), Date.parse(start))
+            assert.strictEqual(weekKey(calendarWeekStart(now)), weekKey(now), 'start and inside share one ISO week key')
+        }
+        assert.strictEqual(weekKey(nextWeekStart(Date.parse('2026-12-31T12:00:00.000Z'))), '2027-W01')
+    })
+
+    it('weekBounds prints the calendar Monday..Sunday range of the current week', () => {
+        const fixed = Date.parse('2026-12-09T12:00:00.000Z') // Wednesday of 2026-W50
+        const { today, weekAgo } = weekBounds(fixed)
+        assert.strictEqual(weekAgo.toISOString(), '2026-12-07T00:00:00.000Z')
+        assert.strictEqual(today, '2026-12-13', 'the range end field carries the Sunday, so weekKey/range in the page stay truthful')
+        assert.strictEqual(weekKey(today), '2026-W50')
+    })
+})
+
+describe('the week fallback is the newest live launch, dated', () => {
+    it('returns the newest live launch on the years-old fixture', () => {
+        assert.strictEqual(weekFallback(LIVE)?.slug, 'a-newest')
+    })
+
+    it('ignores scheduled entries newer than every live launch', () => {
+        assert.strictEqual(weekFallback(SCHEDULED)?.slug, 'b-live-new')
+    })
+
+    it('returns null when there is no live launch at all', () => {
+        assert.strictEqual(weekFallback([]), null)
+        assert.strictEqual(
+            weekFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
+            null,
+        )
+    })
+})
+
+describe('the week page renders rows, fallback and empty state from one ternary', () => {
+    /**
+     * The week analogue of the month guard below: rows first, fallback (with its
+     * dated line) second, EmptyState last, in one ternary, so the three states
+     * cannot co-occur. A standalone fallback block or a second EmptyState fails.
+     */
+    function weekThreeWay(source: string): boolean {
+        const rowsBranch = source.indexOf('board.length > 0 ?')
+        const fallbackBranch = source.search(/\)\s*:\s*fallback\s*\?\s*\(/)
+        const datedLine = source.indexOf('formatDate(fallback.publishedAt)')
+        const emptyState = source.indexOf('<EmptyState')
+        if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
+        if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
+        if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
+        return true
+    }
+
+    const pageSource = () =>
+        withoutComments(readFileSync(new URL('../pages/launches/week.astro', import.meta.url), 'utf8'))
+
+    it('keeps one ternary on the real page so the three states cannot co-occur', () => {
+        const src = pageSource()
+        assert.match(
+            src,
+            /const fallback = board\.length === 0 \? weekFallback\(launches\) : null/,
+            'the fallback is computed from the raw list only for an empty board',
+        )
+        assert.match(
+            src,
+            /Nothing this week yet\. Showing the most recent launch, from/,
+            'the fallback branch carries its dated line beside the row',
+        )
+        assert.strictEqual(weekThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet week" />)}',
+            '<EmptyState title="Quiet week" />',
+        ].join('\n')
+        assert.strictEqual(weekThreeWay(trailing), false)
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet week" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(weekThreeWay(standalone), false)
     })
 })
 
