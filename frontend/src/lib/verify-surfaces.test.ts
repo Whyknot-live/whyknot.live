@@ -48,13 +48,16 @@ describe('effective verify state mirrors the badge derivation (SiteCard:55)', ()
     it('only the verified state is currently verified', () => {
         assert.equal(isCurrentlyVerified(row({ verified: true, verifyState: 'verified' })), true)
         assert.equal(isCurrentlyVerified(row({ verified: true })), true)
-        for (const verifyState of ['expired', 'stale', 'failed', 'pending', 'unverified'] as const) {
+        for (const verifyState of ['expired', 'stale', 'failed', 'unverified'] as const) {
             assert.equal(
                 isCurrentlyVerified(row({ verified: true, verifyState })),
                 false,
                 `${verifyState} must not count as currently verified`,
             )
         }
+        // `pending` exists in the badge vocabulary (VerifyBadge.astro) but no
+        // data row carries it; it must never count as verified either.
+        assert.equal(isCurrentlyVerified(row({ verified: true, verifyState: 'pending' as ClaimVerifyState })), false)
         assert.equal(isCurrentlyVerified(row({ verified: false })), false)
     })
 
@@ -63,7 +66,7 @@ describe('effective verify state mirrors the badge derivation (SiteCard:55)', ()
             assert.equal(isLapsedVerification(row({ verified: true, verifyState })), true, verifyState)
         }
         assert.equal(isLapsedVerification(row({ verified: true, verifyState: 'verified' })), false)
-        assert.equal(isLapsedVerification(row({ verified: false, verifyState: 'pending' })), false)
+        assert.equal(isLapsedVerification(row({ verified: false, verifyState: 'pending' as ClaimVerifyState })), false)
         assert.equal(isLapsedVerification(row({ verified: false })), false)
     })
 })
