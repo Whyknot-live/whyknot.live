@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { ObjectId } from 'mongodb'
-import { createReviewsRouter, type ReviewsCollection, type ReviewsDb } from '../routes/reviews'
+import { createReviewsRouter, type ReviewsCollection, type ReviewsDb, type ReviewsDeps } from '../routes/reviews'
 import { signMakerSession } from '../utils/maker-session'
 import {
     MAX_BODY,
@@ -236,8 +236,8 @@ function fakeDb(options: FakeOptions = {}) {
     }
 }
 
-function routerFor(db: ReviewsDb) {
-    return createReviewsRouter({ db: async () => db, secret: () => SECRET, now: () => NOW })
+function routerFor(db: ReviewsDb, editorialSites?: ReviewsDeps['editorialSites']) {
+    return createReviewsRouter({ db: async () => db, secret: () => SECRET, now: () => NOW, editorialSites })
 }
 
 async function headersFor(session: { slug: string; makerHandle: string } | null) {
@@ -945,6 +945,68 @@ describe('POST maker replies (FSA-03 remainder)', () => {
         const fake = fakeDb({ reviews: [row], throwOnClaims: true })
         const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
         assert.strictEqual(response.status, 503)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    // FSA-03 follow-up: editorial entry-id slugs resolve to the host of the
+    // entry's checked-in URL (the injected registry stands in for the default
+    // frontend `sites.json` import, pinned in editorial-sites.test.ts), so a
+    // verified claim for that host admits the reply. Unknown slugs and
+    // unresolvable entries stay fail-closed 403.
+    const EDITORIAL = { 'arcade-atlas': { url: 'https://arcade-atlas.example' } }
+    const editorialRow = (over: Row = {}): Row => publishedRow({ slug: 'arcade-atlas', ...over })
+
+    it('accepts a verified owner on an editorial entry-id profile (claim host = canonical URL host)', async () => {
+        const row = editorialRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain: 'www.arcade-atlas.example' })] })
+        const router = routerFor(fake.db, EDITORIAL)
+        const response = await reply(router, 'arcade-atlas', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 200)
+        assert.deepStrictEqual(await response.json(), { ok: true, created: true, status: 'pending' })
+        assert.strictEqual(fake.replyRows.length, 1)
+        assert.strictEqual(fake.replyRows[0].slug, 'arcade-atlas')
+
+        fake.replyRows[0].status = 'approved'
+        const after = (await (await read(router, 'arcade-atlas')).json()) as Row
+        assert.strictEqual(after.count, 1, 'a reply never moves the review numbers')
+        assert.strictEqual(after.average, 5)
+        const replies = (after.reviews as Row[])[0].replies as Row[]
+        assert.strictEqual(replies.length, 1)
+        assert.strictEqual(replies[0].handle, 'jay')
+        assert.strictEqual(replies[0].body, REPLY_BODY)
+    })
+
+    it('refuses an editorial reply when the claim host is not the canonical URL host, slug-as-host included', async () => {
+        for (const domain of ['other.example', 'arcade-atlas']) {
+            const row = editorialRow()
+            const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain })] })
+            const response = await reply(routerFor(fake.db, EDITORIAL), 'arcade-atlas', String(row._id), ownerSession, { body: REPLY_BODY })
+            assert.strictEqual(response.status, 403, domain)
+            assert.strictEqual(fake.replyRows.length, 0)
+        }
+    })
+
+    it('refuses an editorial reply whose verified claim is held under a different handle', async () => {
+        const row = editorialRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ makerHandle: 'sam', domain: 'arcade-atlas.example' })] })
+        const response = await reply(routerFor(fake.db, EDITORIAL), 'arcade-atlas', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses an unknown entry-id slug with 403 (fail closed, no invented binding)', async () => {
+        const row = publishedRow({ slug: 'ghost-site' })
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain: 'ghost.example' })] })
+        const response = await reply(routerFor(fake.db, EDITORIAL), 'ghost-site', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses an editorial entry with no resolvable URL host with 403', async () => {
+        const row = publishedRow({ slug: 'broken-site' })
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain: 'broken.example' })] })
+        const response = await reply(routerFor(fake.db, { 'broken-site': { url: '' } }), 'broken-site', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
         assert.strictEqual(fake.replyRows.length, 0)
     })
 })
