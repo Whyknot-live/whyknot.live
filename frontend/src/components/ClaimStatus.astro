@@ -10,15 +10,21 @@ import VerifyBadge from './VerifyBadge.astro';
 export interface Props {
     makerHandle: string;
     pollMs?: number;
+    /** Label only: no badge chip of its own. For pages that already carry one
+        static VerifyBadge statement beside this live line (maker page), so
+        verification is stated once, not twice. */
+    labelOnly?: boolean;
 }
 
-const { makerHandle, pollMs = 15000 } = Astro.props;
+const { makerHandle, pollMs = 15000, labelOnly = false } = Astro.props;
 ---
 
 <div class="cluster" data-claim-status={makerHandle} data-poll-ms={pollMs}>
-    <span data-claim-badge>
-        <VerifyBadge state="unverified" />
-    </span>
+    {!labelOnly && (
+        <span data-claim-badge>
+            <VerifyBadge state="unverified" />
+        </span>
+    )}
     <span class="method-note" data-claim-label>Checking claim status…</span>
 </div>
 
@@ -97,8 +103,8 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
             const badgeSlot = el.querySelector('[data-claim-badge]');
             const label = el.querySelector('[data-claim-label]');
 
-            const render = (status: string | null) => {
-                const state = claimToBadge(status);
+            const render = (status: string | null, failed = false) => {
+                const state = failed ? 'unverified' : claimToBadge(status);
                 const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                 if (badgeSlot) {
                     badgeSlot.innerHTML = '';
@@ -114,17 +120,18 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
                     badge.appendChild(document.createTextNode(meta.label));
                     badgeSlot.appendChild(badge);
                 }
-                if (label) label.textContent = claimLabel(status);
+                if (label) label.textContent = failed ? 'Claim status unavailable right now.' : claimLabel(status);
             };
 
             const load = async () => {
-                if (!apiBase || !handle) { render(null); return; }
+                if (!apiBase || !handle) { render(null, true); return; }
                 try {
                     const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    const data = await response.json().catch(() => ({}));
-                    render(response.ok ? (data.claim?.status ?? null) : null);
+                    if (!response.ok) { render(null, true); return; }
+                    const data = await response.json();
+                    render(data.claim?.status ?? null);
                 } catch {
-                    render(null);
+                    render(null, true);
                 }
             };
 

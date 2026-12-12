@@ -5,11 +5,12 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import Avatar from '../../components/Avatar.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
+import ClaimStatus from '../../components/ClaimStatus.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
-import { getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
+import { formatDate, getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
 import { sitesForMaker } from '../../lib/maker-index';
 
 export async function getStaticPaths() {
@@ -36,29 +37,34 @@ const linkEntries = Object.entries(maker.links);
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Makers', href: '/makers' }, { label: maker.name }]} />
-        <div class="maker-top">
+        <div class="maker-top" data-reveal>
             <Avatar name={maker.name} size="lg" />
-            <div>
-                <h1 style="margin: 0">{maker.name}</h1>
-                <div class="card-meta-row">
-                    <span>@{maker.slug}</span>
-                    <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
-                    {(maker as unknown as { editorMaintained?: boolean }).editorMaintained !== false && (
-                        <span class="card-tagline">Editor-maintained · <a href={`/maker/claim?handle=${maker.slug}`}>Claim this profile</a></span>
-                    )}
-                    {maker.location && <span>{maker.location}</span>}
-                    {/* A claim-created profile has no join date we know: the approval day is shown as
-                        the verification day below, so repeating it as "Joined" would state twice
-                        what we only know once. */}
-                    {maker.origin !== 'claim' && <span>Joined <TimeStamp date={maker.joinedAt} /></span>}
+            <div class="maker-id">
+                <div class="maker-name-row">
+                    <h1>{maker.name}</h1>
+                    <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
                 </div>
+                <div class="maker-meta">
+                    <span>@{maker.slug}</span>
+                    {maker.location && <><span class="meta-sep" aria-hidden="true">·</span><span>{maker.location}</span></>}
+                    {/* A claim-created profile has no join date we know: the approval day is shown in
+                        the domain line below, so repeating it as "Joined" would state twice
+                        what we only know once. */}
+                    {maker.origin !== 'claim' && <><span class="meta-sep" aria-hidden="true">·</span><span>Joined <TimeStamp date={maker.joinedAt} /></span></>}
+                </div>
+                <ClaimStatus makerHandle={maker.slug} labelOnly />
             </div>
         </div>
-        <p class="profile-tagline" style="margin-top: var(--space-4)">{maker.bio}</p>
+        <p class="profile-tagline" data-reveal style="--reveal-delay: 80ms; margin-top: var(--space-4)">{maker.bio}</p>
         {maker.domain && (
-            <p class="method-note" style="margin-top: var(--space-2)">
-                Verified domain <strong>{maker.domain}</strong>
+            <p class="maker-domain" data-reveal="fade" style="--reveal-delay: 120ms">
+                Domain <strong>{maker.domain}</strong>
                 {maker.verifiedAt && <> &middot; approved <TimeStamp date={maker.verifiedAt} /></>}
+            </p>
+        )}
+        {(maker as unknown as { editorMaintained?: boolean }).editorMaintained !== false && (
+            <p class="maker-claim-note" data-reveal="fade" style="--reveal-delay: 160ms">
+                Editor-maintained · <a href={`/maker/claim?handle=${maker.slug}`}>Claim this profile</a>
             </p>
         )}
         {linkEntries.length > 0 && (
@@ -69,7 +75,7 @@ const linkEntries = Object.entries(maker.links);
             </div>
         )}
 
-        <section aria-labelledby="maker-launches" style="margin-top: var(--space-8)">
+        <section aria-labelledby="maker-launches" data-reveal style="margin-top: var(--space-8)">
             <h2 id="maker-launches">Launches ({mine.length})</h2>
             {mine.length > 0 ? (
                 <div class="card-grid" data-cols="2">
@@ -80,7 +86,7 @@ const linkEntries = Object.entries(maker.links);
             )}
         </section>
 
-        <section aria-labelledby="maker-products" style="margin-top: var(--space-8)">
+        <section aria-labelledby="maker-products" data-reveal style="margin-top: var(--space-8)">
             <h2 id="maker-products">Products ({products.length})</h2>
             {products.length > 0 ? (
                 <div class="card-grid" data-cols="3">

@@ -121,11 +121,13 @@ const FAQS = [
             ))}
         </div>
 
-        {checkoutOpen && (
-            <p class="method-note">
-                Buying a launch slot rather than a plan? <a href={SPONSOR_LINK.href}>{SPONSOR_LINK.label}</a>.
-            </p>
-        )}
+        <p class="method-note">
+            {checkoutOpen ? (
+                <>Buying a launch slot rather than a plan? <a href={SPONSOR_LINK.href}>{SPONSOR_LINK.label}</a>.</>
+            ) : (
+                <>Buying attention rather than a plan? <a href={SPONSOR_LINK.href}>Sponsored slots</a> are a separate, labeled placement. Booking opens at launch.</>
+            )}
+        </p>
 
         <h2 style="margin-top: var(--space-10)">Compare everything</h2>
         <div class="table-scroll">

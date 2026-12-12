@@ -4,10 +4,11 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
+import BoardStatFrame from '../../components/BoardStatFrame.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
-import { boardCounts, boardRows, weekBounds } from '../../lib/launch-boards';
+import { boardCounts, boardRows, launchedWeeks, weekBounds } from '../../lib/launch-boards';
 
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from the last seven days, newest first.';
@@ -27,13 +28,23 @@ const { today, weekAgo } = weekBounds(launches);
 // underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
 const week = weekKey(today);
 const range = formatDayRange(weekAgo, today);
+// An empty board has no newest live launch to anchor on, so weekBounds falls
+// back to the epoch and the header would print 1970 dates. Suppress the
+// date-derived segment then; a non-empty board keeps today's eyebrow exactly.
+const eyebrow =
+    board.length > 0 ? `Launch board \u00b7 ${week} \u00b7 ${range}` : 'Launch board';
+const latestArchivedWeek = launchedWeeks(launches).at(-1);
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
-        <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${range}`} title="This week" />
+        <SectionHeader level={1} eyebrow={eyebrow} title="This week" />
         <LaunchBoardTabs current="week" counts={counts} />
+        <BoardStatFrame />
+        {board.length > 0 && (
+            <p class="week-window-pill">Trailing 7 days · ends on the newest launch</p>
+        )}
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <ol class="launch-rows">
@@ -52,5 +63,10 @@ const range = formatDayRange(weekAgo, today);
                 />
             )}
         </div>
+        {latestArchivedWeek && (
+            <p class="method-note" style="margin-top: var(--space-5)">
+                <a href={`/launches/week/${latestArchivedWeek}`}>Archived week {latestArchivedWeek} →</a>
+            </p>
+        )}
     </div>
 </Layout>

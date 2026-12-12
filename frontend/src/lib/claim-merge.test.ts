@@ -64,6 +64,78 @@ test('parse: an unparseable or missing approval day is refused', () => {
     assert.equal(parseApprovedClaim(row({ reviewedAt: undefined })), null);
 });
 
+test('parse: a stale claim carries badgeState and lastPassAt', () => {
+    const parsed = parseApprovedClaim(row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' }));
+    assert.ok(parsed);
+    assert.equal(parsed.badgeState, 'stale');
+    assert.equal(parsed.lastPassAt.toISOString(), '2026-08-15T00:00:00.000Z');
+});
+
+test('parse: an expired claim carries badgeState expired', () => {
+    const parsed = parseApprovedClaim(row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' }));
+    assert.ok(parsed);
+    assert.equal(parsed.badgeState, 'expired');
+});
+
+test('parse: a missing badgeState derives verified and lastPassAt falls back to reviewedAt', () => {
+    const parsed = parseApprovedClaim(row());
+    assert.ok(parsed);
+    assert.equal(parsed.badgeState, 'verified');
+    assert.equal(parsed.lastPassAt.toISOString(), DAY);
+});
+
+test('parse: an unknown badgeState derives verified rather than guessing a lapsed state', () => {
+    for (const badgeState of ['pending', 'bogus', 42, null]) {
+        const parsed = parseApprovedClaim(row({ badgeState }));
+        assert.ok(parsed);
+        assert.equal(parsed.badgeState, 'verified');
+    }
+});
+
+test('parse: an unparseable lastPassAt falls back to reviewedAt', () => {
+    const parsed = parseApprovedClaim(row({ badgeState: 'expired', lastPassAt: 'sometime' }));
+    assert.ok(parsed);
+    assert.equal(parsed.lastPassAt.toISOString(), DAY);
+});
+
+test('makers: a stale claim sets verifyState stale and dates the badge from lastPassAt', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [
+        row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' }),
+    ]);
+    assert.equal(makers[0].verified, true);
+    assert.equal(makers[0].verifyState, 'stale');
+    assert.equal(makers[0].verifiedAt?.toISOString(), '2026-08-15T00:00:00.000Z');
+});
+
+test('makers: an expired claim sets verifyState expired', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [
+        row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' }),
+    ]);
+    assert.equal(makers[0].verifyState, 'expired');
+    assert.equal(makers[0].verifiedAt?.toISOString(), '2026-01-01T00:00:00.000Z');
+});
+
+test('makers: a claim without badgeState sets verifyState verified', () => {
+    const { makers } = applyVerifiedClaims([maker()], [], [row()]);
+    assert.equal(makers[0].verifyState, 'verified');
+});
+
+test('sites: an expired claim sets verifyState expired and dates from lastPassAt', () => {
+    const { sites } = applyVerifiedClaims([], [site()], [
+        row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' }),
+    ]);
+    assert.equal(sites[0].verified, true);
+    assert.equal(sites[0].verifyState, 'expired');
+    assert.equal(sites[0].verifiedAt?.toISOString(), '2026-01-01T00:00:00.000Z');
+});
+
+test('sites: a stale claim sets verifyState stale', () => {
+    const { sites } = applyVerifiedClaims([], [site()], [
+        row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' }),
+    ]);
+    assert.equal(sites[0].verifyState, 'stale');
+});
+
 test('parse: a non-object is refused', () => {
     assert.equal(parseApprovedClaim(null), null);
     assert.equal(parseApprovedClaim('ada'), null);

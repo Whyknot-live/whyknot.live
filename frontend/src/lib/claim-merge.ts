@@ -21,11 +21,21 @@
  * Pure: no Astro, no network, no database.
  */
 
+/** Badge states a store claim can carry after recheck (GOAL-14). */
+export type ClaimBadgeState = 'verified' | 'stale' | 'expired'
+
+/** The verify-state field rows carry into the pages: recheck states plus unverified. */
+export type ClaimVerifyState = ClaimBadgeState | 'unverified'
+
 export interface ApprovedClaim {
     makerHandle: string
     domain: string
     method: 'dns' | 'file' | 'meta'
     reviewedAt: Date
+    /** Derived server-side at read time (`claimBadgeState` in the backend). */
+    badgeState: ClaimBadgeState
+    /** The last passing check instant; falls back to `reviewedAt` on pre-recheck rows. */
+    lastPassAt: Date
 }
 
 export interface ClaimableMaker {
@@ -33,12 +43,14 @@ export interface ClaimableMaker {
     domain?: string
     verified: boolean
     verifiedAt?: Date
+    verifyState?: ClaimVerifyState
 }
 
 export interface ClaimableSite {
     url: string
     verified: boolean
     verifiedAt?: Date
+    verifyState?: ClaimVerifyState
 }
 
 const HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
@@ -80,7 +92,16 @@ export function parseApprovedClaim(raw: unknown): ApprovedClaim | null {
     const stamp = row.reviewedAt
     const reviewedAt = stamp instanceof Date ? stamp : new Date(String(stamp ?? ''))
     if (Number.isNaN(reviewedAt.valueOf())) return null
-    return { makerHandle, domain, method: method as ApprovedClaim['method'], reviewedAt }
+    // GOAL-14 recheck fields are additive: an older row without them derives
+    // `verified` from its approval day. An unknown state never guesses a
+    // lapsed badge — it derives the same safe default.
+    const badgeRaw = typeof row.badgeState === 'string' ? row.badgeState.trim().toLowerCase() : ''
+    const badgeState: ClaimBadgeState =
+        badgeRaw === 'stale' || badgeRaw === 'expired' ? badgeRaw : 'verified'
+    const passStamp = row.lastPassAt
+    const parsedPass = passStamp instanceof Date ? passStamp : new Date(String(passStamp ?? ''))
+    const lastPassAt = Number.isNaN(parsedPass.valueOf()) ? reviewedAt : parsedPass
+    return { makerHandle, domain, method: method as ApprovedClaim['method'], reviewedAt, badgeState, lastPassAt }
 }
 
 function parsedClaims(rows: readonly unknown[] | null | undefined): ApprovedClaim[] {
@@ -146,7 +167,15 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
             if (!claim || candidate.reviewedAt > claim.reviewedAt) claim = candidate
         }
         if (!claim) return maker
-        return { ...maker, domain: own || claim.domain, verified: true, verifiedAt: claim.reviewedAt }
+        // The badge date is the last pass, not the approval: a stale/expired
+        // badge must show the day it last passed, per VerifyBadge's contract.
+        return {
+            ...maker,
+            domain: own || claim.domain,
+            verified: true,
+            verifyState: claim.badgeState,
+            verifiedAt: claim.lastPassAt ?? claim.reviewedAt,
+        }
     })
 
     const nextSites = sites.map((site) => {
@@ -155,7 +184,12 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
         if (!host) return site
         const claim = byDomain.get(host)
         if (!claim) return site
-        return { ...site, verified: true, verifiedAt: claim.reviewedAt }
+        return {
+            ...site,
+            verified: true,
+            verifyState: claim.badgeState,
+            verifiedAt: claim.lastPassAt ?? claim.reviewedAt,
+        }
     })
 
     return { makers: nextMakers, sites: nextSites }

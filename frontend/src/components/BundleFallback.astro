@@ -1,0 +1,52 @@
+---
+/* BundleFallback — inline (non-module) tripwire for a fetching host whose
+   bundled script never runs (states review m2 residue). The host's bundled
+   module sets window[flag] as its first statement; Astro bundles load as
+   deferred type="module" scripts, which execute after parsing and before
+   DOMContentLoaded, so a healthy bundle has always set the flag by the time
+   this timer arms. Checking 3000ms after DOMContentLoaded therefore cannot
+   trip on the healthy path, while a 404 chunk or a top-level throw (flag
+   never set) trips once: hide the skeleton/loading lines, clear or repaint
+   the host's existing status elements, and show its existing error element.
+   No copy lives here except what the host passes in from its one source. */
+export interface Props {
+    flag: string;
+    hideIds: string[];
+    clearIds?: string[];
+    showIds?: string[];
+    texts?: Record<string, string>;
+    attrs?: Record<string, Record<string, string>>;
+}
+
+const { flag, hideIds, clearIds = [], showIds = [], texts = {}, attrs = {} } = Astro.props;
+const FALLBACK_MS = 3000;
+---
+
+<script is:inline define:vars={{ flag, hideIds, clearIds, showIds, texts, attrs, delayMs: FALLBACK_MS }}>
+    window.addEventListener('DOMContentLoaded', () => {
+        window.setTimeout(() => {
+            if (window[flag]) return;
+            for (const id of hideIds) {
+                const el = document.getElementById(id);
+                if (el) el.hidden = true;
+            }
+            for (const id of clearIds) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '';
+            }
+            for (const [id, text] of Object.entries(texts)) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = text;
+            }
+            for (const [id, pairs] of Object.entries(attrs)) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                for (const [name, value] of Object.entries(pairs)) el.setAttribute(name, value);
+            }
+            for (const id of showIds) {
+                const el = document.getElementById(id);
+                if (el) el.hidden = false;
+            }
+        }, delayMs);
+    });
+</script>

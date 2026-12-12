@@ -5,7 +5,7 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatSites } from '../../lib/content';
+import { formatDate, getFlatSites } from '../../lib/content';
 
 const title = 'Trending websites | WhyKnot';
 const description = 'The highest-scored websites in the WhyKnot library right now.';
@@ -28,7 +28,7 @@ const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompa
                                 <span class="rank-title">{site.name}</span>
                                 <span class="rank-meta">
                                     <span class="rank-tagline">{site.tagline}</span>
-                                    <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+                                    <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} />
                                 </span>
                             </span>
                             <span class="rank-value"><span class="sr-only">WhyKnot score </span>{site.score}</span>
