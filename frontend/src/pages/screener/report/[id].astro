@@ -1,6 +1,8 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import EmptyState from '../../../components/EmptyState.astro';
+import ErrorState from '../../../components/ErrorState.astro';
 
 const title = 'Audit Report | WhyKnot Screener';
 const description = 'A transparent technical audit with the evidence behind every score.';
@@ -20,17 +22,31 @@ export async function getStaticPaths() {
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
 
         <section class="report-shell" id="report-root" aria-labelledby="report-title">
-            <div class="report-loading" id="report-loading">
+            <div class="report-loading" id="report-loading" role="status" aria-live="polite">
                 <span class="pulse-dot" aria-hidden="true"></span>
                 <p>Loading the audit report.</p>
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-title" class="report-empty-title">This report has expired</h1>
-                <p class="report-empty-desc">
-                    Reports are kept for a short window after a scan. Run the audit again to see fresh results.
-                </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <EmptyState
+                    title="This report has expired"
+                    body="Reports are kept for a short window after a scan. Run the audit again to see fresh results."
+                    actionHref="/screener"
+                    actionLabel="Run a new scan"
+                />
+            </div>
+
+            <div class="report-empty" id="report-error-wrap" hidden>
+                <ErrorState
+                    id="report-error"
+                    title="The audit report could not be read"
+                    body="The screener service did not answer. Try again in a moment."
+                    code="REPORT_UNAVAILABLE"
+                    retryId="report-retry"
+                    retryLabel="Try again"
+                >
+                    <a slot="actions" href="/screener" class="btn btn-ghost">Run a new scan</a>
+                </ErrorState>
             </div>
 
             <div class="report-body" id="report-body" hidden>
@@ -90,11 +106,15 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import { createAsyncRead } from '../../../lib/async-read';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
+    const errorWrap = document.getElementById('report-error-wrap');
+    const errorBodyEl = errorWrap?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+    const retryBtn = document.getElementById('report-retry') as HTMLButtonElement | null;
     const bodyEl = document.getElementById('report-body');
 
     const domainEl = document.getElementById('report-domain');
@@ -133,16 +153,18 @@ export async function getStaticPaths() {
         return (n / (1024 * 1024)).toFixed(2) + ' MB';
     }
 
-    function showEmpty() {
-        if (loadingEl) loadingEl.hidden = true;
-        if (bodyEl) bodyEl.hidden = true;
-        if (emptyEl) emptyEl.hidden = false;
-    }
-
     function render(audit: Audit) {
         if (!loadingEl || !bodyEl) return;
         loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errorWrap) errorWrap.hidden = true;
         bodyEl.hidden = false;
+
+        barsEl?.replaceChildren();
+        metaEl?.replaceChildren();
+        headersEl?.replaceChildren();
+        techEl?.replaceChildren();
+        findingsEl?.replaceChildren();
 
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
@@ -235,43 +257,77 @@ export async function getStaticPaths() {
         }
     }
 
-    async function load() {
-        if (!scanId) {
-            showEmpty();
-            return;
-        }
-
-        // Prefer the audit cached by the scan page (freshest, same tab).
-        try {
-            const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
-            if (cached) {
-                render(JSON.parse(cached) as Audit);
-                return;
+    const controller = createAsyncRead<Audit>({
+        retryButton: retryBtn,
+        read: async (signal) => {
+            if (!scanId) {
+                return { status: 'empty' };
             }
-        } catch {
-            // ignore malformed cache
-        }
 
-        let apiBase = '';
-        try {
-            apiBase = getApiBaseUrl();
-        } catch {
-            showEmpty();
-            return;
-        }
+            // Prefer the audit cached by the scan page (freshest, same tab).
+            try {
+                const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
+                if (cached) {
+                    return { status: 'ready', data: JSON.parse(cached) as Audit };
+                }
+            } catch {
+                // ignore malformed cache
+            }
 
-        try {
-            const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
+            let apiBase = '';
+            try {
+                apiBase = getApiBaseUrl();
+            } catch {
+                return {
+                    status: 'error',
+                    message: 'The screener service is not configured for this build.',
+                };
+            }
+
+            const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`, {
+                signal,
+            });
+            if (res.status === 404) {
+                return { status: 'empty' };
+            }
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.audit) {
-                render(data.audit as Audit);
-            } else {
-                showEmpty();
+                return { status: 'ready', data: data.audit as Audit };
             }
-        } catch {
-            showEmpty();
-        }
-    }
+            return {
+                status: 'error',
+                message: 'The screener service did not answer. Try again in a moment.',
+            };
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                if (loadingEl) loadingEl.hidden = false;
+                if (emptyEl) emptyEl.hidden = true;
+                if (errorWrap) errorWrap.hidden = true;
+                if (bodyEl) bodyEl.hidden = true;
+                return;
+            }
+            if (state.status === 'ready') {
+                render(state.data);
+                return;
+            }
+            if (state.status === 'empty') {
+                if (loadingEl) loadingEl.hidden = true;
+                if (bodyEl) bodyEl.hidden = true;
+                if (errorWrap) errorWrap.hidden = true;
+                if (emptyEl) emptyEl.hidden = false;
+                return;
+            }
+            if (loadingEl) loadingEl.hidden = true;
+            if (bodyEl) bodyEl.hidden = true;
+            if (emptyEl) emptyEl.hidden = true;
+            if (errorBodyEl) {
+                errorBodyEl.textContent =
+                    state.message ?? 'The screener service did not answer. Try again in a moment.';
+            }
+            if (errorWrap) errorWrap.hidden = false;
+        },
+    });
 
-    load();
+    void controller.run();
 </script>

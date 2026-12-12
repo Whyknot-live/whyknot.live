@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import ErrorState from '../../components/ErrorState.astro';
 
 const title = 'Scanning | WhyKnot Screener';
 const description = 'Running a live technical audit of your website.';
@@ -34,28 +35,35 @@ const steps = [
                 ))}
             </ol>
 
-            <p class="scan-log" id="scan-log" aria-live="polite">Starting the scan.</p>
+            <p class="scan-log" id="scan-log" role="status" aria-live="polite">Starting the scan.</p>
 
-            <div class="scan-error" id="scan-error" role="alert" hidden>
-                <p class="scan-error-title">The scan could not complete.</p>
-                <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
-            </div>
+            <ErrorState
+                id="scan-error"
+                hidden
+                title="The scan could not complete"
+                body=""
+                code="SCAN_FAILED"
+                retryId="scan-retry"
+                retryLabel="Try again"
+            >
+                <a slot="actions" href="/screener" class="btn btn-ghost">Try another link</a>
+            </ErrorState>
         </section>
     </div>
 </Layout>
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
+    import { createAsyncRead } from '../../lib/async-read';
 
     const params = new URLSearchParams(window.location.search);
-    let targetUrl = params.get('url') ?? '';
-    targetUrl = targetUrl.trim();
+    let targetUrl = (params.get('url') ?? '').trim();
 
     const targetEl = document.getElementById('scan-target');
     const logEl = document.getElementById('scan-log');
     const errorEl = document.getElementById('scan-error');
-    const errorMsgEl = document.getElementById('scan-error-msg');
+    const errorMsgEl = errorEl?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+    const retryBtn = document.getElementById('scan-retry') as HTMLButtonElement | null;
     const stepEls = Array.from(document.querySelectorAll<HTMLElement>('[data-step]'));
 
     function normalizeInput(raw: string): string {
@@ -67,9 +75,18 @@ const steps = [
         return value;
     }
 
+    function resetSteps() {
+        for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-done');
+            const status = el.querySelector('[data-status]');
+            if (status) status.textContent = 'Waiting';
+        }
+    }
+
     function setStep(activeId: string) {
         let reachedActive = false;
         for (const el of stepEls) {
+            el.classList.remove('is-active', 'is-done');
             const status = el.querySelector('[data-status]');
             if (el.dataset.step === activeId) {
                 reachedActive = true;
@@ -78,6 +95,8 @@ const steps = [
             } else if (!reachedActive) {
                 el.classList.add('is-done');
                 if (status) status.textContent = 'Done';
+            } else if (status) {
+                status.textContent = 'Waiting';
             }
         }
     }
@@ -86,69 +105,83 @@ const steps = [
         if (logEl) logEl.textContent = message;
     }
 
-    function fail(message: string) {
-        if (logEl) logEl.hidden = true;
-        if (errorMsgEl) errorMsgEl.textContent = message;
-        if (errorEl) errorEl.hidden = false;
-        for (const el of stepEls) {
-            el.classList.remove('is-active');
-            const status = el.querySelector('[data-status]');
-            if (status && status.textContent === 'Running') status.textContent = 'Failed';
-        }
-    }
+    type ScanAudit = { scanId: string };
 
-    async function run() {
-        targetUrl = normalizeInput(targetUrl);
-        if (!targetUrl) {
-            window.location.href = '/screener';
-            return;
-        }
+    targetUrl = normalizeInput(targetUrl);
+    if (!targetUrl) {
+        window.location.href = '/screener';
+    } else {
         if (targetEl) targetEl.textContent = targetUrl;
 
-        let apiBase = '';
-        try {
-            apiBase = getApiBaseUrl();
-        } catch {
-            fail('The Screener is temporarily unavailable. Please try again later.');
-            return;
-        }
+        const controller = createAsyncRead<ScanAudit>({
+            retryButton: retryBtn,
+            read: async (signal) => {
+                let apiBase = '';
+                try {
+                    apiBase = getApiBaseUrl();
+                } catch {
+                    return {
+                        status: 'error',
+                        message: 'The Screener is temporarily unavailable. Try again in a moment.',
+                    };
+                }
 
-        try {
-            setStep('fetch');
-            log('Fetching the page and measuring response time.');
+                const res = await fetch(`${apiBase}/api/screener/scan`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: targetUrl }),
+                    signal,
+                });
 
-            const res = await fetch(`${apiBase}/api/screener/scan`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: targetUrl }),
-            });
+                const data = await res.json().catch(() => null);
+                if (!res.ok || !data || !data.ok || !data.audit) {
+                    const message = (data && data.message) || 'The site could not be reached or analyzed.';
+                    return { status: 'error', message };
+                }
 
-            const data = await res.json().catch(() => null);
+                return { status: 'ready', data: data.audit as ScanAudit };
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    if (errorEl) errorEl.hidden = true;
+                    if (logEl) logEl.hidden = false;
+                    resetSteps();
+                    setStep('fetch');
+                    log('Fetching the page and measuring response time.');
+                    return;
+                }
+                if (state.status === 'ready') {
+                    const audit = state.data;
+                    setStep('report');
+                    log('Scan complete. Opening the report.');
 
-            if (!res.ok || !data || !data.ok || !data.audit) {
-                const message = (data && data.message) || 'The site could not be reached or analyzed.';
-                fail(message);
-                return;
-            }
+                    try {
+                        sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+                    } catch {
+                        // sessionStorage may be unavailable; the report page refetches by id
+                    }
 
-            const audit = data.audit;
+                    window.setTimeout(() => {
+                        window.location.href = '/screener/report/' + audit.scanId;
+                    }, 400);
+                    return;
+                }
+                if (logEl) logEl.hidden = true;
+                if (errorMsgEl) {
+                    errorMsgEl.textContent =
+                        state.status === 'error' && state.message
+                            ? state.message
+                            : 'The Screener could not be reached. Try again in a moment.';
+                }
+                if (errorEl) errorEl.hidden = false;
+                for (const el of stepEls) {
+                    el.classList.remove('is-active');
+                    const status = el.querySelector('[data-status]');
+                    if (status && status.textContent === 'Running') status.textContent = 'Failed';
+                }
+            },
+        });
 
-            setStep('report');
-            log('Scan complete. Opening the report.');
-
-            try {
-                sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
-            } catch {
-                // sessionStorage may be unavailable; the report page refetches by id
-            }
-
-            setTimeout(() => {
-                window.location.href = '/screener/report/' + audit.scanId;
-            }, 400);
-        } catch {
-            fail('The Screener could not be reached. Please try again later.');
-        }
+        void controller.run();
     }
-
-    run();
 </script>
