@@ -21,6 +21,7 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
     redisLogger.debug('Redis connection already in progress, waiting...')
     // Wait for existing connection attempt
     let attempts = 0
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition
     while (isConnecting && attempts < 50) {
       await delay(100)
       attempts++
@@ -57,10 +58,10 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
             redisLogger.error('Max reconnection attempts reached', { retries })
             return new Error('Max reconnection attempts reached')
           }
-          const delay = Math.min(retries * 200, 3000)
-          redisLogger.debug('Redis reconnecting', { retries, delay: `${delay}ms` })
+          const backoffMs = Math.min(retries * 200, 3000)
+          redisLogger.debug('Redis reconnecting', { retries, delay: `${backoffMs}ms` })
           // Exponential backoff: 200ms, 400ms, 800ms, 1.6s, 3s
-          return delay
+          return backoffMs
         }
       }
     })

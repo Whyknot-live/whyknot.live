@@ -198,8 +198,7 @@ export function checkLlmsTxt(input: string): LlmsReport {
 
 function isUrl(value: string): boolean {
     try {
-        new URL(value)
-        return true
+        return Boolean(new URL(value))
     } catch {
         return false
     }

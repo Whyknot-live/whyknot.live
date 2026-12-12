@@ -27,9 +27,9 @@ export function createPageCounter(fetchImpl?: FetchLike) {
     let lastPath: string | null = null;
 
     function send(path: string) {
-        const send_ = fetchImpl ?? ((input: string, init: RequestInit) => fetch(input, init));
+        const fetchFn = fetchImpl ?? ((input: string, init: RequestInit) => fetch(input, init));
         try {
-            void send_(`${getApiBaseUrl()}${PAGE_VIEW_PATH}`, {
+            void fetchFn(`${getApiBaseUrl()}${PAGE_VIEW_PATH}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path }),

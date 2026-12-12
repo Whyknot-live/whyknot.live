@@ -101,7 +101,7 @@ class Logger {
         switch (level) {
             case 'debug':
             case 'info':
-                console.log(formattedMessage)
+                console.info(formattedMessage)
                 break
             case 'warn':
                 console.warn(formattedMessage)

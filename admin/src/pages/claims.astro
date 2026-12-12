@@ -118,7 +118,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return undefined;
     });
+
+    interface AdminClaimRow {
+      claimId?: string;
+      _id: string;
+      makerHandle?: string;
+      domain?: string;
+      method?: string;
+      ownerEmail?: string;
+      status?: string;
+      checkLog?: unknown[];
+      checks?: number;
+      createdAt?: string;
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -216,7 +230,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((claim: any) => {
+        data.data.forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
 
           const handleCell = document.createElement('td');

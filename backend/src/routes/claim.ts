@@ -36,8 +36,25 @@ export type ClaimDoc = {
 }
 
 /** The slice of the driver these routes need, so a test can hand over a fake. */
+export interface ClaimCollection {
+  insertOne(doc: ClaimDoc): Promise<unknown>
+  findOne(filter: Record<string, unknown>): Promise<ClaimDoc | null>
+  updateOne(
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>
+  ): Promise<unknown>
+  find(
+    filter: Record<string, unknown>,
+    options?: { projection?: Record<string, 0 | 1> }
+  ): {
+    sort(order: Record<string, 1 | -1>): {
+      limit(n: number): { toArray(): Promise<ClaimDoc[]> }
+    }
+  }
+}
+
 export interface ClaimDb {
-  collection(name: string): any
+  collection(name: string): ClaimCollection
 }
 
 export interface ClaimDeps {

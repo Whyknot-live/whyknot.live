@@ -64,6 +64,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (isAuth) {
         window.location.href = '/dashboard';
       }
+      return undefined;
     });
 
     function showError(message: string) {

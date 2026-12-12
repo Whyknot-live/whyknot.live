@@ -11,6 +11,7 @@
     },
     "rules": {
         "eslint/no-console": ["warn", { "allow": ["warn", "error", "info"] }],
+        "eslint/no-underscore-dangle": ["warn", { "allow": ["_id"] }],
         "eslint/no-debugger": "error",
         "eslint/no-var": "error",
         "eslint/prefer-const": "error",
