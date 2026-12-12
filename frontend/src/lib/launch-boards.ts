@@ -361,16 +361,27 @@ export function archiveWeekPaths<T extends BoardLaunch>(launches: T[], nowMs: nu
  * slug asc — anchored on the newest publishedAt overall, weeklyWinners' own
  * default, so archive #1 is the launch that won the week. Unknown week → [].
  */
+/**
+ * The archive ordering both archive boards share: backing velocity desc, then
+ * votes desc, then slug asc — the order `weeklyWinners` crowns a week by, so an
+ * archive board's #1 is the launch its week page already crowns. Extracted
+ * unchanged from `archivedWeekBoard` when the year archive joined it; a year
+ * board introduces no second ranking rule and crowns no yearly winner.
+ */
+function byBackingVelocity<T extends BoardLaunch>(anchor: number) {
+    return (a: T, b: T) => {
+        const byVelocity = launchEventVelocity(b, anchor) - launchEventVelocity(a, anchor);
+        if (byVelocity !== 0) return byVelocity;
+        if (a.votes !== b.votes) return b.votes - a.votes;
+        return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+    };
+}
+
 export function archivedWeekBoard<T extends BoardLaunch>(launches: T[], week: string): T[] {
     const anchor = newestTime(launches);
     return liveOnly(launches)
         .filter((launch) => weekKey(launch.publishedAt) === week)
-        .sort((a, b) => {
-            const byVelocity = launchEventVelocity(b, anchor) - launchEventVelocity(a, anchor);
-            if (byVelocity !== 0) return byVelocity;
-            if (a.votes !== b.votes) return b.votes - a.votes;
-            return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
-        });
+        .sort(byBackingVelocity<T>(anchor));
 }
 
 /**
@@ -389,4 +400,65 @@ export function isoWeekRange(week: string): { from: Date; to: Date } {
     const mondayW01 = firstThursday.valueOf() - 3 * DAY_MS;
     const from = new Date(mondayW01 + (weekNo - 1) * WEEK_MS);
     return { from, to: new Date(from.valueOf() + 6 * DAY_MS) };
+}
+
+/**
+ * Every calendar year that has at least one LIVE launch, ascending (GOAL-15's
+ * year half) — the year analogue of `launchedWeeks`. Grouping is by the UTC
+ * calendar year of `publishedAt`, deliberately not the ISO week year
+ * `weekKey` uses: 2025-12-31 and 2026-01-01 share ISO week 2026-W01 yet
+ * belong to different calendar years, and a year board must split them.
+ * Scheduled-only years never appear: an archive page must hold a real board.
+ */
+export function launchedYears<T extends BoardLaunch>(launches: T[]): string[] {
+    const years = new Set<string>();
+    for (const launch of liveOnly(launches)) years.add(launch.publishedAt.toISOString().slice(0, 4));
+    return [...years].sort();
+}
+
+/** The calendar year after the one containing `nowMs` (the far-future page). */
+export function nextYearKey(nowMs: number = Date.now()): string {
+    return String(new Date(nowMs).getUTCFullYear() + 1);
+}
+
+/**
+ * Every year key the year-archive routes generate: the years that have
+ * launches, plus exactly the next calendar year — the far-future page,
+ * rendered with a designed empty state and no fake rows. Years beyond next
+ * and gap years between launched years stay unrouted (honest 404, never
+ * enumerated fiction), exactly as `archiveWeekPaths` treats weeks. The
+ * sitemap never enumerates year-archive URLs (pinned in
+ * year-archive.test.ts), so the generated next year stays out of it too.
+ */
+export function archiveYearPaths<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): string[] {
+    const years = launchedYears(launches);
+    const next = nextYearKey(nowMs);
+    return years.includes(next) ? years : [...years, next].sort();
+}
+
+/**
+ * One archived calendar year's board (GOAL-15): its live launches ordered
+ * exactly as `archivedWeekBoard` orders a week (`byBackingVelocity` above),
+ * anchored on the newest publishedAt overall. Unknown, gap or
+ * scheduled-only year → []. Row 1 is the year's velocity leader, not a
+ * crowned yearly winner: no such rule exists anywhere in the module.
+ */
+export function archivedYearBoard<T extends BoardLaunch>(launches: T[], year: string): T[] {
+    const anchor = newestTime(launches);
+    return liveOnly(launches)
+        .filter((launch) => launch.publishedAt.toISOString().slice(0, 4) === year)
+        .sort(byBackingVelocity<T>(anchor));
+}
+
+/**
+ * The UTC 1 Jan..31 Dec bounds of a calendar year key `YYYY`. The `to`
+ * midnight is 31 Dec's start, the same shape `isoWeekRange` returns for its
+ * Sunday, so `formatDayRange(from, to)` prints the year's first and last
+ * days truthfully.
+ */
+export function calendarYearRange(year: string): { from: Date; to: Date } {
+    const match = /^(\d{4})$/.exec(year);
+    if (!match) throw new Error(`Invalid calendar year: ${year}`);
+    const y = Number(match[1]);
+    return { from: new Date(Date.UTC(y, 0, 1)), to: new Date(Date.UTC(y, 11, 31)) };
 }
