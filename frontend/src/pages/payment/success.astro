@@ -5,7 +5,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 
 const plan = Astro.url.searchParams.get('plan') ?? 'Claim your site';
 ---
-<Layout title="Payment successful | WhyKnot" description="Your WhyKnot payment succeeded. Receipt sent by email.">
+<Layout title="Payment successful | WhyKnot" description="Your WhyKnot payment succeeded. Receipt sent by email." noindex>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Success' }]} />
         <SectionHeader level={1}
