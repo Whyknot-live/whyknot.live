@@ -73,7 +73,8 @@ const TIERS = [
                         <h3 style="margin: 0">{tier.name}</h3>
                         <SponsoredTag />
                     </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
+                    {/* Hide-amounts interim (Jay, 12 Dec): no amounts while checkout is unconfigured. */}
+                    <p>{checkoutOpen && <strong style="font-size: var(--text-2xl)">{tier.price}</strong>} <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}
@@ -126,8 +127,8 @@ const TIERS = [
                         showLabel={false}
                         value="launch-boost"
                         options={[
-                            { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
-                            { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
+                            { value: 'launch-boost', label: checkoutOpen ? 'Boost (₹2,500/day)' : 'Boost' },
+                            { value: 'newsletter', label: checkoutOpen ? 'Newsletter (₹15,000/issue)' : 'Newsletter' },
                         ]}
                     />
                 </div>
@@ -322,7 +323,7 @@ const TIERS = [
     let preselectedSpot = null;
     if ((spotParam === 'launch-boost' || spotParam === 'newsletter') && readAnyMakerSession()) {
         preselectedSpot = spotParam;
-        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? 'Newsletter (₹15,000/issue)' : 'Boost (₹2,500/day)');
+        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? 'Newsletter (₹15,000/issue)' : 'Newsletter') : (checkoutAvailable ? 'Boost (₹2,500/day)' : 'Boost'));
     }
     refreshAvailability(preselectedSpot ?? undefined);
 
