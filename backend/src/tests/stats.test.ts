@@ -34,29 +34,36 @@ function fakeDb(
                     counted.push(name)
                     return (rows[name] ?? []).filter((row) => matches(row, filter)).length
                 },
-                async aggregate(pipeline: Row[] = []) {
-                    if (options.fail) throw new Error('store down')
-                    counted.push(name)
-                    const group = (pipeline.find((s) => s.$group)?.$group ?? {}) as Row
-                    const match = (pipeline.find((s) => s.$match)?.$match ?? {}) as Row
-                    const dayGte = (match.day as Row | undefined)?.$gte
-                    const inWindow = (rows[name] ?? []).filter((row) =>
-                        typeof dayGte !== 'string' || String(row.day ?? '') >= dayGte,
-                    )
-                    if (group._id === '$day') {
-                        const byDay = new Map<string, number>()
-                        for (const row of inWindow) {
-                            const day = String(row.day ?? '')
-                            byDay.set(day, (byDay.get(day) ?? 0) + (typeof row.count === 'number' ? row.count : 0))
-                        }
-                        return [...byDay.entries()].map(([_id, total]) => ({ _id, total }))
+                // Driver-shaped (AUDIT-1213 B0): the real Mongo driver returns a Cursor
+                // synchronously from aggregate(); rows arrive only via toArray(). A fake
+                // returning an array let the route treat the cursor itself as the rows.
+                aggregate(pipeline: Row[] = []) {
+                    return {
+                        async toArray(): Promise<Row[]> {
+                            if (options.fail) throw new Error('store down')
+                            counted.push(name)
+                            const group = (pipeline.find((s) => s.$group)?.$group ?? {}) as Row
+                            const match = (pipeline.find((s) => s.$match)?.$match ?? {}) as Row
+                            const dayGte = (match.day as Row | undefined)?.$gte
+                            const inWindow = (rows[name] ?? []).filter((row) =>
+                                typeof dayGte !== 'string' || String(row.day ?? '') >= dayGte,
+                            )
+                            if (group._id === '$day') {
+                                const byDay = new Map<string, number>()
+                                for (const row of inWindow) {
+                                    const day = String(row.day ?? '')
+                                    byDay.set(day, (byDay.get(day) ?? 0) + (typeof row.count === 'number' ? row.count : 0))
+                                }
+                                return [...byDay.entries()].map(([_id, total]) => ({ _id, total }))
+                            }
+                            // The lifetime pipeline is `$sum: '$count'` over the page-view rows.
+                            const total = inWindow.reduce(
+                                (sum, row) => sum + (typeof row.count === 'number' ? row.count : 0),
+                                0
+                            )
+                            return [{ _id: null, total }]
+                        },
                     }
-                    // The lifetime pipeline is `$sum: '$count'` over the page-view rows.
-                    const total = inWindow.reduce(
-                        (sum, row) => sum + (typeof row.count === 'number' ? row.count : 0),
-                        0
-                    )
-                    return [{ _id: null, total }]
                 },
             }
         },
@@ -221,6 +228,42 @@ describe('viewsByDay series', () => {
         const { db } = fakeDb({ rows: {} })
         const res = await get(createStatsRouter({ db: async () => db, now: () => NOW }))
         const body = (await res.json()) as { stats: { viewsByDay: number[] } }
+        assert.deepStrictEqual(body.stats.viewsByDay, Array(14).fill(0))
+    })
+})
+
+// AUDIT-1213 B0 pin: aggregate() must be read through the cursor's toArray(), exactly as the
+// real driver hands it back. The fake above is cursor-shaped on purpose — if the route ever
+// treats the aggregate result itself as the row array again, these seeded figures come back
+// zero (total) or the read fails outright (series), and this test reds.
+describe('driver-shaped aggregate cursor (AUDIT-1213 B0)', () => {
+    const NOW = new Date('2026-12-12T10:00:00.000Z')
+
+    it('reads the lifetime total and the day series through toArray()', async () => {
+        const { db } = fakeDb({
+            rows: {
+                [PAGE_VIEWS_COLLECTION]: [
+                    { path: '/', day: '2026-12-11', count: 6 },
+                    { path: '/', day: '2026-12-12', count: 4 },
+                    { path: '/launches', day: '2026-12-12', count: 3 },
+                ],
+            },
+        })
+        const res = await get(createStatsRouter({ db: async () => db, now: () => NOW }))
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as { stats: { views: number; viewsByDay: number[] } }
+        assert.strictEqual(body.stats.views, 13)
+        assert.strictEqual(body.stats.viewsByDay.length, 14)
+        assert.strictEqual(body.stats.viewsByDay[12], 6, 'yesterday sums through the cursor')
+        assert.strictEqual(body.stats.viewsByDay[13], 7, 'today sums every path through the cursor')
+    })
+
+    it('answers honest zeros through an empty cursor', async () => {
+        const { db } = fakeDb({ rows: {} })
+        const res = await get(createStatsRouter({ db: async () => db, now: () => NOW }))
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as { stats: { views: number; viewsByDay: number[] } }
+        assert.strictEqual(body.stats.views, 0)
         assert.deepStrictEqual(body.stats.viewsByDay, Array(14).fill(0))
     })
 })
