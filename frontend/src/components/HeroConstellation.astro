@@ -5,11 +5,15 @@
    wireframe torus-knot (the WhyKnot mark) turning at the heart of it.
    Poster-first: a CSS dot-grid stands in under reduced motion, data-saver,
    or no WebGL. Decorative: headline stays in the DOM. */
+import { isCurrentlyVerified, type ClaimVerifyState } from '../lib/claim-merge';
+
 export interface MapSite {
     slug: string;
     name: string;
     score: number;
     verified: boolean;
+    /** Effective badge state when the caller carries one; derived from the boolean otherwise. */
+    verifyState?: ClaimVerifyState;
 }
 
 export interface Props {
@@ -18,9 +22,11 @@ export interface Props {
 
 const { sites = [] } = Astro.props;
 const nodes = sites.slice(0, 48);
-const verifiedCount = nodes.filter((s) => s.verified).length;
+// An expired/stale/failed claim still carries verified=true; only a currently
+// verified node earns the teal treatment and the HUD count.
+const verifiedCount = nodes.filter((s) => isCurrentlyVerified(s)).length;
 const payload = JSON.stringify(
-    nodes.map((s) => [s.slug, Math.round(s.score), s.verified ? 1 : 0])
+    nodes.map((s) => [s.slug, Math.round(s.score), isCurrentlyVerified(s) ? 1 : 0])
 );
 ---
 

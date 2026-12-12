@@ -17,6 +17,7 @@ import EmptyLibrary from "../components/EmptyLibrary.astro";
 import { SpotlightCard } from "../components/react/SpotlightCard";
 import { CountUp } from "../components/react/CountUp";
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent, formatDate } from "../lib/content";
+import { rankByScoreTrustFirst } from "../lib/claim-merge";
 
 const title = "WhyKnot | Discover websites worth a click";
 const description =
@@ -44,9 +45,11 @@ const topics = await getFlatTopics();
 const launches = liveOnly(await getFlatLaunches());
 const recent = rankedRecent(launches, 7);
 const weekLaunches = recent.length > 0 ? recent.slice(0, 3) : launches.slice(0, 3);
-const picks = sites.filter((site) => site.score >= 90);
+// Lapsed verification (expired/stale/failed badge) never takes the feature slot
+// or a rail rank ahead of a current row, matching /trending and /discover.
+const picks = rankByScoreTrustFirst(sites.filter((site) => site.score >= 90));
 const [feature, ...pickRest] = picks;
-const rail = sites.slice(0, 6);
+const rail = rankByScoreTrustFirst(sites).slice(0, 6);
 const ticker = stackTerms(sites).slice(0, 14);
 const avg = sites.length > 0 ? sites.reduce((sum, site) => sum + site.score, 0) / sites.length : 0;
 const categoryCount = facetTerms(sites, "category").length;
