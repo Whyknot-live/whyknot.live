@@ -137,11 +137,23 @@ const TIERS = [
                     />
                 </div>
             </div>
+            <div id="sponsor-availability-state" hidden></div>
             <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
             <div>
-                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
+                <button class="btn" id="sponsor-submit" type="submit">
+                    <span class="btn-content">
+                        <span class="btn-text">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Starting checkout...</span>
+                        </span>
+                    </span>
+                </button>
             </div>
-            <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
+            <div id="sponsor-error" hidden></div>
             </fieldset>
         </form>
 
@@ -164,13 +176,16 @@ const TIERS = [
 </Layout>
 
 <script>
+    import { renderStateBanner, setButtonLoading } from '../../lib/form-async-state';
+
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
     const form = document.getElementById('sponsor-form');
     const slotSel = document.getElementById('sponsor-slot');
     const dateSel = document.getElementById('sponsor-date');
-    const submitBtn = document.getElementById('sponsor-submit');
-    const errEl = document.getElementById('sponsor-error');
+    const submitBtn = document.getElementById('sponsor-submit') as HTMLButtonElement | null;
+    const availState = document.getElementById('sponsor-availability-state') as HTMLElement | null;
+    const errEl = document.getElementById('sponsor-error') as HTMLElement | null;
     const checkoutAvailable = form?.getAttribute('data-checkout-available') === 'true';
 
     function resolveApiBase() {
@@ -194,9 +209,7 @@ const TIERS = [
     }
 
     function showError(msg) {
-        if (!errEl) return;
-        errEl.hidden = false;
-        errEl.textContent = msg;
+        renderStateBanner(errEl, { kind: 'error', message: msg });
     }
 
     function getSelectValue(el, fallback) {
@@ -260,6 +273,10 @@ const TIERS = [
 
     async function refreshAvailability(slotOverride) {
         if (!checkoutAvailable) return;
+        renderStateBanner(availState, {
+            kind: 'loading',
+            message: 'Checking slot availability...',
+        });
         try {
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/availability`);
@@ -273,12 +290,27 @@ const TIERS = [
                 return { value: day.date, label: available ? day.date : `${day.date} (taken)`, disabled: !available };
             });
             if (items.length === 0) {
-                setDateOptions([{ value: '', label: 'No dates available', disabled: false }]);
+                setDateOptions([{ value: '', label: 'No dates available', disabled: true }]);
+                renderStateBanner(availState, {
+                    kind: 'empty',
+                    message: 'No sponsor dates are open in the next 30 days.',
+                    detail: 'Check back soon or contact us for a pinned week.',
+                });
             } else {
                 setDateOptions(items);
+                renderStateBanner(availState, { kind: 'idle' });
             }
         } catch {
-            setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
+            setDateOptions([{ value: '', label: 'Availability offline', disabled: true }]);
+            renderStateBanner(availState, {
+                kind: 'error',
+                message: 'Slot availability is temporarily offline.',
+                detail: 'Retry to load open dates before starting checkout.',
+                retryLabel: 'Retry availability',
+                onRetry: () => {
+                    void refreshAvailability(slotOverride);
+                },
+            });
         }
     }
 
@@ -290,13 +322,9 @@ const TIERS = [
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!checkoutAvailable) return;
-        if (errEl) errEl.hidden = true;
+        renderStateBanner(errEl, { kind: 'idle' });
         const btn = submitBtn;
-        const orig = btn?.textContent ?? '';
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Starting checkout…';
-        }
+        setButtonLoading(btn, true, 'Starting checkout...');
         try {
             const email = (document.getElementById('sponsor-email')?.value ?? '').trim();
             const url = (document.getElementById('sponsor-url')?.value ?? '').trim();
@@ -336,15 +364,12 @@ const TIERS = [
                 handler: () => {
                     window.location.href = '/payment/success?plan=sponsor';
                 },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
+                modal: { ondismiss: () => { setButtonLoading(btn, false); } }
             });
             rzp.open();
         } catch (err) {
             showError(err instanceof Error ? err.message : 'Checkout failed');
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = orig;
-            }
+            setButtonLoading(btn, false);
         }
     });
 </script>
