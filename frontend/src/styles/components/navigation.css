@@ -1,6 +1,13 @@
 /* Navigation Component Styles */
 /* Extracted from Navigation.astro and centralized */
 
+/* Anchored and scrolled-to headings must clear the fixed pill below
+   (measured pill bottom edge 76px; 5.5rem = 88px leaves breathing room).
+   J-13: one offset for every page, no per-page patches. */
+html {
+  scroll-padding-top: 5.5rem;
+}
+
 /* Navigation Base Styles */
 .main-nav {
   position: fixed;
