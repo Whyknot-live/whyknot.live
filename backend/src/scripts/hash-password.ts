@@ -57,11 +57,11 @@ async function main() {
         process.exit(1)
     }
 
-    console.log(`Generating bcrypt hash with ${BCRYPT_ROUNDS} rounds...`)
+    console.info(`Generating bcrypt hash with ${BCRYPT_ROUNDS} rounds...`)
     if (pepper) {
-        console.log('🔐 Using environment pepper (ADMIN_PASSWORD_PEPPER)')
+        console.info('🔐 Using environment pepper (ADMIN_PASSWORD_PEPPER)')
     }
-    console.log('')
+    console.info('')
 
     const startTime = Date.now()
     // Combine password with pepper for additional security
@@ -69,24 +69,24 @@ async function main() {
     const hash = await bcrypt.hash(passwordWithPepper, BCRYPT_ROUNDS)
     const duration = Date.now() - startTime
 
-    console.log('Generated hash:')
-    console.log('')
-    console.log(`  ${hash}`)
-    console.log('')
-    console.log(`Hash generated in ${duration}ms`)
-    console.log('')
+    console.info('Generated hash:')
+    console.info('')
+    console.info(`  ${hash}`)
+    console.info('')
+    console.info(`Hash generated in ${duration}ms`)
+    console.info('')
 
     // Escape $ characters for .env file (dotenv interprets $ as variable reference)
     const escapedHash = hash.replace(/\$/g, '\\$')
 
-    console.log('📋 Copy this line to your .env file:')
-    console.log('')
-    console.log(`  ADMIN_PASSWORD_HASH=${escapedHash}`)
-    console.log('')
-    console.log('⚠️  Security reminders:')
-    console.log('  - Never commit the password or hash to version control')
-    console.log('  - Store the hash in environment variables or a secrets manager')
-    console.log('  - Use different passwords for different environments')
+    console.info('📋 Copy this line to your .env file:')
+    console.info('')
+    console.info(`  ADMIN_PASSWORD_HASH=${escapedHash}`)
+    console.info('')
+    console.info('⚠️  Security reminders:')
+    console.info('  - Never commit the password or hash to version control')
+    console.info('  - Store the hash in environment variables or a secrets manager')
+    console.info('  - Use different passwords for different environments')
 }
 
 main().catch((error) => {

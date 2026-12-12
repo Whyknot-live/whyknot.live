@@ -62,6 +62,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return undefined;
     });
 
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;

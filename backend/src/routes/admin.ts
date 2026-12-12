@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context, type Env, type Next } from 'hono'
 import { z } from 'zod'
 import { sign, verify } from 'hono/jwt'
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie'
@@ -133,10 +133,11 @@ const JWT_FORMAT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 
 // Middleware to verify admin token. Exported so the mail reads reuse this one check
 // instead of growing a second, weaker copy of it.
-// Deliberately untyped: a typed (Context, Next) signature erases the route's path-param
-// generics, so c.req.param() widens to string | undefined in every route behind this
-// middleware (mail.ts failed typecheck on exactly that). Runtime behaviour unchanged.
-export async function verifyAdminToken(c: any, next: any) {
+// Generic over <E, P> so Hono preserves each route's path-param inference (e.g. mail.ts).
+export async function verifyAdminToken<E extends Env, P extends string>(
+  c: Context<E, P>,
+  next: Next
+): Promise<Response | void> {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
 
