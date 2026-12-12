@@ -113,6 +113,21 @@ describe('board stat frame (§10 step 3)', () => {
         assert.strictEqual((fixture.match(/error\.hidden\s*=\s*false/g) ?? []).length, 2, 'two unhides fail the exactly-one pin')
     })
 
+    it('sparkline paints only from the served viewsByDay series, inside the success path (pick A)', () => {
+        assert.match(frame, /id="board-stats-spark"/, 'sparkline host ships in the frame')
+        assert.match(frame, /dailyViewsSeries\(body\.stats\.viewsByDay\)/, 'points come from the payload series')
+        assert.match(frame, /aria-label="Daily page views, last 14 days"/, 'text alternative names the daily series honestly (no hourly claim)')
+        const reveal = frame.indexOf('grid.hidden = false')
+        const spark = frame.indexOf('dailyViewsSeries(body.stats.viewsByDay)')
+        assert.ok(spark > -1 && spark > reveal, 'sparkline paints only after the grid reveals (success path, never pending/error)')
+        assert.doesNotMatch(frame, /\[82, ?84, ?83/, 'no demo constants in the board frame')
+    })
+
+    it('negative control: a frame painting constants fails the series pin', () => {
+        const fixture = `const pts = sparklinePoints([82, 84, 83, 87, 89, 91])`
+        assert.doesNotMatch(fixture, /dailyViewsSeries\(body\.stats\.viewsByDay\)/)
+    })
+
     it('holds the F15 hidden rule: grid display comes from a class the global rule beats', () => {
         assert.match(globalCss, /\[hidden\]\s*\{\s*display:\s*none !important;/, 'global [hidden] !important rule present')
         assert.match(rule(primitives, '.board-stats-grid'), /display:\s*grid/)
