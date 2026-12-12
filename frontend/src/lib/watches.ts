@@ -166,8 +166,9 @@ export interface AlertOption {
 }
 
 /**
- * The four choices, in the visitor's words. Each describes the event it covers; only reviews
- * deliver today (email to a confirmed address), the rest are marked as coming later.
+ * The four choices, in the visitor's words. Each describes the event it covers; reviews,
+ * score and verification deliver today (email to a confirmed address), digest is marked
+ * as coming later (no event/trigger yet).
  */
 export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
@@ -178,12 +179,12 @@ export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
         key: 'score',
         title: 'Score changes',
-        description: 'When a later audit moves a score on this profile (coming later).',
+        description: 'When a later audit moves a score on this profile.',
     },
     {
         key: 'verification',
         title: 'Verification changes',
-        description: 'When the owner claim is approved or withdrawn (coming later).',
+        description: 'When the owner claim is approved or withdrawn.',
     },
     {
         key: 'digest',

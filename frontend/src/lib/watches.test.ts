@@ -307,11 +307,14 @@ describe('talking to the server', () => {
             (prefs.match(/check your inbox/g) ?? []).length <= 1,
             'the inbox instruction must appear at most once (no duplicated status line)',
         )
+        // Deliberate pin update (alertcopy unit): score + verification now deliver
+        // (alert-slices d218352 — rescan score move, recheck badge flip), so only
+        // digest, which has no event/trigger yet, keeps the coming-later qualifier.
         for (const option of ALERT_OPTIONS) {
-            if (option.key === 'reviews') {
-                assert.strictEqual(option.description.includes('(coming later)'), false, 'reviews deliver now')
+            if (option.key === 'digest') {
+                assert.ok(option.description.includes('(coming later)'), 'digest must carry the not-yet-delivering qualifier')
             } else {
-                assert.ok(option.description.includes('(coming later)'), `${option.key} must carry the not-yet-delivering qualifier`)
+                assert.strictEqual(option.description.includes('(coming later)'), false, `${option.key} delivers now, must not carry the coming-later qualifier`)
             }
         }
         const template = readFileSync(new URL('../../../backend/src/templates/watch-alert.ts', import.meta.url), 'utf8')
