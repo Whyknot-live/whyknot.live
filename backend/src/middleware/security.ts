@@ -9,43 +9,28 @@ type LocalRateLimitEntry = {
    limit: number
 }
 
-const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
-const MAX_LOCAL_RATE_KEYS = 2000
+export type RateLimitRedisMode = 'auto' | 'flag' | 'disabled'
 
-function pruneLocalRateLimiter(now: number) {
-   for (const [key, entry] of localRateLimitMap) {
-      if (entry.expiresAt <= now) {
-         localRateLimitMap.delete(key)
-      }
-   }
-   if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-      return
-   }
-   const snapshot = Array.from(localRateLimitMap.entries())
-   snapshot.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-   for (const [key] of snapshot) {
-      localRateLimitMap.delete(key)
-      if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-         break
-      }
-   }
+export type RateLimitOptions = {
+   maxRequests?: number
+   windowSeconds?: number
+   keyPrefix?: string
+   redisMode?: RateLimitRedisMode
+   redisKeyPrefix?: string
+   maxLocalKeys?: number
+   endpointName?: string
+   buildErrorBody?: (resetAt: number) => Record<string, unknown>
+   connectRedisFn?: typeof connectRedis
+   rateLimitCheckFn?: typeof rateLimitCheck
 }
 
-function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
-   const now = Date.now()
-   pruneLocalRateLimiter(now)
-   const entry = localRateLimitMap.get(key)
-   const windowMs = windowSeconds * 1000
-   if (!entry || entry.expiresAt <= now) {
-      const expiresAt = now + windowMs
-      localRateLimitMap.set(key, { count: 1, expiresAt, limit: maxRequests })
-      return { allowed: true, remaining: maxRequests - 1, resetAt: expiresAt }
-   }
-   entry.count += 1
+const DEFAULT_MAX_LOCAL_RATE_KEYS = 2000
+
+function defaultBuildErrorBody(resetAt: number): Record<string, unknown> {
    return {
-      allowed: entry.count <= maxRequests,
-      remaining: Math.max(0, maxRequests - entry.count),
-      resetAt: entry.expiresAt
+      error: 'rate_limited',
+      message: 'Too many requests, please try again later',
+      retryAfter: Math.ceil((resetAt - Date.now()) / 1000)
    }
 }
 
@@ -74,16 +59,63 @@ export const securityHeaders = createMiddleware(async (c, next) => {
 })
 
 // Rate limiting middleware factory
-export function rateLimitMiddleware(options: {
-   maxRequests?: number
-   windowSeconds?: number
-   keyPrefix?: string
-} = {}) {
+export function rateLimitMiddleware(options: RateLimitOptions = {}) {
    const {
       maxRequests = 100,
       windowSeconds = 60,
-      keyPrefix = 'global'
+      keyPrefix = 'global',
+      redisMode = 'auto',
+      redisKeyPrefix,
+      maxLocalKeys = DEFAULT_MAX_LOCAL_RATE_KEYS,
+      endpointName,
+      buildErrorBody = defaultBuildErrorBody,
+      connectRedisFn = connectRedis,
+      rateLimitCheckFn = rateLimitCheck
    } = options
+
+   const maxKeys = Math.max(1, maxLocalKeys)
+   const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
+   const effectiveRedisPrefix = redisKeyPrefix !== undefined ? redisKeyPrefix : keyPrefix
+
+   function pruneLocalRateLimiter(now: number) {
+      for (const [key, entry] of localRateLimitMap) {
+         if (entry.expiresAt <= now) {
+            localRateLimitMap.delete(key)
+         }
+      }
+      if (localRateLimitMap.size <= maxKeys) {
+         return
+      }
+      const snapshot = Array.from(localRateLimitMap.entries())
+      snapshot.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
+      for (const [key] of snapshot) {
+         localRateLimitMap.delete(key)
+         if (localRateLimitMap.size <= maxKeys) {
+            break
+         }
+      }
+   }
+
+   function applyLocalRateLimit(key: string) {
+      const now = Date.now()
+      pruneLocalRateLimiter(now)
+      const entry = localRateLimitMap.get(key)
+      const windowMs = windowSeconds * 1000
+      if (!entry || entry.expiresAt <= now) {
+         const expiresAt = now + windowMs
+         localRateLimitMap.set(key, { count: 1, expiresAt, limit: maxRequests })
+         if (localRateLimitMap.size > maxKeys) {
+            pruneLocalRateLimiter(now)
+         }
+         return { allowed: true, remaining: maxRequests - 1, resetAt: expiresAt }
+      }
+      entry.count += 1
+      return {
+         allowed: entry.count <= maxRequests,
+         remaining: Math.max(0, maxRequests - entry.count),
+         resetAt: entry.expiresAt
+      }
+   }
 
    return createMiddleware(async (c, next) => {
       // Skip rate limiting for health checks
@@ -92,17 +124,31 @@ export function rateLimitMiddleware(options: {
       }
 
       const ip = getClientAddress(c)
-      const rateLimitKey = `${keyPrefix}:${ip}`
+      const localKey = keyPrefix ? `${keyPrefix}:${ip}` : ip
+      const redisKey = effectiveRedisPrefix ? `${effectiveRedisPrefix}:${ip}` : ip
       let handledByRedis = false
 
-      securityLogger.debug('Rate limit check', { ip, path: c.req.path, keyPrefix })
+      securityLogger.debug('Rate limit check', {
+         ip,
+         path: c.req.path,
+         keyPrefix,
+         ...(endpointName ? { endpoint: endpointName } : {})
+      })
 
-      // Use Redis rate limiting if available
-      if (process.env.REDIS_URL) {
+      const redisUrl = process.env.REDIS_URL
+      const useRedis =
+         redisMode === 'auto'
+            ? Boolean(redisUrl)
+            : redisMode === 'flag'
+               ? process.env.USE_REDIS_RATE_LIMIT === '1' && Boolean(redisUrl)
+               : false
+
+      // Use Redis rate limiting if enabled and available
+      if (useRedis && redisUrl) {
          try {
-            await connectRedis(process.env.REDIS_URL)
-            const rateLimit = await rateLimitCheck(
-               rateLimitKey,
+            await connectRedisFn(redisUrl)
+            const rateLimit = await rateLimitCheckFn(
+               redisKey,
                maxRequests,
                windowSeconds
             )
@@ -115,33 +161,36 @@ export function rateLimitMiddleware(options: {
             handledByRedis = true
 
             if (!rateLimit.allowed) {
-               securityLogger.warn('Rate limit exceeded (Redis)', { ip, path: c.req.path, keyPrefix })
-               return c.json({
-                  error: 'rate_limited',
-                  message: 'Too many requests, please try again later',
-                  retryAfter: Math.ceil((rateLimit.resetAt - Date.now()) / 1000)
-               }, 429)
+               securityLogger.warn('Rate limit exceeded (Redis)', {
+                  ip,
+                  path: c.req.path,
+                  keyPrefix,
+                  ...(endpointName ? { endpoint: endpointName } : {})
+               })
+               return c.json(buildErrorBody(rateLimit.resetAt), 429)
             }
          } catch (error) {
-            // Log but don't block on Redis errors
-            securityLogger.error('Rate limit check failed', {
+            // Log and fall through to bounded in-memory enforcement
+            securityLogger.error('Rate limit check failed, falling back to in-memory', {
+               ...(endpointName ? { endpoint: endpointName } : {}),
                error: error instanceof Error ? error.message : 'Unknown error'
             })
          }
       }
 
       if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds)
+         const fallback = applyLocalRateLimit(localKey)
          c.header('X-RateLimit-Limit', String(maxRequests))
          c.header('X-RateLimit-Remaining', String(fallback.remaining))
          c.header('X-RateLimit-Reset', String(fallback.resetAt))
          if (!fallback.allowed) {
-            securityLogger.warn('Rate limit exceeded (in-memory)', { ip, path: c.req.path, keyPrefix })
-            return c.json({
-               error: 'rate_limited',
-               message: 'Too many requests, please try again later',
-               retryAfter: Math.ceil((fallback.resetAt - Date.now()) / 1000)
-            }, 429)
+            securityLogger.warn('Rate limit exceeded (in-memory)', {
+               ip,
+               path: c.req.path,
+               keyPrefix,
+               ...(endpointName ? { endpoint: endpointName } : {})
+            })
+            return c.json(buildErrorBody(fallback.resetAt), 429)
          }
       }
 
