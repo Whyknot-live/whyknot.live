@@ -90,9 +90,14 @@ describe('readAtLabel', () => {
 describe('the page reads its numbers from the API, never from the build', () => {
     const page = readFileSync(new URL('../pages/stats.astro', import.meta.url), 'utf8')
 
-    it('fetches /stats with no cache, so a stale page cannot pass as current', () => {
-        assert.match(page, /\/stats`/)
+    it('fetches /api/stats with no cache, so a stale page cannot pass as current', () => {
+        assert.match(page, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/)
         assert.match(page, /cache: 'no-store'/)
+    })
+
+    it('negative control: the suffix-less /stats path (J-21 production 404) fails', () => {
+        assert.doesNotMatch(page, /fetch\(`\$\{getApiBaseUrl\(\)\}\/stats`/, 'page must not fetch the bare /stats path')
+        assert.strictEqual(/fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/.test('await fetch(`${getApiBaseUrl()}/stats`,'), false, 'the bare-path fixture fails the /api/stats pin')
     })
 
     it('never falls back to zeros when the read fails', () => {
