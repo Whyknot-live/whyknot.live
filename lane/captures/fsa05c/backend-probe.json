@@ -1,5 +1,5 @@
 {
-  "harness": "real backend router (backend/src/routes/newsletter.ts) served by scratch harness on 127.0.0.1:8799 over real MongoDB (docker mongo:7, TLS, capture-only container fsa05c-mongo, removed after); built frontend dist served same-origin. Email disabled (no ENABLE_EMAIL, undisclosed mail sent: none). Seed: unsub@example.com status=unsubscribed unsubscribedAt=2026-12-05; confirmed@example.com status=confirmed confirmedAt=2026-12-02.",
+  "harness": "real backend router (backend/src/routes/newsletter.ts) served by scratch harness on 127.0.0.1:8799 over real MongoDB (docker mongo:7, TLS, capture-only container fsa05c-mongo, removed after); built frontend dist served same-origin. Email disabled (no ENABLE_EMAIL; no mail sent). Seed: unsub@example.com status=unsubscribed unsubscribedAt=2026-12-05; confirmed@example.com status=confirmed confirmedAt=2026-12-02.",
   "directPostsAfterBrowserFrames": [
     { "email": "unsub@example.com", "http": 409, "body": { "error": "already_exists", "status": "unsubscribed" } },
     { "email": "confirmed@example.com", "http": 409, "body": { "error": "already_exists", "status": "confirmed" } }
