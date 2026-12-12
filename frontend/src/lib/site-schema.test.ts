@@ -55,11 +55,16 @@ describe('siteSchemaGraph', () => {
         const items = breadcrumb.itemListElement as Array<Record<string, unknown>>
         assert.deepStrictEqual(
             items.map((item) => item.name),
-            ['Home', 'Sites', 'Linear'],
+            ['Home', 'Discover', 'Project tools', 'Linear'],
         )
         assert.deepStrictEqual(
             items.map((item) => item.item),
-            ['https://www.whyknot.live', 'https://www.whyknot.live/sites', 'https://www.whyknot.live/sites/linear.app'],
+            [
+                'https://www.whyknot.live',
+                'https://www.whyknot.live/discover',
+                'https://www.whyknot.live/categories/project-tools',
+                'https://www.whyknot.live/sites/linear.app',
+            ],
         )
 
         const faq = node(schema, 'FAQPage')

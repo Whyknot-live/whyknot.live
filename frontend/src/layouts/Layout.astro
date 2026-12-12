@@ -6,6 +6,7 @@ import Logo from '../components/Logo.astro';
 import Toast from '../components/Toast.astro';
 import NewsletterSubscribe from '../components/NewsletterSubscribe.astro';
 import globalStyles from '../styles/global.css?url';
+import type { BreadcrumbCrumb } from '../lib/schema-graph';
 
 export interface Props {
  title?: string;
@@ -19,6 +20,7 @@ export interface Props {
  canonical?: string;
  noindex?: boolean;
  schema?: Record<string, unknown>;
+ breadcrumbs?: BreadcrumbCrumb[];
  transparentNav?: boolean;
  hideFooter?: boolean;
  bodyClass?: string;
@@ -41,6 +43,7 @@ const {
  canonical,
  noindex,
  schema,
+ breadcrumbs,
  transparentNav = false,
  hideFooter = false,
  bodyClass = '',
@@ -66,6 +69,7 @@ const currentYear = new Date().getFullYear();
  canonical={canonical}
  noindex={noindex}
  schema={schema}
+ breadcrumbs={breadcrumbs}
  />
  </head>
  <body class={`theme-transition ${bodyClass}`}>
