@@ -655,6 +655,13 @@ body {
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
 }
 
+/* Light only (FSA-04c carry-out): accent-200 text is 1.26–1.45:1 on the pale
+   gradient wash; the 600 step clears 4.5:1 incl. hover stops. Dark keeps
+   accent-200 (measured 5.3–8.9:1), so dark is identical by construction. */
+:root:not([data-theme=dark]) .control-button {
+  color: var(--color-accent-600);
+}
+
 /* Interest Breakdown Card */
 .interest-card {
   margin-bottom: 2rem;
