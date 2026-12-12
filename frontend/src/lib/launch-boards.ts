@@ -28,7 +28,6 @@ import {
     isIn30dWindow,
     isUpcoming,
     isoWeekBounds,
-    launchDayBounds,
     launchEventVelocity,
     liveOnly,
     weekKey,
@@ -95,24 +94,38 @@ export function nextWeekStart(nowMs: number): number {
 }
 
 /**
+ * 00:00 UTC of the calendar day containing `nowMs` — the day-truncation basis
+ * `weekKey` already uses, so "today" on the Today board is the same UTC day the
+ * ISO week key sees (ruling #7: no second day definition).
+ */
+export function calendarDayStart(nowMs: number): number {
+    const d = new Date(nowMs);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+/** ISO week key of the week after the one containing `nowMs` (the far-future page). */
+export function nextWeekKey(nowMs: number = Date.now()): string {
+    return weekKey(nextWeekStart(nowMs));
+}
+
+/**
  * Each board's clock, in one table.
  *
  * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Today anchors on the newest LIVE launch (a scheduled slot must never
- * move "today" and hide every real launch; Today falls back to the wall clock
- * only when nothing live exists), Winners anchors on the newest LIVE launch
- * (B1 alignment), Rising anchors on the newest launch of any status (it
- * includes scheduled entries), and Week, Month and Upcoming count from the real
- * clock. Week (ruling #6a) and Month (F13) are the exceptions that prove the
- * copy: their windows are the calendar week / last thirty days of the clock, and
- * a quiet week or month shows the dated fallback from `weekFallback` /
- * `monthFallback` rather than quietly moving the window. A later fix to one
- * board's window is a one-line edit here, and the anchor tests in
- * launch-boards.test.ts fail if a board is silently switched to another clock.
+ * board: Winners anchors on the newest LIVE launch (B1 alignment), Rising
+ * anchors on the newest launch of any status (it includes scheduled entries),
+ * and Today, Week, Month and Upcoming count from the real clock. Today
+ * (ruling #7), Week (ruling #6a) and Month (F13) are the exceptions that prove
+ * the copy: their windows are the UTC calendar day / calendar week / last
+ * thirty days of the clock, and a quiet day, week or month shows the dated
+ * fallback from `todayFallback` / `weekFallback` / `monthFallback` rather than
+ * quietly moving the window. A later fix to one board's window is a one-line
+ * edit here, and the anchor tests in launch-boards.test.ts fail if a board is
+ * silently switched to another clock.
  */
 const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
-    /** Today: the newest live launch; wall clock only when there is no live launch at all. */
-    today: (launches) => newestLive(launches) || Date.now(),
+    /** Today counts from the real clock's UTC day; see todayFallback for the quiet-day case. */
+    today: () => Date.now(),
     /** This week: the wall-clock calendar week (Mon 00:00 UTC); see weekFallback for the quiet-week case. */
     week: () => calendarWeekStart(Date.now()),
     /** Month counts from the real clock; see monthFallback for the quiet-month case. */
@@ -134,14 +147,27 @@ export function boardClock(key: LaunchBoardKey, launches: BoardLaunch[]): number
 }
 
 /**
- * The Today board's filter: live launches published on the newest live
- * launch's day. Exported so the page can hand this exact list and clock to
- * `rankedBoard`, the one function allowed to number a board.
+ * The Today board's filter: live launches published on the wall clock's UTC
+ * calendar day (00:00 inclusive to tomorrow 00:00 exclusive; ruling #7).
+ * Exported so the page can hand this exact list and clock to `rankedBoard`,
+ * the one function allowed to number a board.
  */
-export function todayLaunches<T extends BoardLaunch>(launches: T[]): T[] {
-    const live = liveOnly(launches);
-    const { today } = launchDayBounds(live);
-    return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
+export function todayLaunches<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): T[] {
+    const start = calendarDayStart(nowMs);
+    const end = start + DAY_MS;
+    return liveOnly(launches).filter((launch) => {
+        const time = launch.publishedAt.valueOf();
+        return time >= start && time < end;
+    });
+}
+
+/**
+ * The today board's quiet-day fallback: the newest live launch, or null when
+ * nothing live exists — the `monthFallback` shape (ruling #7). Scheduled
+ * entries never qualify.
+ */
+export function todayFallback<T extends BoardLaunch>(launches: T[]): T | null {
+    return monthFallback(launches);
 }
 
 /** Today's board: the day's live launches, ranked. */
@@ -300,6 +326,19 @@ export function launchedWeeks<T extends BoardLaunch>(launches: T[]): string[] {
     const weeks = new Set<string>();
     for (const launch of liveOnly(launches)) weeks.add(weekKey(launch.publishedAt));
     return [...weeks].sort();
+}
+
+/**
+ * Every week key the archive routes generate: the weeks that have launches,
+ * plus exactly the next ISO week — the far-future page (ruling #7), rendered
+ * with a designed empty state and no fake rows. Weeks beyond next stay
+ * unrouted (honest 404, never enumerated), and a finished empty week is
+ * likewise unrouted: no link leads to it and listing it would invent a board
+ * that never ran (declined in the build receipt, with evidence).
+ */
+export function weekArchiveWeeks(launched: string[], nowMs: number = Date.now()): string[] {
+    const next = nextWeekKey(nowMs);
+    return launched.includes(next) ? [...launched] : [...launched, next].sort();
 }
 
 /**

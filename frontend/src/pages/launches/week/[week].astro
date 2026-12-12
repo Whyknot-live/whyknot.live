@@ -2,18 +2,23 @@
 /* /launches/week/[week] — one archived ISO week's board (GOAL-15): the week's
    live launches ranked by backing velocity, the same order weeklyWinners uses,
    so row 1 is the launch that won the week. Static paths come from the live
-   catalogue's own weeks; the pager walks only weeks that exist. */
+   catalogue's own weeks plus exactly the next ISO week (the far-future page,
+   ruling #7: generated with a designed empty state, no fake rows); the pager
+   walks only weeks that exist. Weeks beyond next and finished empty weeks stay
+   unrouted — honest 404s, never enumerated fiction. */
 import Layout from '../../../layouts/Layout.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../../components/LaunchRow.astro';
+import EmptyState from '../../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, type FlatLaunch } from '../../../lib/content';
-import { archivedWeekBoard, boardCounts, isoWeekRange, launchedWeeks, type LaunchBoardKey } from '../../../lib/launch-boards';
+import { archivedWeekBoard, boardCounts, isoWeekRange, launchedWeeks, weekArchiveWeeks, type LaunchBoardKey } from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
-    const weeks = launchedWeeks(launches);
+    const launched = launchedWeeks(launches);
+    const weeks = weekArchiveWeeks(launched);
     const counts = boardCounts(launches);
     return weeks.map((week, index) => ({
         params: { week },
@@ -44,7 +49,10 @@ const weekNo = week.slice(6);
 const rangeText = formatDayRange(range.from, range.to);
 
 const title = `Week ${weekNo}, ${isoYear} launches | WhyKnot`;
-const description = `Every launch from ISO week ${week} (${rangeText}), ranked by backing velocity.`;
+const description =
+    board.length > 0
+        ? `Every launch from ISO week ${week} (${rangeText}), ranked by backing velocity.`
+        : `No launches are scheduled in ISO week ${week} (${rangeText}) yet.`;
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -53,14 +61,26 @@ const description = `Every launch from ISO week ${week} (${rangeText}), ranked b
         <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${rangeText}`} title={`Week ${weekNo}, ${isoYear}`} />
         <LaunchBoardTabs current="week" counts={counts} />
         <div style="margin-top: var(--space-5)">
-            <p class="card-meta-row">
-                <a href={`/launches/winners/${week}`}>Winner: {winner.name} →</a>
-            </p>
-            <ol class="launch-rows">
-                {board.map((launch, index) => (
-                    <LaunchRow launch={launch} rank={index + 1} />
-                ))}
-            </ol>
+            {board.length > 0 ? (
+                <>
+                    <p class="card-meta-row">
+                        <a href={`/launches/winners/${week}`}>Winner: {winner.name} →</a>
+                    </p>
+                    <ol class="launch-rows">
+                        {board.map((launch, index) => (
+                            <LaunchRow launch={launch} rank={index + 1} />
+                        ))}
+                    </ol>
+                </>
+            ) : (
+                <EmptyState
+                    title="Nothing lined up yet"
+                    body={`No launches are scheduled for ${rangeText} yet. Makers can still queue one — when this week opens, it will appear here.`}
+                    actionHref="/submit"
+                    actionLabel="Submit a launch"
+                    punSeed="week-future"
+                />
+            )}
         </div>
         {(prev || next) && (
             <nav class="card-meta-row" aria-label="Week archive" style="margin-top: var(--space-5)">
