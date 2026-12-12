@@ -224,6 +224,22 @@ const TIERS = [
         return getSelectValue(dateSel, '');
     }
 
+    // Submit affordance stays honest (J-20 + review round 2): enabled only
+    // with an ENABLED date chosen — no-dates, availability-error AND
+    // all-dates-taken states keep it disabled (a taken option's value is
+    // still date-shaped, so format alone is not enough), with the reason
+    // copy already painted by refreshAvailability.
+    function syncSubmitDisabled() {
+        if (!submitBtn) return;
+        let hasDate = /^\d{4}-\d{2}-\d{2}$/.test(getDateValue());
+        if (hasDate && dateSel) {
+            const chosenOption = dateSel.querySelector(`[data-select-option][data-value="${getDateValue()}"][aria-selected="true"]`);
+            if (chosenOption?.getAttribute('aria-disabled') === 'true') hasDate = false;
+            if (dateSel.selectedOptions?.[0]?.disabled) hasDate = false;
+        }
+        submitBtn.disabled = !hasDate;
+    }
+
     function chooseDateOption(root, value, label) {
         root.setAttribute('data-value', value);
         root.querySelectorAll('[data-select-option]').forEach((other) => {
@@ -245,6 +261,7 @@ const TIERS = [
                 opt.disabled = !!item.disabled;
                 dateSel.appendChild(opt);
             }
+            syncSubmitDisabled();
             return;
         }
         list.textContent = '';
@@ -267,6 +284,7 @@ const TIERS = [
         });
         const firstAvailable = items.find((item) => !item.disabled) ?? items[0];
         if (firstAvailable) chooseDateOption(dateSel, firstAvailable.value, firstAvailable.label);
+        syncSubmitDisabled();
     }
 
     // Paint each bookable card's availability line from the same payload the
@@ -325,6 +343,7 @@ const TIERS = [
         preselectedSpot = spotParam;
         chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? 'Newsletter (₹15,000/issue)' : 'Newsletter') : (checkoutAvailable ? 'Boost (₹2,500/day)' : 'Boost'));
     }
+    syncSubmitDisabled();
     refreshAvailability(preselectedSpot ?? undefined);
 
     form?.addEventListener('submit', async (e) => {
@@ -385,13 +404,13 @@ const TIERS = [
                 handler: () => {
                     window.location.href = '/payment/success?plan=sponsor';
                 },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
+                modal: { ondismiss: () => { if (btn) { syncSubmitDisabled(); btn.textContent = orig; } } }
             });
             rzp.open();
         } catch (err) {
             showError(err instanceof Error ? err.message : 'Checkout failed');
             if (btn) {
-                btn.disabled = false;
+                syncSubmitDisabled();
                 btn.textContent = orig;
             }
         }
