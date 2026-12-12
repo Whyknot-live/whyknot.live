@@ -1,13 +1,14 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import ErrorState from '../components/ErrorState.astro';
 ---
 <Layout title="Stats | WhyKnot" description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims." constrainContent>
     <article class="section">
         <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
             description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
 
-        <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
+        <p id="stats-readat" class="method-note" role="status" aria-live="polite">Reading the numbers…</p>
 
         <div class="stats-grid" id="stats-grid" hidden>
             <div class="stat-cell">
@@ -43,10 +44,15 @@ import SectionHeader from '../components/SectionHeader.astro';
             counts of an empty directory, not a loading failure.
         </p>
 
-        <p id="stats-error" class="method-note" hidden>
-            The numbers could not be read just now, so this page will not show an old or partial
-            figure. Try again shortly.
-        </p>
+        <ErrorState
+            id="stats-error"
+            hidden
+            title="The numbers could not be read"
+            body="The stats service did not answer. No old or partial figures are shown."
+            code="STATS_UNAVAILABLE"
+            retryId="stats-retry"
+            retryLabel="Try again"
+        />
 
         <p class="method-note">
             A verified claim records that someone proved control of a domain. It is not an
@@ -58,61 +64,101 @@ import SectionHeader from '../components/SectionHeader.astro';
 </Layout>
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { createAsyncRead } from '../lib/async-read';
     import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
 
     const grid = document.getElementById('stats-grid');
     const readAt = document.getElementById('stats-readat');
     const empty = document.getElementById('stats-empty');
     const error = document.getElementById('stats-error');
+    const retryBtn = document.getElementById('stats-retry') as HTMLButtonElement | null;
 
     type Stats = { launches: number; sites: number; votes: number; claims: number; views: number };
     type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
+    type LoadedStats = { stats: Stats; readAt?: string };
 
-    async function loadStats() {
-        try {
-            const response = await fetch(`${getApiBaseUrl()}/stats`, {
-                cache: 'no-store', signal: AbortSignal.timeout(10000),
-            });
-            const body = (await response.json()) as Payload;
-            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+    const keys = ['launches', 'sites', 'votes', 'claims', 'views'] as const;
 
-            const stats = body.stats;
-            const keys = ['launches', 'sites', 'votes', 'claims', 'views'] as const;
-            // A figure that is missing, non-finite or negative is a failed read, not a count: drawn
-            // as a bare em dash it would leave this public page with no explanation (review F7,
-            // 5 Dec 2026). Every figure is checked before any is drawn, so the error sentence shows
-            // instead of a partial grid being passed off as a reading.
-            if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
-            for (const key of keys) {
-                const cell = document.querySelector(`[data-stat="${key}"]`);
-                if (cell) cell.textContent = formatCount(stats[key]);
+    const controller = createAsyncRead<LoadedStats>({
+        retryButton: retryBtn,
+        read: async (signal) => {
+            const timeoutController = new AbortController();
+            const timer = window.setTimeout(() => timeoutController.abort(), 10000);
+            const onAbort = () => timeoutController.abort();
+            signal.addEventListener('abort', onAbort, { once: true });
+            try {
+                const response = await fetch(`${getApiBaseUrl()}/stats`, {
+                    cache: 'no-store',
+                    signal: timeoutController.signal,
+                });
+                const body = (await response.json()) as Payload;
+                if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+                const stats = body.stats;
+                // A figure that is missing, non-finite or negative is a failed read, not a count: drawn
+                // as a bare em dash it would leave this public page with no explanation (review F7,
+                // 5 Dec 2026). Every figure is checked before any is drawn, so the error panel shows
+                // instead of a partial grid being passed off as a reading.
+                if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
+                return { status: 'ready', data: { stats, readAt: body.readAt } };
+            } catch {
+                return { status: 'error' };
+            } finally {
+                window.clearTimeout(timer);
+                signal.removeEventListener('abort', onAbort);
             }
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                if (grid instanceof HTMLElement) grid.hidden = true;
+                if (empty instanceof HTMLElement) empty.hidden = true;
+                if (error instanceof HTMLElement) error.hidden = true;
+                if (readAt instanceof HTMLElement) {
+                    readAt.hidden = false;
+                    readAt.textContent = 'Reading the numbers…';
+                }
+                return;
+            }
+            if (state.status === 'ready') {
+                const { stats, readAt: stamp } = state.data;
+                for (const key of keys) {
+                    const cell = document.querySelector(`[data-stat="${key}"]`);
+                    if (cell) cell.textContent = formatCount(stats[key]);
+                }
+                if (grid instanceof HTMLElement) grid.hidden = false;
+                if (error instanceof HTMLElement) error.hidden = true;
+                // Page views never decide emptiness: the beacon in the layout fires on every page,
+                // this one included, so views is at least 1 for anyone who reached the page and an
+                // empty state that included it could never fire (review F2, 5 Dec 2026).
+                const allZero =
+                    stats.launches === 0 &&
+                    stats.sites === 0 &&
+                    stats.votes === 0 &&
+                    stats.claims === 0;
+                if (empty instanceof HTMLElement) empty.hidden = !allZero;
 
-            if (grid instanceof HTMLElement) grid.hidden = false;
-            // Page views never decide emptiness: the beacon in the layout fires on every page,
-            // this one included, so views is at least 1 for anyone who reached the page and an
-            // empty state that included it could never fire (review F2, 5 Dec 2026).
-            const allZero =
-                stats.launches === 0 &&
-                stats.sites === 0 &&
-                stats.votes === 0 &&
-                stats.claims === 0;
-            if (empty instanceof HTMLElement) empty.hidden = !allZero;
+                // The view figure gets its own zero case, one line about one figure.
+                const viewsZero = stats.views === 0;
+                const viewsNote = document.querySelector('[data-stat-zero="views"]');
+                if (viewsNote instanceof HTMLElement) viewsNote.hidden = !viewsZero;
 
-            // The view figure gets its own zero case, one line about one figure.
-            const viewsZero = stats.views === 0;
-            const viewsNote = document.querySelector('[data-stat-zero="views"]');
-            if (viewsNote instanceof HTMLElement) viewsNote.hidden = !viewsZero;
-
-            if (readAt) readAt.textContent = readAtLabel(body.readAt);
-        } catch {
+                if (readAt instanceof HTMLElement) {
+                    readAt.hidden = false;
+                    readAt.textContent = readAtLabel(stamp);
+                }
+                return;
+            }
             // Never fall back to zeros: zero is a real reading and would be a false statement here.
-            if (readAt) readAt.textContent = '';
+            if (grid instanceof HTMLElement) grid.hidden = true;
+            if (empty instanceof HTMLElement) empty.hidden = true;
+            if (readAt instanceof HTMLElement) {
+                readAt.textContent = '';
+                readAt.hidden = true;
+            }
             if (error instanceof HTMLElement) error.hidden = false;
-        }
-    }
+        },
+    });
 
-    loadStats();
+    void controller.run();
 </script>
 
 <style>
@@ -122,6 +168,12 @@ import SectionHeader from '../components/SectionHeader.astro';
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-3);
+        margin-block: var(--space-4);
+    }
+    .stats-grid[hidden] {
+        display: none;
+    }
+    :global(#stats-error) {
         margin-block: var(--space-4);
     }
 

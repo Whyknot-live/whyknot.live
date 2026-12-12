@@ -73,5 +73,7 @@ const state = staticThreadState(comments.length, slug.length > 0);
         </ol>
     ) : state === 'empty' ? (
         <p class="card-tagline">{EMPTY_THREAD_COPY}</p>
-    ) : null}
+    ) : (
+        <p class="card-tagline" role="status" aria-live="polite" data-comment-loading>Loading discussion…</p>
+    )}
 </div>

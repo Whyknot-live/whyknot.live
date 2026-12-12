@@ -1,13 +1,23 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import ErrorState from '../components/ErrorState.astro';
 ---
 <Layout title="Status | WhyKnot" description="Check whether the WhyKnot API is reachable from this browser." constrainContent>
     <article class="section">
         <SectionHeader level={1} eyebrow="Service status" title="Check the connection."
             description="A point-in-time check from this browser. Not a historical uptime report." />
-        <p id="service-status" role="status">Not checked. Run a check to test API reachability.</p>
+        <p id="service-status" role="status" aria-live="polite">Not checked. Run a check to test API reachability.</p>
         <button type="button" class="btn" id="check-service">Check now</button>
+        <ErrorState
+            id="status-error"
+            hidden
+            title="The API could not be reached"
+            body="The health endpoint did not return a healthy response. Try again or contact support."
+            code="API_UNREACHABLE"
+            retryId="status-retry"
+            retryLabel="Try again"
+        />
         <p class="method-note">A response confirms only that the health endpoint is reachable. It does not prove payments, email or every database operation work.</p>
         <noscript><p>JavaScript is needed for this check. <a href="/contact">Contact support</a> to report an issue.</p></noscript>
         <p><a href="/feedback">Report a problem</a></p>
@@ -15,27 +25,103 @@ import SectionHeader from '../components/SectionHeader.astro';
 </Layout>
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { createAsyncRead, setRetryBusy } from '../lib/async-read';
+
     const button = document.getElementById('check-service');
     const status = document.getElementById('service-status');
+    const errorEl = document.getElementById('status-error');
+    const errorTitleEl = errorEl?.querySelector<HTMLElement>('[data-error-title]') ?? null;
+    const errorBodyEl = errorEl?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+    const errorCodeEl = errorEl?.querySelector<HTMLElement>('[data-error-code]') ?? null;
+    const retryBtn = document.getElementById('status-retry') as HTMLButtonElement | null;
+
     if (button instanceof HTMLButtonElement && status) {
-        button.addEventListener('click', async () => {
-            button.disabled = true;
-            status.textContent = 'Checking API reachability…';
-            try {
-                const response = await fetch(`${getApiBaseUrl()}/health`, {
-                    cache: 'no-store', signal: AbortSignal.timeout(10000),
-                });
-                const body: unknown = await response.json();
-                const healthy = response.ok && typeof body === 'object' && body !== null
-                    && 'status' in body && body.status === 'healthy';
-                status.textContent = healthy
-                    ? `API responded at ${new Date().toLocaleTimeString()}. Other services were not checked.`
-                    : 'The API did not report a healthy response. Try again or contact support.';
-            } catch {
-                status.textContent = 'The API could not be reached from this browser. This may be a service or connection issue.';
-            } finally {
-                button.disabled = false;
-            }
+        const controller = createAsyncRead<string>({
+            retryButton: retryBtn,
+            read: async (signal) => {
+                const timeoutController = new AbortController();
+                const timer = window.setTimeout(() => timeoutController.abort(), 10000);
+                const onAbort = () => timeoutController.abort();
+                signal.addEventListener('abort', onAbort, { once: true });
+                try {
+                    const response = await fetch(`${getApiBaseUrl()}/health`, {
+                        cache: 'no-store',
+                        signal: timeoutController.signal,
+                    });
+                    const body: unknown = await response.json();
+                    const healthy =
+                        response.ok &&
+                        typeof body === 'object' &&
+                        body !== null &&
+                        'status' in body &&
+                        body.status === 'healthy';
+                    if (!healthy) {
+                        return {
+                            status: 'error',
+                            message: 'The API did not report a healthy response. Try again or contact support.',
+                            code: 'API_UNHEALTHY',
+                        };
+                    }
+                    return {
+                        status: 'ready',
+                        data: `API responded at ${new Date().toLocaleTimeString()}. Other services were not checked.`,
+                    };
+                } catch {
+                    return {
+                        status: 'error',
+                        message:
+                            'The API could not be reached from this browser. This may be a service or connection issue.',
+                        code: 'API_UNREACHABLE',
+                    };
+                } finally {
+                    window.clearTimeout(timer);
+                    signal.removeEventListener('abort', onAbort);
+                }
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    setRetryBusy(button, true);
+                    if (errorEl) errorEl.hidden = true;
+                    status.hidden = false;
+                    status.textContent = 'Checking API reachability…';
+                    return;
+                }
+                setRetryBusy(button, false);
+                if (state.status === 'ready') {
+                    if (errorEl) errorEl.hidden = true;
+                    status.hidden = false;
+                    status.textContent = state.data;
+                    return;
+                }
+                status.textContent = '';
+                status.hidden = true;
+                if (errorTitleEl) {
+                    errorTitleEl.textContent =
+                        state.status === 'error' && state.code === 'API_UNHEALTHY'
+                            ? 'The API did not report healthy'
+                            : 'The API could not be reached';
+                }
+                if (errorBodyEl) {
+                    errorBodyEl.textContent =
+                        state.status === 'error' && state.message
+                            ? state.message
+                            : 'The API could not be reached from this browser.';
+                }
+                if (errorCodeEl) {
+                    errorCodeEl.textContent =
+                        state.status === 'error' && state.code ? state.code : 'API_UNREACHABLE';
+                }
+                if (errorEl) errorEl.hidden = false;
+            },
+        });
+
+        button.addEventListener('click', () => {
+            void controller.run();
         });
     }
 </script>
+<style>
+    :global(#status-error) {
+        margin-block: var(--space-4);
+    }
+</style>

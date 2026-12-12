@@ -10,19 +10,62 @@ export interface Props {
     code?: string;
     retryHref?: string;
     retryLabel?: string;
+    retryId?: string;
+    retryButton?: boolean;
+    compact?: boolean;
+    id?: string;
+    hidden?: boolean;
     knot?: boolean;
     note?: string;
     punSeed?: string;
 }
 
-const { title, body, code, retryHref, retryLabel = "Try again", knot = true, note, punSeed = code ?? title } = Astro.props;
+const {
+    title,
+    body,
+    code,
+    retryHref,
+    retryLabel = "Try again",
+    retryId,
+    retryButton = false,
+    compact = false,
+    id,
+    hidden = false,
+    knot = !compact,
+    note,
+    punSeed = code ?? title,
+} = Astro.props;
+
+const showButton = Boolean(retryId || retryButton);
+const hasExtraActions = Astro.slots.has("actions");
+const hasActions = showButton || Boolean(retryHref) || hasExtraActions;
 ---
 
-<div class="error-state state-card" role="alert">
+<div
+    id={id}
+    class:list={["error-state", "state-card", compact && "error-state--compact"]}
+    role="alert"
+    hidden={hidden || undefined}
+>
     {knot && <HeroKnot size="sm" static tone="ghost" caption={null} punSeed={punSeed} />}
-    <h3>{title}</h3>
-    {body && <p>{body}</p>}
+    <h3 data-error-title>{title}</h3>
+    {body !== undefined && <p data-error-body>{body}</p>}
     {note && <p class="hand-note">{note}</p>}
-    {code && <span class="state-code">{code}</span>}
-    {retryHref && <a class="btn btn-secondary" href={retryHref}>{retryLabel}</a>}
+    {code !== undefined && <span class="state-code" data-error-code>{code}</span>}
+    {hasActions && (
+        <div class="error-state-actions">
+            {showButton && (
+                <button
+                    type="button"
+                    class="btn btn-secondary error-state-retry"
+                    id={retryId}
+                    data-error-retry
+                >
+                    {retryLabel}
+                </button>
+            )}
+            {retryHref && <a class="btn btn-secondary" href={retryHref}>{retryLabel}</a>}
+            <slot name="actions" />
+        </div>
+    )}
 </div>

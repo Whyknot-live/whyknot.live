@@ -6,6 +6,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import HeroKnot from '../../components/HeroKnot.astro';
+import ErrorState from '../../components/ErrorState.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { knotPun } from '../../data/knot-puns';
 
@@ -30,7 +31,7 @@ const emptyNote = knotPun('search-empty');
             />
             <button type="submit" class="btn">Search</button>
         </form>
-        <p class="card-tagline" aria-live="polite" data-search-status>Type to search across every page.</p>
+        <p class="card-tagline" role="status" aria-live="polite" data-search-status>Type to search across every page.</p>
         <p class="hand-note" data-search-note hidden>{emptyNote}</p>
         <div data-search-empty hidden>
             <HeroKnot size="sm" static tone="ghost" caption={null} punSeed="search-empty" />
@@ -39,94 +40,192 @@ const emptyNote = knotPun('search-empty');
             </div>
         </div>
         <div class="leaderboard" data-search-results></div>
-        <div data-search-fallback hidden>
-            <p class="method-note">
-                The search index is generated when the site builds. If you are browsing a development preview,
-                use <a href="/discover">Discover</a> instead.
-            </p>
-        </div>
+        <ErrorState
+            id="search-error"
+            hidden
+            title="Search could not run"
+            body="The search index could not be loaded. Try again or browse Discover."
+            code="SEARCH_UNAVAILABLE"
+            retryId="search-retry"
+            retryLabel="Try again"
+        >
+            <a slot="actions" class="btn btn-ghost" href="/discover">Browse Discover</a>
+        </ErrorState>
     </div>
 </Layout>
 
 <script>
-    async function initSearch() {
+    import { createAsyncRead } from '../../lib/async-read';
+
+    type PagefindItemData = {
+        url: string;
+        meta?: { title?: string };
+        excerpt?: string;
+    };
+    type PagefindModule = {
+        search: (query: string) => Promise<{
+            results: Array<{ data: () => Promise<PagefindItemData> }>;
+        }>;
+    };
+    type SearchPayload = {
+        query: string;
+        total: number;
+        items: PagefindItemData[];
+    };
+
+    function initSearch() {
         const form = document.querySelector('[data-search-form]');
         const input = document.querySelector('[data-search-input]');
         const results = document.querySelector('[data-search-results]');
         const status = document.querySelector('[data-search-status]');
         const note = document.querySelector('[data-search-note]');
         const empty = document.querySelector('[data-search-empty]');
-        const fallback = document.querySelector('[data-search-fallback]');
-        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+        const errorEl = document.getElementById('search-error');
+        const errorBodyEl = errorEl?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+        const errorCodeEl = errorEl?.querySelector<HTMLElement>('[data-error-code]') ?? null;
+        const retryBtn = document.getElementById('search-retry') as HTMLButtonElement | null;
 
-        const setEmpty = (visible) => {
+        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+        if (form.dataset.searchWired === '1') return;
+        form.dataset.searchWired = '1';
+
+        const setEmpty = (visible: boolean) => {
             if (note instanceof HTMLElement) note.hidden = !visible;
             if (empty instanceof HTMLElement) empty.hidden = !visible;
         };
 
-        let pagefind = null;
-        try {
-            // Index is generated into dist/ after Astro builds; Vite must not
-            // resolve this at build time (hence the variable + @vite-ignore).
-            const pagefindUrl = '/pagefind/pagefind.js';
-            pagefind = await import(/* @vite-ignore */ pagefindUrl);
-        } catch {
-            if (fallback instanceof HTMLElement) fallback.hidden = false;
-            if (status) status.textContent = 'Search is unavailable in this preview.';
-            return;
-        }
+        let pagefind: PagefindModule | null = null;
+
+        const controller = createAsyncRead<SearchPayload>({
+            retryButton: retryBtn,
+            read: async (signal) => {
+                if (!pagefind) {
+                    try {
+                        // Index is generated into dist/ after Astro builds; Vite must not
+                        // resolve this at build time (hence the variable + @vite-ignore).
+                        const pagefindUrl = '/pagefind/pagefind.js';
+                        pagefind = (await import(/* @vite-ignore */ pagefindUrl)) as PagefindModule;
+                    } catch {
+                        return {
+                            status: 'error',
+                            message: 'The search index could not be loaded. Try again or browse Discover.',
+                            code: 'SEARCH_INDEX_UNAVAILABLE',
+                        };
+                    }
+                }
+                if (signal.aborted) {
+                    return { status: 'error' };
+                }
+
+                const query = input.value.trim();
+                if (!query) {
+                    return { status: 'ready', data: { query: '', total: 0, items: [] } };
+                }
+
+                try {
+                    const answer = await pagefind.search(query);
+                    if (signal.aborted) return { status: 'error' };
+                    const items = await Promise.all(
+                        answer.results.slice(0, 12).map((item) => item.data())
+                    );
+                    if (signal.aborted) return { status: 'error' };
+                    return {
+                        status: 'ready',
+                        data: { query, total: answer.results.length, items },
+                    };
+                } catch {
+                    return {
+                        status: 'error',
+                        message: 'The search query failed. Try again in a moment.',
+                        code: 'SEARCH_QUERY_FAILED',
+                    };
+                }
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    if (errorEl) errorEl.hidden = true;
+                    setEmpty(false);
+                    results.replaceChildren();
+                    const query = input.value.trim();
+                    if (status) {
+                        status.textContent = query ? `Searching for “${query}”…` : 'Loading search index…';
+                    }
+                    return;
+                }
+
+                if (state.status === 'ready') {
+                    if (errorEl) errorEl.hidden = true;
+                    const { query, total, items } = state.data;
+                    results.replaceChildren();
+                    if (!query) {
+                        setEmpty(false);
+                        if (status) status.textContent = 'Type to search across every page.';
+                        return;
+                    }
+                    setEmpty(items.length === 0);
+                    if (status) {
+                        status.textContent =
+                            items.length === 0
+                                ? `No matches for “${query}”. Try fewer words.`
+                                : `${total} result${total === 1 ? '' : 's'} for “${query}”.`;
+                    }
+                    for (const item of items) {
+                        const row = document.createElement('a');
+                        row.className = 'leaderboard-row';
+                        row.href = item.url;
+                        const main = document.createElement('span');
+                        main.className = 'leaderboard-main';
+                        const name = document.createElement('strong');
+                        name.textContent = item.meta?.title ?? item.url;
+                        const excerpt = document.createElement('span');
+                        excerpt.textContent = item.excerpt ?? '';
+                        main.appendChild(name);
+                        main.appendChild(excerpt);
+                        row.appendChild(main);
+                        results.appendChild(row);
+                    }
+                    return;
+                }
+
+                results.replaceChildren();
+                setEmpty(false);
+                if (status) status.textContent = '';
+                if (errorBodyEl) {
+                    errorBodyEl.textContent =
+                        state.status === 'error' && state.message
+                            ? state.message
+                            : 'The search index could not be loaded. Try again or browse Discover.';
+                }
+                if (errorCodeEl) {
+                    errorCodeEl.textContent =
+                        state.status === 'error' && state.code ? state.code : 'SEARCH_UNAVAILABLE';
+                }
+                if (errorEl) errorEl.hidden = false;
+            },
+        });
 
         const params = new URLSearchParams(window.location.search);
         const preset = params.get('q') ?? '';
         if (preset) input.value = preset;
 
         let timer = 0;
-        const run = async () => {
-            const query = input.value.trim();
-            if (!query) {
-                results.innerHTML = '';
-                setEmpty(false);
-                if (status) status.textContent = 'Type to search across every page.';
-                return;
-            }
-            const answer = await pagefind.search(query);
-            const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
-            results.innerHTML = '';
-            setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
-            for (const item of items) {
-                const row = document.createElement('a');
-                row.className = 'leaderboard-row';
-                row.href = item.url;
-                const main = document.createElement('span');
-                main.className = 'leaderboard-main';
-                const name = document.createElement('strong');
-                name.textContent = item.meta?.title ?? item.url;
-                const excerpt = document.createElement('span');
-                excerpt.textContent = item.excerpt ?? '';
-                main.appendChild(name);
-                main.appendChild(excerpt);
-                row.appendChild(main);
-                results.appendChild(row);
-            }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
-        };
-
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            void run();
+            window.clearTimeout(timer);
+            void controller.run();
         });
         input.addEventListener('input', () => {
             window.clearTimeout(timer);
-            timer = window.setTimeout(() => void run(), 220);
+            timer = window.setTimeout(() => void controller.run(), 220);
         });
-        if (preset) void run();
+
+        void controller.run();
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => void initSearch());
+        document.addEventListener('DOMContentLoaded', () => initSearch());
     } else {
-        void initSearch();
+        initSearch();
     }
-    document.addEventListener('astro:page-load', () => void initSearch());
+    document.addEventListener('astro:page-load', () => initSearch());
 </script>

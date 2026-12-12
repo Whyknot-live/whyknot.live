@@ -22,6 +22,7 @@ import {
     postComment,
     type ThreadComment,
 } from './comments'
+import { createAsyncRead, renderCompactError } from './async-read'
 import { readAnyMakerSession } from './maker-session'
 
 export interface MountOptions {
@@ -123,93 +124,121 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
         status.hidden = message.length === 0
     }
 
-    const loaded = await listComments({ apiBase: options.apiBase, slug: options.slug })
+    let formWired = false
+    const wireForm = (): void => {
+        if (formWired || !form) return
+        const textarea = form.querySelector<HTMLTextAreaElement>('textarea')
+        const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+        if (!textarea || !submit) return
 
-    if (loaded.kind === 'unconfigured') {
-        // A build with no API host: keep the built-in empty state and say nothing, because there
-        // is nothing true to say.
-        return
-    }
-    if (loaded.kind === 'unavailable' || loaded.kind === 'failed') {
-        thread.replaceChildren(
-            el(
-                'p',
-                'card-tagline',
-                loaded.kind === 'unavailable'
-                    ? 'The discussion is not reachable right now. Nothing has been lost.'
-                    : 'The discussion could not be loaded. Reload the page to try again.'
-            )
-        )
-        return
-    }
-    if (loaded.kind === 'not_found') return
+        // A reader with no session keeps the disabled box and the sign-in link beside it. Enabling a
+        // form that can only answer "sign in first" is a lie told in advance.
+        const session = readAnyMakerSession(undefined, options.slug)
+        if (!session) return
 
-    render(thread, loaded.comments)
-
-    if (!form) return
-    const textarea = form.querySelector<HTMLTextAreaElement>('textarea')
-    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
-    if (!textarea || !submit) return
-
-    // A reader with no session keeps the disabled box and the sign-in link beside it. Enabling a
-    // form that can only answer "sign in first" is a lie told in advance.
-    const session = readAnyMakerSession(undefined, options.slug)
-    if (!session) return
-
-    textarea.disabled = false
-    textarea.placeholder = 'Ask a question, share a use case, compare alternatives...'
-    submit.disabled = false
-    form.querySelector<HTMLElement>('[data-comment-signin]')?.remove()
-
-    let sending = false
-    form.addEventListener('submit', async (event) => {
-        event.preventDefault()
-        if (sending) return
-
-        const body = textarea.value.trim()
-        if (body.length < MIN_BODY) {
-            say(`A comment needs at least ${MIN_BODY} characters.`, 'error')
-            return
-        }
-        if (body.length > MAX_BODY) {
-            say(`A comment can be at most ${MAX_BODY} characters.`, 'error')
-            return
-        }
-
-        sending = true
-        submit.disabled = true
-        say('Posting...', 'note')
-
-        const posted = await postComment({
-            apiBase: options.apiBase,
-            slug: options.slug,
-            token: session.token,
-            body,
-        })
-
-        sending = false
+        formWired = true
+        textarea.disabled = false
+        textarea.placeholder = 'Ask a question, share a use case, compare alternatives...'
         submit.disabled = false
+        form.querySelector<HTMLElement>('[data-comment-signin]')?.remove()
 
-        if (posted.kind === 'ok') {
-            textarea.value = ''
-            // Read the thread again rather than splicing the new comment in: the server's order
-            // and the replies it carries are the truth, and a local insert would be a guess.
-            const again = await listComments({ apiBase: options.apiBase, slug: options.slug })
-            if (again.kind === 'ok') render(thread, again.comments)
-            say('Posted.', 'note')
-            return
-        }
+        let sending = false
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault()
+            if (sending) return
 
-        const messages: Record<string, string> = {
-            unauthorized: 'Your session has ended. Submit a launch again in this browser to comment.',
-            not_found: 'This launch is no longer on the board.',
-            too_short: `A comment needs at least ${MIN_BODY} characters.`,
-            too_long: `A comment can be at most ${MAX_BODY} characters.`,
-            invalid_parent: 'That reply has no comment to sit under any more.',
-            unavailable: 'The discussion is unavailable just now. Your comment was not saved.',
-            unconfigured: 'Comments are not available on this build.',
-            failed: 'Your comment was not saved. Your words are still here; try again in a moment.',
-        }
-        say(messages[posted.kind] ?? messages.failed, 'error')
+            const body = textarea.value.trim()
+            if (body.length < MIN_BODY) {
+                say(`A comment needs at least ${MIN_BODY} characters.`, 'error')
+                return
+            }
+            if (body.length > MAX_BODY) {
+                say(`A comment can be at most ${MAX_BODY} characters.`, 'error')
+                return
+            }
+
+            sending = true
+            submit.disabled = true
+            say('Posting...', 'note')
+
+            const posted = await postComment({
+                apiBase: options.apiBase,
+                slug: options.slug,
+                token: session.token,
+                body,
+            })
+
+            sending = false
+            submit.disabled = false
+
+            if (posted.kind === 'ok') {
+                textarea.value = ''
+                // Read the thread again rather than splicing the new comment in: the server's order
+                // and the replies it carries are the truth, and a local insert would be a guess.
+                const again = await listComments({ apiBase: options.apiBase, slug: options.slug })
+                if (again.kind === 'ok') render(thread, again.comments)
+                say('Posted.', 'note')
+                return
+            }
+
+            const messages: Record<string, string> = {
+                unauthorized: 'Your session has ended. Submit a launch again in this browser to comment.',
+                not_found: 'This launch is no longer on the board.',
+                too_short: `A comment needs at least ${MIN_BODY} characters.`,
+                too_long: `A comment can be at most ${MAX_BODY} characters.`,
+                invalid_parent: 'That reply has no comment to sit under any more.',
+                unavailable: 'The discussion is unavailable just now. Your comment was not saved.',
+                unconfigured: 'Comments are not available on this build.',
+                failed: 'Your comment was not saved. Your words are still here; try again in a moment.',
+            }
+            say(messages[posted.kind] ?? messages.failed, 'error')
+        })
+    }
+
+    const controller = createAsyncRead<ThreadComment[]>({
+        read: async () => {
+            const loaded = await listComments({ apiBase: options.apiBase, slug: options.slug })
+            if (loaded.kind === 'unconfigured' || loaded.kind === 'not_found') {
+                return { status: 'empty' }
+            }
+            if (loaded.kind === 'unavailable') {
+                return {
+                    status: 'error',
+                    message: 'The discussion is not reachable right now. Nothing has been lost.',
+                }
+            }
+            if (loaded.kind === 'failed') {
+                return {
+                    status: 'error',
+                    message: 'The discussion could not be loaded.',
+                }
+            }
+            return { status: 'ready', data: loaded.comments }
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                const loading = el('p', 'card-tagline', 'Loading discussion…')
+                loading.setAttribute('role', 'status')
+                thread.replaceChildren(loading)
+                return
+            }
+            if (state.status === 'error') {
+                renderCompactError(thread, {
+                    message: state.message ?? 'The discussion could not be loaded.',
+                    onRetry: () => {
+                        void controller.retry()
+                    },
+                })
+                return
+            }
+            if (state.status === 'empty') {
+                thread.replaceChildren()
+                return
+            }
+            render(thread, state.data)
+            wireForm()
+        },
     })
+
+    await controller.run()
 }

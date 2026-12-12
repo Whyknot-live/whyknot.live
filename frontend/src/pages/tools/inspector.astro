@@ -7,6 +7,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import ErrorState from '../../components/ErrorState.astro';
 
 const title = 'llms.txt and meta inspector | WhyKnot tools';
 const description =
@@ -101,6 +102,20 @@ const description =
                 <div class="tool-actions">
                     <button type="button" class="btn btn-primary" data-url-run>Fetch and check</button>
                 </div>
+                <ErrorState
+                    id="url-error"
+                    compact
+                    hidden
+                    title="The site could not be read from this tab"
+                    body=""
+                    code="CORS_BLOCKED"
+                    retryId="url-retry"
+                    retryLabel="Try again"
+                >
+                    <button slot="actions" type="button" class="btn btn-ghost" data-url-paste>
+                        Paste page source
+                    </button>
+                </ErrorState>
             </section>
 
             <section class="tool-panel" aria-labelledby="results-heading">
@@ -134,6 +149,7 @@ const description =
     <script>
         import { inspectHtml, looksLikeHtml, type HeadFacts } from '../../lib/meta-inspect';
         import { checkLlmsTxt } from '../../lib/llms-check';
+        import { createAsyncRead, setRetryBusy } from '../../lib/async-read';
         import type { Check, CheckCounts } from '../../lib/tool-checks';
 
         type Mode = 'html' | 'llms' | 'url';
@@ -171,6 +187,11 @@ const description =
             const urlRun = document.querySelector('[data-url-run]');
             const status = document.querySelector('[data-results-status]');
             const results = document.querySelector('[data-results]');
+            const urlErrorEl = document.getElementById('url-error');
+            const urlErrorBody = urlErrorEl?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+            const urlErrorCode = urlErrorEl?.querySelector<HTMLElement>('[data-error-code]') ?? null;
+            const urlRetry = document.getElementById('url-retry') as HTMLButtonElement | null;
+            const urlPaste = document.querySelector<HTMLButtonElement>('[data-url-paste]');
 
             if (!(htmlInput instanceof HTMLTextAreaElement)) return;
             if (!(llmsInput instanceof HTMLTextAreaElement)) return;
@@ -317,17 +338,20 @@ const description =
                 setStatus(describe(report.counts));
             };
 
-            const fetchText = async (url: string): Promise<FetchResult> => {
+            const fetchText = async (url: string, parentSignal?: AbortSignal): Promise<FetchResult> => {
                 const controller = new AbortController();
                 const timer = window.setTimeout(() => controller.abort(), 8000);
+                const onParentAbort = () => controller.abort();
+                parentSignal?.addEventListener('abort', onParentAbort, { once: true });
                 try {
                     const response = await fetch(url, { mode: 'cors', credentials: 'omit', signal: controller.signal });
                     if (!response.ok) return { ok: false, status: response.status };
                     return { ok: true, text: await response.text() };
                 } catch {
-                    return { ok: false, timedOut: controller.signal.aborted };
+                    return { ok: false, timedOut: controller.signal.aborted && !parentSignal?.aborted };
                 } finally {
                     window.clearTimeout(timer);
+                    parentSignal?.removeEventListener('abort', onParentAbort);
                 }
             };
 
@@ -349,7 +373,101 @@ const description =
                 }
             };
 
-            const runUrl = async () => {
+            type UrlReadPayload = {
+                target: URL;
+                llmsUrl: string;
+                pageResult: FetchResult;
+                llmsResult: FetchResult;
+            };
+
+            let pendingTarget: URL | null = null;
+
+            const urlController = createAsyncRead<UrlReadPayload>({
+                retryButton: urlRetry,
+                read: async (signal) => {
+                    const target = pendingTarget;
+                    if (!target) {
+                        return { status: 'error', message: 'Type a site address first, for example example.com.' };
+                    }
+                    const llmsUrl = new URL('/llms.txt', target.origin).href;
+                    const [page, llms] = await Promise.allSettled([
+                        fetchText(target.href, signal),
+                        fetchText(llmsUrl, signal),
+                    ]);
+                    const pageResult: FetchResult = page.status === 'fulfilled' ? page.value : { ok: false };
+                    let llmsResult: FetchResult = llms.status === 'fulfilled' ? llms.value : { ok: false };
+
+                    if (!pageResult.ok && !llmsResult.ok) {
+                        const timedOut = pageResult.timedOut === true || llmsResult.timedOut === true;
+                        return {
+                            status: 'error',
+                            message: timedOut ? TIMEOUT_SENTENCE : CORS_SENTENCE,
+                            code: timedOut ? 'FETCH_TIMEOUT' : 'CORS_BLOCKED',
+                        };
+                    }
+
+                    const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
+                    // A page may name its own llms.txt with rel="describedby" instead of
+                    // the root path. When the root read failed, follow that link once.
+                    const declared = pageReport?.facts.describedBy ?? null;
+                    if (!llmsResult.ok && declared && declared !== llmsUrl && isAbsolute(declared)) {
+                        llmsResult = await fetchText(declared, signal);
+                    }
+
+                    return { status: 'ready', data: { target, llmsUrl, pageResult, llmsResult } };
+                },
+                onState: (state) => {
+                    if (state.status === 'loading') {
+                        setRetryBusy(urlRun, true);
+                        if (urlErrorEl) urlErrorEl.hidden = true;
+                        results.replaceChildren();
+                        setStatus(pendingTarget ? `Fetching ${pendingTarget.host} from this tab…` : 'Fetching…');
+                        return;
+                    }
+
+                    setRetryBusy(urlRun, false);
+
+                    if (state.status === 'ready') {
+                        if (urlErrorEl) urlErrorEl.hidden = true;
+                        const { llmsUrl, pageResult, llmsResult } = state.data;
+                        const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
+                        results.replaceChildren();
+
+                        if (pageReport) {
+                            renderFacts(pageReport.facts);
+                            renderChecks('Eight head checks', pageReport.checks, pageReport.counts);
+                            setStatus(describe(pageReport.counts));
+                        } else {
+                            setStatus('The page itself could not be read from this tab. Paste its source into the page tab.');
+                        }
+
+                        if (llmsResult.ok && llmsResult.text) {
+                            const llmsReport = checkLlmsTxt(llmsResult.text);
+                            renderChecks('Eight structural checks on the llms.txt', llmsReport.checks, llmsReport.counts);
+                        } else {
+                            const why = llmsResult.timedOut
+                                ? 'no answer in 8 seconds'
+                                : llmsResult.status
+                                  ? `HTTP ${llmsResult.status}`
+                                  : 'no cross-origin permission';
+                            renderNote(
+                                `No readable llms.txt at ${llmsUrl} (${why}). Paste the file into the llms.txt tab to check it.`,
+                            );
+                        }
+                        return;
+                    }
+
+                    results.replaceChildren();
+                    const message = state.status === 'error' && state.message ? state.message : CORS_SENTENCE;
+                    const code = state.status === 'error' && state.code ? state.code : 'CORS_BLOCKED';
+                    setStatus('Nothing was checked from this URL.', true);
+                    if (urlErrorBody) urlErrorBody.textContent = message;
+                    if (urlErrorCode) urlErrorCode.textContent = code;
+                    if (urlErrorEl) urlErrorEl.hidden = false;
+                },
+            });
+
+            const runUrl = () => {
                 const raw = urlInput.value.trim();
                 if (!raw) {
                     setStatus('Type a site address first, for example example.com.', true);
@@ -362,55 +480,8 @@ const description =
                     setStatus('That is not a URL. Try example.com.', true);
                     return;
                 }
-
-                const llmsUrl = new URL('/llms.txt', target.origin).href;
-                urlRun.disabled = true;
-                setStatus(`Fetching ${target.host} from this tab…`);
-
-                const [page, llms] = await Promise.allSettled([fetchText(target.href), fetchText(llmsUrl)]);
-                urlRun.disabled = false;
-                results.replaceChildren();
-
-                const pageResult: FetchResult = page.status === 'fulfilled' ? page.value : { ok: false };
-                let llmsResult: FetchResult = llms.status === 'fulfilled' ? llms.value : { ok: false };
-                const pageReport = pageResult.ok && pageResult.text ? inspectHtml(pageResult.text) : null;
-
-                if (!pageResult.ok && !llmsResult.ok) {
-                    const timedOut = pageResult.timedOut === true || llmsResult.timedOut === true;
-                    setStatus(timedOut ? TIMEOUT_SENTENCE : CORS_SENTENCE, true);
-                    setMode('html');
-                    htmlInput.focus();
-                    return;
-                }
-
-                if (pageReport) {
-                    renderFacts(pageReport.facts);
-                    renderChecks('Eight head checks', pageReport.checks, pageReport.counts);
-                    setStatus(describe(pageReport.counts));
-                } else {
-                    setStatus('The page itself could not be read from this tab. Paste its source into the page tab.');
-                }
-
-                // A page may name its own llms.txt with rel="describedby" instead of
-                // the root path. When the root read failed, follow that link once.
-                const declared = pageReport?.facts.describedBy ?? null;
-                if (!llmsResult.ok && declared && declared !== llmsUrl && isAbsolute(declared)) {
-                    llmsResult = await fetchText(declared);
-                }
-
-                if (llmsResult.ok && llmsResult.text) {
-                    const llmsReport = checkLlmsTxt(llmsResult.text);
-                    renderChecks('Eight structural checks on the llms.txt', llmsReport.checks, llmsReport.counts);
-                } else {
-                    const why = llmsResult.timedOut
-                        ? 'no answer in 8 seconds'
-                        : llmsResult.status
-                          ? `HTTP ${llmsResult.status}`
-                          : 'no cross-origin permission';
-                    renderNote(
-                        `No readable llms.txt at ${llmsUrl} (${why}). Paste the file into the llms.txt tab to check it.`,
-                    );
-                }
+                pendingTarget = target;
+                void urlController.run();
             };
 
             for (const button of modeButtons) {
@@ -421,8 +492,11 @@ const description =
             }
             htmlRun.addEventListener('click', runHtml);
             llmsRun.addEventListener('click', runLlms);
-            urlRun.addEventListener('click', () => {
-                void runUrl();
+            urlRun.addEventListener('click', runUrl);
+            urlPaste?.addEventListener('click', () => {
+                if (urlErrorEl) urlErrorEl.hidden = true;
+                setMode('html');
+                htmlInput.focus();
             });
         }
 

@@ -30,6 +30,7 @@ const subject = name ? ` for ${name}` : '';
         <span class="watch-count" data-watch-count hidden></span>
     </button>
     <p class="watch-note" data-watch-note role="status" aria-live="polite"></p>
+    <div class="watch-error" data-watch-error hidden></div>
 </div>
 
 <style>
@@ -47,6 +48,9 @@ const subject = name ? ` for ${name}` : '';
     .watch-note:empty {
         display: none;
     }
+    .watch-error[hidden] {
+        display: none;
+    }
 </style>
 
 <script>
@@ -59,6 +63,7 @@ const subject = name ? ` for ${name}` : '';
         type WatchAlerts,
         type WatchState,
     } from '../lib/watches';
+    import { createAsyncRead, renderCompactError } from '../lib/async-read';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
     const apiBase = resolveApiBaseUrl();
@@ -68,6 +73,7 @@ const subject = name ? ` for ${name}` : '';
         label: HTMLElement | null;
         count: HTMLElement | null;
         note: HTMLElement | null;
+        error: HTMLElement | null;
     };
 
     function partsOf(wrap: HTMLElement): Parts | null {
@@ -78,6 +84,7 @@ const subject = name ? ` for ${name}` : '';
             label: button.querySelector<HTMLElement>('.watch-label'),
             count: button.querySelector<HTMLElement>('[data-watch-count]'),
             note: wrap.querySelector<HTMLElement>('[data-watch-note]'),
+            error: wrap.querySelector<HTMLElement>('[data-watch-error]'),
         };
     }
 
@@ -128,26 +135,68 @@ const subject = name ? ` for ${name}` : '';
             return;
         }
 
-        parts.button.disabled = true;
-        const read = await readWatch({ apiBase, slug, deviceKey });
-        if (read.kind !== 'ok') {
-            say(
-                parts,
-                read.kind === 'unavailable'
-                    ? 'Watchers could not be loaded just now. Reload the page to try again.'
-                    : 'Watchers could not be loaded.'
-            );
-            return;
-        }
+        const applyLoadedState = (state: WatchState, broadcast: boolean): void => {
+            if (parts.error) parts.error.hidden = true;
+            paint(parts, state);
+            parts.button.disabled = false;
+            say(parts, '');
+            if (broadcast) {
+                wrap.dispatchEvent(
+                    new CustomEvent('wk-watch-state', {
+                        bubbles: true,
+                        detail: { slug, state },
+                    })
+                );
+            }
+        };
 
-        paint(parts, read.state);
-        parts.button.disabled = false;
-        wrap.dispatchEvent(
-            new CustomEvent('wk-watch-state', {
-                bubbles: true,
-                detail: { slug, state: read.state },
-            })
-        );
+        const controller = createAsyncRead<WatchState>({
+            read: async () => {
+                const read = await readWatch({ apiBase, slug, deviceKey });
+                if (read.kind === 'ok') {
+                    return { status: 'ready', data: read.state };
+                }
+                return {
+                    status: 'error',
+                    message:
+                        read.kind === 'unavailable'
+                            ? 'Watchers are unavailable right now.'
+                            : 'Watchers could not be loaded.',
+                };
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    parts.button.disabled = true;
+                    if (parts.error) parts.error.hidden = true;
+                    say(parts, 'Loading watch status…');
+                    return;
+                }
+                if (state.status === 'ready') {
+                    applyLoadedState(state.data, true);
+                    return;
+                }
+                parts.button.disabled = true;
+                say(parts, '');
+                if (parts.error) {
+                    renderCompactError(parts.error, {
+                        message:
+                            state.status === 'error' && state.message
+                                ? state.message
+                                : 'Watchers could not be loaded.',
+                        onRetry: () => {
+                            void controller.retry();
+                        },
+                    });
+                }
+            },
+        });
+
+        document.addEventListener('wk-watch-state', (event) => {
+            if (!document.contains(wrap) || event.target === wrap) return;
+            const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
+            if (!detail || detail.slug !== slug) return;
+            applyLoadedState(detail.state, false);
+        });
 
         parts.button.addEventListener('click', async () => {
             if (parts.button.disabled) return;
@@ -187,6 +236,8 @@ const subject = name ? ` for ${name}` : '';
             );
             say(parts, result.state.watching ? 'Saved to your watchlist.' : 'Removed from your watchlist.');
         });
+
+        await controller.run();
     }
 
     function boot(): void {

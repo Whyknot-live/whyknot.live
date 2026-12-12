@@ -23,7 +23,10 @@ const canonical = 'https://www.whyknot.live/newsletter/confirm';
         <div class="confirm-panel" data-confirm data-state="confirming" role="status" aria-live="polite">
             <h2 class="confirm-title" data-confirm-title>Confirming your subscription</h2>
             <p class="confirm-body" data-confirm-body>Checking this link with the newsletter service.</p>
-            <a class="btn" data-confirm-action href="/newsletter" hidden>Read the archive</a>
+            <div class="cluster">
+                <a class="btn" data-confirm-action href="/newsletter" hidden>Read the archive</a>
+                <button type="button" class="btn btn-secondary" data-confirm-retry hidden>Try again</button>
+            </div>
         </div>
 
         <noscript>
@@ -37,28 +40,59 @@ const canonical = 'https://www.whyknot.live/newsletter/confirm';
 
 <script>
 import { getApiBaseUrl } from '../../lib/api-base';
-import { confirmNewsletter, readConfirmToken } from '../../lib/newsletter-confirm';
+import { createAsyncRead } from '../../lib/async-read';
+import { confirmNewsletter, readConfirmToken, type ConfirmOutcome } from '../../lib/newsletter-confirm';
 
 const panel = document.querySelector<HTMLElement>('[data-confirm]');
 const titleEl = document.querySelector<HTMLElement>('[data-confirm-title]');
 const bodyEl = document.querySelector<HTMLElement>('[data-confirm-body]');
 const actionEl = document.querySelector<HTMLAnchorElement>('[data-confirm-action]');
+const retryEl = document.querySelector<HTMLButtonElement>('[data-confirm-retry]');
 
-async function run() {
-    if (!panel || !titleEl || !bodyEl || !actionEl) return;
-    const token = readConfirmToken(window.location.search);
-    const outcome = await confirmNewsletter(token, { apiBase: getApiBaseUrl() });
-    panel.dataset.state = outcome.state;
-    titleEl.textContent = outcome.copy.title;
-    bodyEl.textContent = outcome.copy.body;
-    if (outcome.copy.actionHref) {
-        actionEl.href = outcome.copy.actionHref;
-        actionEl.textContent = outcome.copy.actionLabel;
-        actionEl.hidden = false;
-    } else {
-        actionEl.hidden = true;
-    }
+if (panel && titleEl && bodyEl && actionEl) {
+    const controller = createAsyncRead<ConfirmOutcome>({
+        retryButton: retryEl,
+        read: async () => {
+            const token = readConfirmToken(window.location.search);
+            const outcome = await confirmNewsletter(token, { apiBase: getApiBaseUrl() });
+            return { status: 'ready', data: outcome };
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                panel.dataset.state = 'confirming';
+                panel.setAttribute('role', 'status');
+                titleEl.textContent = 'Confirming your subscription';
+                bodyEl.textContent = 'Checking this link with the newsletter service.';
+                actionEl.hidden = true;
+                if (retryEl) retryEl.hidden = true;
+                return;
+            }
+            if (state.status === 'ready') {
+                const outcome = state.data;
+                const isRetryable = outcome.state === 'server_error' || outcome.state === 'network_error';
+                panel.dataset.state = outcome.state;
+                panel.setAttribute('role', isRetryable ? 'alert' : 'status');
+                titleEl.textContent = outcome.copy.title;
+                bodyEl.textContent = outcome.copy.body;
+                if (outcome.copy.actionHref) {
+                    actionEl.href = outcome.copy.actionHref;
+                    actionEl.textContent = outcome.copy.actionLabel;
+                    actionEl.hidden = false;
+                } else {
+                    actionEl.hidden = true;
+                }
+                if (retryEl) retryEl.hidden = !isRetryable;
+                return;
+            }
+            panel.dataset.state = 'network_error';
+            panel.setAttribute('role', 'alert');
+            titleEl.textContent = 'We could not reach the server';
+            bodyEl.textContent = 'Check your connection and try again.';
+            actionEl.hidden = true;
+            if (retryEl) retryEl.hidden = false;
+        },
+    });
+
+    void controller.run();
 }
-
-void run();
 </script>
