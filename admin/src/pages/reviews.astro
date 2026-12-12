@@ -106,6 +106,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
       const button = document.createElement('button');
+      button.className = 'control-button';
       button.type = 'button';
       button.textContent = label;
       button.disabled = disabled;
