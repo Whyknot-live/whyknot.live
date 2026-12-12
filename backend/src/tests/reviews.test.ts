@@ -272,6 +272,45 @@ describe('POST /api/sites/:slug/reviews', () => {
         assert.strictEqual((after.reviews as Row[]).length, 1)
     })
 
+    it('carries the published list in the answer, so the page need not clear its cards (FSA-04b)', async () => {
+        // The profile paints the POST answer directly; without `reviews` in it the page
+        // replaced every published card with an empty list until reload (walk frame 03).
+        const fake = fakeDb({
+            reviews: [
+                { slug: 'acme.test', authorName: 'Ada Byron', authorHandle: 'ada-byron', rating: 5, body: GOOD_BODY, status: 'approved', createdAt: NOW, updatedAt: null },
+            ],
+        })
+        const router = routerFor(fake.db)
+        const response = await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
+            rating: 4,
+            body: 'Four quiet weeks of use: the digest lands once, early, and reads like a letter.',
+        })
+        assert.strictEqual(response.status, 200)
+        const body = (await response.json()) as Row
+        assert.strictEqual(body.status, 'pending')
+        // Numbers unchanged by the pending row, and the list is exactly what GET serves.
+        assert.strictEqual(body.average, 5)
+        assert.strictEqual(body.count, 1)
+        const listed = body.reviews as Row[]
+        assert.strictEqual(listed.length, 1)
+        assert.strictEqual(listed[0].handle, 'ada-byron')
+        assert.strictEqual(listed[0].rating, 5)
+        assert.ok(!JSON.stringify(listed).includes('Four quiet weeks'), 'the pending review itself never appears in the returned list')
+        const served = (await (await read(router, 'acme.test')).json()) as Row
+        assert.deepStrictEqual(listed, served.reviews)
+    })
+
+    it('answers an honest empty list when nothing is published yet (FSA-04b NC)', async () => {
+        const fake = fakeDb()
+        const router = routerFor(fake.db)
+        const response = await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, { rating: 5, body: GOOD_BODY })
+        const body = (await response.json()) as Row
+        assert.strictEqual(body.status, 'pending')
+        assert.strictEqual(body.average, null)
+        assert.strictEqual(body.count, 0)
+        assert.deepStrictEqual(body.reviews, [])
+    })
+
     it('replaces the same handle second review instead of adding one, and re-queues it', async () => {
         const fake = fakeDb()
         const router = routerFor(fake.db)
