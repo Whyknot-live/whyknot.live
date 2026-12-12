@@ -34,11 +34,25 @@ function fakeDb(
                     counted.push(name)
                     return (rows[name] ?? []).filter((row) => matches(row, filter)).length
                 },
-                async aggregate() {
+                async aggregate(pipeline: Row[] = []) {
                     if (options.fail) throw new Error('store down')
                     counted.push(name)
-                    // The one pipeline this route uses is `$sum: '$count'` over the page-view rows.
-                    const total = (rows[name] ?? []).reduce(
+                    const group = (pipeline.find((s) => s.$group)?.$group ?? {}) as Row
+                    const match = (pipeline.find((s) => s.$match)?.$match ?? {}) as Row
+                    const dayGte = (match.day as Row | undefined)?.$gte
+                    const inWindow = (rows[name] ?? []).filter((row) =>
+                        typeof dayGte !== 'string' || String(row.day ?? '') >= dayGte,
+                    )
+                    if (group._id === '$day') {
+                        const byDay = new Map<string, number>()
+                        for (const row of inWindow) {
+                            const day = String(row.day ?? '')
+                            byDay.set(day, (byDay.get(day) ?? 0) + (typeof row.count === 'number' ? row.count : 0))
+                        }
+                        return [...byDay.entries()].map(([_id, total]) => ({ _id, total }))
+                    }
+                    // The lifetime pipeline is `$sum: '$count'` over the page-view rows.
+                    const total = inWindow.reduce(
                         (sum, row) => sum + (typeof row.count === 'number' ? row.count : 0),
                         0
                     )
@@ -88,7 +102,8 @@ describe('GET /stats', () => {
         assert.strictEqual(body.stats.views, 12, 'the total is the sum of the counter rows')
 
         // One read per figure, from exactly the five named collections.
-        assert.deepStrictEqual(counted.sort(), [
+        // (viewsByDay adds a second aggregate on the same collection — deduped here.)
+        assert.deepStrictEqual([...new Set(counted)].sort(), [
             CLAIMS_COLLECTION,
             LAUNCH_VOTES_COLLECTION,
             PAGE_VIEWS_COLLECTION,
@@ -103,7 +118,8 @@ describe('GET /stats', () => {
         assert.strictEqual(res.status, 200)
         const body = (await res.json()) as { ok: boolean; stats: Record<string, number> }
         assert.strictEqual(body.ok, true)
-        assert.deepStrictEqual(body.stats, { launches: 0, sites: 0, votes: 0, claims: 0, views: 0 })
+        // FSA sparkline: an empty store still answers a zero-filled 14-day series.
+        assert.deepStrictEqual(body.stats, { launches: 0, sites: 0, votes: 0, claims: 0, views: 0, viewsByDay: Array(14).fill(0) })
     })
 
     it('says so when the store is unreachable, and never reports zero as if it were data', async () => {
@@ -129,7 +145,7 @@ describe('GET /stats', () => {
         const body = (await res.json()) as { stats: Record<string, number> }
         assert.strictEqual(body.stats.views, 51)
         // One aggregate. A per-page key would name a launch's traffic and turn it into a contest.
-        assert.deepStrictEqual(Object.keys(body.stats).sort(), ['claims', 'launches', 'sites', 'views', 'votes'])
+        assert.deepStrictEqual(Object.keys(body.stats).sort(), ['claims', 'launches', 'sites', 'views', 'viewsByDay', 'votes'])
     })
 })
 
@@ -172,5 +188,39 @@ describe('the numbers on /stats are counts, not constants', () => {
         }
         // The local alias is the only indirection allowed: anything else must be a real collection.
         assert.ok(names.includes('SUBMISSIONS_COLLECTION') || names.includes(SUBMISSIONS))
+    })
+})
+
+// Sparkline series (decider #10 pick A): last 14 UTC days ending today,
+// zero-filled, derived from the same page_views buckets the total sums.
+describe('viewsByDay series', () => {
+    const NOW = new Date('2026-12-12T10:00:00.000Z')
+
+    it('returns 14 zero-filled days ending today, summing every path per day', async () => {
+        const { db } = fakeDb({
+            rows: {
+                [PAGE_VIEWS_COLLECTION]: [
+                    { path: '/launches', day: '2026-11-28', count: 99 }, // outside window
+                    { path: '/launches', day: '2026-11-29', count: 3 },
+                    { path: '/', day: '2026-11-29', count: 4 },
+                    { path: '/launches', day: '2026-12-12', count: 10 },
+                    { path: '/pricing', day: '2026-12-12', count: 'bad' },
+                ],
+            },
+        })
+        const res = await get(createStatsRouter({ db: async () => db, now: () => NOW }))
+        const body = (await res.json()) as { stats: { views: number; viewsByDay: number[] } }
+        assert.strictEqual(body.stats.viewsByDay.length, 14)
+        assert.strictEqual(body.stats.viewsByDay[0], 7, 'first window day sums all paths')
+        assert.strictEqual(body.stats.viewsByDay[13], 10, 'today sums valid counts only (malformed row counts zero)')
+        assert.deepStrictEqual(body.stats.viewsByDay.slice(1, 13), Array(12).fill(0), 'missing days are zero-filled for a continuous line')
+        assert.strictEqual(body.stats.views, 116, 'lifetime total unchanged by the series read (no double count)')
+    })
+
+    it('answers fourteen zeros on an empty store', async () => {
+        const { db } = fakeDb({ rows: {} })
+        const res = await get(createStatsRouter({ db: async () => db, now: () => NOW }))
+        const body = (await res.json()) as { stats: { viewsByDay: number[] } }
+        assert.deepStrictEqual(body.stats.viewsByDay, Array(14).fill(0))
     })
 })
