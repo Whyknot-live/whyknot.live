@@ -204,7 +204,7 @@
 
 .newsletter-input {
   flex: 1;
-  height: var(--input-height);
+  min-height: var(--input-height);
   padding: 0 var(--input-padding-x);
   border: 1px solid var(--input-border);
   border-radius: var(--input-radius);
@@ -230,7 +230,7 @@
 }
 
 .newsletter-button {
-  height: var(--input-height);
+  min-height: var(--input-height);
   padding: 0 1.25rem;
   background: var(--color-accent-400);
   color: var(--color-on-accent);

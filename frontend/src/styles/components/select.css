@@ -22,7 +22,7 @@
     justify-content: space-between;
     gap: var(--space-2);
     min-width: 11rem;
-    height: var(--chip-height-lg);
+    min-height: var(--chip-height-lg);
     padding: 0 0.625rem 0 0.75rem;
     border: 1px solid var(--input-border);
     border-radius: var(--chip-radius);
@@ -127,6 +127,12 @@
 :root[data-theme="dark"] .wk-select-list {
     border-color: var(--color-outline-variant);
     box-shadow: var(--shadow-lg);
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+    .wk-select-option {
+        min-height: 2.75rem;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

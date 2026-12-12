@@ -217,6 +217,18 @@
     --chip-selected-bg: rgba(32, 197, 181, 0.12);
     --chip-selected-border: var(--color-accent-400);
     --chip-selected-fg: var(--color-accent-700);
+}
+
+/* Responsive touch target uplift — keep sleek desktop density above 600px on fine pointers */
+@media (max-width: 600px), (pointer: coarse) {
+    :root {
+        --input-height: 2.75rem;        /* 44px touch target */
+        --input-height-sm: 2.75rem;     /* 44px touch target */
+        --chip-height-lg: 2.75rem;      /* 44px touch target */
+    }
+}
+
+:root {
 
     /* Knot signature — the torus knot is the hero mark, reusable via props. */
     --knot-ink: var(--color-accent-500);
@@ -638,7 +650,7 @@ input[type="number"],
 textarea,
 select {
     width: 100%;
-    height: var(--input-height);
+    min-height: var(--input-height);
     background: var(--input-bg);
     border: 1px solid var(--input-border);
     border-radius: var(--input-radius);
@@ -958,7 +970,7 @@ select {
     align-items: center;
     justify-content: center;
     gap: .6ch;
-    height: var(--input-height);
+    min-height: var(--input-height);
     background: var(--btn-bg);
     color: var(--btn-fg);
     font-family: var(--font-sans);
@@ -980,13 +992,13 @@ select {
 }
 
 .btn-sm {
-    height: var(--input-height-sm);
+    min-height: var(--input-height-sm);
     padding: 0 0.875rem;
     font-size: var(--input-font-size-sm);
 }
 
 .btn-lg {
-    height: var(--input-height-lg);
+    min-height: var(--input-height-lg);
     padding: 0 1.5rem;
     font-size: var(--text-base);
 }
@@ -1227,10 +1239,24 @@ select {
 .chip[data-size="lg"],
 .chip[data-variant="choice"],
 .form-interests .chip {
-    height: var(--chip-height-lg);
+    min-height: var(--chip-height-lg);
     padding: 0 0.875rem;
     font-size: 0.85rem;
     border-radius: var(--chip-radius);
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+    button.chip,
+    a.chip,
+    .chip[role="button"],
+    button.chip[data-size="sm"],
+    a.chip[data-size="sm"],
+    .chip[data-size="lg"],
+    .chip[data-variant="choice"],
+    .form-interests .chip {
+        height: auto;
+        min-height: 2.75rem;
+    }
 }
 
 /* Chip icon & status dot */
@@ -3810,7 +3836,8 @@ select {
     }
     
     .form-interests .chip {
-        height: var(--chip-height);
+        height: auto;
+        min-height: var(--chip-height-lg);
         padding: 0 var(--chip-padding-x);
         font-size: var(--chip-font-size);
     }
@@ -3905,7 +3932,7 @@ select {
     }
     
     .form-input {
-        height: var(--input-height);
+        min-height: var(--input-height);
         padding: 0 var(--input-padding-x);
         font-size: var(--input-font-size);
     }
@@ -3915,7 +3942,8 @@ select {
     }
     
     .form-interests .chip {
-        height: var(--chip-height);
+        height: auto;
+        min-height: var(--chip-height-lg);
         padding: 0 var(--chip-padding-x);
         font-size: var(--chip-font-size);
     }
@@ -4901,6 +4929,7 @@ select {
 }
 
 .btn-xl {
+    min-height: var(--input-height-lg);
     padding: 1.25rem 2.5rem;
     font-size: var(--text-title-sm);
 }

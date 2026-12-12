@@ -166,6 +166,20 @@
     border-color: var(--color-accent);
 }
 
+@media (max-width: 600px), (pointer: coarse) {
+    .screener-input,
+    .screener-btn,
+    .screener-chip {
+        min-height: 2.75rem;
+    }
+    .screener-btn,
+    .screener-chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
 /* ---- Sections ---- */
 .screener-pillars-section,
 .screener-how-section {

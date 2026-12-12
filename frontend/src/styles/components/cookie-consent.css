@@ -16,7 +16,7 @@
 }
 .cookie-consent-title { margin: 0; font-size: var(--text-title); }
 .cookie-consent p { margin: var(--space-1) 0 0; color: var(--color-text-muted); max-width: 60ch; }
-.cookie-consent .btn { min-height: var(--space-8); }
+.cookie-consent .btn { min-height: var(--input-height-sm); }
 .empty-standard {
     display: flex;
     flex-wrap: wrap;

@@ -194,7 +194,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    height: var(--chip-height-lg);
+    min-height: var(--chip-height-lg);
     background: var(--chip-bg);
     border: 1px solid var(--chip-border);
     border-radius: var(--chip-radius);
