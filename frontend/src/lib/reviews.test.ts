@@ -175,6 +175,21 @@ describe('writing a review', () => {
         assert.strictEqual(result.summary.count, 0)
     })
 
+    it('keeps the published cards the server sends back after a pending post (FSA-04b)', async () => {
+        // The page paints this summary wholesale: a pending post must return the published
+        // list it already had, never an empty one, or the cards vanish until reload.
+        const published = { author: 'Ada Byron', handle: 'ada-byron', rating: 5, date: '2026-12-01T10:00:00.000Z', body: 'x'.repeat(40) }
+        const { fetchImpl } = recorder(() =>
+            jsonResponse({ ok: true, created: true, status: 'pending', review: null, average: 5, count: 1, reviews: [published] })
+        )
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
+        assert.strictEqual(result.kind, 'ok')
+        if (result.kind !== 'ok') return
+        assert.strictEqual(result.state, 'pending')
+        assert.deepStrictEqual(result.summary.reviews, [published])
+        assert.strictEqual(result.summary.count, 1)
+    })
+
     it('treats a missing status as a published review, which is what an older server did', async () => {
         const { fetchImpl } = recorder(() => jsonResponse(ANSWER))
         const result = await writeReview({ ...base, token: 'tok', fetchImpl })
