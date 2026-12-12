@@ -20,6 +20,7 @@ import {
     monthFallback,
     nextWeekKey,
     nextWeekStart,
+    railWinner,
     todayFallback,
     todayLaunches,
     weekBounds,
@@ -435,6 +436,27 @@ describe('the far-future week is generated, beyond-next weeks are not', () => {
         const winners = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8')
         assert.match(winners, /weeklyWinners\(launches\)/)
         assert.doesNotMatch(winners, /archiveWeekPaths/)
+    })
+})
+
+describe('railWinner: the last completed week, module-owned (option B)', () => {
+    it('picks the newest completed week winner with velocity runners-up', () => {
+        const lib = [
+            launch('last-winner', ago(9), { votes: 50 }),
+            launch('last-second', ago(8), { votes: 30 }),
+            launch('last-third', ago(7), { votes: 10 }),
+            launch('this-week', ago(1), { votes: 99 }),
+        ]
+        const rail = railWinner(lib, weekKey(new Date()))
+        assert.ok(rail)
+        assert.strictEqual(rail.winner.slug, 'last-winner')
+        assert.notStrictEqual(rail.week, weekKey(new Date()), 'never the current week')
+        assert.deepStrictEqual(rail.places.map((l) => l.slug), ['last-second', 'last-third'])
+    })
+
+    it('returns null when no completed week has a winner (quiet catalogue)', () => {
+        assert.strictEqual(railWinner([launch('only-this-week', ago(1), { votes: 5 })], weekKey(new Date())), null)
+        assert.strictEqual(railWinner([], weekKey(new Date())), null)
     })
 })
 

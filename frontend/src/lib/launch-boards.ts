@@ -226,6 +226,29 @@ function upcomingRows<T extends BoardLaunch>(launches: T[]): T[] {
         .sort((a, b) => a.publishedAt.valueOf() - b.publishedAt.valueOf());
 }
 
+/** The right rail's last completed week: its winner plus the next two by backing velocity. */
+export interface RailWinner<T> {
+    week: string;
+    winner: T;
+    places: T[];
+}
+
+/**
+ * The rail derivation (decider #10 option B), owned here like every board filter so
+ * pages never hold a private copy: the newest week BEFORE `currentWeek` that has a
+ * winner, with runners-up from that week's velocity-ranked archive board.
+ */
+export function railWinner<T extends BoardLaunch>(launches: T[], currentWeek: string): RailWinner<T> | null {
+    const winners = weeklyWinners(launches);
+    const week = [...winners.keys()].filter((w) => w !== currentWeek).sort().at(-1);
+    if (!week) return null;
+    const winner = winners.get(week)!;
+    const places = archivedWeekBoard(launches, week)
+        .filter((launch) => launch.slug !== winner.slug)
+        .slice(0, 2);
+    return { week, winner, places };
+}
+
 /** Winners: one row per ISO week that has a winner, newest week first. */
 function winnersRows<T extends BoardLaunch>(launches: T[]): WinnerWeek<T>[] {
     const winners = weeklyWinners(launches, CLOCKS.winners(launches));
