@@ -425,6 +425,38 @@ describe('POST /api/sites/:slug/reviews', () => {
         assert.deepStrictEqual(listed, served.reviews)
     })
 
+    it('carries published maker replies in the POST answer, and never a pending one (must-fix 1)', async () => {
+        // The page paints the POST answer as-is, so its published cards must carry the
+        // same replies GET serves — a missing reply read here cleared every reply
+        // block until reload (GET≠POST shape, FSA-04b class).
+        const publishedId = new ObjectId()
+        const fake = fakeDb({
+            reviews: [
+                { _id: publishedId, slug: 'acme.test', authorName: 'Ada Byron', authorHandle: 'ada-byron', rating: 5, body: GOOD_BODY, status: 'approved', createdAt: NOW, updatedAt: null },
+            ],
+            replyRows: [
+                { _id: new ObjectId(), reviewId: String(publishedId), slug: 'acme.test', authorHandle: 'jay', authorName: 'jay', body: 'Published maker reply: the chain is fixed now.', status: 'approved', createdAt: NOW, updatedAt: null },
+                { _id: new ObjectId(), reviewId: String(publishedId), slug: 'acme.test', authorHandle: 'sam', authorName: 'sam', body: 'Pending reply must stay hidden from readers.', status: 'pending', createdAt: NOW, updatedAt: null },
+            ],
+        })
+        const router = routerFor(fake.db)
+        const response = await write(router, 'acme.test', { slug: 'acme', makerHandle: 'jay' }, {
+            rating: 4,
+            body: 'Four quiet weeks of use: the digest lands once, early, and reads like a letter.',
+        })
+        assert.strictEqual(response.status, 200)
+        const body = (await response.json()) as Row
+        const listed = body.reviews as Row[]
+        assert.strictEqual(listed.length, 1)
+        const replies = listed[0].replies as Row[]
+        assert.strictEqual(replies.length, 1, 'the published reply rides on its card in the POST answer')
+        assert.strictEqual(replies[0].handle, 'jay')
+        assert.strictEqual(replies[0].body, 'Published maker reply: the chain is fixed now.')
+        assert.ok(!JSON.stringify(listed).includes('Pending reply must stay hidden'), 'a pending reply never appears in the POST answer')
+        const served = (await (await read(router, 'acme.test')).json()) as Row
+        assert.deepStrictEqual(listed, served.reviews, 'POST reviews match GET exactly')
+    })
+
     it('answers an honest empty list when nothing is published yet (FSA-04b NC)', async () => {
         const fake = fakeDb()
         const router = routerFor(fake.db)

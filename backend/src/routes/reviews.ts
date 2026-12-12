@@ -141,11 +141,12 @@ const REVIEW_ID_RE = /^[0-9a-f]{24}$/i
  * - the maker session (`utils/maker-session.ts`) proves WHO is writing; alone
  *   it proves nothing about ownership, so it is never sufficient here;
  * - an editor-approved domain claim (`routes/claim.ts`) proves control of a
- *   domain: a DNS/file/meta token check passed, an editor approved it
- *   (`status: 'approved'` — the claim status also named `'verified'` for a
- *   token that passed but awaits an editor is NOT an approval), and the
- *   recheck derivation still reads badgeState `'verified'` (last pass inside
- *   90 days, no failing latest check). `stale`/`expired`/`failed` never pass.
+ *   domain: `status: 'approved'` with `reviewedAt` present (the claim status
+ *   also named `'verified'` — token passed, awaiting an editor — is NOT an
+ *   approval), and `claimBadgeState` freshly derived now reads `'verified'`
+ *   (last pass inside 90 days, no failing latest check). A token pass is the
+ *   usual path to approval, not a conjunct re-checked here. `stale`/
+ *   `expired`/`failed` never pass.
  *   The claim's `ownerEmail` is collected at claim start but no mailbox proof
  *   is read here — domain control is the existing verified state, and it is
  *   stronger than the email the spec line names.
@@ -343,6 +344,13 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             // Read the site's set back for the true numbers: the answer a reader sees must be the
             // same arithmetic the next GET will do, not a count guessed from this one write.
             const rows = await readSiteReviews(collection, slug)
+            // Published maker replies ride on their card, exactly as GET reads them
+            // (must-fix 1): without this read the POST answer repainted cards bare.
+            const replyRows = await db
+                .collection(REVIEW_REPLIES_COLLECTION)
+                .find({ slug })
+                .sort({ createdAt: -1 })
+                .toArray()
             const summary = summariseReviews(rows)
             return c.json({
                 ok: true,
@@ -356,7 +364,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 // The published list rides along in the GET shape (FSA-04b): the page paints
                 // this answer as-is, so omitting it cleared every card until reload. The
                 // pending row itself is excluded by the same derivation GET uses.
-                reviews: publishedReviews(rows),
+                reviews: publishedReviews(rows, replyRows),
                 review: toPublicReview({ ...doc, authorName: session.makerHandle }),
             })
         } catch (err) {
