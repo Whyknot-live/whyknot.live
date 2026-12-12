@@ -35,6 +35,14 @@ import BundleFallback from './BundleFallback.astro';
         </div>
     </div>
 
+    <div id="board-stats-spark" hidden>
+        <svg id="board-stats-spark-svg" class="spark" viewBox="0 0 120 36" width="120" height="36" role="img" aria-label="Daily page views, last 14 days">
+            <polyline id="board-stats-spark-line" fill="none" points=""></polyline>
+            <circle id="board-stats-spark-dot" r="3" cx="0" cy="0"></circle>
+        </svg>
+        <p class="method-note">Daily page views, last 14 days</p>
+    </div>
+
     <p id="board-stats-error" class="method-note" role="status" hidden>
         The totals could not be read just now, so this frame shows no figure. Try again shortly.
     </p>
@@ -51,7 +59,7 @@ import BundleFallback from './BundleFallback.astro';
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
-    import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
+    import { dailyViewsSeries, formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
 
     // Alive before anything else runs: if this bundle executes, the inline
     // BundleFallback sees the flag at DOMContentLoaded+3000ms and stays silent.
@@ -62,7 +70,7 @@ import BundleFallback from './BundleFallback.astro';
     const readAt = document.getElementById('board-stats-readat');
     const error = document.getElementById('board-stats-error');
 
-    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number };
+    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number; viewsByDay?: unknown };
     type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
 
     async function loadBoardStats() {
@@ -86,6 +94,29 @@ import BundleFallback from './BundleFallback.astro';
             if (skeleton instanceof HTMLElement) skeleton.hidden = true;
             if (grid instanceof HTMLElement) grid.hidden = false;
             if (readAt) readAt.textContent = readAtLabel(body.readAt);
+
+            // Daily-views sparkline (decider #10 pick A): only on the success path, only
+            // from the served series — never pending, never on error, never invented.
+            // Point math mirrors Sparkline.astro (120x36, last point dotted); the Astro
+            // component itself is build-time only, so the client draws the same shape.
+            const sparkSeries = dailyViewsSeries(body.stats.viewsByDay);
+            const spark = document.getElementById('board-stats-spark');
+            if (spark && sparkSeries) {
+                const width = 120;
+                const height = 36;
+                const lo = Math.min(...sparkSeries);
+                const span = Math.max(...sparkSeries) - lo || 1;
+                const step = width / (sparkSeries.length - 1);
+                const points = sparkSeries
+                    .map((value, i) => `${(step * i).toFixed(1)},${(height - 4 - ((value - lo) / span) * (height - 8)).toFixed(1)}`)
+                    .join(' ');
+                const last = points.split(' ').pop()?.split(',') ?? ['0', '0'];
+                const line = document.getElementById('board-stats-spark-line');
+                const dot = document.getElementById('board-stats-spark-dot');
+                if (line) line.setAttribute('points', points);
+                if (dot) { dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); }
+                spark.hidden = false;
+            }
         } catch {
             // Never fall back to zeros: zero is a real reading, not an error state.
             if (skeleton instanceof HTMLElement) skeleton.hidden = true;
