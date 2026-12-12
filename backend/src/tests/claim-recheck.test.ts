@@ -88,6 +88,46 @@ describe('claimBadgeState derivation', () => {
     )
   })
 
+  // FSA-06: 'failed' is reachable — a claim that NEVER passed (no lastPassAt)
+  // whose latest check failed. Passed-then-failed stays 'stale' (NC below);
+  // never-passed with no check keeps the reviewedAt fallback unchanged.
+  it('never passed and latest check failed is failed (FSA-06)', () => {
+    assert.equal(
+      claimBadgeState(
+        { lastPassAt: null, lastCheckOk: false, lastCheckedAt: daysAgo(1), reviewedAt: daysAgo(20) },
+        NOW,
+      ),
+      'failed',
+    )
+  })
+
+  it('never passed, no pass instant at all, and a failed check is still failed', () => {
+    assert.equal(
+      claimBadgeState({ lastCheckOk: false, lastCheckedAt: daysAgo(1) }, NOW),
+      'failed',
+    )
+  })
+
+  it('negative control: passed then failed stays stale, not failed (FSA-06)', () => {
+    assert.equal(
+      claimBadgeState(
+        { lastPassAt: daysAgo(20), lastCheckOk: false, lastCheckedAt: daysAgo(1), reviewedAt: daysAgo(20) },
+        NOW,
+      ),
+      'stale',
+    )
+  })
+
+  it('never passed with a failed check BEFORE approval keeps the reviewedAt fallback (FSA-06 boundary)', () => {
+    assert.equal(
+      claimBadgeState(
+        { lastPassAt: null, lastCheckOk: false, lastCheckedAt: daysAgo(30), reviewedAt: daysAgo(5) },
+        NOW,
+      ),
+      'verified',
+    )
+  })
+
   it('missing recheck fields fall back to reviewedAt as the base', () => {
     assert.equal(claimBadgeState({ reviewedAt: daysAgo(5) }, NOW), 'verified')
     assert.equal(claimBadgeState({ reviewedAt: daysAgo(120) }, NOW), 'expired')
@@ -114,7 +154,9 @@ describe('claimBadgeState derivation', () => {
 
   it('no derivable pass instant falls back to verified rather than inventing expiry', () => {
     assert.equal(claimBadgeState({}, NOW), 'verified')
-    assert.equal(claimBadgeState({ lastCheckOk: false, lastCheckedAt: daysAgo(1) }, NOW), 'verified')
+    // FSA-06 deliberate change: a failed latest check with no pass instant is
+    // now 'failed' (see matrix above), not the old verified fallback.
+    assert.equal(claimBadgeState({ lastCheckOk: false, lastCheckedAt: daysAgo(1) }, NOW), 'failed')
   })
 })
 
