@@ -1071,6 +1071,10 @@ const showcaseCollections = (await getCollection('collections'))
  <EmptyState title="No saved sites yet" body="Save sites you love and they will wait for you here." actionHref="/discover" actionLabel="Discover sites" note="this aside is handwritten: the humane touch." punSeed="design-system" />
  <ErrorState title="Verification timed out" body="The site took too long to respond. Retry the request or inspect the archive." code="AUDIT_TIMEOUT" retryHref="/discover" note="even the best knots slip." />
  </div>
+ <div class="card-grid ds-mt-5" data-cols="2">
+ <ErrorState title="The numbers could not be read" body="The stats service did not answer. No old or partial figures are shown." code="STATS_UNAVAILABLE" retryButton retryLabel="Try again" />
+ <ErrorState compact title="Reviews could not load" body="The review service did not answer. Try again without reloading the page." retryButton retryLabel="Try again" />
+ </div>
  <div class="ds-mt-5">
  <Breadcrumbs trail={[{ label: 'Discover', href: '/discover' }, { label: 'Demo Studio' }]} />
  </div>
