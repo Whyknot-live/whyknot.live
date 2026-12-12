@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+// @ts-expect-error -- bun:test ships no types in this repo (no @types/bun); used only for the module mock below.
+import { mock } from 'bun:test'
 import {
     DEFAULT_ISSUES_PAGE,
     isValidNewsletterEmail,
@@ -457,5 +459,108 @@ describe('a duplicate past the resend names its row status (FSA-05c)', () => {
 
     it('withholds the status when the lookup found nothing', () => {
         assert.strictEqual(duplicateSubscribeStatus(null), null)
+    })
+})
+
+// FSA-05c follow-on (judge should-fix): the tests above pin the pure helper, not
+// the body the route sends. Dropping `status` from the 409 body would degrade
+// the form's copy to neutral silently, so pin the actual JSON through the real
+// handler over a fake store — the fakeDb pattern from watches/stats, adapted:
+// this router reaches mongo via utils/mongo, so the store is swapped there.
+function fakeNewsletterCollection(rows: NewsletterSubscriberDoc[], options: { lookupMisses?: boolean } = {}) {
+    return {
+        insertOne: async (doc: NewsletterSubscriberDoc) => {
+            if (rows.some((row) => row.email === doc.email)) {
+                const err = new Error('E11000 duplicate key error') as Error & { code: number }
+                err.code = 11000
+                throw err
+            }
+            rows.push(doc)
+            return { insertedId: 'fake-inserted-id' }
+        },
+        findOne: async (filter: { email: string }) =>
+            options.lookupMisses ? null : rows.find((row) => row.email === filter.email) ?? null,
+    }
+}
+
+function fakeNewsletterDb(rows: NewsletterSubscriberDoc[], options: { lookupMisses?: boolean } = {}) {
+    return { collection: () => fakeNewsletterCollection(rows, options) }
+}
+
+let swappedDb: ReturnType<typeof fakeNewsletterDb> = fakeNewsletterDb([])
+
+mock.module('../utils/mongo', () => ({
+    connectMongo: async () => ({}),
+    getDb: () => swappedDb,
+    closeMongo: async () => {},
+    checkMongoHealth: async () => true,
+}))
+
+// The handler validates env per request and rate-limits in memory when redis is
+// off; hand it test env for the call and put the real env back afterwards.
+async function postSubscribeThroughRoute(email: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    const keys = [
+        'MONGODB_URI',
+        'MONGODB_DB',
+        'ADMIN_PASSWORD_HASH',
+        'ADMIN_JWT_SECRET',
+        'NEWSLETTER_UNSUB_SECRET',
+        'USE_REDIS_RATE_LIMIT',
+        'REDIS_URL',
+    ] as const
+    const saved = new Map(keys.map((key) => [key, process.env[key]]))
+    process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/test?serverSelectionTimeoutMS=2000'
+    process.env.MONGODB_DB = 'whyknot-test'
+    process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+    process.env.ADMIN_JWT_SECRET = 'test-jwt-secret-at-least-32-chars-long'
+    process.env.NEWSLETTER_UNSUB_SECRET = 'test-unsub-secret'
+    delete process.env.USE_REDIS_RATE_LIMIT
+    delete process.env.REDIS_URL
+    try {
+        const router = (await import('../routes/newsletter')).default
+        const res = await router.request('/newsletter/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, source: 'footer' }),
+        })
+        return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+    } finally {
+        for (const key of keys) {
+            const value = saved.get(key)
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+    }
+}
+
+describe('the subscribe route 409 body (FSA-05c follow-on)', () => {
+    it('names a confirmed duplicate in the body the handler sends', async () => {
+        swappedDb = fakeNewsletterDb([pendingSubscriber({ status: 'confirmed' })])
+        const { status, body } = await postSubscribeThroughRoute('reader@example.com')
+        assert.strictEqual(status, 409)
+        assert.deepStrictEqual(body, { error: 'already_exists', status: 'confirmed' })
+    })
+
+    it('names an unsubscribed duplicate in the body the handler sends', async () => {
+        swappedDb = fakeNewsletterDb([pendingSubscriber({ status: 'unsubscribed' })])
+        const { status, body } = await postSubscribeThroughRoute('reader@example.com')
+        assert.strictEqual(status, 409)
+        assert.deepStrictEqual(body, { error: 'already_exists', status: 'unsubscribed' })
+    })
+
+    it('leaves a pending duplicate unnamed: bare body, no status field', async () => {
+        const pendingNoToken = pendingSubscriber({ status: 'pending' })
+        delete pendingNoToken.confirmToken
+        swappedDb = fakeNewsletterDb([pendingNoToken])
+        const { status, body } = await postSubscribeThroughRoute('reader@example.com')
+        assert.strictEqual(status, 409)
+        assert.deepStrictEqual(body, { error: 'already_exists' })
+    })
+
+    it('leaves a failed lookup unnamed: bare body, no status field', async () => {
+        swappedDb = fakeNewsletterDb([pendingSubscriber({ status: 'confirmed' })], { lookupMisses: true })
+        const { status, body } = await postSubscribeThroughRoute('reader@example.com')
+        assert.strictEqual(status, 409)
+        assert.deepStrictEqual(body, { error: 'already_exists' })
     })
 })
