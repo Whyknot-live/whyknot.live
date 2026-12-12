@@ -700,7 +700,7 @@ textarea::placeholder {
 input:disabled,
 textarea:disabled,
 select:disabled {
-    opacity: 0.5;
+    opacity: 0.85;
     cursor: not-allowed;
     background: var(--color-surface-container-low);
     border-color: var(--color-outline-variant);
@@ -3422,7 +3422,7 @@ select {
 
 :root:not([data-theme=dark]) .form-input::placeholder,
 :root:not([data-theme=dark]) .interactive-input::placeholder {
-    color: rgba(0, 0, 0, 0.45);
+    color: rgba(0, 0, 0, 0.62);
 }
 
 /* Radio controls: adjust for light surfaces */
