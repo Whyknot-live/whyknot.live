@@ -8,7 +8,9 @@ import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
 import { boardCounts, boardRows, weekBounds } from '../../lib/launch-boards';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from the last seven days, newest first.';
 
@@ -27,11 +29,20 @@ const { today, weekAgo } = weekBounds(launches);
 // underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
 const week = weekKey(today);
 const range = formatDayRange(weekAgo, today);
+const trail: BreadcrumbCrumb[] = [{ label: 'Launches', href: '/launches' }, { label: 'This week' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/launches/week`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: board.map((launch) => ({ name: launch.name, url: `/launches/${launch.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${range}`} title="This week" />
         <LaunchBoardTabs current="week" counts={counts} />
         <div style="margin-top: var(--space-5)">

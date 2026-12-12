@@ -8,7 +8,7 @@
  *   states a price, and `aggregateRating` only when a real measured score exists - a rating is
  *   never fabricated to fill a template (https://schema.org/WebApplication,
  *   https://schema.org/aggregateRating);
- * - `BreadcrumbList` for the path a reader took: Home > Sites > this site
+ * - `BreadcrumbList` for the path a reader took: Home > Discover > Category > this site
  *   (https://schema.org/BreadcrumbList);
  * - `FAQPage` with exactly two question/answer pairs, built from this site's own fields
  *   (https://schema.org/FAQPage). The same pair on every page is boilerplate, so every answer
@@ -22,6 +22,9 @@
  *
  * Pure: no Astro, no network. The page passes its own row in, and a test can pass a fixture.
  */
+
+import { categoryHref } from './links'
+import { buildBreadcrumbListNode, type BreadcrumbCrumb } from './schema-graph'
 
 /** The label `siteFromRow` gives a site the scan could not categorise. */
 export const SCAN_CATEGORY = 'Scanned'
@@ -176,18 +179,18 @@ export function siteSchemaGraph(site: SchemaSite, origin: string = DEFAULT_ORIGI
         }
     }
 
+    const breadcrumbCategory = text(site.category)
+    const breadcrumbTrail: BreadcrumbCrumb[] = [{ label: 'Discover', href: '/discover' }]
+    if (breadcrumbCategory) {
+        breadcrumbTrail.push({ label: breadcrumbCategory, href: categoryHref(breadcrumbCategory) })
+    }
+    breadcrumbTrail.push({ label: name })
+
     return {
         '@context': 'https://schema.org',
         '@graph': [
             application,
-            {
-                '@type': 'BreadcrumbList',
-                itemListElement: [
-                    { '@type': 'ListItem', position: 1, name: 'Home', item: base },
-                    { '@type': 'ListItem', position: 2, name: 'Sites', item: `${base}/sites` },
-                    { '@type': 'ListItem', position: 3, name, item: selfUrl },
-                ],
-            },
+            buildBreadcrumbListNode(breadcrumbTrail, selfUrl, base),
             {
                 '@type': 'FAQPage',
                 mainEntity: siteFaqPairs(site).map((pair) => ({

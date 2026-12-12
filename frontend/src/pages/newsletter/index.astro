@@ -8,16 +8,27 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { getNewsletterIssues } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const issues = await getNewsletterIssues();
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
 const description = 'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
-const canonical = 'https://www.whyknot.live/newsletter';
+const canonical = `${origin}/newsletter`;
+const trail: BreadcrumbCrumb[] = [{ label: 'Newsletter' }];
+const schema = buildCollectionPageGraph({
+    url: canonical,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: issues.map((issue) => ({ name: issue.subject, url: `/newsletter/${issue.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} canonical={canonical} constrainContent>
+<Layout title={title} description={description} canonical={canonical} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Newsletter' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"

@@ -10,28 +10,32 @@ import Select from '../../components/Select.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { loadDiscoverBoard, DISCOVER_CARD_LIMIT } from '../../lib/discover';
 import { getFlatSites } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
     'Browse a curated library of exceptional websites, tools, and digital experiences: ranked by editorial score, performance, and verification.';
-const schema = {
-    '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: 'Discover | WhyKnot',
-    description,
-    url: 'https://www.whyknot.live/discover',
-};
+const trail: BreadcrumbCrumb[] = [{ label: 'Discover' }];
 
 // The merged library, not the checked-in collection: a scanned site lives in the store and
 // must reach the board, the same way it reaches its profile page.
 const sites = await loadDiscoverBoard(getFlatSites);
 const cappedAt = sites.length >= DISCOVER_CARD_LIMIT ? DISCOVER_CARD_LIMIT : null;
 const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
+const schema = buildCollectionPageGraph({
+    url: `${origin}/discover`,
+    title: 'Discover | WhyKnot',
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: sites.map((site) => ({ name: site.name, url: `/sites/${site.slug}` })),
+});
 ---
 
 <Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Discover' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"

@@ -9,11 +9,12 @@ import VerifyBadge from '../../components/VerifyBadge.astro';
 
 const title = 'Verify domain ownership | WhyKnot';
 const description = 'Prove you control a domain with DNS, file upload, or meta tag. Methods, states, expiry, and audit rules.';
+const trail = [{ label: 'Verify' }];
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} breadcrumbs={trail} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Verify' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Trust"
             title="Verify domain ownership"

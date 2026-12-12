@@ -11,11 +11,12 @@ const steps = [
     { id: 'audit', name: 'Run Audits', desc: 'Evaluating accessibility, security headers, and SEO metadata.' },
     { id: 'report', name: 'Build Report', desc: 'Calculating the composite score and remediation findings.' },
 ];
+const trail = [{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }];
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} breadcrumbs={trail}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
+        <Breadcrumbs trail={trail} />
 
         <section class="scan-shell" aria-labelledby="scan-title">
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>

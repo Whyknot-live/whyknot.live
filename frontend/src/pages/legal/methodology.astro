@@ -8,15 +8,28 @@ import ScoreRing from '../../components/ScoreRing.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
 import SourceLine from '../../components/SourceLine.astro';
 import { VELOCITY_HALF_LIFE_DAYS, VOTE_WEIGHTS } from '../../lib/ranking';
+import { buildArticleGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Methodology: How WhyKnot scores and verifies';
 const description =
     'How WhyKnot scores websites, verifies ownership, handles paid placement, and labels every fact with its source. Version 1.1.';
+const trail: BreadcrumbCrumb[] = [{ label: 'Methodology' }];
+const schema = buildArticleGraph({
+    type: 'TechArticle',
+    url: `${origin}/legal/methodology`,
+    title,
+    headline: title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    image: '/images/og-image.png',
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Methodology' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Trust on the record"
             title="Methodology"

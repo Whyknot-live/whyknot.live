@@ -13,11 +13,12 @@ const description = 'A transparent technical audit with the evidence behind ever
 export async function getStaticPaths() {
     return [{ params: { id: 'index' } }];
 }
+const trail = [{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }];
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} breadcrumbs={trail}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
+        <Breadcrumbs trail={trail} />
 
         <section class="report-shell" id="report-root" aria-labelledby="report-title">
             <div class="report-loading" id="report-loading">

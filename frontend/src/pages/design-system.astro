@@ -51,13 +51,6 @@ import { domainClaimState } from '../lib/content';
 
 const title = "Design System - WhyKnot";
 const description = "WhyKnot's comprehensive component library and design tokens";
-const schema = {
- "@context": "https://schema.org",
- "@type": "WebPage",
- "name": "WhyKnot Design System",
- "description": description,
- "url": "https://www.whyknot.live/design-system"
-};
 
 // Type scale as defined in tokens.css (--text-*). Update both together.
 const typeScale = [
@@ -95,7 +88,6 @@ const showcaseCollections = (await getCollection('collections'))
  title={title}
  description={description}
  keywords="design system, UI components, turquoise theme, web design, component library, tokens"
- schema={schema}
 >
  <article class="design-system-page">
  <!-- Header Section -->

@@ -6,17 +6,28 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Trending websites | WhyKnot';
 const description = 'The highest-scored websites in the WhyKnot library right now.';
 const sites = await getFlatSites();
 // Highest score first; name breaks a tie so the same shelf always ranks the same way.
 const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+const trail: BreadcrumbCrumb[] = [{ label: 'Trending' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/trending`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: ranked.map((site) => ({ name: site.name, url: `/sites/${site.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Trending' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Feed" title="Trending" description={description} />
         {ranked.length > 0 ? (
             <ol class="rank-board" role="list" aria-label="Sites by WhyKnot score, highest first">

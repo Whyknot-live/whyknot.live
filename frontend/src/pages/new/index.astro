@@ -6,15 +6,26 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'New websites | WhyKnot';
 const description = 'The freshest additions to the WhyKnot discovery library.';
 const sites = (await getFlatSites()).sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+const trail: BreadcrumbCrumb[] = [{ label: 'New' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/new`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: sites.map((site) => ({ name: site.name, url: `/sites/${site.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'New' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Feed" title="New" description={description} />
         {sites.length > 0 ? (
             <div class="card-grid" data-cols="3">

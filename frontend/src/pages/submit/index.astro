@@ -22,11 +22,12 @@ const STAGES = [
     { name: 'Submit', detail: 'The launch enters the editorial queue with a visible position.' },
     { name: 'Editorial status', detail: 'Queued, in review, changes requested, approved, or rejected: always visible, always with reasons.' },
 ];
+const trail = [{ label: 'Launches', href: '/launches' }, { label: 'Submit' }];
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} breadcrumbs={trail} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Submit' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Makers"
             title="Submit a launch"

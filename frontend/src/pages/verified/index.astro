@@ -6,16 +6,27 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Verified profiles | WhyKnot';
 const description = 'Every website with proven domain ownership. Verified means controlled by its owner: nothing more, nothing less.';
 
 const sites = (await getFlatSites()).filter((site) => site.verified);
+const trail: BreadcrumbCrumb[] = [{ label: 'Verified' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/verified`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: sites.map((site) => ({ name: site.name, url: `/sites/${site.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Verified' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Trust"
             title="Verified profiles"

@@ -17,23 +17,18 @@ import EmptyLibrary from "../components/EmptyLibrary.astro";
 import { SpotlightCard } from "../components/react/SpotlightCard";
 import { CountUp } from "../components/react/CountUp";
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent } from "../lib/content";
+import { buildOrganizationNode, buildSchemaGraph, buildWebPageNode, buildWebSiteNode, normalizeOrigin } from "../lib/schema-graph";
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = "WhyKnot | Discover websites worth a click";
 const description =
     "WhyKnot is a curated library of exceptional websites. Scored on real performance, read by an editor, free of AI slop.";
 
-const schema = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "WhyKnot",
-    description: description,
-    url: "https://www.whyknot.live",
-    potentialAction: {
-        "@type": "SearchAction",
-        target: "https://www.whyknot.live/search?q={query}",
-        "query-input": "required name=query",
-    },
-};
+const schema = buildSchemaGraph([
+    buildOrganizationNode(origin),
+    buildWebSiteNode(origin, description),
+    buildWebPageNode({ url: `${origin}/`, title, description, origin }),
+]);
 
 const sites = await getFlatSites();
 const collections = await getFlatCollections();

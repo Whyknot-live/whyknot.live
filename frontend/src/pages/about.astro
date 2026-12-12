@@ -2,8 +2,23 @@
 import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import HeroKnot from '../components/HeroKnot.astro';
+import { buildSchemaGraph, buildWebPageNode, normalizeOrigin, organizationId } from '../lib/schema-graph';
+
+const origin = normalizeOrigin(Astro.site?.origin);
+const title = 'About WhyKnot';
+const description = 'A curated directory for websites, creative tools and web experiences worth finding.';
+const schema = buildSchemaGraph([
+    buildWebPageNode({
+        url: `${origin}/about`,
+        title,
+        description,
+        origin,
+        type: 'AboutPage',
+        aboutId: organizationId(origin),
+    }),
+]);
 ---
-<Layout title="About WhyKnot" description="A curated directory for websites, creative tools and web experiences worth finding." constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <article class="section">
         <SectionHeader level={1} eyebrow="About" title="A better way to find the web."
             description="WhyKnot is a curated directory for innovative websites, creative tools and web experiences." />

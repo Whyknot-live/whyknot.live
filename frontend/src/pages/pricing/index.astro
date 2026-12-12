@@ -8,6 +8,7 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import CheckoutButton from '../../components/CheckoutButton.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import { SPONSOR_LINK, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
+import { buildPricingGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
 /* Jay's pick, 5 Dec 2026: the plans point at checkout and link the sponsor page on deploy day,
    built now behind the deploy. Closed, the page keeps saying so; open, the card offers the real
@@ -15,6 +16,7 @@ import { SPONSOR_LINK, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } fr
 const checkoutOpen = isCheckoutOpen(import.meta.env);
 const availability = checkoutNote(checkoutOpen);
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Pricing | WhyKnot';
 const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
 
@@ -22,6 +24,7 @@ const TIERS = [
     {
         name: 'Explorer',
         price: 'Free',
+        amountInr: 0,
         period: 'forever',
         blurb: 'The full library, the full evidence.',
         features: ['Unlimited discovery & search', 'Full site profiles & reports', 'Curated collections & topics'],
@@ -32,6 +35,7 @@ const TIERS = [
     {
         name: 'Claim your site',
         price: '₹2,999',
+        amountInr: 2999,
         period: 'one-time',
         blurb: 'Prove ownership, own your profile.',
         features: ['Domain verification badge', 'Claimed profile + corrections', 'Launch eligibility', 'Audit receipts history'],
@@ -42,6 +46,7 @@ const TIERS = [
     {
         name: 'Pro',
         price: '₹1,499',
+        amountInr: 1499,
         period: 'per month',
         blurb: 'Measure everything you launch.',
         features: ['Everything in Claim your site', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
@@ -52,6 +57,7 @@ const TIERS = [
     {
         name: 'Team',
         price: '₹3,999',
+        amountInr: 3999,
         period: 'per month',
         blurb: 'Ship the whole portfolio together.',
         features: ['Everything in Pro', '5 seats, unlimited products', 'API access + webhooks', 'Priority review queue'],
@@ -83,11 +89,28 @@ const FAQS = [
     ['Can I relaunch?', 'Yes: paid, major-version only (1.x → 2.0), once per major version. The original stays archived and the badge shows the relaunch count.'],
     ['What happens to my data?', 'Exports ship with every paid tier. Leaving takes your content with you.'],
 ];
+
+const trail: BreadcrumbCrumb[] = [{ label: 'Pricing' }];
+const schema = buildPricingGraph({
+    url: `${origin}/pricing`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    offers: TIERS.map((tier) => ({
+        name: tier.name,
+        price: tier.amountInr,
+        priceCurrency: 'INR',
+        description: `${tier.blurb} (${tier.period})`,
+        url: `${origin}/pricing`,
+    })),
+    faqs: FAQS.map(([question, answer]) => ({ question, answer })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Pricing' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."

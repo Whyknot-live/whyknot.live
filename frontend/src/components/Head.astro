@@ -1,5 +1,6 @@
 ---
 import { serializeJsonLd } from "../lib/json-ld";
+import { resolveHeadSchema, type BreadcrumbCrumb } from "../lib/schema-graph";
 
 export interface Props {
   title?: string;
@@ -13,6 +14,7 @@ export interface Props {
   canonical?: string;
   noindex?: boolean;
   schema?: Record<string, unknown>;
+  breadcrumbs?: BreadcrumbCrumb[];
 }
 
 const {
@@ -27,6 +29,7 @@ const {
   canonical,
   noindex = false,
   schema,
+  breadcrumbs,
 } = Astro.props;
 
 // Derive site from Astro.site when available to avoid hardcoding
@@ -34,31 +37,15 @@ const site = Astro.site?.origin ?? "https://www.whyknot.live";
 const currentUrl = canonical || new URL(Astro.url.pathname, site).href;
 const imageUrl = new URL(image, site).href;
 
-// Default structured data for Organization
-const defaultSchema = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "WhyKnot",
-  description: "Discover innovative websites and tools",
-  url: site,
-  logo: {
-    "@type": "ImageObject",
-    url: `${site}/images/logo-y-knot.png`,
-    width: 1024,
-    height: 1024,
-  },
-  sameAs: [
-    "https://twitter.com/whyknot_live",
-    "https://linkedin.com/company/whyknot-live",
-  ],
-  contactPoint: {
-    "@type": "ContactPoint",
-    contactType: "customer service",
-    email: "hello@whyknot.live",
-  },
-};
-
-const finalSchema = schema || defaultSchema;
+const finalSchema = resolveHeadSchema({
+  noindex,
+  schema,
+  title,
+  description,
+  currentUrl,
+  site,
+  breadcrumbs,
+});
 
 // Analytics and advertising remain disabled until an explicit owner decision.
 ---
@@ -125,11 +112,13 @@ const finalSchema = schema || defaultSchema;
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
 <!-- JSON-LD Structured Data -->
-<script
-  type="application/ld+json"
-  is:inline
-  set:html={serializeJsonLd(finalSchema)}
-/>
+{finalSchema && (
+  <script
+    type="application/ld+json"
+    is:inline
+    set:html={serializeJsonLd(finalSchema)}
+  />
+)}
 
 <!-- Additional Meta for Search Engines -->
 <meta name="revisit-after" content="7 days" />

@@ -2,9 +2,30 @@
 import Layout from '../../layouts/Layout.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Icon from '../../components/Icon.astro';
+import { buildSchemaGraph, buildWebApplicationNode, buildWebPageNode, normalizeOrigin } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
+const selfUrl = `${origin}/screener`;
 const title = 'WhyKnot Screener | Transparent Website Technical Audits';
 const description = 'Analyze any public website in seconds. Real scores for performance, accessibility, security headers, SEO, and tech stack, with receipts attached.';
+
+const schema = buildSchemaGraph([
+    buildWebPageNode({
+        url: selfUrl,
+        title,
+        description,
+        origin,
+        mainEntityId: `${selfUrl}#application`,
+    }),
+    buildWebApplicationNode({
+        url: selfUrl,
+        name: 'WhyKnot Screener',
+        description,
+        applicationCategory: 'DeveloperApplication',
+        isFree: true,
+        origin,
+    }),
+]);
 
 const sampleSites = [
     { label: 'Astro', url: 'https://astro.build' },
@@ -47,7 +68,7 @@ const pillars = [
 ];
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} schema={schema}>
     <div class="screener-wrap">
         <section class="screener-hero" aria-labelledby="screener-title">
             <div class="screener-badge">
