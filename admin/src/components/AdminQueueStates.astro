@@ -1,0 +1,57 @@
+---
+export interface Props {
+  loadingText: string;
+  emptyTitle: string;
+  emptyText: string;
+  emptyTextId?: string;
+  errorTitle: string;
+  errorDetail: string;
+  retryLabel?: string;
+}
+
+const {
+  loadingText,
+  emptyTitle,
+  emptyText,
+  emptyTextId = 'emptyText',
+  errorTitle,
+  errorDetail,
+  retryLabel = 'Retry',
+} = Astro.props;
+---
+
+<div id="loadingState" class="loading">
+  {loadingText}
+</div>
+
+<div id="errorState" class="admin-queue-error-wrap" role="alert" hidden>
+  <div class="admin-queue-error">
+    <div class="admin-queue-error__icon" aria-hidden="true">
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M2 2l20 20"></path>
+        <path d="M5.5 16.5A4.5 4.5 0 0 1 6 7.53"></path>
+        <path d="M9.34 5.34A6 6 0 0 1 18.5 10.5h.5a3.5 3.5 0 0 1 2.24 6.19"></path>
+        <path d="M6.5 16.5h10"></path>
+      </svg>
+    </div>
+    <h2 class="admin-queue-error__title">{errorTitle}</h2>
+    <p id="errorDetail" class="admin-queue-error__detail">{errorDetail}</p>
+    <button id="retryBtn" class="admin-queue-retry" type="button">
+      {retryLabel}
+    </button>
+  </div>
+</div>
+
+<div id="emptyState" class="empty-state" hidden>
+  <h3 id="emptyTitle">{emptyTitle}</h3>
+  <p id={emptyTextId}>{emptyText}</p>
+</div>

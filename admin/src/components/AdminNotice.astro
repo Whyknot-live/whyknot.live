@@ -1,0 +1,56 @@
+---
+export interface Props {
+  id?: string;
+  actionId?: string;
+  actionLabel?: string;
+  role?: 'status' | 'alert';
+}
+
+const {
+  id = 'notice',
+  actionId,
+  actionLabel = 'Retry',
+  role = 'status',
+} = Astro.props;
+---
+
+<div
+  id={id}
+  class="admin-notice"
+  role={role}
+  aria-live={role === 'alert' ? 'assertive' : 'polite'}
+  hidden
+>
+  <div class="admin-notice__body">
+    <svg
+      class="admin-notice__icon"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M12 8v4"></path>
+      <path d="M12 16h.01"></path>
+    </svg>
+    <span class="admin-notice__text" data-notice-message></span>
+  </div>
+  {
+    actionId && (
+      <button
+        id={actionId}
+        class="admin-notice__action"
+        type="button"
+        data-notice-action
+        hidden
+      >
+        {actionLabel}
+      </button>
+    )
+  }
+</div>

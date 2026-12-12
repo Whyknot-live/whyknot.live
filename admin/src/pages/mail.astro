@@ -49,7 +49,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           <div id="errorState" class="mail-state" role="alert" hidden>
             <h2>Could not load mail</h2>
             <p id="errorDetail">The mailbox failed to load.</p>
-            <button id="retryBtn" class="mail-btn" type="button">Retry</button>
+            <button id="retryBtn" class="mail-btn mail-btn--retry" type="button">Retry</button>
           </div>
 
           <div id="emptyState" class="mail-state" hidden>
@@ -71,6 +71,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           <div id="readerEmpty" class="mail-state">
             <h2>Nothing selected</h2>
             <p>Choose a message from the list to read it, or reply to it.</p>
+          </div>
+
+          <div id="readerLoading" class="mail-state" hidden>
+            Loading message…
+          </div>
+
+          <div id="readerError" class="mail-state" role="alert" hidden>
+            <h2>Could not open message</h2>
+            <p id="readerErrorDetail">The message failed to load. Check the API and retry.</p>
+            <button id="readerRetryBtn" class="mail-btn mail-btn--retry" type="button">Retry</button>
           </div>
 
           <div id="reader" class="mail-reader" hidden>
@@ -145,6 +155,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
+    import { runButtonAction } from '../lib/async-state';
+
     type MailAddress = { name: string; email: string };
 
     type MailListRow = {
@@ -184,6 +196,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let totalPages = 1;
     let query = '';
     let selectedId: string | null = null;
+    let readerRequestSeq = 0;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const notice = document.getElementById('notice') as HTMLDivElement;
@@ -206,6 +219,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
 
     const readerEmpty = document.getElementById('readerEmpty') as HTMLDivElement;
+    const readerLoading = document.getElementById('readerLoading') as HTMLDivElement;
+    const readerError = document.getElementById('readerError') as HTMLDivElement;
+    const readerErrorDetail = document.getElementById('readerErrorDetail') as HTMLParagraphElement;
+    const readerRetryBtn = document.getElementById('readerRetryBtn') as HTMLButtonElement;
     const reader = document.getElementById('reader') as HTMLDivElement;
     const readerSubject = document.getElementById('readerSubject') as HTMLHeadingElement;
     const metaFrom = document.getElementById('metaFrom') as HTMLElement;
@@ -348,6 +365,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     function renderMessage(message: MailMessage) {
       readerEmpty.hidden = true;
+      readerLoading.hidden = true;
+      readerError.hidden = true;
       reader.hidden = false;
 
       readerSubject.textContent = message.subject || '(no subject)';
@@ -418,24 +437,40 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     function clearReader() {
       reader.hidden = true;
+      readerLoading.hidden = true;
+      readerError.hidden = true;
       readerEmpty.hidden = false;
     }
 
     async function openMessage(id: string) {
       selectedId = id;
+      const requestSeq = ++readerRequestSeq;
       for (const button of Array.from(rowsEl.querySelectorAll<HTMLButtonElement>('.mail-row'))) {
         if (button.dataset.id === id) button.setAttribute('aria-current', 'true');
         else button.removeAttribute('aria-current');
       }
+
+      setVisible(readerEmpty, false);
+      setVisible(reader, false);
+      setVisible(readerError, false);
+      setVisible(readerLoading, true);
 
       try {
         const response = await window.adminAPI.fetch(`/mail/${encodeURIComponent(id)}`);
         if (!response.ok) throw new Error(`status ${response.status}`);
         const data = await response.json();
         if (!data.ok) throw new Error(data.error || 'read_failed');
+        if (requestSeq !== readerRequestSeq) return;
         renderMessage(data.message as MailMessage);
-      } catch {
-        showNotice('That message could not be opened. Try again.', 'error');
+      } catch (error) {
+        if (requestSeq !== readerRequestSeq) return;
+        setVisible(readerLoading, false);
+        setVisible(readerEmpty, false);
+        setVisible(reader, false);
+        readerErrorDetail.textContent = error instanceof Error
+          ? `The message failed to load (${error.message}).`
+          : 'The message failed to load. Try again.';
+        setVisible(readerError, true);
       }
     }
 
@@ -527,7 +562,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     retryBtn.addEventListener('click', () => {
-      void loadList();
+      void runButtonAction(retryBtn, 'Retrying…', () => loadList());
+    });
+
+    readerRetryBtn.addEventListener('click', () => {
+      if (!selectedId) return;
+      const idToRetry = selectedId;
+      void runButtonAction(readerRetryBtn, 'Retrying…', () => openMessage(idToRetry));
     });
 
     prevBtn.addEventListener('click', () => {
@@ -640,9 +681,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) {
         window.location.href = '/';
-        return;
+        return isAuth;
       }
       void loadList();
+      return isAuth;
     });
   </script>
 </AdminLayout>

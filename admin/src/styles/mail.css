@@ -133,7 +133,7 @@
 /* ---------- buttons ---------- */
 
 .mail-btn {
-  height: var(--input-height);
+  min-height: 44px;
   padding: 0 var(--input-padding-x);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -147,6 +147,11 @@
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
+.mail-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .mail-btn:hover:not(:disabled) {
   border-color: var(--input-border-hover);
   background: var(--color-surface-alt);
@@ -155,6 +160,33 @@
 .mail-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.mail-btn.mail-btn--retry {
+  margin-top: var(--space-4);
+  min-height: 44px;
+  min-width: 112px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-full);
+  border-color: transparent;
+  background: var(--color-accent-600);
+  color: var(--color-text-inverse);
+  font-weight: 600;
+}
+
+.mail-btn.mail-btn--retry:hover:not(:disabled) {
+  background: var(--color-accent-700);
+  border-color: transparent;
+}
+
+:root[data-theme="dark"] .mail-btn.mail-btn--retry {
+  background: var(--color-accent-400);
+  color: var(--color-text-inverse);
+}
+
+:root[data-theme="dark"] .mail-btn.mail-btn--retry:hover:not(:disabled) {
+  background: var(--color-accent-300);
+  border-color: transparent;
 }
 
 .mail-btn[data-primary="true"] {
