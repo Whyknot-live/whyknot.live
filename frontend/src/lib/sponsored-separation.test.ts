@@ -147,10 +147,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);',
     },
     {
-        label: 'week board filter (frontend/src/lib/launch-boards.ts:134-136)',
+        label: 'week board filter (frontend/src/lib/launch-boards.ts:160-167)',
         file: './launch-boards.ts',
         from: 'function weekRows',
-        to: 'return liveOnly(launches).filter((launch) => launch.publishedAt.valueOf() >= weekAgo);',
+        to: 'return time >= start && time < end;',
     },
     {
         label: 'month board filter (frontend/src/lib/launch-boards.ts:140-142)',

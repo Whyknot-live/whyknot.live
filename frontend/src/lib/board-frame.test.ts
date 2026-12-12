@@ -3,11 +3,12 @@ import assert from 'node:assert'
 import { readFileSync, existsSync } from 'node:fs'
 
 // REVERSE-ENGINEER §10 step 3 (11 Dec 2026), board-frame slice: a stat frame on the
-// launch boards fed by the existing first-party GET /stats totals, an honest static
-// week-window chip stating the board's real anchor, and aligned dual counters.
-// The live week countdown is NOT built (the board window is trailing-7-days anchored
-// on the newest launch — launch-boards.ts CLOCKS — so there is no honest close to
-// count to; that sub-slice is ASKING in the lane books). Source guards, house pattern.
+// launch boards fed by the existing first-party GET /stats totals, and aligned dual
+// counters. The week-window chip was static while the board window was trailing-7-days
+// anchored on the newest launch (no honest close); decider ruling #6a (12 Dec 2026)
+// re-anchored the week board on the wall-clock calendar week, so the pill is now a
+// live 1s countdown to the real close — next Monday 00:00 UTC, rendered at build as
+// data-target. Source guards, house pattern.
 
 const root = new URL('../', import.meta.url)
 const read = (rel: string) => (existsSync(new URL(rel, root)) ? readFileSync(new URL(rel, root), 'utf8') : '')
@@ -87,8 +88,18 @@ describe('board stat frame (§10 step 3)', () => {
     })
 })
 
-describe('honest week-window chip, no fake countdown', () => {
+describe('live week countdown to the real Monday close', () => {
     const pillAt = week.indexOf('week-window-pill')
+
+    /**
+     * True only when the page derives its countdown target from the calendar-week
+     * helper at build AND renders the ticking span. A hardcoded future date would
+     * count down to a lie once the week turns, so it must fail.
+     */
+    const hasRealCountdown = (source: string): boolean =>
+        /nextWeekStart\(Date\.now\(\)\)/.test(source) &&
+        /data-target=\{closeTarget\}/.test(source) &&
+        source.includes('data-week-countdown')
 
     it('renders under the tabs only when the board has rows', () => {
         assert.ok(pillAt > -1, 'the chip markup exists on the week board')
@@ -96,17 +107,26 @@ describe('honest week-window chip, no fake countdown', () => {
         assert.match(before, /board\.length > 0/, 'chip is guarded on rows existing (no 1970 window)')
     })
 
-    it('states the real anchor: trailing 7 days ending on the newest launch', () => {
-        const scope = week.slice(Math.max(0, pillAt - 200), pillAt + 400)
-        assert.match(scope, /Trailing 7 days/)
-        assert.match(scope, /newest launch/)
+    it('states the real close: Closes Monday, target rendered from nextWeekStart(Date.now())', () => {
+        const scope = week.slice(Math.max(0, pillAt - 200), pillAt + 600)
+        assert.match(scope, /Closes Monday/)
+        assert.match(scope, /data-target=\{closeTarget\}/)
+        assert.match(scope, /data-week-countdown/)
+        assert.match(week, /const closeTarget = new Date\(nextWeekStart\(Date\.now\(\)\)\)\.toISOString\(\)/)
+        assert.doesNotMatch(scope, /Trailing 7 days|newest launch/)
     })
 
-    it('promises no close: no countdown, Monday, closing or time-left wording', () => {
-        const scope = week.slice(Math.max(0, pillAt - 200), pillAt + 400)
-        assert.doesNotMatch(scope, /data-countdown|closes|closing|Monday|days? left|time-left/i)
-        assert.doesNotMatch(week, /closes|days left|countdown|ends Monday/i, 'no countdown-promise wording anywhere on the week board')
-        assert.doesNotMatch(week, /data-countdown/, 'the week board gains no countdown timer')
+    it('ticks every second with tabular numbers and stops at zero', () => {
+        assert.match(week, /setInterval\(tick, 1000\)/)
+        assert.match(week, /clearInterval\(/)
+        const scope = week.slice(Math.max(0, pillAt - 200), pillAt + 600)
+        assert.match(scope, /font-variant-numeric:\s*tabular-nums/, 'fixed-width digits so the tick cannot shift layout')
+    })
+
+    it('negative control: a hardcoded target date fails the real-countdown check', () => {
+        const fixture = '<p class="week-window-pill">Closes Monday <span data-week-countdown data-target="2099-01-04T00:00:00.000Z">3d 00:00:00</span></p>'
+        assert.strictEqual(hasRealCountdown(fixture), false, 'the fixture has a countdown look but no derived target')
+        assert.strictEqual(hasRealCountdown(week), true, 'the real page derives its target from nextWeekStart(Date.now())')
     })
 })
 

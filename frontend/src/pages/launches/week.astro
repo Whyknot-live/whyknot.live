@@ -1,5 +1,5 @@
 ---
-/* /launches/week — the last seven days of launches, newest first. */
+/* /launches/week — this calendar week (Monday–Sunday, UTC), newest first. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
@@ -7,11 +7,11 @@ import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import BoardStatFrame from '../../components/BoardStatFrame.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
-import { boardCounts, boardRows, launchedWeeks, weekBounds } from '../../lib/launch-boards';
+import { formatDate, formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
+import { boardCounts, boardRows, launchedWeeks, nextWeekStart, weekBounds, weekFallback } from '../../lib/launch-boards';
 
 const title = "This week's launches | WhyKnot";
-const description = 'Every launch from the last seven days, newest first.';
+const description = 'Every launch from this calendar week (Monday to Sunday), newest first.';
 
 // The board's rows and count come from one module (launch-boards), so the count
 // beside the tab equals the rows below it. Scheduled entries are filtered there;
@@ -21,16 +21,23 @@ const board = boardRows('week', launches).sort(
     (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
 );
 const counts = boardCounts(launches);
-const { today, weekAgo } = weekBounds(launches);
+// Quiet week only: the newest live launch, shown under a dated line so the
+// board's "this calendar week" promise stays true while the catalogue's only
+// content stays reachable (ruling #6a, mirroring F13 month).
+const fallback = board.length === 0 ? weekFallback(launches) : null;
+// The countdown's close, rendered into the pill at build (next Monday 00:00 UTC):
+// the client ticks down to this target and stops at zero.
+const closeTarget = new Date(nextWeekStart(Date.now())).toISOString();
+const { today, weekAgo } = weekBounds();
 
 // The header carries the two facts a weekly board is judged on: which ISO week
 // this is, and the exact days it covers. The sentence that used to repeat them
 // underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
 const week = weekKey(today);
 const range = formatDayRange(weekAgo, today);
-// An empty board has no newest live launch to anchor on, so weekBounds falls
-// back to the epoch and the header would print 1970 dates. Suppress the
-// date-derived segment then; a non-empty board keeps today's eyebrow exactly.
+// The calendar bounds are real even on an empty board, but the date-derived
+// segment still prints only when the board itself has rows (5aa7a11 suppression
+// kept); a fallback or empty week prints the plain eyebrow.
 const eyebrow =
     board.length > 0 ? `Launch board \u00b7 ${week} \u00b7 ${range}` : 'Launch board';
 const latestArchivedWeek = launchedWeeks(launches).at(-1);
@@ -43,7 +50,9 @@ const latestArchivedWeek = launchedWeeks(launches).at(-1);
         <LaunchBoardTabs current="week" counts={counts} />
         <BoardStatFrame />
         {board.length > 0 && (
-            <p class="week-window-pill">Trailing 7 days · ends on the newest launch</p>
+            <p class="week-window-pill" style="font-variant-numeric: tabular-nums">
+                Closes Monday · <span data-week-countdown data-target={closeTarget}>\u2014</span>
+            </p>
         )}
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
@@ -52,10 +61,17 @@ const latestArchivedWeek = launchedWeeks(launches).at(-1);
                         <LaunchRow launch={launch} />
                     ))}
                 </ol>
+            ) : fallback ? (
+                <>
+                    <p class="method-note">Nothing this week yet. Showing the most recent launch, from {formatDate(fallback.publishedAt)}.</p>
+                    <ol class="launch-rows">
+                        <LaunchRow launch={fallback} />
+                    </ol>
+                </>
             ) : (
                 <EmptyState
                     title="Quiet week"
-                    body="No launches in the last seven days. Check today's board or submit your own."
+                    body="No launches this week yet. Check today's board or submit your own."
                     actionHref="/submit"
                     actionLabel="How launching works"
                     note="quiet weeks make loud launches."
@@ -70,3 +86,29 @@ const latestArchivedWeek = launchedWeeks(launches).at(-1);
         )}
     </div>
 </Layout>
+
+<script>
+    // Live countdown to the week's real close (the pill's data-target, rendered at
+    // build): a 1s text swap in tabular figures, cleared at zero. No animation.
+    const countdownEl = document.querySelector<HTMLElement>('[data-week-countdown]');
+    if (countdownEl) {
+        const target = Date.parse(countdownEl.getAttribute('data-target') ?? '');
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const tick = () => {
+            const ms = target - Date.now();
+            if (!Number.isFinite(ms) || ms <= 0) {
+                countdownEl.textContent = '\u2014';
+                clearInterval(timer);
+                return;
+            }
+            const totalSeconds = Math.floor(ms / 1000);
+            const days = Math.floor(totalSeconds / 86400);
+            const hours = Math.floor((totalSeconds % 86400) / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            countdownEl.textContent = `${days}d ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+        };
+        const timer = setInterval(tick, 1000);
+        tick();
+    }
+</script>

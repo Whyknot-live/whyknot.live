@@ -27,6 +27,7 @@
 import {
     isIn30dWindow,
     isUpcoming,
+    isoWeekBounds,
     launchDayBounds,
     launchEventVelocity,
     liveOnly,
@@ -78,25 +79,42 @@ function newestLive(launches: BoardLaunch[]): number {
 }
 
 /**
+ * Monday 00:00 UTC of the ISO week containing `nowMs`, and the next such Monday.
+ *
+ * The timezone basis is the one `weekKey`/`isoWeekBounds` already use (UTC,
+ * Monday-first ISO weeks) — this board introduces no second week definition, and
+ * `nextWeekStart` is the close the week page's countdown pill counts down to
+ * (decider ruling #6a, 12 Dec 2026: real anchor or no beat).
+ */
+export function calendarWeekStart(nowMs: number): number {
+    return isoWeekBounds(nowMs).monday.valueOf();
+}
+
+export function nextWeekStart(nowMs: number): number {
+    return calendarWeekStart(nowMs) + WEEK_MS;
+}
+
+/**
  * Each board's clock, in one table.
  *
  * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Today and This week anchor on the newest LIVE launch (a scheduled slot
- * must never move "today" and hide every real launch; Today falls back to the
- * wall clock only when nothing live exists), Winners anchors on the newest LIVE
- * launch (B1 alignment), Rising anchors on the newest launch of any status (it
- * includes scheduled entries), and Month and Upcoming count from the real clock.
- * Month is the exception that proves the copy: its window is the last thirty days
- * of the clock, and a quiet month shows the dated fallback from `monthFallback`
- * rather than quietly moving the window. A later fix to one board's window is a
- * one-line edit here, and the anchor tests in launch-boards.test.ts fail if a
- * board is silently switched to another clock.
+ * board: Today anchors on the newest LIVE launch (a scheduled slot must never
+ * move "today" and hide every real launch; Today falls back to the wall clock
+ * only when nothing live exists), Winners anchors on the newest LIVE launch
+ * (B1 alignment), Rising anchors on the newest launch of any status (it
+ * includes scheduled entries), and Week, Month and Upcoming count from the real
+ * clock. Week (ruling #6a) and Month (F13) are the exceptions that prove the
+ * copy: their windows are the calendar week / last thirty days of the clock, and
+ * a quiet week or month shows the dated fallback from `weekFallback` /
+ * `monthFallback` rather than quietly moving the window. A later fix to one
+ * board's window is a one-line edit here, and the anchor tests in
+ * launch-boards.test.ts fail if a board is silently switched to another clock.
  */
 const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     /** Today: the newest live launch; wall clock only when there is no live launch at all. */
     today: (launches) => newestLive(launches) || Date.now(),
-    /** This week opens seven days before the newest live launch. */
-    week: (launches) => newestLive(launches) - WEEK_MS,
+    /** This week: the wall-clock calendar week (Mon 00:00 UTC); see weekFallback for the quiet-week case. */
+    week: () => calendarWeekStart(Date.now()),
     /** Month counts from the real clock; see monthFallback for the quiet-month case. */
     month: () => Date.now(),
     /** Rising includes every launch, so a scheduled slot still anchors it. */
@@ -132,15 +150,31 @@ function todayRows<T extends BoardLaunch>(launches: T[]): RankedLaunch<T>[] {
 }
 
 /**
- * This week's board: live launches from the trailing seven days.
+ * This week's board: live launches in the current calendar week, Monday 00:00 UTC
+ * inclusive to next Monday exclusive — the same ISO week `weekKey` names.
  *
  * The page keeps its own newest-first sort: the date-order guard reads that
  * comparator in the page source, and sorting is neither the filter nor the
  * count this module owns.
  */
 function weekRows<T extends BoardLaunch>(launches: T[]): T[] {
-    const weekAgo = CLOCKS.week(launches);
-    return liveOnly(launches).filter((launch) => launch.publishedAt.valueOf() >= weekAgo);
+    const start = CLOCKS.week(launches);
+    const end = start + WEEK_MS;
+    return liveOnly(launches).filter((launch) => {
+        const time = launch.publishedAt.valueOf();
+        return time >= start && time < end;
+    });
+}
+
+/**
+ * The week board's quiet-week fallback: the newest live launch, or null when
+ * nothing live exists — the `monthFallback` shape one board over (F13/ruling #6a).
+ * The page shows it under a dated line naming its day, so the board's "this
+ * calendar week" promise stays true while the catalogue's only content stays
+ * reachable. Scheduled entries never qualify.
+ */
+export function weekFallback<T extends BoardLaunch>(launches: T[]): T | null {
+    return monthFallback(launches);
 }
 
 /** This month's board: live launches inside the wall clock's trailing 30-day window. */
@@ -244,12 +278,18 @@ export function boardCounts<T extends BoardLaunch>(launches: T[]): Record<Launch
 }
 
 /**
- * The this-week board's header window: the newest live launch's day and the seven
- * days before it. Exported so the page can print the ISO week and range without
- * keeping a private copy of the board's clock.
+ * The this-week board's header window: this calendar week's Monday and Sunday
+ * (UTC), so the page prints the ISO week and its exact days without keeping a
+ * private copy of the board's clock. The field names are the page's existing
+ * ones — `today` carries the range-end Sunday as an ISO date and `weekAgo` the
+ * Monday it ranges from — so `weekKey(today)` and `formatDayRange(weekAgo,
+ * today)` in the page keep their lines and their meaning stays "the week this
+ * board counts". Unlike the newest-live anchor it replaces, this can never fall
+ * back to the epoch: an empty board still has a real current week.
  */
-export function weekBounds<T extends BoardLaunch>(launches: T[]): { today: string; weekAgo: Date } {
-    return launchDayBounds(launches);
+export function weekBounds(nowMs: number = Date.now()): { today: string; weekAgo: Date } {
+    const { monday, sunday } = isoWeekBounds(nowMs);
+    return { today: sunday.toISOString().slice(0, 10), weekAgo: monday };
 }
 
 /**
