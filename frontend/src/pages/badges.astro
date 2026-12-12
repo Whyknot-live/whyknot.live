@@ -122,11 +122,12 @@ if (usingExample && exampleLaunch) {
 }
 
 const contextName = site?.name ?? launch?.name ?? ''
+const trail = [{ label: 'Badges' }]
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} breadcrumbs={trail} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Badges' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Badges that travel"
             title="Put WhyKnot on your site"

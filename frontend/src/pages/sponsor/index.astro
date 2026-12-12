@@ -49,11 +49,12 @@ const TIERS = [
         href: '/contact',
     },
 ];
+const trail = [{ label: 'Sponsor' }];
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} breadcrumbs={trail} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Sponsor' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."

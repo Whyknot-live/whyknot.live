@@ -8,15 +8,26 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import MakerCard from '../../components/MakerCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, getFlatMakers, launchesForMaker } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Makers | WhyKnot';
 const description = 'The people and studios behind the sites in the library, with their domains verified.';
 const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()]);
+const trail: BreadcrumbCrumb[] = [{ label: 'Makers' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/makers`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: makers.map((maker) => ({ name: maker.name, url: `/maker/${maker.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Makers' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Makers" title="Makers" description={description} />
         {makers.length > 0 ? (
             <div class="card-grid" data-cols="3">

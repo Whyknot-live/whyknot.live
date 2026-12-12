@@ -8,10 +8,11 @@ const copy =
     reason === 'verify'
         ? 'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.'
         : 'Checkout was closed before completion. No charge was made.';
+const trail = [{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }];
 ---
-<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete.">
+<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete." breadcrumbs={trail}>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Payment not completed" title="No charge made." description={copy} />
         <div class="card-foot">
             <a class="btn" href="/pricing">Back to pricing</a>
