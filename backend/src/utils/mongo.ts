@@ -47,39 +47,47 @@ export async function connectMongo(uri: string, dbName: string) {
     await db.admin().ping()
     dbLogger.debug('MongoDB ping successful')
 
-    // Ensure indexes with background creation to not block
+    // Ensure indexes
     try {
         await db.collection('waitlist').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('entitlements').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('payment_orders').createIndex(
             { orderId: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('payment_events').createIndex(
             { key: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('subscriptions').createIndex(
             { subscriptionId: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('submissions').createIndex(
             { urlNormalized: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('submissions').createIndex(
             { slug: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('submissions').createIndex(
             { status: 1, slotDate: 1 },
-            { background: true }
+            undefined,
+            undefined
         )
         // Sponsored slot inventory: one PAID order per slot+date.
         //
@@ -99,10 +107,10 @@ export async function connectMongo(uri: string, dbName: string) {
                 { slot: 1, date: 1, status: 1 },
                 {
                     unique: true,
-                    background: true,
                     partialFilterExpression: { status: 'paid' },
                     name: 'slot_orders_slot_date_paid'
-                }
+                },
+                undefined
             )
             paidOnlyIndexReady = true
         } catch (error) {
@@ -125,76 +133,93 @@ export async function connectMongo(uri: string, dbName: string) {
         }
         await db.collection('slot_orders').createIndex(
             { orderId: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('slot_events').createIndex(
             { slot: 1, kind: 1 },
-            { background: true }
+            undefined,
+            undefined
         )
         await db.collection('claims').createIndex(
             { claimId: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('claims').createIndex(
             { makerHandle: 1, createdAt: -1 },
-            { background: true }
+            undefined,
+            undefined
         )
         await db.collection('claims').createIndex(
             { status: 1, createdAt: -1 },
-            { background: true }
+            undefined,
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { confirmToken: 1 },
-            { background: true }
+            undefined,
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { unsubscribeToken: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('newsletter_issues').createIndex(
             { slug: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('newsletter_issues').createIndex(
             { number: -1 },
-            { background: true }
+            undefined,
+            undefined
         )
         await db.collection('newsletter_sends').createIndex(
             { issueSlug: 1, email: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('newsletter_sends').createIndex(
             { issueSlug: 1 },
-            { background: true }
+            undefined,
+            undefined
         )
         // Inbound mail: one row per Message-ID + recipient (a retried delivery stores nothing
         // new), and newest-first reads for the list.
         await db.collection('mail_messages').createIndex(
             { messageKey: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('mail_messages').createIndex(
             { receivedAt: -1 },
-            { background: true }
+            undefined,
+            undefined
         )
         // Scanned sites: one row per host (a rescan updates), newest first for the public list.
         await db.collection('site_scans').createIndex(
             { host: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         await db.collection('site_scans').createIndex(
             { scannedAt: -1 },
-            { background: true }
+            undefined,
+            undefined
         )
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
         await db.collection('watches').createIndex(
             { slug: 1, deviceKey: 1 },
-            { unique: true, background: true }
+            { unique: true },
+            undefined
         )
         dbLogger.info('MongoDB indexes created successfully')
     } catch (error) {
@@ -207,8 +232,9 @@ export async function connectMongo(uri: string, dbName: string) {
     // Add TTL index for automatic cleanup if needed (optional)
     // Uncomment to auto-delete entries after 365 days
     // await db.collection('waitlist').createIndex(
-    //   { createdAt: 1 }, 
-    //   { expireAfterSeconds: 31536000, background: true }
+    //   { createdAt: 1 },
+    //   { expireAfterSeconds: 31536000 },
+    //   undefined
     // )
 
     dbLogger.info('MongoDB connected and ready', { dbName })

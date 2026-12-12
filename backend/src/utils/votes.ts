@@ -199,7 +199,11 @@ export function isDuplicateVoteError(err: unknown): boolean {
 export const VOTE_UNIQUE_INDEX: Record<string, 1 | -1> = { slug: 1, voterHandle: 1 }
 
 export interface VoteIndexCollection {
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+    createIndex?(
+        keys: Record<string, 1 | -1>,
+        options?: Record<string, unknown>,
+        commandOptions?: Record<string, unknown>
+    ): Promise<unknown>
 }
 
 /**
@@ -212,7 +216,7 @@ export interface VoteIndexCollection {
 export async function ensureVoteUniqueness(collection: VoteIndexCollection): Promise<boolean> {
     if (typeof collection.createIndex !== 'function') return true
     try {
-        await collection.createIndex(VOTE_UNIQUE_INDEX, { unique: true, background: true })
+        await collection.createIndex(VOTE_UNIQUE_INDEX, { unique: true }, undefined)
         return true
     } catch {
         return false

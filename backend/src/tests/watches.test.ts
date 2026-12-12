@@ -89,10 +89,12 @@ function fakeDb(options: FakeOptions = {}) {
                 rows.splice(index, 1)
                 return { deletedCount: 1 }
             },
-            createIndex: async (keys) => {
+            createIndex: async (keys, indexOptions, commandOptions) => {
                 indexCalls += 1
                 if (options.refuseIndex) throw new Error('index refused')
                 assert.deepStrictEqual(keys, WATCH_UNIQUE_INDEX)
+                assert.deepStrictEqual(indexOptions, { unique: true })
+                assert.strictEqual(commandOptions, undefined)
                 return 'ok'
             },
         })

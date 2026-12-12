@@ -41,7 +41,11 @@ export interface WatchesCollection {
         options?: { upsert?: boolean }
     ): Promise<{ matchedCount?: number; modifiedCount?: number; upsertedCount?: number }>
     deleteOne(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+    createIndex?(
+        keys: Record<string, 1 | -1>,
+        options?: Record<string, unknown>,
+        commandOptions?: Record<string, unknown>
+    ): Promise<unknown>
 }
 
 export interface WatchesDb {

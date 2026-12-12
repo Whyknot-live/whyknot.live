@@ -114,7 +114,11 @@ export function isDuplicateWatchError(err: unknown): boolean {
 export const WATCH_UNIQUE_INDEX: Record<string, 1 | -1> = { slug: 1, deviceKey: 1 }
 
 export interface WatchIndexCollection {
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+    createIndex?(
+        keys: Record<string, 1 | -1>,
+        options?: Record<string, unknown>,
+        commandOptions?: Record<string, unknown>
+    ): Promise<unknown>
 }
 
 /**
@@ -125,7 +129,7 @@ export interface WatchIndexCollection {
 export async function ensureWatchUniqueness(collection: WatchIndexCollection): Promise<boolean> {
     if (typeof collection.createIndex !== 'function') return true
     try {
-        await collection.createIndex(WATCH_UNIQUE_INDEX, { unique: true, background: true })
+        await collection.createIndex(WATCH_UNIQUE_INDEX, { unique: true }, undefined)
         return true
     } catch {
         return false
