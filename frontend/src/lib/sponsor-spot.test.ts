@@ -11,6 +11,7 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 
 const page = readFileSync(new URL('../pages/sponsor/index.astro', import.meta.url), 'utf8')
+const primitives = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
 
 /**
  * True only when the source reads ?spot=, validates it against the two real
@@ -57,5 +58,40 @@ describe('sponsor ?spot= preselect is session-gated', () => {
             'if (readAnyMakerSession()) chooseDateOption(slotSel, spotParam, spotParam)',
         ].join('\n')
         assert.strictEqual(hasGatedPreselect(fixture), false)
+    })
+})
+
+describe('sponsor form layout (J-11/J-12/J-16)', () => {
+    it('the Slot/Date pair is the sponsor-slot-row class, not an inline 1fr 1fr grid', () => {
+        assert.match(page, /class="sponsor-slot-row"/)
+        assert.doesNotMatch(page, /grid-template-columns: 1fr 1fr/, 'the clipping inline grid is gone')
+    })
+
+    it('stacks to one minmax(0,1fr) column under 640px so the card cannot clip at 390 (J-11)', () => {
+        assert.match(
+            primitives,
+            /@media \(max-width: 640px\) \{\s*\.sponsor-slot-row \{[^}]*grid-template-columns: minmax\(0, 1fr\)/,
+        )
+    })
+
+    it('desktop pairs hug their controls on max-content columns with a 24px column gap (J-16)', () => {
+        assert.match(primitives, /\.sponsor-slot-row \{[^}]*grid-template-columns: max-content max-content/)
+        assert.match(primitives, /\.sponsor-slot-row \{[^}]*column-gap: var\(--space-6\)/)
+    })
+
+    it('the select value cannot wrap into misalignment and the button cannot force overflow (J-12)', () => {
+        assert.match(primitives, /\.sponsor-slot-row \.wk-select-btn \{[^}]*min-width: 0/)
+        assert.match(
+            primitives,
+            /\.sponsor-slot-row \.wk-select-btn \[data-select-value\] \{[^}]*white-space: nowrap/,
+        )
+    })
+
+    it('negative control: the old inline 1fr 1fr fixture fails the stacking checks', () => {
+        const fixture =
+            '<div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;"><div>Slot</div><div>Date</div></div>'
+        assert.doesNotMatch(fixture, /class="sponsor-slot-row"/)
+        assert.strictEqual(/@media \(max-width: 640px\)/.test(fixture), false)
+        assert.strictEqual(/grid-template-columns: max-content/.test(fixture), false)
     })
 })
