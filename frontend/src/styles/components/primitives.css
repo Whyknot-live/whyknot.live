@@ -1219,6 +1219,10 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 /* A breadcrumb sits directly above the section header's eyebrow and the two were
    touching. One 16px step between them; the header keeps its own bottom margin. */
 .breadcrumbs + .section-header { margin-top: var(--space-4); }
+/* Same step before a bare card (launch-status, edit): with no separator the
+   breadcrumb box ended flush on the card border and its glyphs clipped
+   against it (FSA-01b, walk frames 04/05/06). */
+.breadcrumbs + .card { margin-top: var(--space-4); }
 @media (max-width: 640px) {
     .breadcrumbs > :not(:nth-last-child(-n+3)) { display: none; }
     .breadcrumbs::before { content: "…"; color: var(--color-text-muted); }
