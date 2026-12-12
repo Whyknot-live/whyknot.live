@@ -23,6 +23,7 @@ import TimeStamp from '../components/TimeStamp.astro';
 import Tabs from '../components/Tabs.astro';
 import Modal from '../components/Modal.astro';
 import Drawer from '../components/Drawer.astro';
+import AccordionItem from '../components/AccordionItem.astro';
 import Toast from '../components/Toast.astro';
 import Dropdown from '../components/Dropdown.astro';
 import FilterDrawer from '../components/FilterDrawer.astro';
@@ -1081,12 +1082,13 @@ const showcaseCollections = (await getCollection('collections'))
  <table class="data-table">
  <thead><tr><th scope="col">Finding</th><th scope="col">Severity</th><th scope="col">Confidence</th><th scope="col" class="num">Impact</th></tr></thead>
  <tbody>
- <tr><td><code>render-blocking-js</code></td><td><span class="badge badge-danger">High</span></td><td>High</td><td class="num">−14</td></tr>
- <tr><td><code>missing-alt-text</code></td><td><span class="badge badge-info">Medium</span></td><td>High</td><td class="num">−6</td></tr>
- <tr><td><code>oversized-hero</code></td><td><span class="badge">Low</span></td><td>Med</td><td class="num">−2</td></tr>
+ <tr><td data-label="Finding"><code>render-blocking-js</code></td><td data-label="Severity"><span class="badge badge-danger">High</span></td><td data-label="Confidence">High</td><td class="num" data-label="Impact">−14</td></tr>
+ <tr><td data-label="Finding"><code>missing-alt-text</code></td><td data-label="Severity"><span class="badge badge-info">Medium</span></td><td data-label="Confidence">High</td><td class="num" data-label="Impact">−6</td></tr>
+ <tr><td data-label="Finding"><code>oversized-hero</code></td><td data-label="Severity"><span class="badge">Low</span></td><td data-label="Confidence">Med</td><td class="num" data-label="Impact">−2</td></tr>
  </tbody>
  </table>
  </div>
+ <p class="card-tagline ds-mt-3">At 600px and below, multi-column data tables stack each row into a hairline-bordered card using <code>data-label</code> cell prefixes so horizontal scrolling is eliminated.</p>
  <div class="leaderboard ds-mt-5">
  {showcaseSites.slice(0, 3).map((site) => (
  <a class="leaderboard-row" href={`/sites/${site.slug}`}>
@@ -1150,6 +1152,14 @@ const showcaseCollections = (await getCollection('collections'))
  <Drawer id="demo-drawer" title="Example drawer">
  <p class="card-tagline">Side panel on desktop, bottom sheet on mobile.</p>
  </Drawer>
+ <div class="ds-mt-5">
+ <AccordionItem id="ds-demo-acc-1" title="Progressive disclosure with AccordionItem" open>
+ <p>Custom disclosure replacing native details elements. Uses grid-template-rows animation, keyboard Escape closing, and respects prefers-reduced-motion.</p>
+ </AccordionItem>
+ <AccordionItem id="ds-demo-acc-2" title="Collapsed by default for scannable mobile views">
+ <p>Secondary reference details, submission stages, and legal clauses collapse into hairline-bordered rows until activated.</p>
+ </AccordionItem>
+ </div>
  <Toast />
 
  <h3 class="ds-mt-8">Data and previews</h3>
