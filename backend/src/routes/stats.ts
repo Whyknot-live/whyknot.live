@@ -36,8 +36,11 @@ const SUBMISSIONS_COLLECTION = 'submissions'
 /** The slice of the driver these reads need, so a test can pass a fake. */
 export interface StatsCollection {
     countDocuments(filter?: Record<string, unknown>): Promise<number>
-    /** Only the page-view total uses this; a fake that counts rows is enough for the other four. */
-    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>
+    /**
+     * Only the page-view reads use this. Driver-shaped (AUDIT-1213 B0): the real driver
+     * returns a Cursor synchronously, so rows arrive only through `toArray()`.
+     */
+    aggregate(pipeline: Record<string, unknown>[]): { toArray(): Promise<Array<Record<string, unknown>>> }
 }
 
 export interface StatsDb {
@@ -73,6 +76,7 @@ async function readViewTotal(db: StatsDb): Promise<number> {
     const rows = await db
         .collection(PAGE_VIEWS_COLLECTION)
         .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }])
+        .toArray()
     const total = rows[0]?.total
     return typeof total === 'number' && Number.isFinite(total) ? total : 0
 }
@@ -80,10 +84,13 @@ async function readViewTotal(db: StatsDb): Promise<number> {
 /** Daily view totals for the last `VIEWS_SERIES_DAYS` UTC days ending today, zero-filled. */
 async function readViewsByDay(db: StatsDb, now: Date): Promise<number[]> {
     const days = viewsSeriesDays(now, VIEWS_SERIES_DAYS)
-    const rows = await db.collection(PAGE_VIEWS_COLLECTION).aggregate([
-        { $match: { day: { $gte: days[0] } } },
-        { $group: { _id: '$day', total: { $sum: '$count' } } },
-    ])
+    const rows = await db
+        .collection(PAGE_VIEWS_COLLECTION)
+        .aggregate([
+            { $match: { day: { $gte: days[0] } } },
+            { $group: { _id: '$day', total: { $sum: '$count' } } },
+        ])
+        .toArray()
     return viewsByDaySeries(rows, days)
 }
 
