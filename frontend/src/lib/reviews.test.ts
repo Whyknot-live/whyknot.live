@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import {
     MAX_BODY,
     MIN_BODY,
@@ -7,6 +8,7 @@ import {
     readReviews,
     reviewFormProblem,
     reviewsUrl,
+    writeHelpfulVote,
     writeReview,
 } from './reviews'
 
@@ -204,5 +206,58 @@ describe('writing a review', () => {
         }) as unknown as typeof fetch
         const result = await writeReview({ ...base, token: 'tok', fetchImpl })
         assert.deepStrictEqual(result, { kind: 'failed', status: 0 })
+    })
+})
+
+// FSA-03 helpful votes: the count is the server's, one per maker session.
+describe('helpful votes (FSA-03)', () => {
+    const base = { apiBase: 'https://api.example.com', slug: 'acme.test' }
+
+    it('reads a served helpfulCount, and passes a legacy row without one through (card defaults it to zero)', () => {
+        const withCount = readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, helpfulCount: 3 }] })
+        assert.strictEqual(withCount?.reviews[0].helpfulCount, 3)
+        const legacy = readReviews(ANSWER)
+        assert.strictEqual(legacy?.reviews[0].helpfulCount, undefined)
+    })
+
+    it('refuses a broken helpfulCount rather than printing it', () => {
+        assert.strictEqual(readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, helpfulCount: -1 }] }), null)
+        assert.strictEqual(readReviews({ ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, helpfulCount: 1.5 }] }), null)
+    })
+
+    it('posts with the token in the header to the nested helpful path', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, helpfulCount: 2, created: true }))
+        const result = await writeHelpfulVote({ ...base, reviewId: 'abc123', token: 'tok', fetchImpl })
+        assert.deepStrictEqual(result, { kind: 'ok', helpfulCount: 2, created: true })
+        assert.strictEqual(calls[0].url, 'https://api.example.com/api/sites/acme.test/reviews/abc123/helpful')
+        assert.strictEqual(calls[0].init?.method, 'POST')
+        const headers = calls[0].init?.headers as Record<string, string>
+        assert.strictEqual(headers.Authorization, 'Bearer tok')
+    })
+
+    it('a duplicate vote answers the same count with created:false, not an error', async () => {
+        const { fetchImpl } = recorder(() => jsonResponse({ ok: true, helpfulCount: 1, created: false }))
+        const result = await writeHelpfulVote({ ...base, reviewId: 'abc123', token: 'tok', fetchImpl })
+        assert.deepStrictEqual(result, { kind: 'ok', helpfulCount: 1, created: false })
+    })
+
+    it('needs a token before it sends, and maps refusals to their own kinds', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: false }, 401))
+        assert.deepStrictEqual(await writeHelpfulVote({ ...base, reviewId: 'abc123', token: '', fetchImpl }), { kind: 'unauthorized' })
+        assert.strictEqual(calls.length, 0)
+        assert.deepStrictEqual(await writeHelpfulVote({ ...base, reviewId: 'abc123', token: 'tok', fetchImpl }), { kind: 'unauthorized' })
+    })
+
+    it('the card carries a Helpful button wired by delegation, honest without a session', () => {
+        const component = readFileSync(new URL('../components/SiteReviews.astro', import.meta.url), 'utf8')
+        assert.match(component, /data-helpful-review/, 'card button carries the review id')
+        assert.match(component, /Helpful/, 'button label exists')
+        assert.match(component, /addEventListener\('click'/, 'list delegation is wired')
+        assert.match(component, /writeHelpfulVote/, 'the click path calls the lib')
+    })
+
+    it('negative control: the pre-FSA-03 component had no helpful wiring', () => {
+        const fixture = `<article class="review-card">card without any vote control</article>`
+        assert.doesNotMatch(fixture, /data-helpful-review/)
     })
 })

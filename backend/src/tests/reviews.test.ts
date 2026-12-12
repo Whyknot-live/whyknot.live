@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { ObjectId } from 'mongodb'
 import { createReviewsRouter, type ReviewsCollection, type ReviewsDb } from '../routes/reviews'
 import { signMakerSession } from '../utils/maker-session'
 import {
@@ -24,12 +25,15 @@ function makeCollection(overrides: Partial<ReviewsCollection> = {}): ReviewsColl
         findOne: unused,
         insertOne: unused,
         updateOne: unused,
+        deleteOne: unused,
     }
     return Object.assign(collection, overrides)
 }
 
 interface FakeOptions {
     reviews?: Row[]
+    /** Helpful-vote rows (FSA-03), a second collection sharing this fake store. */
+    helpfulRows?: Row[]
     /** Any database access throws: the outage path. */
     throwOnUse?: boolean
     /** The store refuses to build the unique fence. */
@@ -44,15 +48,47 @@ interface FakeOptions {
  */
 function fakeDb(options: FakeOptions = {}) {
     const rows = options.reviews ?? []
+    const helpfulRows = options.helpfulRows ?? []
     let insertCalls = 0
     let indexCalls = 0
 
     function matches(row: Row, filter: Row): boolean {
-        return Object.entries(filter).every(([key, value]) => row[key] === value)
+        return Object.entries(filter).every(([key, value]) => {
+            if (value !== null && typeof value === 'object') return String(row[key]) === String(value)
+            return row[key] === value
+        })
     }
 
     function collection(name: string): ReviewsCollection {
         if (options.throwOnUse) throw new Error('the database must not be touched')
+        if (name === 'review_helpful_votes') {
+            return makeCollection({
+                findOne: async (filter) => helpfulRows.find((row) => matches(row, filter)) ?? null,
+                insertOne: async (doc) => {
+                    const duplicate = helpfulRows.some(
+                        (row) => String(row.reviewId) === String(doc.reviewId) && String(row.voterHandle).toLowerCase() === String(doc.voterHandle).toLowerCase(),
+                    )
+                    if (duplicate) {
+                        const err = new Error('E11000 duplicate key error')
+                        ;(err as unknown as { code: number }).code = 11000
+                        throw err
+                    }
+                    helpfulRows.push({ ...doc })
+                    return { acknowledged: true }
+                },
+                deleteOne: async (filter) => {
+                    const at = helpfulRows.findIndex((row) => matches(row, filter))
+                    if (at < 0) return { deletedCount: 0 }
+                    helpfulRows.splice(at, 1)
+                    return { deletedCount: 1 }
+                },
+                createIndex: async () => {
+                    indexCalls += 1
+                    if (options.refuseIndex) throw new Error('index refused')
+                    return 'ok'
+                },
+            })
+        }
         if (name !== REVIEWS_COLLECTION) throw new Error(`unexpected collection ${name}`)
 
         return makeCollection({
@@ -92,8 +128,13 @@ function fakeDb(options: FakeOptions = {}) {
                 if (!row) return { matchedCount: 0, modifiedCount: 0 }
                 const set = (update as { $set?: Row }).$set ?? {}
                 Object.assign(row, set)
+                const inc = (update as { $inc?: Record<string, number> }).$inc ?? {}
+                for (const [key, delta] of Object.entries(inc)) {
+                    row[key] = (typeof row[key] === 'number' ? row[key] as number : 0) + delta
+                }
                 return { matchedCount: 1, modifiedCount: 1 }
             },
+            deleteOne: async () => ({ deletedCount: 0 }),
             createIndex: async (keys) => {
                 indexCalls += 1
                 if (options.refuseIndex) throw new Error('index refused')
@@ -106,6 +147,7 @@ function fakeDb(options: FakeOptions = {}) {
     return {
         db: { collection } as ReviewsDb,
         rows,
+        helpfulRows,
         inserts: () => insertCalls,
         indexes: () => indexCalls,
     }
@@ -475,5 +517,96 @@ describe('the editor queue (Jay, 5 Dec 2026: any signed-in account writes, an ed
         const body = (await (await read(routerFor(fake.db), 'acme.test')).json()) as Row
         assert.strictEqual(body.count, 1)
         assert.strictEqual(body.average, 5)
+    })
+})
+
+// FSA-03 helpful votes (docs/roadmap/features/reviews.md:19): one per
+// (review, maker-session voter), stored count on the row, never editorial.
+describe('POST helpful votes (FSA-03)', () => {
+    const publishedRow = (over: Row = {}): Row => ({
+        _id: new ObjectId(),
+        slug: 'acme.test',
+        authorName: 'Ada Byron',
+        authorHandle: 'ada-byron',
+        rating: 5,
+        body: GOOD_BODY,
+        status: 'approved',
+        createdAt: NOW,
+        updatedAt: null,
+        ...over,
+    })
+
+    async function vote(router: ReturnType<typeof routerFor>, slug: string, id: string, session: { slug: string; makerHandle: string } | null) {
+        return router.request(`/sites/${slug}/reviews/${id}/helpful`, {
+            method: 'POST',
+            headers: await headersFor(session),
+        })
+    }
+
+    it('refuses a vote without a maker session and touches nothing', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row] })
+        const response = await vote(routerFor(fake.db), 'acme.test', String(row._id), null)
+        assert.strictEqual(response.status, 401)
+        assert.strictEqual(fake.helpfulRows.length, 0)
+        assert.strictEqual(row.helpfulCount, undefined)
+    })
+
+    it('counts one voter once: first vote increments, the duplicate answers created:false', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row] })
+        const router = routerFor(fake.db)
+        const first = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.strictEqual(first.status, 200)
+        const firstBody = (await first.json()) as Row
+        assert.deepStrictEqual(firstBody, { ok: true, helpfulCount: 1, created: true })
+
+        const dupe = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.strictEqual(dupe.status, 200)
+        assert.deepStrictEqual(await dupe.json(), { ok: true, helpfulCount: 1, created: false })
+        assert.strictEqual(fake.helpfulRows.length, 1)
+
+        const listed = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual((listed.reviews as Row[])[0].helpfulCount, 1)
+        assert.strictEqual(listed.average, 5, 'helpful votes never move the average')
+        assert.strictEqual(listed.count, 1)
+    })
+
+    it('a second voter moves the count once more', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row] })
+        const router = routerFor(fake.db)
+        await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        const second = await vote(router, 'acme.test', String(row._id), { slug: 'y', makerHandle: 'sam' })
+        assert.deepStrictEqual(await second.json(), { ok: true, helpfulCount: 2, created: true })
+    })
+
+    it('a pending, rejected, missing, or wrong-site review answers 404 and stores nothing', async () => {
+        const pending = publishedRow({ status: 'pending' })
+        const rejected = publishedRow({ status: 'rejected' })
+        const fake = fakeDb({ reviews: [pending, rejected] })
+        const router = routerFor(fake.db)
+        for (const [slug, id] of [
+            ['acme.test', String(pending._id)],
+            ['acme.test', String(rejected._id)],
+            ['acme.test', String(new ObjectId())],
+            ['other.test', String(pending._id)],
+            ['acme.test', 'not-an-id'],
+        ] as const) {
+            const response = await vote(router, slug, id, { slug: 'x', makerHandle: 'jay' })
+            assert.strictEqual(response.status, 404, `${slug}/${id}`)
+        }
+        assert.strictEqual(fake.helpfulRows.length, 0)
+    })
+
+    it('a legacy status-less review is votable and starts at zero', async () => {
+        const row = publishedRow()
+        delete row.status
+        const fake = fakeDb({ reviews: [row] })
+        const router = routerFor(fake.db)
+        const before = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual((before.reviews as Row[])[0].helpfulCount, 0)
+        const response = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.deepStrictEqual(await response.json(), { ok: true, helpfulCount: 1, created: true })
     })
 })
