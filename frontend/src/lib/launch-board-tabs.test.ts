@@ -65,7 +65,7 @@ const BOARDS: Array<[file: string, current: string]> = [
  * Adding a page under pages/launches means listing it in BOARDS or here —
  * classifying a new page is a deliberate act, never an accident of the walk.
  */
-const NON_BOARD_PAGES: string[] = ['[slug]', 'winners/[week]']
+const NON_BOARD_PAGES: string[] = ['[slug]', 'winners/[week]', 'years/[year]']
 
 /**
  * Archived week boards (GOAL-15): `week/[week]` is neither a BOARDS page (not one of
@@ -417,7 +417,7 @@ describe('the tab guards bite', () => {
         }
     })
 
-    /** The 9 real launch pages as [path, minimal source] pairs, launchPages()-shaped. */
+    /** The 10 real launch pages as [path, minimal source] pairs, launchPages()-shaped. */
     function fixtureLaunchPages(): Array<[string, string]> {
         const board = '<LaunchBoardTabs current="today" counts={counts} />'
         const at = (name: string) => `/x/src/pages/launches/${name}.astro`
@@ -431,6 +431,7 @@ describe('the tab guards bite', () => {
             [at('[slug]'), '<p>detail</p>'],
             [at('winners/[week]'), '<p>archive</p>'],
             [at('week/[week]'), '<LaunchBoardTabs current="week" counts={counts} />'],
+            [at('years/[year]'), '<p>archive year</p>'],
         ]
     }
 
@@ -464,6 +465,20 @@ describe('the tab guards bite', () => {
                     : [file, source],
         )
         assert.throws(() => assertEveryLaunchPageClassified(wrongCurrent), /week\/\[week\][\s\S]*week-archive/)
+    })
+
+    it('classifies year-archive pages as non-board: a tab bar on one goes red', () => {
+        // GOAL-15 year half: years/[year] is an archive page, not a seventh
+        // board — no LaunchBoardKey names it, so it must carry no bar (the
+        // winners/[week] shape). Rendering one would mark a wrong tab current.
+        assert.doesNotThrow(() => assertEveryLaunchPageClassified(fixtureLaunchPages()))
+        const withBar = fixtureLaunchPages().map(
+            ([file, source]): [string, string] =>
+                file.endsWith('years/[year].astro')
+                    ? [file, '<LaunchBoardTabs current="week" counts={counts} />']
+                    : [file, source],
+        )
+        assert.throws(() => assertEveryLaunchPageClassified(withBar), /years\/\[year\][\s\S]*non-board/)
     })
 
     it('goes red when a classified board page disappears from the walk', () => {
