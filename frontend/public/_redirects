@@ -19,5 +19,9 @@ http://www.whyknot.live/* https://www.whyknot.live/:splat 301!
 # so every built launch page and every board stays untouched.
 /launches/*    /launch-status/index    200
 
+# Redirect handy /sitemap paths to the canonical XML sitemap
+/sitemap    /sitemap.xml    308
+/sitemap/   /sitemap.xml    308
+
 # 404 fallback - serve the custom 404 page for unknown routes
 /*    /404.html   404
