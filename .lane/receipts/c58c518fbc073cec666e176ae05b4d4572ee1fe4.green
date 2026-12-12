@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=c58c518fbc073cec666e176ae05b4d4572ee1fe4
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/c58c518fbc-20261212T143209Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_reciprocity=lane/captures/reciprocity/verdict.md (hub<->p4 both-ways pictured, score-free comparator, alternatives page derived label intact)
+pictures=~/work/to-mac/pictures/whyknot/reciprocity-light.png + reciprocity-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code ec4657bc107ab91a1379fe0d8b863d0c5bb89576 APPROVE (lane/research/reciprocity-review-2026-12-12.md in books, judge thread; symmetry proved from union definition, re-runs 42/0)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-c58c518fbc073cec666e176ae05b4d4572ee1fe4.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — both-ways captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3
