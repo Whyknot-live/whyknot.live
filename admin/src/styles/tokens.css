@@ -957,6 +957,7 @@ select {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     gap: .6ch;
     height: var(--input-height);
     background: var(--btn-bg);
@@ -4120,7 +4121,10 @@ select {
     border-radius: var(--radius-md);
     font-size: var(--text-ui);
     line-height: 1.4;
-    white-space: nowrap;
+    white-space: normal;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - var(--space-8)));
+    overflow-wrap: break-word;
     box-shadow:
         0 8px 32px -8px rgba(0, 0, 0, 0.15),
         0 0 0 1px rgba(255, 255, 255, 0.1) inset;
@@ -4204,6 +4208,38 @@ select {
     border-right: 6px solid var(--color-surface-container-high);
     border-right-color: var(--color-outline-variant);
     border-left: none;
+}
+
+@media (max-width: 768px) {
+    .tooltip[data-placement=left] .tooltip-content,
+    .tooltip[data-placement=right] .tooltip-content {
+        top: auto;
+        bottom: 100%;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+    }
+
+    .tooltip[data-placement=left]:hover .tooltip-content,
+    .tooltip[data-placement=left]:focus-within .tooltip-content,
+    .tooltip[data-placement=right]:hover .tooltip-content,
+    .tooltip[data-placement=right]:focus-within .tooltip-content {
+        transform: translateX(-50%) translateY(-4px);
+    }
+
+    .tooltip[data-placement=left] .tooltip-content::after,
+    .tooltip[data-placement=right] .tooltip-content::after {
+        top: 100%;
+        bottom: auto;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 6px solid var(--color-surface-container-high);
+        border-top-color: var(--color-outline-variant);
+        border-bottom: none;
+    }
 }
 
 @media (max-width: 400px) {

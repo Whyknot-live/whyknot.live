@@ -1,6 +1,10 @@
 /* Layout Components Styles */
 /* Base layout utilities and page-level styles */
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 /* Base Layout */
 .site-main {
   min-height: 100vh;
