@@ -19,6 +19,9 @@ export const REVIEWS_COLLECTION = 'reviews'
 /** Helpful votes live in their own collection, one row per (review, voter) — FSA-03. */
 export const REVIEW_HELPFUL_COLLECTION = 'review_helpful_votes'
 
+/** The verified maker's reply to a review, one collection, editor-queued like reviews — FSA-03 remainder. */
+export const REVIEW_REPLIES_COLLECTION = 'review_replies'
+
 /** A review shorter than this is not a review, and longer than this is an essay. */
 export const MIN_BODY = 20
 export const MAX_BODY = 600
@@ -50,6 +53,8 @@ export type PublicReview = {
     body: string
     /** Helpful votes from signed-in makers; never part of the average (FSA-03). */
     helpfulCount: number
+    /** Published maker replies on this review, oldest first (FSA-03 remainder). */
+    replies: PublicMakerReply[]
 }
 
 export type ReviewSummary = {
@@ -185,7 +190,7 @@ export function toPublicReview(row: Record<string, unknown> | null | undefined):
     if (!handle) return null
     const when = row.updatedAt instanceof Date ? row.updatedAt : row.createdAt
     const date = when instanceof Date && !Number.isNaN(when.getTime()) ? when.toISOString() : ''
-    return { id: row._id ? String(row._id) : '', author, handle, rating, date, body, helpfulCount: helpfulCountOf(row) }
+    return { id: row._id ? String(row._id) : '', author, handle, rating, date, body, helpfulCount: helpfulCountOf(row), replies: [] }
 }
 
 /**
@@ -282,4 +287,151 @@ export function buildHelpfulVoteDocument(input: {
 export function helpfulCountOf(row: Record<string, unknown> | null | undefined): number {
     const value = row?.helpfulCount
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
+}
+
+// --- Maker replies (FSA-03 remainder, decider ruling 12 Dec 2026) ---
+// The verified product owner replies to a review on THEIR site. The gate that
+// proves ownership lives in routes/reviews.ts (valid maker session AND an
+// editor-approved claim in badgeState 'verified' for this site); this block
+// only decides the shape of a reply row and what a reader may see of it. The
+// moderation shape is the REVIEW queue's, not the comments one: a reply is
+// stored `pending`, an editor approves before it shows, and new words on an
+// approved reply re-enter the queue — the same rule Jay picked for reviews
+// on 5 Dec 2026. Unlike reviews there is no legacy rule: every reply row is
+// born into the queue, so a status-less row is never published.
+
+/** A reply may be a short sentence; the review's 20-character floor is for reviews. */
+export const MIN_REPLY_BODY = 2
+export const MAX_REPLY_BODY = MAX_BODY
+
+export type MakerReplyDocument = {
+    reviewId: string
+    slug: string
+    authorHandle: string
+    authorName: string
+    body: string
+    status: ReviewStatus
+    createdAt: Date
+    updatedAt: Date | null
+    moderatedAt?: Date | null
+}
+
+/** What a card may print of a reply. Nothing else leaves the server. */
+export type PublicMakerReply = {
+    id: string
+    author: string
+    handle: string
+    date: string
+    body: string
+}
+
+export type MakerReplyInput = { ok: true; body: string } | { ok: false; reason: string }
+
+/** The queue status of a stored reply; an unreadable status waits for an editor rather than publishing. */
+export function replyStatusOf(row: Record<string, unknown> | null | undefined): ReviewStatus {
+    const raw = row?.status
+    if (raw === 'pending' || raw === 'approved' || raw === 'rejected') return raw
+    return 'pending'
+}
+
+/** True only for a reply an editor has approved. No legacy fallback (see block note). */
+export function isPublishedReply(row: Record<string, unknown> | null | undefined): boolean {
+    return row?.status === 'approved'
+}
+
+/** Trimmed reply text, or null when it cannot be a reply. Same refusals as a review body. */
+export function normaliseReplyBody(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const body = value.replace(/\r\n/g, '\n').trim()
+    if (body.length < MIN_REPLY_BODY || body.length > MAX_REPLY_BODY) return null
+    if (hasControlCharacters(body)) return null
+    return body
+}
+
+/** The one answer a caller gets for a bad reply, so the client can print the sentence as-is. */
+export function parseMakerReplyInput(raw: unknown): MakerReplyInput {
+    const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const body = normaliseReplyBody(input.body)
+    if (body === null) {
+        return {
+            ok: false,
+            reason: `A reply needs between ${MIN_REPLY_BODY} and ${MAX_REPLY_BODY} characters.`,
+        }
+    }
+    return { ok: true, body }
+}
+
+/**
+ * One accepted reply as stored. Pure so the clock is the caller's. `createdAt`
+ * is kept on a re-submit (the review-edit rule), so the reply still shows when
+ * it first arrived while `updatedAt` records the correction.
+ */
+export function buildMakerReplyDocument(input: {
+    reviewId: string
+    slug: string
+    makerHandle: string
+    body: string
+    now: Date
+    createdAt?: Date | null
+}): MakerReplyDocument | null {
+    const reviewId = input.reviewId.trim()
+    const slug = input.slug.trim()
+    const authorHandle = reviewAuthorKey(input.makerHandle)
+    const body = normaliseReplyBody(input.body)
+    if (!reviewId || !slug || !authorHandle || body === null) return null
+    return {
+        reviewId,
+        slug,
+        authorHandle,
+        authorName: input.makerHandle.trim(),
+        body,
+        createdAt: input.createdAt ?? input.now,
+        updatedAt: input.createdAt ? input.now : null,
+        // Always pending: first words and corrections both wait for an editor.
+        status: 'pending',
+    }
+}
+
+/** A stored reply as a card may print it, or null when it is not printable or not published. */
+export function toPublicReply(row: Record<string, unknown> | null | undefined): PublicMakerReply | null {
+    if (!row) return null
+    if (!isPublishedReply(row)) return null
+    const body = normaliseReplyBody(row.body)
+    if (body === null) return null
+    const handle = typeof row.authorHandle === 'string' ? row.authorHandle.trim() : ''
+    const author = typeof row.authorName === 'string' && row.authorName.trim() ? row.authorName.trim() : handle
+    if (!handle) return null
+    const when = row.updatedAt instanceof Date ? row.updatedAt : row.createdAt
+    const date = when instanceof Date && !Number.isNaN(when.getTime()) ? when.toISOString() : ''
+    return { id: row._id ? String(row._id) : '', author, handle, date, body }
+}
+
+/** Published replies grouped onto their reviews, oldest first under each card. */
+export function attachReplies(
+    reviews: PublicReview[],
+    replyRows: readonly Record<string, unknown>[],
+): PublicReview[] {
+    const published = replyRows
+        .map((row) => ({ reviewId: typeof row.reviewId === 'string' ? row.reviewId : '', reply: toPublicReply(row) }))
+        .filter((entry): entry is { reviewId: string; reply: PublicMakerReply } => entry.reply !== null)
+    return reviews.map((review) => ({
+        ...review,
+        replies: published
+            .filter((entry) => entry.reviewId === review.id)
+            .map((entry) => entry.reply)
+            .sort((a, b) => a.date.localeCompare(b.date)),
+    }))
+}
+
+/** The reply fence: one reply per (review, maker), so a double-submit edits rather than duplicates. */
+export const REVIEW_REPLY_UNIQUE_INDEX: Record<string, 1 | -1> = { reviewId: 1, authorHandle: 1 }
+
+export async function ensureReviewReplyUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
+    if (typeof collection.createIndex !== 'function') return true
+    try {
+        await collection.createIndex(REVIEW_REPLY_UNIQUE_INDEX, { unique: true, background: true })
+        return true
+    } catch {
+        return false
+    }
 }

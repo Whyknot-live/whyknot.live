@@ -34,6 +34,12 @@ interface FakeOptions {
     reviews?: Row[]
     /** Helpful-vote rows (FSA-03), a second collection sharing this fake store. */
     helpfulRows?: Row[]
+    /** Maker-reply rows, a third collection sharing this fake store. */
+    replyRows?: Row[]
+    /** Approved-claim rows the verified-owner reply gate reads. */
+    claims?: Row[]
+    /** The claims read throws: the outage path for the reply gate. */
+    throwOnClaims?: boolean
     /** Any database access throws: the outage path. */
     throwOnUse?: boolean
     /** The store refuses to build the unique fence. */
@@ -51,13 +57,30 @@ interface FakeOptions {
 function fakeDb(options: FakeOptions = {}) {
     const rows = options.reviews ?? []
     const helpfulRows = options.helpfulRows ?? []
+    const replyRows = options.replyRows ?? []
+    const claims = options.claims ?? []
     let insertCalls = 0
     let indexCalls = 0
 
     function matches(row: Row, filter: Row): boolean {
         return Object.entries(filter).every(([key, value]) => {
-            if (value !== null && typeof value === 'object') return String(row[key]) === String(value)
+            if (value !== null && typeof value === 'object') {
+                const cond = value as Row
+                if (typeof cond.$regex === 'string') {
+                    const flags = typeof cond.$options === 'string' && cond.$options.includes('i') ? 'i' : ''
+                    return typeof row[key] === 'string' && new RegExp(cond.$regex, flags).test(row[key] as string)
+                }
+                return String(row[key]) === String(value)
+            }
             return row[key] === value
+        })
+    }
+
+    function sortedDesc(list: Row[]) {
+        return list.sort((a, b) => {
+            const left = a.createdAt instanceof Date ? a.createdAt.getTime() : 0
+            const right = b.createdAt instanceof Date ? b.createdAt.getTime() : 0
+            return right - left
         })
     }
 
@@ -89,6 +112,61 @@ function fakeDb(options: FakeOptions = {}) {
                     if (options.refuseIndex) throw new Error('index refused')
                     return 'ok'
                 },
+            })
+        }
+        if (name === 'review_replies') {
+            return makeCollection({
+                find: ((filter: Row) => ({
+                    sort: () => ({
+                        toArray: async () => sortedDesc(replyRows.filter((row) => matches(row, filter))),
+                    }),
+                })) as unknown as ReviewsCollection['find'],
+                findOne: async (filter) => replyRows.find((row) => matches(row, filter)) ?? null,
+                insertOne: async (doc) => {
+                    const duplicate = replyRows.some(
+                        (row) =>
+                            String(row.reviewId) === String(doc.reviewId) &&
+                            String(row.authorHandle).toLowerCase() === String(doc.authorHandle).toLowerCase(),
+                    )
+                    if (duplicate) {
+                        const err = new Error('E11000 duplicate key error')
+                        ;(err as unknown as { code: number }).code = 11000
+                        throw err
+                    }
+                    replyRows.push({ ...doc })
+                    return { acknowledged: true }
+                },
+                updateOne: async (filter, update) => {
+                    const row = replyRows.find((candidate) => matches(candidate, filter))
+                    if (!row) return { matchedCount: 0, modifiedCount: 0 }
+                    Object.assign(row, (update as { $set?: Row }).$set ?? {})
+                    return { matchedCount: 1, modifiedCount: 1 }
+                },
+                deleteOne: async () => ({ deletedCount: 0 }),
+                createIndex: async (keys) => {
+                    assert.deepStrictEqual(keys, { reviewId: 1, authorHandle: 1 })
+                    return 'ok'
+                },
+            })
+        }
+        if (name === 'claims') {
+            if (options.throwOnClaims) {
+                return makeCollection({
+                    find: (() => {
+                        throw new Error('claims store down')
+                    }) as unknown as ReviewsCollection['find'],
+                    findOne: async () => {
+                        throw new Error('claims store down')
+                    },
+                })
+            }
+            return makeCollection({
+                find: ((filter: Row) => ({
+                    sort: () => ({
+                        toArray: async () => claims.filter((row) => matches(row, filter)),
+                    }),
+                })) as unknown as ReviewsCollection['find'],
+                findOne: async (filter) => claims.find((row) => matches(row, filter)) ?? null,
             })
         }
         if (name !== REVIEWS_COLLECTION) throw new Error(`unexpected collection ${name}`)
@@ -151,6 +229,8 @@ function fakeDb(options: FakeOptions = {}) {
         db: { collection } as ReviewsDb,
         rows,
         helpfulRows,
+        replyRows,
+        claims,
         inserts: () => insertCalls,
         indexes: () => indexCalls,
     }
@@ -638,5 +718,201 @@ describe('POST helpful votes (FSA-03)', () => {
         assert.strictEqual((before.reviews as Row[])[0].helpfulCount, 0)
         const response = await vote(router, 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
         assert.deepStrictEqual(await response.json(), { ok: true, helpfulCount: 1, created: true })
+    })
+})
+
+// Maker replies (FSA-03 remainder, decider ruling 12 Dec): a verified maker —
+// valid maker session AND an editor-approved claim in badgeState 'verified'
+// for THIS site's host, under the session's own handle — replies on their
+// product. No anonymous replies, no new auth. Replies enter the editor queue
+// exactly like reviews do (pending -> approved), and help nothing editorial.
+describe('POST maker replies (FSA-03 remainder)', () => {
+    const REPLY_BODY = 'Thanks for the careful read — the redirect chain is fixed now.'
+
+    const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000)
+
+    const publishedRow = (over: Row = {}): Row => ({
+        _id: new ObjectId(),
+        slug: 'acme.test',
+        authorName: 'Ada Byron',
+        authorHandle: 'ada-byron',
+        rating: 5,
+        body: GOOD_BODY,
+        status: 'approved',
+        createdAt: NOW,
+        updatedAt: null,
+        ...over,
+    })
+
+    /** An approved claim whose badge derives 'verified' at NOW. */
+    const verifiedClaim = (over: Row = {}): Row => ({
+        makerHandle: 'Jay',
+        domain: 'acme.test',
+        method: 'dns',
+        status: 'approved',
+        reviewedAt: NOW,
+        lastPassAt: NOW,
+        lastCheckedAt: NOW,
+        lastCheckOk: true,
+        ...over,
+    })
+
+    const ownerSession = { slug: 'acme', makerHandle: 'jay' }
+
+    async function reply(
+        router: ReturnType<typeof routerFor>,
+        slug: string,
+        id: string,
+        session: { slug: string; makerHandle: string } | null,
+        payload: unknown,
+    ) {
+        return router.request(`/sites/${slug}/reviews/${id}/replies`, {
+            method: 'POST',
+            headers: await headersFor(session),
+            body: JSON.stringify(payload),
+        })
+    }
+
+    it('refuses an anonymous reply with 401 and stores nothing', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim()] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), null, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 401)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses a session with no approved claim at all with 403', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it("refuses a token-passed but not yet editor-approved claim (status 'verified' is not approved)", async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ status: 'verified', reviewedAt: undefined })] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses an expired approved claim (last pass over 90 days ago) with 403', async () => {
+        const row = publishedRow()
+        const claim = verifiedClaim({ reviewedAt: daysAgo(120), lastPassAt: daysAgo(120), lastCheckedAt: daysAgo(120) })
+        const fake = fakeDb({ reviews: [row], claims: [claim] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses a stale approved claim (latest recheck failed after the last pass) with 403', async () => {
+        const row = publishedRow()
+        const claim = verifiedClaim({ reviewedAt: daysAgo(3), lastPassAt: daysAgo(3), lastCheckedAt: daysAgo(1), lastCheckOk: false })
+        const fake = fakeDb({ reviews: [row], claims: [claim] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses the verified owner of another site with 403', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain: 'other.test' })] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses a verified claim held under a different handle with 403', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ makerHandle: 'sam' })] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('accepts a verified owner (www and handle-case variants of the same claim) as pending, unseen by readers', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ domain: 'www.acme.test' })] })
+        const router = routerFor(fake.db)
+        const response = await reply(router, 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 200)
+        assert.deepStrictEqual(await response.json(), { ok: true, created: true, status: 'pending' })
+        assert.strictEqual(fake.replyRows.length, 1)
+        assert.strictEqual(fake.replyRows[0].status, 'pending')
+        assert.strictEqual(fake.replyRows[0].authorHandle, 'jay')
+        assert.strictEqual(fake.replyRows[0].slug, 'acme.test')
+        assert.strictEqual(String(fake.replyRows[0].reviewId), String(row._id))
+
+        // Pending is not public: the card shows no reply, and the numbers are unmoved.
+        const before = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(before.count, 1)
+        assert.strictEqual(before.average, 5)
+        assert.deepStrictEqual((before.reviews as Row[])[0].replies, [])
+
+        // An editor approves: now the card carries the reply, labelled with the maker handle.
+        fake.replyRows[0].status = 'approved'
+        const after = (await (await read(router, 'acme.test')).json()) as Row
+        assert.strictEqual(after.count, 1, 'a reply never moves the review numbers')
+        assert.strictEqual(after.average, 5)
+        const replies = (after.reviews as Row[])[0].replies as Row[]
+        assert.strictEqual(replies.length, 1)
+        assert.strictEqual(replies[0].handle, 'jay')
+        assert.strictEqual(replies[0].body, REPLY_BODY)
+    })
+
+    it('answers 404 for an unknown, pending, rejected, or wrong-site review and stores nothing', async () => {
+        const pending = publishedRow({ status: 'pending' })
+        const rejected = publishedRow({ status: 'rejected' })
+        const fake = fakeDb({ reviews: [pending, rejected], claims: [verifiedClaim()] })
+        const router = routerFor(fake.db)
+        for (const [slug, id] of [
+            ['acme.test', String(pending._id)],
+            ['acme.test', String(rejected._id)],
+            ['acme.test', String(new ObjectId())],
+            ['other.test', String(pending._id)],
+            ['acme.test', 'not-an-id'],
+        ] as const) {
+            const response = await reply(router, slug, id, ownerSession, { body: REPLY_BODY })
+            assert.strictEqual(response.status, 404, `${slug}/${id}`)
+        }
+        assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses an out-of-bounds reply body with 400 and stores nothing', async () => {
+        for (const body of ['x', 'x'.repeat(601), 42, null, undefined]) {
+            const row = publishedRow()
+            const fake = fakeDb({ reviews: [row], claims: [verifiedClaim()] })
+            const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body })
+            assert.strictEqual(response.status, 400, `body ${String(body).slice(0, 20)}`)
+            assert.strictEqual(fake.replyRows.length, 0)
+        }
+    })
+
+    it('dedupes a double-submit: one row, created:false, body replaced, re-queued pending', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim()] })
+        const router = routerFor(fake.db)
+        const id = String(row._id)
+        const first = await reply(router, 'acme.test', id, ownerSession, { body: REPLY_BODY })
+        assert.deepStrictEqual(await first.json(), { ok: true, created: true, status: 'pending' })
+        fake.replyRows[0].status = 'approved'
+        const second = await reply(router, 'acme.test', id, ownerSession, {
+            body: 'Corrected reply: the chain is fixed and the crawl now covers it.',
+        })
+        assert.deepStrictEqual(await second.json(), { ok: true, created: false, status: 'pending' })
+        assert.strictEqual(fake.replyRows.length, 1)
+        assert.match(String(fake.replyRows[0].body), /Corrected reply/)
+        assert.strictEqual(fake.replyRows[0].status, 'pending', 'new words wait for an editor again')
+        const listed = (await (await read(router, 'acme.test')).json()) as Row
+        assert.deepStrictEqual((listed.reviews as Row[])[0].replies, [], 'the re-queued reply leaves the card until approved')
+    })
+
+    it('answers 503, not 403, when the claims store cannot be read — and stores nothing', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], throwOnClaims: true })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 503)
+        assert.strictEqual(fake.replyRows.length, 0)
     })
 })
