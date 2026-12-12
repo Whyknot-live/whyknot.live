@@ -61,6 +61,12 @@ export async function connectMongo(uri: string, dbName: string) {
             { orderId: 1 },
             { unique: true, background: true }
         )
+        // Gap-4 dedupe fence (votes/sponsor pattern): one pending order per
+        // email|plan|15-minute bucket. Partial so pre-dedupe rows (no dedupeKey) are untouched.
+        await db.collection('payment_orders').createIndex(
+            { dedupeKey: 1 },
+            { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
+        )
         await db.collection('payment_events').createIndex(
             { key: 1 },
             { unique: true, background: true }
@@ -68,6 +74,11 @@ export async function connectMongo(uri: string, dbName: string) {
         await db.collection('subscriptions').createIndex(
             { subscriptionId: 1 },
             { unique: true, background: true }
+        )
+        // Same gap-4 dedupe fence for subscription creates (partial; legacy rows untouched).
+        await db.collection('subscriptions').createIndex(
+            { dedupeKey: 1 },
+            { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
         )
         await db.collection('submissions').createIndex(
             { urlNormalized: 1 },
