@@ -484,6 +484,21 @@
   margin-bottom: 3rem;
   scroll-margin-top: 8rem;
 }
+.terms-section.terms-clause {
+  margin-bottom: var(--space-3);
+}
+.terms-section.terms-clause .wk-acc {
+  margin-block-end: 0;
+}
+.terms-section.terms-clause .wk-acc-panel-inner {
+  padding-block: var(--space-4);
+}
+.terms-section.terms-clause .wk-acc-panel-inner > :first-child {
+  margin-top: 0;
+}
+.terms-section.terms-clause .wk-acc-panel-inner > :last-child {
+  margin-bottom: 0;
+}
 .policy-section:last-child,
 .terms-section:last-child { margin-bottom: 0; }
 

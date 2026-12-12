@@ -6,6 +6,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SubmitForm from '../../components/SubmitForm.astro';
+import AccordionItem from '../../components/AccordionItem.astro';
 
 const title = 'Submit a launch | WhyKnot';
 const description = 'How launching on WhyKnot works: the ten stages from account to public board, and what reviewers check.';
@@ -34,13 +35,15 @@ const STAGES = [
         />
         <SubmitForm />
         <h2 style="margin-top: var(--space-10)">How review works</h2>
-        <div class="scan-steps">
+        <div class="submit-stages" data-reveal>
             {STAGES.map((stage, i) => (
-                <div class="scan-step" data-reveal>
-                    <span class="step-index">Stage {String(i + 1).padStart(2, '0')}</span>
-                    <h3>{stage.name}</h3>
+                <AccordionItem
+                    id={`submit-stage-${i + 1}`}
+                    title={`Stage ${String(i + 1).padStart(2, '0')} · ${stage.name}`}
+                    open={i === 0}
+                >
                     <p>{stage.detail}</p>
-                </div>
+                </AccordionItem>
             ))}
         </div>
         <div class="card spot-card" data-tone="accent" style="margin-top: var(--space-8)" data-reveal>
