@@ -20,6 +20,7 @@
  */
 
 import type { VotesBySource } from './ranking'
+import { createCachedJsonListFetch } from './build-fetch-cache'
 
 /** One row as `GET /api/launches` returns it, before validation. */
 export interface ApiLaunchRow {
@@ -240,78 +241,17 @@ export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: u
 /** A page size the store accepts, one page is enough for a build. */
 export const CATALOG_PAGE_SIZE = 60
 
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
-
-/**
- * One endpoint, one request per build. The board is rendered on many pages and the global rate
- * limit is 100/min (docs/API.md), so a fetch per page 429s a full catalog and silently ships a
- * board with launches missing. The in-flight promise is cached at module scope and shared. The cache
- * lives for one process: a production build starts clean, and a dev server is restarted after the
- * store returns, so a failed read is never served to a later build.
- */
-const catalogRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
-
 /**
  * Fetch the approved catalog. Returns null - never throws - when the store cannot answer, so a
  * build never fails because a database is down; the caller falls back to the static collection. The
  * fallback, and any possible truncation, is announced once so the build log says why.
  */
-export function fetchCatalogLaunches(
-    apiBase: string,
-    fetchImpl: typeof fetch = fetch,
-    log: (line: string) => void = (line) => console.warn(line)
-): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = catalogRequests.get(key)
-    if (!pending) {
-        pending = loadCatalogLaunches(base, fetchImpl, log)
-        catalogRequests.set(key, pending)
-    }
-    return pending
-}
-
-async function loadCatalogLaunches(
-    base: string,
-    fetchImpl: typeof fetch,
-    log: (line: string) => void
-): Promise<unknown[] | null> {
-    try {
-        const response = await fetchImpl(`${base}/api/launches?limit=${CATALOG_PAGE_SIZE}`, {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-            log(`catalog read answered ${response.status}; falling back to the checked-in board`)
-            return null
-        }
-        const body = (await response.json()) as { launches?: unknown }
-        if (!Array.isArray(body?.launches)) {
-            log('catalog read did not answer a launch list; falling back to the checked-in board')
-            return null
-        }
-        // No paging scheme yet: a full page may have cut off a launch that was already published,
-        // which would take a live listing off the site. Say so instead of shipping it quietly.
-        if (body.launches.length >= CATALOG_PAGE_SIZE) {
-            log(`catalog page is full (${CATALOG_PAGE_SIZE}); an older launch may be missing`)
-        }
-        return body.launches
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`catalog read failed (${reason}); falling back to the checked-in board`)
-        return null
-    }
-}
+export const fetchCatalogLaunches = createCachedJsonListFetch({
+    path: `/api/launches?limit=${CATALOG_PAGE_SIZE}`,
+    field: 'launches',
+    pageSize: CATALOG_PAGE_SIZE,
+    label: 'catalog',
+    fallback: 'the checked-in board',
+    listNoun: 'a launch list',
+    itemNoun: 'an older launch',
+})
