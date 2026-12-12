@@ -9,13 +9,13 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
   /* right padding keeps links clear of the fixed .logout-btn */
   padding: 0.75rem 10rem 0.75rem 2rem;
   background: rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* author display:flex outranks the UA [hidden] rule, so restate it here */
@@ -24,7 +24,11 @@
 }
 
 .admin-nav a {
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--input-height-lg);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
   border: 1px solid transparent;
   color: var(--color-text-muted);
@@ -40,19 +44,23 @@
   border-color: rgba(32, 197, 181, 0.35);
 }
 
+.admin-nav a:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .admin-nav a[aria-current='page'] {
-  color: var(--color-text);
+  color: var(--color-text-inverse);
   background: var(--color-accent-600);
   border-color: var(--color-accent-700);
 }
 
+:root[data-theme='dark'] .admin-nav a[aria-current='page'] {
+  color: var(--color-on-surface-emphasis);
+}
+
 @media (max-width: 768px) {
   .admin-nav {
-    padding: 0.5rem 6.5rem 0.5rem 1rem;
-  }
-
-  .admin-nav a {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8rem;
+    padding: var(--space-2) var(--space-4);
   }
 }

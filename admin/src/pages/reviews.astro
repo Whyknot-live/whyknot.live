@@ -107,6 +107,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
       const button = document.createElement('button');
       button.type = 'button';
+      button.className = 'control-button';
       button.textContent = label;
       button.disabled = disabled;
       button.addEventListener('click', onClick);
@@ -150,16 +151,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tr.append(cell(row.status));
 
         const actions = document.createElement('td');
+        const actionGroup = document.createElement('div');
+        actionGroup.className = 'table-actions';
         if (row.status !== 'approved') {
           const approve = actionButton('Approve', () => {});
           approve.addEventListener('click', () => void moderate(row.id, 'approved', approve));
-          actions.append(approve);
+          actionGroup.append(approve);
         }
         if (row.status !== 'rejected') {
           const reject = actionButton('Reject', () => {});
           reject.addEventListener('click', () => void moderate(row.id, 'rejected', reject));
-          actions.append(reject);
+          actionGroup.append(reject);
         }
+        actions.append(actionGroup);
         tr.append(actions);
 
         tableBody.append(tr);
