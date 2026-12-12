@@ -19,10 +19,13 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
     <span data-claim-badge>
         <VerifyBadge state="unverified" />
     </span>
-    <span class="method-note" data-claim-label>Checking claim status…</span>
+    <span class="method-note" data-claim-label role="status" aria-live="polite">Checking claim status…</span>
+    <div data-claim-error hidden></div>
 </div>
 
 <script>
+    import { createAsyncRead, renderCompactError } from '../lib/async-read';
+
     // Mirror of VerifyBadge META (6 states only — no new badge states per C4).
     const CLAIM_BADGES: Record<string, { svg: string; label: string }> = {
         verified: {
@@ -94,13 +97,15 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
             el.setAttribute('data-claim-done', 'true');
             const handle = el.getAttribute('data-claim-status') ?? '';
             const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
-            const badgeSlot = el.querySelector('[data-claim-badge]');
-            const label = el.querySelector('[data-claim-label]');
+            const badgeSlot = el.querySelector<HTMLElement>('[data-claim-badge]');
+            const label = el.querySelector<HTMLElement>('[data-claim-label]');
+            const errorSlot = el.querySelector<HTMLElement>('[data-claim-error]');
 
             const render = (status: string | null) => {
                 const state = claimToBadge(status);
                 const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                 if (badgeSlot) {
+                    badgeSlot.hidden = false;
                     badgeSlot.innerHTML = '';
                     const badge = document.createElement('span');
                     badge.className = 'verify-badge';
@@ -114,22 +119,81 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
                     badge.appendChild(document.createTextNode(meta.label));
                     badgeSlot.appendChild(badge);
                 }
-                if (label) label.textContent = claimLabel(status);
-            };
-
-            const load = async () => {
-                if (!apiBase || !handle) { render(null); return; }
-                try {
-                    const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    const data = await response.json().catch(() => ({}));
-                    render(response.ok ? (data.claim?.status ?? null) : null);
-                } catch {
-                    render(null);
+                if (label) {
+                    label.hidden = false;
+                    label.textContent = claimLabel(status);
                 }
             };
 
-            await load();
-            window.setInterval(() => { void load(); }, pollMs);
+            const controller = createAsyncRead<string | null>({
+                read: async (signal) => {
+                    if (!handle) {
+                        return { status: 'ready', data: null };
+                    }
+                    if (!apiBase) {
+                        return {
+                            status: 'error',
+                            message: 'Claim status is unavailable right now.',
+                        };
+                    }
+                    const response = await fetch(
+                        `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
+                        { signal }
+                    );
+                    if (!response.ok) {
+                        return {
+                            status: 'error',
+                            message: 'Claim status could not be loaded.',
+                        };
+                    }
+                    const data = await response.json().catch(() => null);
+                    if (!data || typeof data !== 'object') {
+                        return {
+                            status: 'error',
+                            message: 'Claim status could not be loaded.',
+                        };
+                    }
+                    return { status: 'ready', data: data.claim?.status ?? null };
+                },
+                onState: (state) => {
+                    if (state.status === 'loading') {
+                        if (errorSlot) errorSlot.hidden = true;
+                        if (label) {
+                            label.hidden = false;
+                            label.textContent = 'Checking claim status…';
+                        }
+                        return;
+                    }
+                    if (state.status === 'ready') {
+                        if (errorSlot) errorSlot.hidden = true;
+                        render(state.data);
+                        return;
+                    }
+                    // Never disguise a fetch failure as Unclaimed / Unverified.
+                    if (badgeSlot) badgeSlot.hidden = true;
+                    if (label) {
+                        label.textContent = '';
+                        label.hidden = true;
+                    }
+                    if (errorSlot) {
+                        renderCompactError(errorSlot, {
+                            message: state.status === 'error' && state.message
+                                ? state.message
+                                : 'Claim status could not be loaded.',
+                            onRetry: () => {
+                                void controller.retry();
+                            },
+                        });
+                    }
+                },
+            });
+
+            await controller.run();
+            window.setInterval(() => {
+                if (controller.getStatus() !== 'error') {
+                    void controller.run();
+                }
+            }, pollMs);
         }
     }
 

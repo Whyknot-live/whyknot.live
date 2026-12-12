@@ -47,8 +47,9 @@ const heading = name ? `${title} for ${name}` : title;
     </div>
 
     <p class="prefs-note" data-prefs-note role="status" aria-live="polite">
-        Turn on Watch to save an alert choice.
+        Loading alert choices…
     </p>
+    <div class="prefs-error" data-prefs-error hidden></div>
 </div>
 
 <style>
@@ -64,6 +65,15 @@ const heading = name ? `${title} for ${name}` : title;
         font-size: var(--text-xs);
         color: var(--color-text-muted);
     }
+    .prefs-note:empty {
+        display: none;
+    }
+    .prefs-error {
+        margin-top: var(--space-3);
+    }
+    .prefs-error[hidden] {
+        display: none;
+    }
 </style>
 
 <script>
@@ -76,6 +86,7 @@ const heading = name ? `${title} for ${name}` : title;
         type WatchAlerts,
         type WatchState,
     } from '../lib/watches';
+    import { createAsyncRead, renderCompactError } from '../lib/async-read';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
     const apiBase = resolveApiBaseUrl();
@@ -83,6 +94,7 @@ const heading = name ? `${title} for ${name}` : title;
     type Card = {
         root: HTMLElement;
         note: HTMLElement | null;
+        error: HTMLElement | null;
         switches: HTMLButtonElement[];
     };
 
@@ -123,6 +135,7 @@ const heading = name ? `${title} for ${name}` : title;
         const card: Card = {
             root,
             note: root.querySelector<HTMLElement>('[data-prefs-note]'),
+            error: root.querySelector<HTMLElement>('[data-prefs-error]'),
             switches: switchesOf(root),
         };
         const deviceKey = ensureDeviceKey();
@@ -132,36 +145,74 @@ const heading = name ? `${title} for ${name}` : title;
         }
 
         let last: WatchState = { count: 0, watching: false, alerts: { ...DEFAULT_ALERTS } };
-        const read = await readWatch({ apiBase, slug, deviceKey });
-        if (read.kind !== 'ok') {
-            say(
-                card.note,
-                read.kind === 'unavailable'
-                    ? 'Alert choices could not be loaded just now.'
-                    : 'Alert choices could not be loaded.'
-            );
-            return;
-        }
-        last = read.state;
-        paint(card.switches, last);
-        say(
-            card.note,
-            last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
-        );
 
-        // The button and this card are two islands on one page, so the button's event bubbles to
-        // the document rather than through this card. The button announces every server answer,
-        // so the switches follow it without a second request.
-        document.addEventListener('wk-watch-state', (event) => {
-            if (!document.contains(root)) return;
-            const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
-            if (!detail || detail.slug !== slug) return;
-            last = detail.state;
+        const applyLoadedState = (state: WatchState, broadcast: boolean): void => {
+            last = state;
+            if (card.error) card.error.hidden = true;
             paint(card.switches, last);
             say(
                 card.note,
                 last.watching ? 'Saved with your watch.' : 'Turn on Watch to save an alert choice.'
             );
+            if (broadcast) {
+                root.dispatchEvent(
+                    new CustomEvent('wk-watch-state', {
+                        bubbles: true,
+                        detail: { slug, state: last },
+                    })
+                );
+            }
+        };
+
+        const controller = createAsyncRead<WatchState>({
+            read: async () => {
+                const read = await readWatch({ apiBase, slug, deviceKey });
+                if (read.kind === 'ok') {
+                    return { status: 'ready', data: read.state };
+                }
+                return {
+                    status: 'error',
+                    message:
+                        read.kind === 'unavailable'
+                            ? 'Alert choices are unavailable right now.'
+                            : 'Alert choices could not be loaded.',
+                };
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    if (card.error) card.error.hidden = true;
+                    for (const toggle of card.switches) toggle.disabled = true;
+                    say(card.note, 'Loading alert choices…');
+                    return;
+                }
+                if (state.status === 'ready') {
+                    applyLoadedState(state.data, true);
+                    return;
+                }
+                for (const toggle of card.switches) toggle.disabled = true;
+                say(card.note, '');
+                if (card.error) {
+                    renderCompactError(card.error, {
+                        message:
+                            state.status === 'error' && state.message
+                                ? state.message
+                                : 'Alert choices could not be loaded.',
+                        onRetry: () => {
+                            void controller.retry();
+                        },
+                    });
+                }
+            },
+        });
+
+        // The button and this card are two islands on one page, so the button's event bubbles to
+        // the document rather than through this card. Both islands announce recovered state, so
+        // retrying either control syncs the other without a second request.
+        document.addEventListener('wk-watch-state', (event) => {
+            if (!document.contains(root) || event.target === root) return;
+            const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
+            if (!detail || detail.slug !== slug) return;
+            applyLoadedState(detail.state, false);
         });
 
         root.addEventListener('wk-switch-change', async (event) => {
@@ -204,6 +255,8 @@ const heading = name ? `${title} for ${name}` : title;
             paint(card.switches, last);
             say(card.note, 'Saved with your watch.');
         });
+
+        await controller.run();
     }
 
     function boot(): void {

@@ -23,9 +23,10 @@ const { slug, siteName } = Astro.props;
 <section class="site-reviews" data-reviews-wrap data-slug={slug} aria-labelledby="profile-reviews">
     <div class="reviews-head">
         <h2 id="profile-reviews">Reviews{siteName ? ` of ${siteName}` : ''}</h2>
-        <p class="reviews-summary" data-reviews-summary>No reviews yet</p>
+        <p class="reviews-summary" data-reviews-summary role="status" aria-live="polite">Loading reviews…</p>
     </div>
 
+    <div class="reviews-error" data-reviews-error hidden></div>
     <div class="reviews-list" data-reviews-list aria-live="polite"></div>
 
     <form class="reviews-form" data-reviews-form hidden>
@@ -87,6 +88,12 @@ const { slug, siteName } = Astro.props;
         gap: var(--space-3);
         margin-top: var(--space-4);
     }
+    .reviews-error {
+        margin-top: var(--space-4);
+    }
+    .reviews-error[hidden] {
+        display: none;
+    }
     .reviews-form {
         margin-top: var(--space-5);
         padding: var(--space-4);
@@ -146,7 +153,8 @@ const { slug, siteName } = Astro.props;
 </style>
 
 <script>
-    import { readSiteReviews, averageLabel, reviewFormProblem, writeReview, MAX_BODY } from '../lib/reviews';
+    import { readSiteReviews, averageLabel, reviewFormProblem, writeReview, MAX_BODY, type ReviewsSummary } from '../lib/reviews';
+    import { createAsyncRead, renderCompactError } from '../lib/async-read';
     import { readAnyMakerSession } from '../lib/maker-session';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
@@ -197,6 +205,7 @@ const { slug, siteName } = Astro.props;
         const slug = wrap.dataset.slug ?? '';
         const list = el<HTMLElement>(wrap, '[data-reviews-list]');
         const summary = el<HTMLElement>(wrap, '[data-reviews-summary]');
+        const errorSlot = el<HTMLElement>(wrap, '[data-reviews-error]');
         const form = el<HTMLFormElement>(wrap, '[data-reviews-form]');
         const gate = el<HTMLElement>(wrap, '[data-reviews-gate]');
         const note = el<HTMLElement>(wrap, '[data-reviews-note]');
@@ -290,14 +299,51 @@ const { slug, siteName } = Astro.props;
             say('Your review did not save. Please try again.');
         });
 
-        void (async () => {
-            const result = await readSiteReviews({ apiBase, slug });
-            if (result.kind === 'ok') {
-                paint(result.summary);
-                return;
-            }
-            if (!summary) return;
-            summary.textContent = result.kind === 'unavailable' ? 'Reviews unavailable' : 'Reviews could not load';
-        })();
+        const reviewsController = createAsyncRead<ReviewsSummary>({
+            read: async () => {
+                const result = await readSiteReviews({ apiBase, slug });
+                if (result.kind === 'ok') {
+                    return { status: 'ready', data: result.summary };
+                }
+                return {
+                    status: 'error',
+                    message:
+                        result.kind === 'unavailable'
+                            ? 'Reviews are unavailable right now.'
+                            : 'Reviews could not be loaded.',
+                    code: result.kind === 'unavailable' ? 'REVIEWS_UNAVAILABLE' : 'REVIEWS_FAILED',
+                };
+            },
+            onState: (state) => {
+                if (state.status === 'loading') {
+                    if (errorSlot) errorSlot.hidden = true;
+                    summary.textContent = 'Loading reviews…';
+                    return;
+                }
+                if (state.status === 'ready') {
+                    if (errorSlot) errorSlot.hidden = true;
+                    paint(state.data);
+                    return;
+                }
+                list.replaceChildren();
+                summary.textContent =
+                    state.status === 'error' && state.code === 'REVIEWS_UNAVAILABLE'
+                        ? 'Reviews unavailable'
+                        : 'Reviews could not load';
+                if (errorSlot) {
+                    renderCompactError(errorSlot, {
+                        message:
+                            state.status === 'error' && state.message
+                                ? state.message
+                                : 'Reviews could not be loaded.',
+                        onRetry: () => {
+                            void reviewsController.retry();
+                        },
+                    });
+                }
+            },
+        });
+
+        void reviewsController.run();
     }
 </script>
