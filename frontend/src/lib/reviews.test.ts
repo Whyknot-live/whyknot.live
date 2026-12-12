@@ -6,6 +6,7 @@ import {
     MIN_BODY,
     averageLabel,
     readReviews,
+    readSiteReviews,
     reviewFormProblem,
     reviewsUrl,
     writeHelpfulVote,
@@ -206,6 +207,43 @@ describe('writing a review', () => {
         }) as unknown as typeof fetch
         const result = await writeReview({ ...base, token: 'tok', fetchImpl })
         assert.deepStrictEqual(result, { kind: 'failed', status: 0 })
+    })
+})
+
+describe('reading a site with no reviews yet (alertcopy-fix defect 2)', () => {
+    const base = { apiBase: 'https://api.example.com', slug: 'acme.test' }
+
+    it('empty-but-healthy answers ok with an honest empty summary, never an error kind', async () => {
+        // Deliberate pin (alertcopy-fix defect 2): a backend that is up and a site
+        // nobody has reviewed answer { ok:true, average:null, count:0, reviews:[] }
+        // (backend routes/reviews.ts GET), which must read as ok-empty so the
+        // profile paints "No reviews yet" — error copy is for real failures only.
+        const { fetchImpl } = recorder(() => jsonResponse({ ok: true, average: null, count: 0, reviews: [] }))
+        const result = await readSiteReviews({ ...base, fetchImpl })
+        assert.deepStrictEqual(result, { kind: 'ok', summary: { average: null, count: 0, reviews: [] } })
+        if (result.kind !== 'ok') return
+        assert.strictEqual(averageLabel(result.summary.average, result.summary.count), 'No reviews yet')
+    })
+
+    it('an outage is unavailable and a thrown fetch is failed, never ok-empty', async () => {
+        const outage = recorder(() => jsonResponse({ ok: false }, 503))
+        assert.deepStrictEqual(await readSiteReviews({ ...base, fetchImpl: outage.fetchImpl }), {
+            kind: 'unavailable',
+        })
+        const throwing = (async () => {
+            throw new Error('offline')
+        }) as unknown as typeof fetch
+        assert.deepStrictEqual(await readSiteReviews({ ...base, fetchImpl: throwing }), {
+            kind: 'failed',
+            status: 0,
+        })
+    })
+
+    it('the profile paints the ok summary and reserves load-error copy for non-ok results', () => {
+        const component = readFileSync(new URL('../components/SiteReviews.astro', import.meta.url), 'utf8')
+        assert.match(component, /result\.kind === 'ok'/, 'the ok branch must paint the server summary')
+        assert.match(component, /paint\(result\.summary\)/, 'the ok branch must paint the summary wholesale')
+        assert.match(component, /'Reviews could not load'/, 'load-error copy exists, for non-ok results only')
     })
 })
 

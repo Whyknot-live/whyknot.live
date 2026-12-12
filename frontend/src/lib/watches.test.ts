@@ -300,6 +300,36 @@ describe('talking to the server', () => {
         assert.strictEqual(source.includes('not switched on yet'), false, 'stale no-mail copy must be gone')
     })
 
+    it('alertcopy-fix: email state copy never paints over an empty or unsaved email field', async () => {
+        // Deliberate pin (alertcopy-fix defect 1): the server never returns the alert
+        // address itself — state only (`backend/src/utils/watches.ts` toWatchState,
+        // "Confirmation state only, never the address") — so the confirmed/pending
+        // line may describe the field only while the field actually holds the
+        // address that state belongs to: non-empty and not edited since the save.
+        const { readFileSync } = await import('node:fs')
+        const source = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8')
+        const paintStart = source.indexOf('function paintEmail')
+        const paintEnd = source.indexOf('function emailMessageFor', paintStart)
+        assert.ok(paintStart >= 0 && paintEnd > paintStart, 'paintEmail must exist')
+        const paint = source.slice(paintStart, paintEnd)
+        assert.match(
+            paint,
+            /function paintEmail\(card: Card, state: WatchState, emailDirty: boolean\)/,
+            'paintEmail must know whether the field was edited since the last server state',
+        )
+        assert.match(paint, /emailDirty/, 'paintEmail must suppress state copy for an unsaved edit')
+        assert.match(paint, /\.trim\(\)/, 'paintEmail must read the trimmed field value')
+        assert.match(paint, /=== ''/, 'paintEmail must suppress state copy for an empty field')
+        const guardAt = paint.search(/=== ''/)
+        const copyAt = paint.indexOf('Alert email confirmed')
+        assert.ok(copyAt > guardAt, 'the empty-field guard must precede the confirmed copy')
+        assert.match(
+            source,
+            /addEventListener\('input'[\s\S]{0,400}paintEmail\(/,
+            'editing the field must repaint at once, so stale state copy clears before the next save',
+        )
+    })
+
     it('round-2 copy: one inbox instruction, coming-later only on undelivered types, scoped footer', async () => {
         const { readFileSync } = await import('node:fs')
         const prefs = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8')
