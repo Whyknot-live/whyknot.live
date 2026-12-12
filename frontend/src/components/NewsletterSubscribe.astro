@@ -49,15 +49,26 @@ const emailId = `newsletter-email-${variant}`;
                     aria-hidden="true"
                     data-nl-honeypot
                 />
-                <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
+                <button class="newsletter-button" type="submit" data-nl-submit>
+                    <span class="btn-content">
+                        <span class="btn-text">Subscribe</span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Subscribing...</span>
+                        </span>
+                    </span>
+                </button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">You are on the list.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">Something went wrong. Please try again.</p>
+            <p class="form-success newsletter-feedback--section" hidden data-nl-success role="status">You are on the list.</p>
+            <p class="form-error newsletter-feedback--section" hidden data-nl-error role="alert">Something went wrong. Please try again.</p>
         </section>
     ) : (
         <div>
-            <p class="newsletter-description" style="margin-bottom: 1rem">{body}</p>
-            <form class="newsletter-form" style="margin: 0" data-newsletter-form data-source={source} data-query={query} novalidate>
+            <p class="newsletter-description newsletter-description--compact">{body}</p>
+            <form class="newsletter-form newsletter-form--flush" data-newsletter-form data-source={source} data-query={query} novalidate>
                 <label class="is-hidden" for={emailId}>Email address</label>
                 <input
                     class="newsletter-input"
@@ -79,15 +90,27 @@ const emailId = `newsletter-email-${variant}`;
                     aria-hidden="true"
                     data-nl-honeypot
                 />
-                <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
+                <button class="newsletter-button" type="submit" data-nl-submit>
+                    <span class="btn-content">
+                        <span class="btn-text">Subscribe</span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Subscribing...</span>
+                        </span>
+                    </span>
+                </button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">You are on the list.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 0.75rem">Something went wrong. Please try again.</p>
+            <p class="form-success newsletter-feedback" hidden data-nl-success role="status">You are on the list.</p>
+            <p class="form-error newsletter-feedback" hidden data-nl-error role="alert">Something went wrong. Please try again.</p>
         </div>
     )
 }
 
 <script>
+    import { setButtonLoading } from '../lib/form-async-state';
     import { subscribeSuccessMessage } from '../lib/newsletter-subscribe';
 
     function initNewsletterForms() {
@@ -106,13 +129,17 @@ const emailId = `newsletter-email-${variant}`;
                 if (el instanceof HTMLElement) {
                     if (message) el.textContent = message;
                     el.hidden = false;
+                    el.classList.add('show');
                 }
             };
             const hide = (el: unknown) => {
-                if (el instanceof HTMLElement) el.hidden = true;
+                if (el instanceof HTMLElement) {
+                    el.hidden = true;
+                    el.classList.remove('show');
+                }
             };
             const setBusy = (busy: boolean) => {
-                if (submit instanceof HTMLButtonElement) submit.disabled = busy;
+                setButtonLoading(submit instanceof HTMLButtonElement ? submit : null, busy, 'Subscribing...');
                 email.disabled = busy;
             };
             const resolveUrl = () => {
