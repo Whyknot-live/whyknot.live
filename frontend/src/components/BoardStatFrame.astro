@@ -67,7 +67,7 @@ import BundleFallback from './BundleFallback.astro';
 
     async function loadBoardStats() {
         try {
-            const response = await fetch(`${getApiBaseUrl()}/stats`, {
+            const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
                 cache: 'no-store', signal: AbortSignal.timeout(10000),
             });
             const body = (await response.json()) as Payload;
