@@ -128,6 +128,83 @@ describe('Claim verification email', () => {
       }
     }
   })
+
+  it('trims ownerEmail whitespace before validation and returns flattened field errors on invalid payloads', async () => {
+    const fixtures = {
+      MONGODB_URI: 'mongodb://127.0.0.1:1',
+      MONGODB_DB: 'whyknot_claim_fixture',
+      ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+      ADMIN_JWT_SECRET: 'fixture-only-secret-at-least-32-characters',
+    }
+    const saved = new Map(Object.keys(fixtures).map((key) => [key, process.env[key]]))
+    Object.assign(process.env, fixtures)
+    try {
+      const rows: ClaimDoc[] = []
+      const sentTo: string[] = []
+      const db: ClaimDb = {
+        collection: () => ({
+          insertOne: async (doc: ClaimDoc) => {
+            rows.push(doc)
+            return { acknowledged: true }
+          },
+          findOne: async () => null,
+          updateOne: async () => ({ matchedCount: 0 }),
+          find: () => ({
+            sort: () => ({
+              limit: () => ({ toArray: async () => [] }),
+            }),
+          }),
+        }),
+      }
+      const router = createClaimRouter({
+        db: async () => db,
+        sendEmail: async (to) => {
+          sentTo.push(to)
+          return { ok: false, reason: 'disabled' }
+        },
+      })
+
+      const trimmedResponse = await router.request('/claim/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: 'maker',
+          domain: 'example.com',
+          method: 'dns',
+          ownerEmail: '  owner@example.com  ',
+        }),
+      })
+      assert.strictEqual(trimmedResponse.status, 201)
+      assert.strictEqual(rows.length, 1)
+      assert.strictEqual(rows[0].ownerEmail, 'owner@example.com')
+      assert.deepStrictEqual(sentTo, ['owner@example.com'])
+
+      const invalidResponse = await router.request('/claim/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          makerHandle: 'maker',
+          domain: 'example.com',
+          method: 'dns',
+          ownerEmail: 'not-an-email',
+        }),
+      })
+      assert.strictEqual(invalidResponse.status, 400)
+      const invalidBody = (await invalidResponse.json()) as {
+        error: string
+        details: { formErrors: string[]; fieldErrors: Record<string, string[]> }
+      }
+      assert.strictEqual(invalidBody.error, 'invalid_request')
+      assert.ok(Array.isArray(invalidBody.details.formErrors))
+      assert.ok(Array.isArray(invalidBody.details.fieldErrors.ownerEmail))
+      assert.ok(invalidBody.details.fieldErrors.ownerEmail.length > 0)
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  })
 })
 
 describe('Claim token format', () => {
