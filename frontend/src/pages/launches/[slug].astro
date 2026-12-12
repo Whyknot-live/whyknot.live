@@ -23,6 +23,14 @@ import {
     formatDate,
 } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import {
+    buildBreadcrumbListNode,
+    buildSchemaGraph,
+    buildWebApplicationNode,
+    buildWebPageNode,
+    normalizeOrigin,
+    type BreadcrumbCrumb,
+} from '../../lib/schema-graph';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -30,6 +38,8 @@ export async function getStaticPaths() {
 }
 
 const { launch } = Astro.props;
+const origin = normalizeOrigin(Astro.site?.origin);
+const selfUrl = `${origin}/launches/${launch.slug}`;
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
@@ -41,16 +51,38 @@ const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed
 
 const makerStory = launch.makerStory;
 const facts = launchFacts(launch, site, formatDate);
+const trail: BreadcrumbCrumb[] = [
+    { label: 'Launches', href: '/launches' },
+    { label: launch.name },
+];
+const schema = buildSchemaGraph([
+    buildWebPageNode({
+        url: selfUrl,
+        title,
+        description,
+        origin,
+        hasBreadcrumb: true,
+        mainEntityId: `${selfUrl}#application`,
+    }),
+    buildBreadcrumbListNode(trail, selfUrl, origin),
+    buildWebApplicationNode({
+        url: selfUrl,
+        name: launch.name,
+        description: launch.tagline,
+        applicationCategory: site?.category ?? 'WebApplication',
+        urlOverride: launch.url ?? site?.url ?? selfUrl,
+        datePublished: launch.publishedAt,
+        screenshot: site?.screenshot ?? null,
+        creatorName: maker?.name ?? launch.maker,
+        creatorUrl: maker ? `/maker/${maker.slug}` : null,
+        origin,
+    }),
+]);
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs
-            trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: launch.name },
-            ]}
-        />
+        <Breadcrumbs trail={trail} />
         <article>
             <div class="launch-hero">
                 <div class="launch-media">

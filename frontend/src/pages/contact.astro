@@ -1,8 +1,23 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import { buildSchemaGraph, buildWebPageNode, normalizeOrigin, organizationId } from '../lib/schema-graph';
+
+const origin = normalizeOrigin(Astro.site?.origin);
+const title = 'Contact | WhyKnot';
+const description = 'Questions, corrections and support for WhyKnot.';
+const schema = buildSchemaGraph([
+    buildWebPageNode({
+        url: `${origin}/contact`,
+        title,
+        description,
+        origin,
+        type: 'ContactPage',
+        aboutId: organizationId(origin),
+    }),
+]);
 ---
-<Layout title="Contact | WhyKnot" description="Questions, corrections and support for WhyKnot." constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <article class="section">
         <SectionHeader level={1} eyebrow="Contact" title="Talk to the people behind the directory."
             description="Questions, corrections and support go to the same inbox." />

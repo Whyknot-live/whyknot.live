@@ -2,8 +2,20 @@
 import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import EmptyState from '../components/EmptyState.astro';
+import { buildArticleGraph, normalizeOrigin } from '../lib/schema-graph';
+
+const origin = normalizeOrigin(Astro.site?.origin);
+const title = 'Journal | WhyKnot';
+const description = 'Notes on independent discovery, site screening and the making of WhyKnot.';
+const schema = buildArticleGraph({
+    type: 'Blog',
+    url: `${origin}/blog`,
+    title,
+    description,
+    origin,
+});
 ---
-<Layout title="Journal | WhyKnot" description="Notes on independent discovery, site screening and the making of WhyKnot." constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <section class="section">
         <SectionHeader level={1} eyebrow="Journal" title="Notes from the directory."
             description="Independent discovery, technical screening and the decisions behind WhyKnot." />
