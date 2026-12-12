@@ -2,13 +2,11 @@
  * Guards for the maker page header shape (Jay's screen audit, 11 Dec 2026:
  * duplicate badges, no structural coherence, cluttered).
  *
- * The page used to state verification twice in two lines — the VerifyBadge
- * pill beside the handle and a "Verified domain ..." note under the bio —
- * and to pack handle, badge, claim action, location and join date into one
- * wrapping meta row. The shape these guards pin is the reference-site one
- * (TrustMRR founder pages): name and its one badge on a single row, one
- * quiet meta line under it, and the domain / claim lines each on their own
- * line. Source reads only; the rendered proof is the capture batch.
+ * One-chip ruling (12 Dec 2026, supersedes the 1874c60 shape pinned here
+ * before): ClaimStatus owns the ONE dated chip (SSR state+date props,
+ * change-guarded live updates) and the one sentence; the static name-row
+ * badge, the separate domain line and the static claim note are deleted.
+ * Source reads only; the rendered proof is the capture batch.
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
@@ -16,28 +14,28 @@ import { readFileSync } from 'node:fs'
 
 const page = readFileSync(new URL('../pages/maker/[handle].astro', import.meta.url), 'utf8')
 
-/** Every way a maker header can break the one-badge shape, named plainly. */
+/** Every way a maker header can break the one-chip shape, named plainly. */
 function headerViolations(src: string): string[] {
     const violations: string[] = []
     const badges = src.match(/<VerifyBadge/g) ?? []
-    if (badges.length !== 1) {
-        violations.push(`expected exactly one VerifyBadge on the maker page, found ${badges.length}`)
+    if (badges.length !== 0) {
+        violations.push(`a static VerifyBadge still sits on the maker page (${badges.length} found; ClaimStatus owns the one chip)`)
     }
     if (/Verified domain/.test(src)) {
         violations.push('verification is stated a second time outside the badge ("Verified domain")')
     }
-    if (!/class="maker-name-row"[^>]*>[\s\S]*?<h1[\s\S]*?<\/h1>[\s\S]*?<VerifyBadge/.test(src)) {
-        violations.push('the name and its verification badge do not share one row')
+    if (!/<ClaimStatus\b[^>]*initialState=/.test(src)) {
+        violations.push('ClaimStatus (the chip owner) is not mounted with SSR initial state')
     }
     const meta = src.match(/class="maker-meta"[^>]*>([\s\S]*?)<\/div>/)
     if (meta && /Claim this profile/.test(meta[1])) {
         violations.push('the claim action is packed into the meta line')
     }
-    if (!/class="maker-domain"/.test(src)) {
-        violations.push('the domain has no quiet line of its own')
+    if (/class="maker-domain"/.test(src)) {
+        violations.push('the domain is stated on its own line beside the sentence')
     }
-    if (!/class="maker-claim-note"/.test(src)) {
-        violations.push('the claim note has no quiet line of its own')
+    if (/class="maker-claim-note"/.test(src)) {
+        violations.push('the claim note is duplicated beside the sentence')
     }
     return violations
 }
@@ -66,17 +64,57 @@ describe('the maker page header', () => {
             </div>
             <p class="method-note">Verified domain <strong>{maker.domain}</strong></p>`
         const violations = headerViolations(oldShape)
+        assert.ok(violations.some((v) => v.includes('static VerifyBadge still sits')), violations.join('; '))
         assert.ok(violations.some((v) => v.includes('stated a second time')), violations.join('; '))
-        assert.ok(violations.some((v) => v.includes('do not share one row')), violations.join('; '))
-        assert.ok(violations.some((v) => v.includes('quiet line')), violations.join('; '))
+        assert.ok(violations.some((v) => v.includes('chip owner')), violations.join('; '))
     })
 
-    it('passes the simplified shape (positive control)', () => {
+    it('passes the one-chip shape (positive control)', () => {
         const newShape = `
-            <div class="maker-name-row"><h1>{maker.name}</h1><VerifyBadge state="verified" /></div>
+            <div class="maker-name-row"><h1>{maker.name}</h1></div>
             <div class="maker-meta"><span>@{maker.slug}</span></div>
-            <p class="maker-domain">Domain <strong>{maker.domain}</strong></p>
-            <p class="maker-claim-note">Editor-maintained</p>`
+            <ClaimStatus makerHandle={maker.slug} initialState={maker.verifyState} initialDate={undefined} />`
         assert.deepEqual(headerViolations(newShape), [])
+    })
+
+    it('ClaimStatus live updates are change-guarded (same-state polls do not repaint)', () => {
+        const claimStatus = readFileSync(new URL('../components/ClaimStatus.astro', import.meta.url), 'utf8')
+        assert.match(claimStatus, /lastChipSig/, 'chip repaint is guarded by a signature comparison')
+        assert.match(claimStatus, /lastLabelSig/, 'label repaint is guarded by a signature comparison')
+        assert.match(claimStatus, /chipSig !== lastChipSig/, 'unchanged chip signature skips the badge rebuild')
+    })
+
+    it('reveals run ~350ms and stay static under prefers-reduced-motion', () => {
+        const primitives = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+        const revealRule = primitives.match(/html\.js \[data-reveal\]\s*\{([^}]*)\}/)?.[1] ?? ''
+        assert.match(revealRule, /transition:[^;]*0\.35s/, 'reveal transition is the ruled ~350ms')
+        const reducedBodies: string[] = []
+        for (const m of primitives.matchAll(/@media \(prefers-reduced-motion: reduce\)/g)) {
+            const open = primitives.indexOf('{', m.index)
+            let depth = 0
+            for (let i = open; i < primitives.length; i += 1) {
+                if (primitives[i] === '{') depth += 1
+                else if (primitives[i] === '}') depth -= 1
+                if (depth === 0) { reducedBodies.push(primitives.slice(open, i)); break }
+            }
+        }
+        assert.ok(
+            reducedBodies.some((b) => /\[data-reveal\]/.test(b) && /transition:\s*none/.test(b)),
+            'a reduced-motion block covers [data-reveal] with transition: none (reveals static)',
+        )
+    })
+
+    it('a neutral SponsoredTag aside sits after Products', () => {
+        // BoostSlot pattern copied inline (its fixed "above the board" copy contradicts
+        // after-Products placement); data-ad-slot stays single-owned by BoostSlot.astro
+        // (C3 separation guard counts exactly one in source — a second here reds it).
+        assert.match(page, /import\s+SponsoredTag\s+from\s+['"][^'"]*SponsoredTag\.astro['"]/, 'maker page imports SponsoredTag')
+        assert.match(page, /<SponsoredTag\s+showWhy\s*\/>/, 'maker page renders the neutral SponsoredTag in the aside')
+        assert.match(page, /<aside[^>]*aria-label="Sponsored placement/, 'the aside is labeled as sponsored placement')
+        assert.match(page, /Sponsor this maker/, 'the aside carries the open-slot sponsor CTA text')
+        assert.doesNotMatch(page, /data-ad-slot=/, 'the maker page declares no ad-slot attribute (BoostSlot owns the single one)')
+        const productsAt = page.indexOf('id="maker-products"')
+        const asideAt = page.indexOf('Sponsored placement (does not affect rank)')
+        assert.ok(productsAt > -1 && asideAt > productsAt, 'the sponsored aside comes after the Products section')
     })
 })
