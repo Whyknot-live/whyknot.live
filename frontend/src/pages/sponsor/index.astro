@@ -224,12 +224,19 @@ const TIERS = [
         return getSelectValue(dateSel, '');
     }
 
-    // Submit affordance stays honest (J-20): enabled only with a real date
-    // chosen — no-dates and availability-error states keep it disabled, with
-    // the reason copy already painted by refreshAvailability.
+    // Submit affordance stays honest (J-20 + review round 2): enabled only
+    // with an ENABLED date chosen — no-dates, availability-error AND
+    // all-dates-taken states keep it disabled (a taken option's value is
+    // still date-shaped, so format alone is not enough), with the reason
+    // copy already painted by refreshAvailability.
     function syncSubmitDisabled() {
         if (!submitBtn) return;
-        const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(getDateValue());
+        let hasDate = /^\d{4}-\d{2}-\d{2}$/.test(getDateValue());
+        if (hasDate && dateSel) {
+            const chosenOption = dateSel.querySelector(`[data-select-option][data-value="${getDateValue()}"][aria-selected="true"]`);
+            if (chosenOption?.getAttribute('aria-disabled') === 'true') hasDate = false;
+            if (dateSel.selectedOptions?.[0]?.disabled) hasDate = false;
+        }
         submitBtn.disabled = !hasDate;
     }
 
@@ -336,6 +343,7 @@ const TIERS = [
         preselectedSpot = spotParam;
         chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? 'Newsletter (₹15,000/issue)' : 'Newsletter') : (checkoutAvailable ? 'Boost (₹2,500/day)' : 'Boost'));
     }
+    syncSubmitDisabled();
     refreshAvailability(preselectedSpot ?? undefined);
 
     form?.addEventListener('submit', async (e) => {
