@@ -16,6 +16,31 @@
 }
 .sponsor-booking-fields legend { margin-bottom: var(--space-3); }
 
+/* Slot/Date pair (J-11/J-12/J-16): adjacent label+control pairs hug their
+   controls at desktop (one 24px column gap, no dead mid-row space), and the
+   pair stacks to one minmax(0,1fr) column under 640px so the wk-select
+   min-width can never blow the card past a 390px viewport. Inside the row
+   the button's min-width is released and its value cannot wrap. */
+.sponsor-slot-row {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: max-content max-content;
+    column-gap: var(--space-6);
+    justify-content: start;
+}
+.sponsor-slot-row > div { min-width: 0; }
+.sponsor-slot-row .wk-select-btn { min-width: 0; max-width: 100%; }
+.sponsor-slot-row .wk-select-btn [data-select-value] {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+    .sponsor-slot-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* ---------- Score ring ---------- */
 .score-ring {
     --ring-size: 3.5rem;
