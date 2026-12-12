@@ -1,5 +1,7 @@
 ---
 import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminNotice from '../components/AdminNotice.astro';
+import AdminQueueStates from '../components/AdminQueueStates.astro';
 ---
 
 <AdminLayout title="Dashboard">
@@ -25,8 +27,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <p>WhyKnot Waitlist Management</p>
     </div>
 
+    <!-- Inline Notices -->
+    <AdminNotice id="actionNotice" />
+    <AdminNotice id="statsNotice" actionId="retryStatsBtn" actionLabel="Retry stats" />
+
     <!-- Stats -->
-    <div id="statsContainer" class="stats-grid" style="display: none;">
+    <div id="statsContainer" class="stats-grid" hidden>
       <div class="stat-card">
         <div class="stat-label">Total Signups</div>
         <div class="stat-value" id="statTotal">-</div>
@@ -42,7 +48,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     </div>
 
     <!-- Controls -->
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+    <div id="controlPanel" class="dashboard-controls">
       <div class="filter-group">
         <label class="filter-label" for="searchInput">Search email</label>
         <div class="filter-field">
@@ -81,13 +87,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <ul id="interestList" class="interest-list"></ul>
     </div>
 
-    <!-- Loading State -->
-    <div id="loadingState" class="loading">
-      Loading dashboard...
-    </div>
+    <!-- Queue States (loading, error, empty) -->
+    <AdminQueueStates
+      loadingText="Loading dashboard…"
+      emptyTitle="No users yet"
+      emptyText="When users join the waitlist, they will appear here."
+      errorTitle="Could not load waitlist"
+      errorDetail="The waitlist queue failed to load. Check the API and retry."
+    />
 
     <!-- Waitlist Table -->
-    <div id="tableContainer" style="display: none;">
+    <div id="tableContainer" hidden>
       <div class="data-table-container">
         <table class="data-table">
           <thead>
@@ -111,20 +121,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <button id="nextBtn">Next</button>
       </div>
     </div>
-
-    <!-- Empty State -->
-    <div id="emptyState" class="empty-state" style="display: none;">
-      <h3>No Users Yet</h3>
-      <p>When users join the waitlist, they'll appear here.</p>
-    </div>
   </div>
 
   <script>
+    import {
+      applyQueueState,
+      applyStatsState,
+      getNoticeTargets,
+      hideNotice,
+      runButtonAction,
+      showNotice,
+    } from '../lib/async-state';
+
     // Check authentication early to avoid flicker
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) {
         window.location.href = '/';
       }
+      return isAuth;
     });
 
     let currentPage = 1;
@@ -137,6 +151,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
@@ -147,11 +164,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
     const interestFilter = document.getElementById('interestFilter') as HTMLSelectElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
     const interestCard = document.getElementById('interestCard') as HTMLDivElement;
     const interestList = document.getElementById('interestList') as HTMLUListElement;
     const interestSummary = document.getElementById('interestSummary') as HTMLSpanElement;
     const exportBtn = document.getElementById('exportBtn') as HTMLButtonElement;
+    const retryStatsBtn = document.getElementById('retryStatsBtn') as HTMLButtonElement;
+
+    const actionNotice = getNoticeTargets(document.getElementById('actionNotice') as HTMLDivElement);
+    const statsNotice = getNoticeTargets(document.getElementById('statsNotice') as HTMLDivElement);
+    const queueStates = {
+      loading: loadingState,
+      ready: tableContainer,
+      empty: emptyState,
+      error: errorState,
+      errorDetail,
+    };
 
     // Logout handler
     logoutBtn.addEventListener('click', async () => {
@@ -252,28 +279,35 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     async function loadStats() {
       try {
         const response = await window.adminAPI.fetch('/admin/stats');
+        if (!response.ok) {
+          throw new Error(`status_${response.status}`);
+        }
         const data = await response.json();
 
-        if (data.ok && data.stats) {
-          document.getElementById('statTotal')!.textContent = data.stats.total.toLocaleString();
-          document.getElementById('statLast24h')!.textContent = data.stats.last24h.toLocaleString();
-          document.getElementById('statLast7days')!.textContent = data.stats.last7days.toLocaleString();
-          cachedInterests = Array.isArray(data.stats.interests) ? data.stats.interests : [];
-          updateInterestFilterOptions(cachedInterests);
-          renderInterestList(cachedInterests);
-          statsContainer.style.display = 'grid';
-          controlPanel.style.display = 'grid';
+        if (!data.ok || !data.stats) {
+          throw new Error('stats_failed');
         }
+
+        document.getElementById('statTotal')!.textContent = data.stats.total.toLocaleString();
+        document.getElementById('statLast24h')!.textContent = data.stats.last24h.toLocaleString();
+        document.getElementById('statLast7days')!.textContent = data.stats.last7days.toLocaleString();
+        cachedInterests = Array.isArray(data.stats.interests) ? data.stats.interests : [];
+        updateInterestFilterOptions(cachedInterests);
+        renderInterestList(cachedInterests);
+        applyStatsState({ statsContainer, notice: statsNotice }, 'ok');
       } catch (error) {
         console.error('Failed to load stats:', error);
+        applyStatsState(
+          { statsContainer, notice: statsNotice },
+          'error',
+          'Summary stats could not be loaded.',
+        );
       }
     }
 
     async function loadWaitlist(page = 1) {
       try {
-        loadingState.style.display = 'flex';
-        tableContainer.style.display = 'none';
-        emptyState.style.display = 'none';
+        applyQueueState(queueStates, 'loading');
 
         const params = new URLSearchParams({
           page: String(page),
@@ -291,6 +325,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         }
 
         const response = await window.adminAPI.fetch(`/admin/waitlist?${params.toString()}`);
+        if (!response.ok) {
+          throw new Error(`status_${response.status}`);
+        }
         const data = await response.json();
 
         if (!data.ok) {
@@ -305,17 +342,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         nextBtn.disabled = currentPage >= totalPages;
 
         tableBody.innerHTML = '';
-        controlPanel.style.display = 'grid';
 
         if (!Array.isArray(data.data) || data.data.length === 0) {
-          loadingState.style.display = 'none';
-          tableContainer.style.display = 'none';
-          emptyState.style.display = 'block';
+          applyQueueState(queueStates, 'empty');
           updateResultCount(0, 0);
           return;
         }
 
-        data.data.forEach((user: any, index: number) => {
+        data.data.forEach((user: { email: string; interests?: string[]; createdAt: string }, index: number) => {
           const row = document.createElement('tr');
           const position = (currentPage - 1) * limit + index + 1;
           
@@ -358,56 +392,55 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         });
 
         updateResultCount(data.pagination.total ?? 0, data.data.length);
-
-        loadingState.style.display = 'none';
-        tableContainer.style.display = 'block';
+        applyQueueState(queueStates, 'ready');
       } catch (error) {
         console.error('Failed to load waitlist:', error);
-        loadingState.textContent = 'Failed to load waitlist. Please try again.';
-        loadingState.style.color = 'var(--color-danger)';
+        updateResultCount(0, 0);
+        applyQueueState(
+          queueStates,
+          'error',
+          'The waitlist queue failed to load. Check the API and retry.',
+        );
       }
     }
 
     async function downloadCsv() {
+      hideNotice(actionNotice);
       try {
-        exportBtn.disabled = true;
-        exportBtn.textContent = 'Exporting...';
+        await runButtonAction(exportBtn, 'Exporting…', async () => {
+          const params = new URLSearchParams({
+            format: 'csv',
+            order: 'desc',
+            sort: 'createdAt',
+          });
 
-        const params = new URLSearchParams({
-          format: 'csv',
-          order: 'desc',
-          sort: 'createdAt',
+          if (currentSearch) {
+            params.set('search', currentSearch);
+          }
+
+          if (currentInterest) {
+            params.set('interest', currentInterest);
+          }
+
+          const response = await window.adminAPI.fetch(`/admin/waitlist?${params.toString()}`);
+
+          if (!response.ok) {
+            throw new Error('export_failed');
+          }
+
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `whyknot-waitlist-${new Date().toISOString().split('T')[0]}.csv`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
         });
-
-        if (currentSearch) {
-          params.set('search', currentSearch);
-        }
-
-        if (currentInterest) {
-          params.set('interest', currentInterest);
-        }
-
-        const response = await window.adminAPI.fetch(`/admin/waitlist?${params.toString()}`);
-
-        if (!response.ok) {
-          throw new Error('export_failed');
-        }
-
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `whyknot-waitlist-${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
       } catch (error) {
         console.error('Failed to export waitlist CSV:', error);
-        alert('Unable to export CSV at the moment. Please try again.');
-      } finally {
-        exportBtn.disabled = false;
-        exportBtn.textContent = 'Export CSV';
+        showNotice(actionNotice, 'Unable to export CSV. Try again.', 'error');
       }
     }
 
@@ -440,6 +473,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     exportBtn.addEventListener('click', () => {
       void downloadCsv();
+    });
+
+    retryStatsBtn.addEventListener('click', () => {
+      void runButtonAction(retryStatsBtn, 'Retrying…', () => loadStats());
+    });
+
+    retryBtn.addEventListener('click', () => {
+      void runButtonAction(retryBtn, 'Retrying…', async () => {
+        await Promise.all([loadStats(), loadWaitlist(currentPage)]);
+      });
     });
 
     Promise.all([loadStats(), loadWaitlist()]).catch((error) => {

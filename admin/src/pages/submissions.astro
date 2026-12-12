@@ -8,6 +8,8 @@
      POST /api/admin/submissions/:slug { decision, reason? } -> { ok, status }
    Decisions: approved | changes_requested | rejected. */
 import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminNotice from '../components/AdminNotice.astro';
+import AdminQueueStates from '../components/AdminQueueStates.astro';
 ---
 
 <AdminLayout title="Submissions review queue" description="WhyKnot submit-flow review">
@@ -31,9 +33,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <p>Submit to launch · approve, request changes, or reject</p>
     </div>
 
-    <div id="notice" class="review-notice" role="status" aria-live="polite" style="display: none;"></div>
+    <AdminNotice id="notice" />
+    <AdminNotice id="statsNotice" actionId="retryStatsBtn" actionLabel="Retry stats" />
 
-    <div id="statsContainer" class="stats-grid" style="display: none;">
+    <div id="statsContainer" class="stats-grid" hidden>
       <div class="stat-card">
         <div class="stat-label">Queued</div>
         <div class="stat-value" id="statQueued">-</div>
@@ -52,7 +55,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
     </div>
 
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+    <div id="controlPanel" class="dashboard-controls">
       <div class="filter-group">
         <span class="filter-label" id="statusFilterLabel">Filter by status</span>
         <div class="status-filters" role="group" aria-labelledby="statusFilterLabel">
@@ -70,15 +73,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
     </div>
 
-    <div id="loadingState" class="loading">Loading submissions…</div>
+    <AdminQueueStates
+      loadingText="Loading submissions…"
+      emptyTitle="No submissions yet"
+      emptyText="When makers submit a site, it lands here for review."
+      errorTitle="Could not load submissions"
+      errorDetail="The review queue failed to load."
+    />
 
-    <div id="errorState" class="empty-state" role="alert" style="display: none;">
-      <h3>Could not load submissions</h3>
-      <p id="errorDetail">The review queue failed to load.</p>
-      <button id="retryBtn" class="control-button" type="button">Retry</button>
-    </div>
-
-    <div id="tableContainer" style="display: none;">
+    <div id="tableContainer" hidden>
       <div class="data-table-container">
         <table class="data-table">
           <thead>
@@ -103,14 +106,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <button id="nextBtn">Next</button>
       </div>
     </div>
-
-    <div id="emptyState" class="empty-state" style="display: none;">
-      <h3 id="emptyTitle">No submissions yet</h3>
-      <p id="emptyText">When makers submit a site, it lands here for review.</p>
-    </div>
   </div>
 
   <script>
+    import {
+      applyQueueState,
+      applyStatsState,
+      getNoticeTargets,
+      hideNotice as hideSharedNotice,
+      runButtonAction,
+      showNotice as showSharedNotice,
+    } from '../lib/async-state';
+
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
       return isAuth;
@@ -167,7 +174,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const errorState = document.getElementById('errorState') as HTMLDivElement;
     const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
     const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
-    const notice = document.getElementById('notice') as HTMLDivElement;
+    const retryStatsBtn = document.getElementById('retryStatsBtn') as HTMLButtonElement;
+    const noticeTargets = getNoticeTargets(document.getElementById('notice') as HTMLDivElement);
+    const statsNotice = getNoticeTargets(document.getElementById('statsNotice') as HTMLDivElement);
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
@@ -178,9 +187,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
     const refreshBtn = document.getElementById('refreshBtn') as HTMLButtonElement;
     const statusFilters = Array.from(document.querySelectorAll<HTMLButtonElement>('.status-filter'));
+
+    const queueStates = {
+      loading: loadingState,
+      ready: tableContainer,
+      empty: emptyState,
+      error: errorState,
+      errorDetail,
+    };
 
     logoutBtn.addEventListener('click', async () => {
       await window.adminAPI.logout();
@@ -201,14 +217,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     function showNotice(message: string, kind: 'success' | 'error') {
-      notice.textContent = message;
-      notice.className = `review-notice review-notice--${kind}`;
-      notice.style.display = 'block';
+      showSharedNotice(noticeTargets, message, kind);
     }
 
     function hideNotice() {
-      notice.style.display = 'none';
-      notice.textContent = '';
+      hideSharedNotice(noticeTargets);
     }
 
     function updateResultCount(total: number, currentRows: number) {
@@ -221,6 +234,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const params = new URLSearchParams({ page: '1', limit: '1' });
       if (status) params.set('status', status);
       const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
+      if (!response.ok) throw new Error(`status_${response.status}`);
       const data = await response.json();
       if (!data.ok) throw new Error('stats_failed');
       return Number(data.pagination?.total ?? 0);
@@ -238,9 +252,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         document.getElementById('statApproved')!.textContent = approved.toLocaleString();
         document.getElementById('statChanges')!.textContent = changes.toLocaleString();
         document.getElementById('statRejected')!.textContent = rejected.toLocaleString();
-        statsContainer.style.display = 'grid';
+        applyStatsState({ statsContainer, notice: statsNotice }, 'ok');
       } catch (error) {
         console.error('Failed to load submission stats:', error);
+        applyStatsState(
+          { statsContainer, notice: statsNotice },
+          'error',
+          'Summary stats could not be loaded.',
+        );
       }
     }
 
@@ -262,7 +281,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       btn.disabled = sub.status === decision;
       btn.addEventListener('click', () => {
         if (decision === 'approved') {
-          void decide(sub, 'approved');
+          void decide(sub, 'approved', undefined, btn);
         } else {
           openReasonRow(sub, decision, btn);
         }
@@ -344,15 +363,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     async function loadSubmissions(page = 1) {
       try {
-        errorState.style.display = 'none';
-        loadingState.style.display = 'flex';
-        tableContainer.style.display = 'none';
-        emptyState.style.display = 'none';
+        applyQueueState(queueStates, 'loading');
 
         const params = new URLSearchParams({ page: String(page), limit: String(limit) });
         if (currentStatus) params.set('status', currentStatus);
 
         const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
+        if (!response.ok) throw new Error(`status_${response.status}`);
         const data = await response.json();
         if (!data.ok) throw new Error('load_failed');
 
@@ -363,13 +380,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         nextBtn.disabled = currentPage >= totalPages;
         tableBody.innerHTML = '';
         closeReasonRow();
-        controlPanel.style.display = 'grid';
 
         const items: SubmissionRow[] = Array.isArray(data.data) ? data.data : [];
         if (items.length === 0) {
-          loadingState.style.display = 'none';
           setEmptyState();
-          emptyState.style.display = 'block';
+          applyQueueState(queueStates, 'empty');
           updateResultCount(0, 0);
           return;
         }
@@ -377,15 +392,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         items.forEach((sub) => tableBody.appendChild(renderRow(sub)));
 
         updateResultCount(data.pagination.total ?? 0, items.length);
-        loadingState.style.display = 'none';
-        tableContainer.style.display = 'block';
+        applyQueueState(queueStates, 'ready');
       } catch (error) {
         console.error('Failed to load submissions:', error);
-        loadingState.style.display = 'none';
-        tableContainer.style.display = 'none';
-        emptyState.style.display = 'none';
-        errorDetail.textContent = 'The review queue failed to load. Check the API and retry.';
-        errorState.style.display = 'block';
+        updateResultCount(0, 0);
+        applyQueueState(
+          queueStates,
+          'error',
+          'The review queue failed to load. Check the API and retry.',
+        );
       }
     }
 
@@ -477,9 +492,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     }
 
-    async function decide(sub: SubmissionRow, decision: Decision, reason?: string): Promise<void> {
+    async function decide(
+      sub: SubmissionRow,
+      decision: Decision,
+      reason?: string,
+      triggerBtn?: HTMLButtonElement,
+    ): Promise<void> {
       hideNotice();
-      try {
+      const execute = async () => {
         const body: { decision: Decision; reason?: string } = { decision };
         if (reason) body.reason = reason;
         const response = await window.adminAPI.fetch(`/admin/submissions/${encodeURIComponent(sub.slug)}`, {
@@ -493,9 +513,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const newStatus = STATUS_LABELS[data.status ?? decision] ?? decision;
         showNotice(`${STATUS_LABELS[decision] ?? decision}: “${sub.name || sub.slug}”. Status is now ${newStatus.toLowerCase()}.`, 'success');
         await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+      };
+
+      try {
+        if (triggerBtn) {
+          await runButtonAction(triggerBtn, 'Saving…', execute);
+        } else {
+          await execute();
+        }
       } catch (error) {
         console.error('Submission decision failed:', error);
-        showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
+        showNotice('Unable to save the decision. Nothing changed. Try again.', 'error');
         setReasonBusy(false);
         activeReason?.input.focus();
       }
@@ -508,8 +536,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       void Promise.all([loadStats(), loadSubmissions(currentPage)]);
     });
 
+    retryStatsBtn.addEventListener('click', () => {
+      void runButtonAction(retryStatsBtn, 'Retrying…', () => loadStats());
+    });
+
     retryBtn.addEventListener('click', () => {
-      void loadSubmissions(currentPage);
+      void runButtonAction(retryBtn, 'Retrying…', async () => {
+        await Promise.all([loadStats(), loadSubmissions(currentPage)]);
+      });
     });
 
     statusFilters.forEach((btn) => {

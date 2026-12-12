@@ -7,6 +7,8 @@
    Reuses the claims queue's pattern - status filter, table, per-row action - because a second
    admin layout would be a second thing to keep in step. */
 import AdminLayout from '../layouts/AdminLayout.astro';
+import AdminNotice from '../components/AdminNotice.astro';
+import AdminQueueStates from '../components/AdminQueueStates.astro';
 ---
 
 <AdminLayout title="Reviews queue" description="WhyKnot review moderation">
@@ -18,7 +20,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <p>Written by signed-in makers, published only when an editor approves</p>
     </div>
 
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+    <AdminNotice id="actionNotice" />
+
+    <div id="controlPanel" class="dashboard-controls">
       <div class="filter-group">
         <label class="filter-label" for="statusFilter">Show</label>
         <div class="filter-field">
@@ -32,9 +36,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <span id="resultCount" class="result-count">&nbsp;</span>
     </div>
 
-    <div id="loadingState" class="loading">Loading reviews…</div>
+    <AdminQueueStates
+      loadingText="Loading reviews…"
+      emptyTitle="Nothing here"
+      emptyText="No reviews are waiting for an editor."
+      emptyTextId="emptyBody"
+      errorTitle="Could not load reviews"
+      errorDetail="The review queue failed to load. Check the API and retry."
+    />
 
-    <div id="tableContainer" style="display: none;">
+    <div id="tableContainer" hidden>
       <div class="data-table-container">
         <table class="data-table">
           <thead>
@@ -52,26 +63,41 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </table>
       </div>
     </div>
-
-    <div id="emptyState" class="empty-state" style="display: none;">
-      <h3>Nothing here</h3>
-      <p id="emptyBody">No reviews are waiting for an editor.</p>
-    </div>
   </div>
 
   <script>
+    import {
+      applyQueueState,
+      getNoticeTargets,
+      hideNotice,
+      runButtonAction,
+      showNotice,
+    } from '../lib/async-state';
+
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return isAuth;
     });
 
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const errorState = document.getElementById('errorState') as HTMLDivElement;
+    const errorDetail = document.getElementById('errorDetail') as HTMLParagraphElement;
+    const retryBtn = document.getElementById('retryBtn') as HTMLButtonElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
     const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
     const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+
+    const actionNotice = getNoticeTargets(document.getElementById('actionNotice') as HTMLDivElement);
+    const queueStates = {
+      loading: loadingState,
+      ready: tableContainer,
+      empty: emptyState,
+      error: errorState,
+      errorDetail,
+    };
 
     (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
       void window.adminAPI.logout();
@@ -114,18 +140,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function moderate(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
-      button.disabled = true;
+      hideNotice(actionNotice);
       try {
-        const response = await window.adminAPI.fetch(`/admin/reviews/${id}/moderate`, {
-          method: 'POST',
-          body: JSON.stringify({ status }),
+        await runButtonAction(button, 'Saving…', async () => {
+          const response = await window.adminAPI.fetch(`/admin/reviews/${id}/moderate`, {
+            method: 'POST',
+            body: JSON.stringify({ status }),
+          });
+          if (!response.ok) throw new Error(`status ${response.status}`);
+          showNotice(
+            actionNotice,
+            status === 'approved' ? 'Review published.' : 'Review rejected.',
+            'success',
+          );
+          await load();
         });
-        if (!response.ok) throw new Error(`status ${response.status}`);
-        await load();
       } catch (error) {
         console.error('Could not moderate the review', error);
-        button.disabled = false;
-        window.alert('That review was not saved. Nothing changed.');
+        showNotice(actionNotice, 'That review was not saved. Nothing changed.', 'error');
       }
     }
 
@@ -168,34 +200,38 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     async function load() {
       const status = statusFilter.value;
-      loadingState.style.display = 'flex';
-      tableContainer.style.display = 'none';
-      emptyState.style.display = 'none';
+      applyQueueState(queueStates, 'loading');
       try {
         const response = await window.adminAPI.fetch(`/admin/reviews?status=${encodeURIComponent(status)}`);
+        if (!response.ok) throw new Error(`status ${response.status}`);
         const data = (await response.json()) as { ok?: boolean; count?: number; reviews?: QueueRow[] };
         if (!data.ok || !Array.isArray(data.reviews)) throw new Error('bad answer');
         const rows = data.reviews;
         resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'review' : 'reviews'}`;
-        controlPanel.style.display = 'grid';
         if (rows.length === 0) {
           emptyBody.textContent =
             status === 'pending'
               ? 'No reviews are waiting for an editor.'
               : `No ${status} reviews.`;
-          emptyState.style.display = 'block';
+          applyQueueState(queueStates, 'empty');
           return;
         }
         render(rows);
-        tableContainer.style.display = 'block';
+        applyQueueState(queueStates, 'ready');
       } catch (error) {
         console.error('Could not load the review queue', error);
-        emptyBody.textContent = 'The queue could not be read just now. Nothing was changed.';
-        emptyState.style.display = 'block';
-      } finally {
-        loadingState.style.display = 'none';
+        resultCount.textContent = '0 reviews';
+        applyQueueState(
+          queueStates,
+          'error',
+          'The review queue failed to load. Check the API and retry.',
+        );
       }
     }
+
+    retryBtn.addEventListener('click', () => {
+      void runButtonAction(retryBtn, 'Retrying…', () => load());
+    });
 
     statusFilter.addEventListener('change', () => void load());
     void load();

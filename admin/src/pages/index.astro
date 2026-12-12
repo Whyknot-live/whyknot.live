@@ -22,7 +22,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <h1><span class="gradient-text">Admin</span> Login</h1>
       <p>Enter your admin password to access the dashboard</p>
 
-      <div id="error" class="error-message" style="display: none;"></div>
+      <div id="error" class="error-message" role="alert" hidden></div>
 
       <form id="loginForm">
         <div class="form-group">
@@ -52,6 +52,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
+    import { classifyLoginError } from '../lib/async-state';
+
     const form = document.getElementById('loginForm') as HTMLFormElement;
     const errorDiv = document.getElementById('error') as HTMLDivElement;
     const submitBtn = document.getElementById('submitBtn') as HTMLButtonElement;
@@ -64,15 +66,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (isAuth) {
         window.location.href = '/dashboard';
       }
+      return isAuth;
     });
 
     function showError(message: string) {
       errorDiv.textContent = message;
-      errorDiv.style.display = 'block';
+      errorDiv.hidden = false;
     }
 
     function hideError() {
-      errorDiv.style.display = 'none';
+      errorDiv.hidden = true;
+      errorDiv.textContent = '';
     }
 
     function setLoading(loading: boolean) {
@@ -88,7 +92,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const password = passwordInput.value;
 
       if (!password) {
-        showError('Please enter a password');
+        showError('Enter your password.');
+        passwordInput.focus();
         return;
       }
 
@@ -104,28 +109,27 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           body: JSON.stringify({ password }),
         });
 
-        const data = await response.json();
+        const data = (await response.json().catch(() => ({}))) as { error?: unknown };
 
         if (!response.ok) {
-          throw new Error(data.error || 'Login failed');
+          const errorCode = typeof data.error === 'string' ? data.error : null;
+          const classification = classifyLoginError(response.status, errorCode);
+          showError(classification.message);
+          setLoading(false);
+          if (classification.shouldClearPassword) {
+            passwordInput.value = '';
+          }
+          passwordInput.focus();
+          return;
         }
 
         // Cookie is set automatically by browser
         // Redirect to dashboard
         window.location.href = '/dashboard';
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === 'invalid_credentials') {
-            showError('Invalid password. Please try again.');
-          } else {
-            showError('Login failed. Please try again.');
-          }
-        } else {
-          showError('An unexpected error occurred.');
-        }
-        
+      } catch {
+        const classification = classifyLoginError(null, null);
+        showError(classification.message);
         setLoading(false);
-        passwordInput.value = '';
         passwordInput.focus();
       }
     });
