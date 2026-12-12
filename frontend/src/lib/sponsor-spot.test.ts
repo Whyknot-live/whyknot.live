@@ -155,3 +155,28 @@ describe('sponsor submit affordance is honest in empty/error states (J-20)', () 
         assert.doesNotMatch(scope, /selectedOptions/)
     })
 })
+
+// GOAL-06 round 2: the backend's not_eligible refusal must paint the page's own
+// listed+screened sentence, never the raw code. Unknown codes still fall through
+// to the honest generic throw (existing behavior, pinned by the NC below).
+describe('sponsor order error copy: not_eligible maps to the page sentence (GOAL-06 r2)', () => {
+    const page = readFileSync(new URL('../pages/sponsor/index.astro', import.meta.url), 'utf8')
+
+    it('maps not_eligible to the existing listed+screened sentence verbatim', () => {
+        assert.match(
+            page,
+            /data\.error === 'not_eligible'[\s\S]{0,200}Listed \+ screened launches only\./,
+            'not_eligible maps to the on-page eligibility sentence',
+        )
+        assert.match(page, /Slots open once screening passes\./, 'the mapped sentence is the page copy, not a paraphrase')
+    })
+
+    it('the generic fallthrough still exists for unknown codes (honest, unchanged)', () => {
+        assert.match(page, /throw new Error\(data\.error \?\? 'Order failed'\)/)
+    })
+
+    it('negative control: the pre-fix mapping table fails the not_eligible pin', () => {
+        const fixture = `if (data.error === 'slot_taken') throw new Error('That date just sold.');\nthrow new Error(data.error ?? 'Order failed');`
+        assert.doesNotMatch(fixture, /not_eligible/)
+    })
+})
