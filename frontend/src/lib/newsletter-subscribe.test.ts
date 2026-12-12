@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { subscribeSuccessMessage } from './newsletter-subscribe'
+import { subscribeConflictMessage, subscribeSuccessMessage } from './newsletter-subscribe'
 
 describe('subscribeSuccessMessage', () => {
     it('asks for the inbox only when a confirmation email left', () => {
@@ -43,13 +43,46 @@ describe('subscribe notes actually paint (FSA-05b)', () => {
     })
 })
 
-// FSA-05c: a 409 covers confirmed AND unsubscribed rows (the route cannot say
-// which), so the copy must not claim the address is currently on the list.
-describe('the 409 copy is honest for both rows it can mean (FSA-05c)', () => {
+// FSA-05c: a 409 covers confirmed AND unsubscribed rows, and the store is left
+// untouched either way. The route now names the row status in the 409 body, so
+// the copy branches: confirmed keeps the already-on-the-list sentence, while an
+// unsubscribed row must never be told it is on the list. When the route could
+// not look the row up, the neutral stored-address copy stands (FSA-05b).
+// Deliberate pin change: the FSA-05b pin forbade /already on the list/ in the
+// component outright; that literal now lives only in the confirmed branch of
+// the helper, pinned below together with its unsubscribed negative control.
+describe('the 409 copy distinguishes confirmed from unsubscribed rows (FSA-05c)', () => {
     const component = readFileSync(new URL('../components/NewsletterSubscribe.astro', import.meta.url), 'utf8')
 
-    it('does not claim listed-ness, and names the rejoin path', () => {
-        assert.doesNotMatch(component, /already on the list/)
-        assert.match(component, /hello@whyknot\.live/)
+    it('keeps the already-on-the-list copy for a confirmed row', () => {
+        assert.match(subscribeConflictMessage('confirmed'), /already on the list/)
+    })
+
+    it('tells an unsubscribed row it is not on the list, with the rejoin path', () => {
+        const copy = subscribeConflictMessage('unsubscribed')
+        assert.doesNotMatch(copy, /already on the list/)
+        assert.match(copy, /not on the list/)
+        assert.match(copy, /unsubscribed/)
+        assert.match(copy, /hello@whyknot\.live/)
+    })
+
+    it('falls back to the neutral stored-address copy when no status is known', () => {
+        for (const status of [undefined, null, 'pending', 'bogus']) {
+            const copy = subscribeConflictMessage(status)
+            assert.doesNotMatch(copy, /already on the list/)
+            assert.match(copy, /already stored/)
+        }
+    })
+
+    it('wires the 409 branch through the helper instead of hardcoding copy', () => {
+        assert.match(component, /subscribeConflictMessage/)
+        assert.doesNotMatch(component, /already on the list\./)
+    })
+
+    // Negative control: the pre-FSA-05c handler set one sentence for every 409.
+    it('negative control: the old always-on-the-list handler fails the unsubscribed pin', () => {
+        const fixture = `show(success, 'That address is already on the list.')`
+        assert.match(fixture, /already on the list/)
+        assert.doesNotMatch(fixture, /not on the list/)
     })
 })
