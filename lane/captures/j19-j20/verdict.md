@@ -65,3 +65,20 @@ client flow (form → stub order → mock modal handler → /payment/success
 11. **Motion — PASS by unchanged.** No animation added. Reduced-motion:
     NOT RUN (nothing moving).
 12. **Clutter — PASS.** One sentence swapped, no new elements.
+
+## Addendum — review round 2: all-dates-taken submit (code `e8bb614…`)
+
+Independent review found the round-1 predicate format-only: on all-taken
+availability, `setDateOptions` falls back to items[0] (a disabled option
+whose value is still a date string), so submit enabled with nothing
+bookable. Round-2 fix (smallest honest): `syncSubmitDisabled` now also
+downgrades when the chosen option is disabled (wk-select `aria-disabled`
+on the aria-selected option; native `selectedOptions[0].disabled`), and
+syncs once at init before the first refresh. New frames
+`submit-alltaken-{1140,390}-light.png` (stub `taken` mode, both opened):
+Date shows "2026-12-12 (taken)", reason note retained, and the probe
+records `submitDisabled: true` at both widths — the DOM/cursor/copy carry
+the honesty while the .85-opacity button still looks teal in stills (same
+named caveat as round 1 item 10). Guard pins updated deliberately
+(`const`→`let hasDate` pin + enabled-option/init-sync pins + format-only
+NC); nodates/availerror pins unchanged and green. J-19 untouched.
