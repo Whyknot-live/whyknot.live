@@ -2085,22 +2085,6 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     margin: 0;
 }
 
-/* SectionEggs Three.js Canvas */
-.section-egg-canvas-root {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    overflow: hidden;
-}
-.section-egg-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-
-
 /* ---------- Launch detail (Jay's screen fixes, 5 Dec 2026) ---------- */
 /* Hero = the product's own screenshot; facts sit beside the title on desktop.
    Reuses the site profile's split so the two detail pages read as one product. */
