@@ -141,10 +141,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: ".sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));",
     },
     {
-        label: 'today filter (frontend/src/lib/launch-boards.ts:155-162)',
+        label: 'today filter (frontend/src/lib/launch-boards.ts:116-119)',
         file: './launch-boards.ts',
         from: 'export function todayLaunches',
-        to: 'return time >= start && time < end;',
+        to: 'return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);',
     },
     {
         label: 'week board filter (frontend/src/lib/launch-boards.ts:160-167)',

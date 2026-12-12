@@ -13,12 +13,11 @@ import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../../components/LaunchRow.astro';
 import EmptyState from '../../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, type FlatLaunch } from '../../../lib/content';
-import { archivedWeekBoard, boardCounts, isoWeekRange, launchedWeeks, weekArchiveWeeks, type LaunchBoardKey } from '../../../lib/launch-boards';
+import { archivedWeekBoard, archiveWeekPaths, boardCounts, isoWeekRange, type LaunchBoardKey } from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
-    const launched = launchedWeeks(launches);
-    const weeks = weekArchiveWeeks(launched);
+    const weeks = archiveWeekPaths(launches);
     const counts = boardCounts(launches);
     return weeks.map((week, index) => ({
         params: { week },
@@ -52,7 +51,7 @@ const title = `Week ${weekNo}, ${isoYear} launches | WhyKnot`;
 const description =
     board.length > 0
         ? `Every launch from ISO week ${week} (${rangeText}), ranked by backing velocity.`
-        : `No launches are scheduled in ISO week ${week} (${rangeText}) yet.`;
+        : `Nothing is scheduled in ISO week ${week} (${rangeText}) yet.`;
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -74,8 +73,8 @@ const description =
                 </>
             ) : (
                 <EmptyState
-                    title="Nothing lined up yet"
-                    body={`No launches are scheduled for ${rangeText} yet. Makers can still queue one — when this week opens, it will appear here.`}
+                    title="Nothing scheduled yet"
+                    body={`No launches are scheduled for ${rangeText} yet. If you are planning a launch, that week is open.`}
                     actionHref="/submit"
                     actionLabel="Submit a launch"
                     punSeed="week-future"
