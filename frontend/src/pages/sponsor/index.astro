@@ -171,6 +171,7 @@ const TIERS = [
 
 <script>
     import { sponsorSlotAvailabilityLabel, summariseSponsorAvailability, type SponsorSlotId } from '../../lib/sponsor-availability';
+    import { readAnyMakerSession } from '../../lib/maker-session';
 
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
@@ -312,7 +313,18 @@ const TIERS = [
     slotSel?.addEventListener('wk-select-change', (e) => {
         refreshAvailability(e?.detail?.value);
     });
-    refreshAvailability();
+
+    // ?spot= preselect (ruling #9): the slot is preselected from the URL only
+    // when this browser holds a maker session — anonymous attribution is
+    // never preselected into a claim. The backend additionally requires the
+    // session to own the sponsored launch before any order is created.
+    const spotParam = new URLSearchParams(window.location.search).get('spot');
+    let preselectedSpot = null;
+    if ((spotParam === 'launch-boost' || spotParam === 'newsletter') && readAnyMakerSession()) {
+        preselectedSpot = spotParam;
+        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? 'Newsletter (₹15,000/issue)' : 'Boost (₹2,500/day)');
+    }
+    refreshAvailability(preselectedSpot ?? undefined);
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -336,10 +348,17 @@ const TIERS = [
             if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
                 throw new Error('Pick an available date first.');
             }
+            const makerSession = readAnyMakerSession();
+            if (!makerSession) {
+                throw new Error('Booking needs your maker session for this launch. Submit or edit your launch in this browser first, then come back.');
+            }
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/order`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${makerSession.token}`,
+                },
                 body: JSON.stringify({ email, slot, date, url })
             });
             const data = await res.json();
@@ -348,6 +367,8 @@ const TIERS = [
                 if (data.error === 'slot_pending') throw new Error('That date is being booked right now. Try again in a few minutes.');
                 if (data.error === 'invalid_date') throw new Error('That date is outside the 30-day window.');
                 if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
+                if (data.error === 'unauthorized') throw new Error('Your maker session has ended. Submit or edit your launch in this browser, then come back.');
+                if (data.error === 'forbidden') throw new Error('That launch belongs to a different maker session. Open it with the session that submitted it.');
                 throw new Error(data.error ?? 'Order failed');
             }
             await loadRazorpay();
