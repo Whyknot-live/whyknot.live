@@ -77,6 +77,47 @@ week 2026-W50, far-future = 2026-W51 (14–20 Dec).
 12. **Clutter — PASS.** One fallback line, one designed empty card per state, no
     duplicate counts (upcoming lined-up count stays only in the tab bar, as before).
 
+## Addendum — research-governed round 2 (2026-12-12, code `1fae232…`)
+
+A parallel HELPER-CORE research pass (`board-states-research-2026-12-12.md`) landed
+mid-build and governs where it differs (steer). Round 2 folds it in as a new code
+commit on top of round 1 (`5540977…`, unchanged): `todayLaunches` back to the
+research filter shape (wall-clock UTC date inside, no `nowMs` param — the
+sponsored-separation NC pair is byte-identical to base again); the paths helper
+renamed/restructured to `archiveWeekPaths(launches, nowMs)` (sorted dedupe incl.
+`nextWeekKey`, W53→2027-W01 pinned); far-future copy verbatim from research §3.2
+("Nothing scheduled yet" / "No launches are scheduled for {range} yet. If you are
+planning a launch, that week is open." / conditional description); the winner
+link gated on `board.length > 0` with no `<ol>` when empty (crash guard); and
+week.astro gains ONLY the unconditional Next-week link (probe: href
+`/launches/week/2026-W51` present on the current-week frame). Sitemap untouched
+(next-week excluded by construction, pinned by test); winners pages never
+generated for the empty week (pinned). `rankedBoard` anchor named:
+`Date.now()` via `CLOCKS.today` (research §3.1 recommendation, tested).
+
+Frames above are round 1 (1280px, round-1 copy) and are superseded by the
+round-2 set committed with this addendum, all opened by the builder before
+captioning: `today-rows-{1140-light,1140-dark,390-light,390-dark}.png`,
+`today-fallback-{1140-light,1140-dark,390-light}.png`,
+`today-empty-{1140-light,1140-dark}.png`,
+`farfuture-{1140-light,1140-dark,390-light}.png`, plus regression spot-checks
+`regression-archivedweek-1140-light.png` (winner link + ranked rows + next
+pager intact on populated W50), `regression-weekcurrent-1140-light.png`
+(countdown pill + Archived/Next-week links), `regression-monthfallback-1140-light.png`
+(month fallback verbatim unchanged). Round-2 probe facts (`dom-probe.json`,
+15 frames, 0 pageerrors): far-future `winnerLink: false` with rows `[]` (no
+crash, no fabricated winner); archived W50 `winnerLink: true`; routes
+2026-W49 → 404, 2026-W50 → 200, 2026-W51 → 200, 2026-W52 → 404. Item 8 note from
+round 1 stands (pre-existing furniture above the board; at 390 the sponsored
+card pushes ranked rows below the fold in the capture viewport — page scrolls
+normally; far-future and fallback states fit at 390). Item 9 stands
+(fixture FAIL disclosed). Items 1–7, 10–12 verdicts apply unchanged to the
+round-2 frames, which show the same states at the research widths.
+
+Finished-empty verdict item: **NOT RUN / declined-by-design** (research §3.3
+evidence, §2:34 enumeration would be invented; current Quiet-week EmptyState +
+dated fallback cover the reader-visible substance). Never PASS, no route built.
+
 ## Finished-empty week — declined, with evidence (plan slice 3)
 
 A just-finished EMPTY week (no live launches that week) is not link-reachable

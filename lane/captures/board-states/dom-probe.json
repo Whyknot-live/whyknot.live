@@ -1,40 +1,43 @@
 {
   "frames": [
     {
-      "screen": "today-empty-light",
+      "screen": "today-empty-1140-light.png",
       "status": 200,
       "theme": "light",
       "h1": "Today's launches",
       "fallbackLine": null,
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": "No launches today yet",
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [],
       "bodyHas1970": false,
       "pageerrors": []
     },
     {
-      "screen": "today-empty-dark",
+      "screen": "today-empty-1140-dark.png",
       "status": 200,
       "theme": "dark",
       "h1": "Today's launches",
       "fallbackLine": null,
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": "No launches today yet",
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [],
       "bodyHas1970": false,
       "pageerrors": []
     },
     {
-      "screen": "today-fallback-light",
+      "screen": "today-fallback-1140-light.png",
       "status": 200,
       "theme": "light",
       "h1": "Today's launches",
       "fallbackLine": "Nothing today yet. Showing the most recent launch, from 2026-11-02.",
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [
         "Harbor Notes",
         "1 comment"
@@ -43,14 +46,15 @@
       "pageerrors": []
     },
     {
-      "screen": "today-fallback-dark",
+      "screen": "today-fallback-1140-dark.png",
       "status": 200,
       "theme": "dark",
       "h1": "Today's launches",
       "fallbackLine": "Nothing today yet. Showing the most recent launch, from 2026-11-02.",
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [
         "Harbor Notes",
         "1 comment"
@@ -59,14 +63,49 @@
       "pageerrors": []
     },
     {
-      "screen": "today-rows-light",
+      "screen": "today-fallback-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "Today's launches",
+      "fallbackLine": "Nothing today yet. Showing the most recent launch, from 2026-11-02.",
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
+      "rows": [
+        "Harbor Notes",
+        "1 comment"
+      ],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "regression-monthfallback-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "This month",
+      "fallbackLine": "Nothing in the last thirty days. Showing the most recent launch, from 2026-11-02.",
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
+      "rows": [
+        "Harbor Notes",
+        "1 comment"
+      ],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "today-rows-1140-light.png",
       "status": 200,
       "theme": "light",
       "h1": "Today's launches",
       "fallbackLine": null,
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [
         "Quiet Mail",
         "3 comments",
@@ -77,14 +116,15 @@
       "pageerrors": []
     },
     {
-      "screen": "today-rows-dark",
+      "screen": "today-rows-1140-dark.png",
       "status": 200,
       "theme": "dark",
       "h1": "Today's launches",
       "fallbackLine": null,
       "linedUp": null,
-      "scheduledFor": null,
       "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [
         "Quiet Mail",
         "3 comments",
@@ -95,28 +135,124 @@
       "pageerrors": []
     },
     {
-      "screen": "farfuture-rows-light",
+      "screen": "today-rows-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "Today's launches",
+      "fallbackLine": null,
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
+      "rows": [
+        "Quiet Mail",
+        "3 comments",
+        "Harbor Notes",
+        "1 comment"
+      ],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "today-rows-390-dark.png",
+      "status": 200,
+      "theme": "dark",
+      "h1": "Today's launches",
+      "fallbackLine": null,
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": null,
+      "rows": [
+        "Quiet Mail",
+        "3 comments",
+        "Harbor Notes",
+        "1 comment"
+      ],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "farfuture-1140-light.png",
       "status": 200,
       "theme": "light",
       "h1": "Week 51, 2026",
       "fallbackLine": null,
-      "linedUp": "Nothing lined up yet",
-      "scheduledFor": "No launches are scheduled for 14 Dec \u2013 20 Dec yet. Makers can still queue one \u2014 when this week opens, it will appear here.",
-      "emptyTitle": "Nothing lined up yet",
+      "linedUp": "Nothing scheduled yet",
+      "emptyTitle": "Nothing scheduled yet",
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [],
       "bodyHas1970": false,
       "pageerrors": []
     },
     {
-      "screen": "farfuture-rows-dark",
+      "screen": "farfuture-1140-dark.png",
       "status": 200,
       "theme": "dark",
       "h1": "Week 51, 2026",
       "fallbackLine": null,
-      "linedUp": "Nothing lined up yet",
-      "scheduledFor": "No launches are scheduled for 14 Dec \u2013 20 Dec yet. Makers can still queue one \u2014 when this week opens, it will appear here.",
-      "emptyTitle": "Nothing lined up yet",
+      "linedUp": "Nothing scheduled yet",
+      "emptyTitle": "Nothing scheduled yet",
+      "winnerLink": false,
+      "nextWeekLink": null,
       "rows": [],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "farfuture-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "Week 51, 2026",
+      "fallbackLine": null,
+      "linedUp": "Nothing scheduled yet",
+      "emptyTitle": "Nothing scheduled yet",
+      "winnerLink": false,
+      "nextWeekLink": null,
+      "rows": [],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "regression-archivedweek-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "Week 50, 2026",
+      "fallbackLine": null,
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": true,
+      "nextWeekLink": null,
+      "rows": [
+        "Yesterday Post",
+        "7 comments",
+        "Quiet Mail",
+        "3 comments",
+        "Harbor Notes",
+        "1 comment"
+      ],
+      "bodyHas1970": false,
+      "pageerrors": []
+    },
+    {
+      "screen": "regression-weekcurrent-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "h1": "This week",
+      "fallbackLine": null,
+      "linedUp": null,
+      "emptyTitle": null,
+      "winnerLink": false,
+      "nextWeekLink": "/launches/week/2026-W51",
+      "rows": [
+        "Harbor Notes",
+        "1 comment",
+        "Quiet Mail",
+        "3 comments",
+        "Yesterday Post",
+        "7 comments"
+      ],
       "bodyHas1970": false,
       "pageerrors": []
     }
