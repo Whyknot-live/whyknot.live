@@ -10,6 +10,7 @@ import { verify } from 'hono/jwt'
 import { getCookie } from 'hono/cookie'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerSession } from '../utils/maker-session'
+import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
 import { normalizeUrl } from '../utils/submit'
 import { extractBearerToken, makerSessionSecret } from './submit'
 
@@ -22,9 +23,9 @@ import { extractBearerToken, makerSessionSecret } from './submit'
 // launch being sponsored — resolved from the order URL (whyknot launch-URL
 // slug form, else the submit store's urlNormalized key) and matched by the
 // house owner rule (session slug + makerHandle exact, as in submit PATCH).
-// Anonymous attribution never creates an order. Listed+screened eligibility
-// enforcement stays the separate GOAL-06 row; this slice resolves ownership
-// regardless of submission status and does not gate on it.
+// Anonymous attribution never creates an order. After the owner match, the
+// order handler enforces listed+screened eligibility (GOAL-06) before any
+// slot read or order write; payments-unconfigured still answers first.
 
 export const SPONSORED_SLOTS = ['launch-boost', 'newsletter'] as const
 export type SponsoredSlot = (typeof SPONSORED_SLOTS)[number]
@@ -508,6 +509,16 @@ router.post('/sponsor/order', async (c) => {
         ) {
             apiLogger.warn('Sponsor order by a non-owner maker session', { slug: session.slug })
             return c.json({ error: 'forbidden' }, 403)
+        }
+        // Eligibility (GOAL-06): listed + screened, enforced here — after owner
+        // match, before any slot read or order write. Listed means the catalog
+        // publishes it (status approved, PUBLIC_SUBMISSION_STATUS); screened is
+        // that same approval act — the store records no second screening field,
+        // and admin approval is the only screening a submission ever gets.
+        const listed = submission.status === PUBLIC_SUBMISSION_STATUS
+        if (!isEligibleForSponsorship({ listed, screened: listed })) {
+            apiLogger.warn('Sponsor order for an unlisted/unscreened launch', { slug: session.slug })
+            return c.json({ error: 'not_eligible' }, 403)
         }
         const existing = await db.collection('slot_orders').findOne({
             slot: parsed.data.slot,
