@@ -114,7 +114,18 @@ const { initialHandle = '' } = Astro.props;
             </div>
             <div class="cluster">
                 <button type="button" class="btn btn-ghost" data-prev="2">Back</button>
-                <button type="submit" class="btn" id="claim-start-btn">Get my token</button>
+                <button type="submit" class="btn" id="claim-start-btn">
+                    <span class="btn-content">
+                        <span class="btn-text">Get my token</span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Issuing token...</span>
+                        </span>
+                    </span>
+                </button>
             </div>
         </fieldset>
 
@@ -129,7 +140,18 @@ const { initialHandle = '' } = Astro.props;
             </div>
             <div class="cluster">
                 <button type="button" class="btn btn-ghost" data-prev="3">Back</button>
-                <button type="button" class="btn" id="claim-check-btn">Verify now</button>
+                <button type="button" class="btn" id="claim-check-btn">
+                    <span class="btn-content">
+                        <span class="btn-text">Verify now</span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Checking domain...</span>
+                        </span>
+                    </span>
+                </button>
             </div>
             <p class="method-note" id="claim-check-hint">Checks run live against your domain. DNS can take minutes to 24 hours. You can re-check any time.</p>
         </fieldset>
@@ -145,6 +167,7 @@ const { initialHandle = '' } = Astro.props;
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { setButtonLoading } from '../lib/form-async-state';
 
     const root = document.querySelector('[data-claim-root]') as HTMLElement | null;
     const form = document.getElementById('claim-form') as HTMLFormElement | null;
@@ -293,7 +316,7 @@ const { initialHandle = '' } = Astro.props;
         const ownerEmail = emailInput?.value.trim() ?? '';
         if (!makerHandle || !domain || !ownerEmail) { showError('Fill in your handle, domain, and owner email.'); return; }
 
-        if (startBtn) startBtn.disabled = true;
+        setButtonLoading(startBtn, true, 'Issuing token...');
         hideMessages();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/start`, {
@@ -320,14 +343,14 @@ const { initialHandle = '' } = Astro.props;
             console.error('Claim start error:', error);
             showError('Network error. Please check your connection and try again.');
         } finally {
-            if (startBtn) startBtn.disabled = false;
+            setButtonLoading(startBtn, false);
         }
     });
 
     checkBtn?.addEventListener('click', async () => {
         if (!apiBaseUrl) { showError('Claiming is temporarily unavailable.'); return; }
         if (!claimId) { showError('Start your claim first to get a token.'); return; }
-        checkBtn.disabled = true;
+        setButtonLoading(checkBtn, true, 'Checking domain...');
         hideMessages();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/check`, {
@@ -350,7 +373,7 @@ const { initialHandle = '' } = Astro.props;
             console.error('Claim check error:', error);
             showError('Network error. Please check your connection and try again.');
         } finally {
-            checkBtn.disabled = false;
+            setButtonLoading(checkBtn, false);
         }
     });
 
@@ -358,10 +381,17 @@ const { initialHandle = '' } = Astro.props;
         if (!apiBaseUrl || !handleInput) return;
         const makerHandle = handleInput.value.trim();
         if (!makerHandle) return;
+        const checkHint = document.getElementById('claim-check-hint');
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/status?makerHandle=${encodeURIComponent(makerHandle)}`);
             const data = await response.json().catch(() => ({}));
-            if (response.ok && data.claim && successText) {
+            if (!response.ok) {
+                if (checkHint) {
+                    checkHint.textContent = 'Live status check could not refresh. Your verification is recorded; press Verify now to re-check.';
+                }
+                return;
+            }
+            if (data.claim && successText) {
                 const status = String(data.claim.status ?? '');
                 if (status === 'approved') successText.textContent = 'Claim approved. This profile is now maker-owned.';
                 else if (status === 'rejected' && errorText) {
@@ -370,7 +400,9 @@ const { initialHandle = '' } = Astro.props;
                 }
             }
         } catch {
-            // Status polling is best-effort; the check result above is authoritative.
+            if (checkHint) {
+                checkHint.textContent = 'Live status check could not refresh. Your verification is recorded; press Verify now to re-check.';
+            }
         }
     }
 </script>

@@ -20,7 +20,18 @@ const modalId = `rzp-modal-${plan}-${uniqueId}`;
 const emailInputId = `rzp-email-${plan}-${uniqueId}`;
 ---
 
-<button class="btn" id={btnId} data-plan={plan} type="button">{label}</button>
+<button class="btn" id={btnId} data-plan={plan} type="button">
+    <span class="btn-content">
+        <span class="btn-text">{label}</span>
+        <span class="btn-loader is-hidden" aria-hidden="true">
+            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="btn-loader-label">Initializing checkout...</span>
+        </span>
+    </span>
+</button>
 
 <div class="wk-modal-root" data-modal-root hidden>
     <div class="wk-modal-overlay" data-modal-overlay aria-hidden="true"></div>
@@ -57,7 +68,16 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
             <div class="cluster" style="justify-content: flex-end; margin-top: var(--space-2)">
                 <button type="button" class="btn btn-ghost" data-dialog-cancel>Cancel</button>
                 <button type="submit" class="btn btn-primary" id={`${modalId}-submit`}>
-                    Proceed to Payment <Icon name="arrow-right" size="sm" />
+                    <span class="btn-content">
+                        <span class="btn-text">Proceed to Payment <Icon name="arrow-right" size="sm" /></span>
+                        <span class="btn-loader is-hidden" aria-hidden="true">
+                            <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <span class="btn-loader-label">Initializing checkout...</span>
+                        </span>
+                    </span>
                 </button>
             </div>
         </form>
@@ -67,6 +87,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { setButtonLoading } from '../lib/form-async-state';
 
     declare global {
         interface Window {
@@ -134,9 +155,15 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
         const modalId = btn.id.replace('rzp-btn-', 'rzp-modal-');
         const dialog = document.getElementById(modalId) as HTMLElement | null;
         const form = document.getElementById(`${modalId}-form`) as HTMLFormElement | null;
+        const modalSubmitBtn = document.getElementById(`${modalId}-submit`) as HTMLButtonElement | null;
         const emailInput = document.getElementById(modalId.replace('rzp-modal-', 'rzp-email-')) as HTMLInputElement | null;
         const errorDiv = document.getElementById(`${modalId}-error`);
         const root = dialog?.closest('[data-modal-root]') as HTMLElement | null;
+
+        function setCheckoutLoading(loading: boolean) {
+            setButtonLoading(btn, loading, 'Initializing checkout...');
+            setButtonLoading(modalSubmitBtn, loading, 'Initializing checkout...');
+        }
 
         /* Custom-dialog open/close through the shared Modal controller so
            trigger, focus, Escape, overlay, and scroll-lock stay in one
@@ -214,9 +241,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
         }
 
         async function startCheckout(targetEmail: string) {
-            btn.disabled = true;
-            const orig = btn.textContent;
-            btn.textContent = 'Initializing checkout…';
+            setCheckoutLoading(true);
 
             try {
                 const apiBase = getApiBaseUrl();
@@ -242,24 +267,35 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                         prefill: { email: targetEmail },
                         theme: { color: '#20c5b5' },
                         handler: async (resp: Record<string, string>) => {
-                            const v = await fetch(`${apiBase}/api/payments/verify`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    email: targetEmail,
-                                    plan: 'verified',
-                                    razorpay_order_id: resp.razorpay_order_id,
-                                    razorpay_payment_id: resp.razorpay_payment_id,
-                                    razorpay_signature: resp.razorpay_signature
-                                })
-                            });
-                            if (v.ok) window.location.href = '/payment/success?plan=verified';
-                            else window.location.href = '/payment/failure?reason=verify';
+                            try {
+                                const v = await fetch(`${apiBase}/api/payments/verify`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        email: targetEmail,
+                                        plan: 'verified',
+                                        razorpay_order_id: resp.razorpay_order_id,
+                                        razorpay_payment_id: resp.razorpay_payment_id,
+                                        razorpay_signature: resp.razorpay_signature
+                                    })
+                                });
+                                if (v.ok) window.location.href = '/payment/success?plan=verified';
+                                else window.location.href = '/payment/failure?reason=verify';
+                            } catch (verifyErr) {
+                                console.error('Payment verification error:', verifyErr);
+                                const verifyMessage = 'Payment verification could not reach the server. Check your connection or contact support with your receipt email.';
+                                if (errorDiv) {
+                                    errorDiv.textContent = verifyMessage;
+                                    errorDiv.style.display = 'block';
+                                }
+                                notify(verifyMessage, 'danger');
+                                setCheckoutLoading(false);
+                                openCheckoutModal();
+                            }
                         },
                         modal: {
                             ondismiss: () => {
-                                btn.disabled = false;
-                                btn.textContent = orig;
+                                setCheckoutLoading(false);
                             }
                         }
                     });
@@ -292,8 +328,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                         },
                         modal: {
                             ondismiss: () => {
-                                btn.disabled = false;
-                                btn.textContent = orig;
+                                setCheckoutLoading(false);
                             }
                         }
                     });
@@ -307,8 +342,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                     errorDiv.style.display = 'block';
                 }
                 notify(message, 'danger');
-                btn.disabled = false;
-                btn.textContent = orig;
+                setCheckoutLoading(false);
             }
         }
 

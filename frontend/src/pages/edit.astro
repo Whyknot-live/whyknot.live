@@ -15,7 +15,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 The key to this listing lives in the browser that submitted it.
             </p>
 
-            <p class="form-note" data-edit-status hidden></p>
+            <div data-edit-status hidden></div>
 
             <form data-edit-form hidden>
                 <div class="form-group">
@@ -35,7 +35,18 @@ const description = 'Correct your listing before it reaches review. Only the bro
                     <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
                 </div>
                 <div class="cluster">
-                    <button type="submit" class="btn btn-primary" data-edit-save>Save changes</button>
+                    <button type="submit" class="btn btn-primary" data-edit-save>
+                        <span class="btn-content">
+                            <span class="btn-text">Save changes</span>
+                            <span class="btn-loader is-hidden" aria-hidden="true">
+                                <svg class="spinner" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+                                    <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                                </svg>
+                                <span class="btn-loader-label">Saving...</span>
+                            </span>
+                        </span>
+                    </button>
                 </div>
             </form>
         </div>
@@ -44,10 +55,15 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import {
+        classifyHttpError,
+        renderStateBanner,
+        setButtonLoading,
+    } from '../lib/form-async-state';
     import { readMakerSession } from '../lib/maker-session';
 
     const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
-    const status = document.querySelector('[data-edit-status]');
+    const status = document.querySelector('[data-edit-status]') as HTMLElement | null;
     const intro = document.querySelector('[data-edit-intro]');
     const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
     const apiBase = getApiBaseUrl();
@@ -55,33 +71,34 @@ const description = 'Correct your listing before it reaches review. Only the bro
     const slug = new URLSearchParams(window.location.search).get('slug')?.trim() ?? '';
     const token = slug ? readMakerSession(slug) : null;
 
-    function say(message: string, tone: 'error' | 'success' | 'note' = 'note') {
-        if (!status) return;
-        status.textContent = message;
-        status.setAttribute('data-tone', tone);
-        status.hidden = false;
-    }
-
     function field(id: string): HTMLInputElement | HTMLTextAreaElement | null {
         return document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
     }
 
-    function fail(message: string) {
-        say(message, 'error');
+    function failFatal(message: string) {
+        renderStateBanner(status, { kind: 'error', message });
         if (form) form.hidden = true;
+    }
+
+    function failRecoverable(message: string, detail?: string) {
+        renderStateBanner(status, { kind: 'error', message, detail });
     }
 
     async function loadListing() {
         if (!slug) {
-            fail('No listing was named. Open the edit link from your submission.');
+            failFatal('No listing was named. Open the edit link from your submission.');
             return;
         }
         if (!token) {
-            fail(
+            failFatal(
                 `This browser holds no key for "${slug}". Submit the listing again from this browser, or write to us and we will sort it.`
             );
             return;
         }
+        renderStateBanner(status, {
+            kind: 'loading',
+            message: 'Loading your listing...',
+        });
         // Load the current listing so the maker edits real values, not guesses.
         // The key travels with the read: the maker story is only returned to
         // the maker who submitted it, so the form can never save over a story
@@ -91,11 +108,25 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 headers: { Authorization: `Bearer ${token}` }
             });
             if (res.status === 404) {
-                fail('That listing does not exist.');
+                failFatal('That listing does not exist.');
                 return;
             }
             if (!res.ok) {
-                fail('The listing could not be loaded. Try again in a minute.');
+                const info = classifyHttpError(res.status, 'The listing could not be loaded.');
+                if (info.retryable) {
+                    renderStateBanner(status, {
+                        kind: 'error',
+                        message: info.message,
+                        detail: 'Check your connection and retry loading.',
+                        retryLabel: 'Retry loading',
+                        onRetry: () => {
+                            void loadListing();
+                        },
+                    });
+                    if (form) form.hidden = true;
+                } else {
+                    failFatal(info.message);
+                }
                 return;
             }
             const data = await res.json();
@@ -110,9 +141,19 @@ const description = 'Correct your listing before it reaches review. Only the bro
             if (intro) {
                 intro.textContent = `Listing ${slug}. Launch day ${data.slotDate ?? 'to be set'}.`;
             }
+            renderStateBanner(status, { kind: 'idle' });
             if (form) form.hidden = false;
         } catch {
-            fail('The listing could not be loaded. Try again in a minute.');
+            renderStateBanner(status, {
+                kind: 'error',
+                message: 'The listing could not be loaded.',
+                detail: 'Check your connection and retry loading.',
+                retryLabel: 'Retry loading',
+                onRetry: () => {
+                    void loadListing();
+                },
+            });
+            if (form) form.hidden = true;
         }
     }
 
@@ -137,10 +178,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
             story: story.value.trim()
         };
 
-        if (save) {
-            save.disabled = true;
-            save.textContent = 'Saving…';
-        }
+        setButtonLoading(save, true, 'Saving...');
         try {
             const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`, {
                 method: 'PATCH',
@@ -150,39 +188,49 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json().catch(() => ({}));
+            await res.json().catch(() => ({}));
             if (res.ok) {
-                say('Saved. The listing now reads as you wrote it.', 'success');
+                renderStateBanner(status, {
+                    kind: 'success',
+                    message: 'Saved. The listing now reads as you wrote it.',
+                });
                 return;
             }
             if (res.status === 401) {
-                fail('This browser no longer holds a valid key for the listing.');
+                failFatal('This browser no longer holds a valid key for the listing.');
                 return;
             }
             if (res.status === 403) {
-                fail('That key belongs to a different listing.');
+                failFatal('That key belongs to a different listing.');
                 return;
             }
             if (res.status === 404) {
-                fail('That listing does not exist.');
+                failFatal('That listing does not exist.');
                 return;
             }
             if (res.status === 409) {
-                fail('This listing has left the queue, so edits are closed.');
+                failFatal('This listing has left the queue, so edits are closed.');
                 return;
             }
             if (res.status === 429) {
-                fail('Too many attempts. Try again in a minute.');
+                failRecoverable(
+                    'Too many attempts. Wait a moment and save again.',
+                    'Your edits remain in the form below.'
+                );
                 return;
             }
-            fail('The change was not saved. Try again in a minute.');
+            const info = classifyHttpError(res.status, 'The change was not saved.');
+            failRecoverable(
+                info.message,
+                'Your edits remain in the form below. Click Save changes to try again.'
+            );
         } catch {
-            fail('The change was not saved. Try again in a minute.');
+            failRecoverable(
+                'Network error while saving changes.',
+                'Check your connection and click Save changes again. Your edits remain in the form below.'
+            );
         } finally {
-            if (save) {
-                save.disabled = false;
-                save.textContent = 'Save changes';
-            }
+            setButtonLoading(save, false);
         }
     });
 </script>
