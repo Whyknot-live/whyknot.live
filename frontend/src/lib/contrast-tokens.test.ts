@@ -122,6 +122,66 @@ describe('J-5/J-15: dark link token holds >= 4.5:1 on bg and surface (measured b
     })
 })
 
+describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-out)', () => {
+    // Button tokens live in their own :root blocks (light :847-ish, dark :902-ish in
+    // source order: light-main, dark-main, light-buttons, dark-buttons). Resolve in
+    // cascade order: dark prefers the dark button/main blocks, light the button block.
+    const rootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const inBlock = (block: string | undefined, name: string) =>
+        block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
+
+    function btnTokenRaw(name: string, theme: 'light' | 'dark'): string {
+        const [lightMain, darkMain, lightBtn, darkBtn] = [rootBlocks[0], rootBlocks[1], rootBlocks[2], rootBlocks[3]]
+        const value = theme === 'dark'
+            ? inBlock(darkBtn, name) ?? inBlock(darkMain, name) ?? inBlock(lightBtn, name) ?? inBlock(lightMain, name)
+            : inBlock(lightBtn, name) ?? inBlock(lightMain, name)
+        assert.ok(value, `button token ${name} (${theme}) not found`)
+        return value
+    }
+    const btnRgb = (name: string, theme: 'light' | 'dark'): Rgb => resolveHex(btnTokenRaw(name, theme), theme)
+
+    /** Alpha of a `color-mix(in srgb, var(--x) NN%, transparent)` token value. */
+    const mixAlpha = (name: string, theme: 'light' | 'dark'): number => {
+        const m = btnTokenRaw(name, theme).match(/(\d+(?:\.\d+)?)%/)
+        assert.ok(m, `${name} should be a color-mix percentage, got: ${btnTokenRaw(name, theme)}`)
+        return parseFloat(m[1]) / 100
+    }
+
+    it('dark primary button text clears 4.5:1 on its rest and hover fills', () => {
+        const fg = btnRgb('--btn-primary-fg', 'dark')
+        assert.ok(
+            ratio(fg, btnRgb('--btn-primary-bg', 'dark')) >= 4.5,
+            `dark primary rest ratio ${ratio(fg, btnRgb('--btn-primary-bg', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
+        assert.ok(
+            ratio(fg, btnRgb('--btn-primary-bg-hover', 'dark')) >= 4.5,
+            `dark primary hover ratio ${ratio(fg, btnRgb('--btn-primary-bg-hover', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
+    })
+
+    it('dark ghost button text clears 4.5:1 at rest and hover over bg and surface', () => {
+        const fg = btnRgb('--btn-ghost-fg', 'dark')
+        const accent300 = tokenRgb('--color-accent-300', 'dark')
+        for (const stop of ['--btn-ghost-bg', '--btn-ghost-bg-hover'] as const) {
+            const a = mixAlpha(stop, 'dark')
+            for (const behind of ['--color-bg', '--color-surface'] as const) {
+                const bg = over(accent300, a, tokenRgb(behind, 'dark'))
+                assert.ok(ratio(fg, bg) >= 4.5, `${stop} over ${behind}: ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('light primary button pairs stay >= 4.5:1 (regression pin)', () => {
+        const fg = btnRgb('--btn-primary-fg', 'light')
+        assert.ok(ratio(fg, btnRgb('--btn-primary-bg', 'light')) >= 4.5, 'light primary rest')
+        assert.ok(ratio(fg, btnRgb('--btn-primary-bg-hover', 'light')) >= 4.5, 'light primary hover')
+    })
+
+    it('negative control: white on accent-400 (2.16:1, the carry-out ceiling) fails the same predicate', () => {
+        assert.ok(ratio(WHITE, tokenRgb('--color-accent-400', 'dark')) < 4.5, 'the pre-fix dark primary pair must not pass')
+    })
+})
+
 describe('dark accent text does not regress', () => {
     it('dark nav active keeps the bright accent step over its pill wash', () => {
         const fg = paintedColor(navCss, /\.nav-link--active/, /:root:not\(\[data-theme=dark\]\)\s+\.nav-link--active/, 'dark')
