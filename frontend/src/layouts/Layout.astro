@@ -10,7 +10,6 @@ import globalStyles from '../styles/global.css?url';
 export interface Props {
  title?: string;
  description?: string;
- keywords?: string;
  image?: string;
  type?: 'website' | 'article' | 'product';
  publishedTime?: string;
@@ -32,7 +31,6 @@ export interface Props {
 const {
  title,
  description,
- keywords,
  image,
  type,
  publishedTime,
@@ -57,7 +55,6 @@ const currentYear = new Date().getFullYear();
  <Head
  title={title}
  description={description}
- keywords={keywords}
  image={image}
  type={type}
  publishedTime={publishedTime}

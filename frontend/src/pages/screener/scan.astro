@@ -2,8 +2,8 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 
-const title = 'Scanning | WhyKnot Screener';
-const description = 'Running a live technical audit of your website.';
+const title = 'Scanning | Screener | WhyKnot';
+const description = 'Running a live technical audit of your website across performance, accessibility, security headers, SEO, and detected stack.';
 
 const steps = [
     { id: 'fetch', name: 'Fetch Document', desc: 'Timing the server response and measuring payload weight.' },
@@ -13,7 +13,7 @@ const steps = [
 ];
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} noindex>
     <div class="screener-wrap">
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
 

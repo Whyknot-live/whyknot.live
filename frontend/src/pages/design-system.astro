@@ -49,7 +49,7 @@ import { CountUp } from '../components/react/CountUp';
 import { getCollection } from 'astro:content';
 import { domainClaimState } from '../lib/content';
 
-const title = "Design System - WhyKnot";
+const title = "Design System | WhyKnot";
 const description = "WhyKnot's comprehensive component library and design tokens";
 const schema = {
  "@context": "https://schema.org",
@@ -94,7 +94,6 @@ const showcaseCollections = (await getCollection('collections'))
 <Layout noindex
  title={title}
  description={description}
- keywords="design system, UI components, turquoise theme, web design, component library, tokens"
  schema={schema}
 >
  <article class="design-system-page">

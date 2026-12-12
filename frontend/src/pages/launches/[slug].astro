@@ -36,7 +36,7 @@ const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteS
 const makerLaunches = launch.makerHandle ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug) : [];
 const related = allLaunches.filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug).slice(0, 2);
 
-const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
+const title = `${launch.name}: ${launch.tagline} | Launches | WhyKnot`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
 
 const makerStory = launch.makerStory;

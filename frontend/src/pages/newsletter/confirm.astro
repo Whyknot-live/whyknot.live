@@ -7,11 +7,11 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 
 const title = 'Confirm your subscription | WhyKnot';
-const description = 'Confirm your WhyKnot newsletter subscription.';
+const description = 'Confirm your email address to activate your subscription to the WhyKnot 5-3-1 Sunday roundup of rising sites and editor picks.';
 const canonical = 'https://www.whyknot.live/newsletter/confirm';
 ---
 
-<Layout title={title} description={description} canonical={canonical} constrainContent>
+<Layout title={title} description={description} canonical={canonical} noindex constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
         <SectionHeader level={1}
