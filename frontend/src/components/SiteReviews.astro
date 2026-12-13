@@ -166,6 +166,9 @@ const { slug, siteName } = Astro.props;
     .reviews-note:empty {
         display: none;
     }
+    .review-stars-val svg {
+        vertical-align: -0.15em;
+    }
     .reviews-gate a {
         color: var(--color-accent);
     }
@@ -188,7 +191,9 @@ const { slug, siteName } = Astro.props;
         const readable = Number.isNaN(when.getTime())
             ? review.date
             : when.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-        const stars = '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating);
+        // Custom svg stars (same 24-grid polygon as Icon/ReviewStars), never text glyphs.
+        const starSvg = (filled: boolean) =>
+            `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"${filled ? '' : ' opacity="0.25"'} aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
         const node = document.createElement('article');
         node.className = 'review-card';
         const head = document.createElement('div');
@@ -209,7 +214,7 @@ const { slug, siteName } = Astro.props;
         const rating = document.createElement('p');
         rating.className = 'review-stars-val';
         rating.setAttribute('aria-label', `Rated ${review.rating} out of 5 stars`);
-        rating.textContent = stars;
+        rating.innerHTML = Array.from({ length: 5 }, (_, i) => starSvg(i < review.rating)).join('');
         const body = document.createElement('p');
         body.className = 'review-body';
         body.textContent = review.body;
@@ -253,6 +258,14 @@ const { slug, siteName } = Astro.props;
         // The reply form shows to a session holder; who counts as the verified
         // maker of this site is the server's gate, and its 403 says so plainly.
         if (canReply && review.id) {
+            // Collapsed behind a Reply toggle per review (SCR-04): stacked always-open
+            // empty forms buried the reviews themselves. Submit behaviour unchanged.
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'btn btn-ghost btn-sm';
+            toggle.dataset.makerReplyToggle = review.id;
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.textContent = 'Reply';
             const form = document.createElement('form');
             form.className = 'maker-reply-form';
             form.dataset.makerReply = review.id;
@@ -272,7 +285,8 @@ const { slug, siteName } = Astro.props;
             send.className = 'btn btn-ghost btn-sm';
             send.textContent = 'Send reply';
             form.append(label, field, send);
-            node.append(form);
+            form.hidden = true;
+            node.append(toggle, form);
         }
         return node.outerHTML;
     }
@@ -318,6 +332,15 @@ const { slug, siteName } = Astro.props;
         // session there is no vote to cast — say so in the note line, never fake one.
         list.addEventListener('click', async (event) => {
             const target = event.target as HTMLElement | null;
+            const toggleBtn = target?.closest<HTMLButtonElement>('[data-maker-reply-toggle]');
+            if (toggleBtn) {
+                const replyForm = toggleBtn.parentElement?.querySelector<HTMLFormElement>('form[data-maker-reply]');
+                if (replyForm) {
+                    replyForm.hidden = !replyForm.hidden;
+                    toggleBtn.setAttribute('aria-expanded', String(!replyForm.hidden));
+                }
+                return;
+            }
             const btn = target?.closest<HTMLButtonElement>('[data-helpful-review]');
             if (!btn || btn.disabled) return;
             const held = readAnyMakerSession();
@@ -369,6 +392,8 @@ const { slug, siteName } = Astro.props;
             if (result.kind === 'ok') {
                 say('Your reply was sent. An editor reads it before it appears.');
                 field.value = '';
+                form.hidden = true;
+                form.parentElement?.querySelector<HTMLButtonElement>('[data-maker-reply-toggle]')?.setAttribute('aria-expanded', 'false');
                 return;
             }
             if (result.kind === 'forbidden') {

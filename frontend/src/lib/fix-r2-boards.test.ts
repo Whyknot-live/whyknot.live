@@ -124,8 +124,10 @@ describe('SCR-04/33 screenshot viewer: honest empty state, compact tile', () => 
     })
 
     it('the launch-media placeholder overrides the tall 16/10 capture tile', () => {
+        // Round 3 (SCR-33): compacted from 16/6 to the 16/3 panel — the 16/6 slab
+        // still dominated the hero in the re-score captures.
         const body = ruleBody(primitivesCss, '.launch-media .site-shot.is-placeholder')
-        assert.match(body, /aspect-ratio:\s*16 \/ 6/, 'launch placeholder must take the quiet 16/6 tile, not 16/10')
+        assert.match(body, /aspect-ratio:\s*16 \/ 3/, 'launch placeholder must take the compact 16/3 panel, not 16/10')
     })
 })
 
@@ -157,7 +159,7 @@ describe('SCR-05 alternatives: gap, said once, cards hug content', () => {
     const primitives = primitivesCss
 
     it('.alt-node-header carries a real gap so the name never touches the ring', () => {
-        assert.match(ruleBody(primitives, '.alt-node-header'), /gap:\s*var\(--space-3\)/, 'name runs into the score ring')
+        assert.match(ruleBody(primitives, '.alt-node-header'), /gap:[^;]*var\(--space-3\)/, 'name runs into the score ring (round 3: two-value gap, space-3 inline)')
     })
 
     it('the page eyebrow no longer restates the derived explanation', () => {
@@ -282,7 +284,7 @@ describe('SCR-25 week board header and rows', () => {
         assert.match(week, /<LaunchRow launch=\{launch\} position=\{index \+ 1\} \/>/, 'week rows must number their positions')
         const row = read('LaunchRow.astro', compDir)
         assert.match(row, /position\?: number/, 'LaunchRow must accept a position')
-        assert.match(row, /aria-label=\{`Position \$\{position\}`\}/, 'position is labelled as position, never as a computed rank')
+        assert.match(row, /aria-label=\{`Position \$\{position\} of newest-first list`\}/, 'position is labelled as position of the newest-first list, never as a computed rank (round 3 measure label)')
     })
 
     it('the countdown pill stacks label over value instead of cramming one line', () => {
@@ -334,8 +336,10 @@ describe('SCR-33 launch detail extras', () => {
     })
 
     it('MakerCard does not repeat the handle when the name already is the handle', () => {
+        // Round 3 (SCR-19/33): the @handle text line is gone entirely — the name
+        // link already carries /maker/<handle>, so any handle line duplicates it.
         const card = read('MakerCard.astro', compDir)
-        assert.match(card, /handle\.toLowerCase\(\) !== name\.toLowerCase\(\)/, 'handle line must hide when name equals handle')
+        assert.doesNotMatch(card, /@\{handle\}/, 'handle text line must not duplicate the name link')
     })
 
     it('MakerCard hides zero-count stats instead of presenting 0 as coverage', () => {

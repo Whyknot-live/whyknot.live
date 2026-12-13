@@ -945,9 +945,11 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .launch-row:focus-within { border-color: var(--color-accent-400); }
 /* A badge on a row is a label, not a pill: only Boost keeps that shape. */
 .launch-row .badge { border-radius: var(--radius-sm); }
-/* Week and Month sort by date, so their rows carry no rank numeral; without one the grid must
-   not leave an empty first column behind. */
-.launch-row:not([data-rank]) { grid-template-columns: minmax(0, 1fr) auto; }
+/* Week and Month sort by date, so their rows may carry no numeral at all; without
+   one the grid must not leave an empty first column behind. Position rows (week
+   boards, SCR-25 regression round 3) DO render a numeral, so they keep the
+   three-column contract — excluding only data-rank fragmented them. */
+.launch-row:not([data-rank]):not([data-position]) { grid-template-columns: minmax(0, 1fr) auto; }
 .launch-row-main {
     display: flex;
     flex-direction: column;
@@ -1665,7 +1667,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .shot-viewer[data-frame="mobile"] .site-shot.is-placeholder { aspect-ratio: 9 / 16; }
 /* Honest empty viewer (SCR-04/33): no captures means no toggle promising
    them, and the tile compacts to a labelled note instead of a tall slab. */
-.shot-viewer-empty .site-shot.is-placeholder { aspect-ratio: 16 / 6; }
+.shot-viewer-empty .site-shot.is-placeholder { aspect-ratio: 16 / 3; }
 .shot-empty-note {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -2555,15 +2557,29 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .alt-node-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2) var(--space-3);
 }
 .alt-node-name {
+    flex: 1 1 100%;
     font-weight: 600;
     font-size: var(--text-sm);
     min-width: 0;
+    overflow-wrap: anywhere;
 }
+.alt-node-header > :last-child { flex: 0 0 auto; }
+.alt-node-chip {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+}
+.alt-page-next { margin-top: var(--space-6); }
 .alt-node-features {
     display: flex;
     flex-wrap: wrap;
@@ -2614,8 +2630,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     align-items: start;
 }
 .launch-media .site-shot { aspect-ratio: 16 / 10; }
-/* No capture on a launch hero takes the quiet tile, not the tall 16/10 slab. */
-.launch-media .site-shot.is-placeholder { aspect-ratio: 16 / 6; }
+/* No capture on a launch hero takes the compact panel (SCR-33 round 3), not the tall 16/10 slab. */
+.launch-media .site-shot.is-placeholder { aspect-ratio: 16 / 3; }
 .launch-identity { display: grid; gap: var(--space-3); align-content: start; }
 .launch-identity h1 { margin: 0; font-size: var(--text-3xl); line-height: var(--leading-tight); }
 .launch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
