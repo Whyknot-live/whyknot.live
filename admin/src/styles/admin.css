@@ -31,106 +31,21 @@ body {
   justify-content: center;
   position: relative;
   background: var(--color-bg);
-  background-image: 
-    var(--gradient-radial-hero), 
-    var(--gradient-accent-glow),
-    linear-gradient(
-      45deg,
-      rgba(32, 197, 181, 0.02) 0%,
-      rgba(47, 221, 204, 0.04) 25%,
-      rgba(56, 228, 213, 0.02) 50%,
-      rgba(169, 240, 233, 0.03) 75%,
-      rgba(32, 197, 181, 0.02) 100%
-    );
-  background-size: 100% 100%, 100% 100%, 400% 400%;
-  animation: backgroundFlow 12s ease-in-out infinite;
   overflow: hidden;
   padding: 2rem;
-}
-
-@keyframes backgroundFlow {
-  0%, 100% {
-    background-position: 0% 50%, 0% 50%, 0% 50%;
-  }
-  33% {
-    background-position: 0% 50%, 0% 50%, 100% 50%;
-  }
-  66% {
-    background-position: 0% 50%, 0% 50%, 100% 100%;
-  }
-}
-
-/* Floating Orbs */
-.floating-orbs {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: 0.4;
-  animation: orbFloat 20s ease-in-out infinite;
-}
-
-.orb-1 {
-  width: 300px;
-  height: 300px;
-  background: radial-gradient(circle, rgba(32, 197, 181, 0.4), rgba(47, 221, 204, 0.2));
-  top: 10%;
-  left: 15%;
-  animation-delay: 0s;
-}
-
-.orb-2 {
-  width: 200px;
-  height: 200px;
-  background: radial-gradient(circle, rgba(56, 228, 213, 0.3), rgba(169, 240, 233, 0.1));
-  top: 60%;
-  right: 20%;
-  animation-delay: -8s;
-}
-
-.orb-3 {
-  width: 250px;
-  height: 250px;
-  background: radial-gradient(circle, rgba(47, 221, 204, 0.5), rgba(32, 197, 181, 0.2));
-  bottom: 15%;
-  left: 60%;
-  animation-delay: -15s;
-}
-
-@keyframes orbFloat {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px) scale(1);
-  }
-  33% {
-    transform: translateY(-40px) translateX(30px) scale(1.1);
-  }
-  66% {
-    transform: translateY(40px) translateX(-30px) scale(0.9);
-  }
 }
 
 /* Login Card */
 .login-card {
   position: relative;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(32px) saturate(180%);
-  -webkit-backdrop-filter: blur(32px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1.5rem, 3vw, 2.5rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   padding: clamp(2rem, 4vw, 3rem);
   max-width: 440px;
   width: 100%;
-  box-shadow: 
-    0 16px 64px -16px rgba(0, 0, 0, 0.2),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset,
-    0 0 60px -30px rgba(32, 197, 181, 0.3) inset;
+  box-shadow: var(--shadow-sm);
   animation: fadeInUp 0.8s ease-out;
 }
 
@@ -145,44 +60,16 @@ body {
   }
 }
 
-.login-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.3) 20%,
-    rgba(47, 221, 204, 0.5) 50%,
-    rgba(56, 228, 213, 0.3) 80%,
-    transparent 100%);
-  border-radius: inherit;
-}
-
 /* Login Logo */
 .login-logo {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
   margin: 0 auto 1.5rem;
-  background: linear-gradient(135deg, rgba(32, 197, 181, 0.2), rgba(47, 221, 204, 0.15));
-  border: 1px solid rgba(32, 197, 181, 0.3);
-  border-radius: 1.25rem;
-  color: var(--color-accent-300);
-  animation: logoPulse 3s ease-in-out infinite;
 }
 
-@keyframes logoPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(32, 197, 181, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 12px rgba(32, 197, 181, 0);
-  }
+.login-logo img {
+  display: block;
 }
 
 /* Login Titles */
@@ -235,6 +122,22 @@ body {
   margin-bottom: 1.5rem;
 }
 
+/* Login form column: tokens.css .form-group is a flex row (label beside
+   input); the login card stacks label above a full-width input instead. */
+.login-card .form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+/* Same control height as the submit button (scoped selector beats the
+   tokens.css input[type] height so the column reads as one block). */
+.login-card .form-input {
+  height: var(--input-height-lg);
+}
+
 .form-label {
   display: block;
   font-size: 0.875rem;
@@ -247,12 +150,12 @@ body {
 
 .form-input {
   width: 100%;
+  flex: none;
+  min-width: 0;
   padding: 1rem 1.25rem;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 1rem;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--input-radius);
   color: var(--color-text);
   font-size: 1rem;
   font-family: inherit;
@@ -261,12 +164,14 @@ body {
 }
 
 .form-input:focus {
-  border-color: rgba(32, 197, 181, 0.5);
-  box-shadow: 
-    0 8px 32px -8px rgba(32, 197, 181, 0.2),
-    0 0 0 1px rgba(32, 197, 181, 0.2) inset,
-    0 0 20px rgba(47, 221, 204, 0.1);
-  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--input-focus-border);
+  box-shadow: var(--input-focus-ring);
+  background: var(--color-surface);
+}
+
+.form-input:hover,
+.form-input:focus {
+  transform: none;
 }
 
 .form-input::placeholder {
@@ -277,19 +182,12 @@ body {
 /* Primary Button */
 .btn-primary {
   width: 100%;
-  padding: 1rem 2rem;
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-400) 0%,
-    var(--color-accent-300) 25%,
-    var(--color-accent-200) 50%,
-    var(--color-accent-300) 75%,
-    var(--color-accent-400) 100%
-  );
-  background-size: 300% 300%;
-  border: none;
-  border-radius: 1rem;
-  color: #ffffff;
+  height: var(--input-height-lg);
+  padding: 0 2rem;
+  background: var(--btn-primary-bg);
+  border: 1px solid var(--btn-primary-border);
+  border-radius: var(--radius-lg);
+  color: var(--btn-primary-fg);
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
@@ -298,27 +196,12 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 4px 16px -4px rgba(32, 197, 181, 0.4);
-  animation: buttonGradientShift 8s ease-in-out infinite;
-}
-
-@keyframes buttonGradientShift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-300) 0%,
-    var(--color-accent-200) 25%,
-    var(--color-accent-100) 50%,
-    var(--color-accent-200) 75%,
-    var(--color-accent-300) 100%
-  );
-  background-size: 300% 300%;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 32px -8px rgba(32, 197, 181, 0.5);
+  background: var(--btn-primary-bg-hover);
+  box-shadow: var(--shadow-md);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -349,16 +232,14 @@ body {
 
 /* Error Message */
 .error-message {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: 0.75rem;
+  background: var(--color-error-container);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
   padding: 0.875rem 1rem;
   margin-bottom: 1.5rem;
-  color: #ff877c;
+  color: var(--color-on-error-container);
   font-size: 0.875rem;
   text-align: center;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ========================= */
@@ -948,10 +829,6 @@ body {
   .login-card {
     padding: 1.5rem;
   }
-
-  .orb-1 { width: 200px; height: 200px; }
-  .orb-2 { width: 150px; height: 150px; }
-  .orb-3 { width: 180px; height: 180px; }
 }
 
 /* Configuration Error */
