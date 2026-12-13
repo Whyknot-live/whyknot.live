@@ -17,6 +17,11 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
             <p class="form-note" data-edit-status hidden></p>
 
+            <div class="cluster" data-edit-actions hidden>
+                <a class="btn btn-ghost" href="/contact">Contact us</a>
+                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
+            </div>
+
             <form data-edit-form hidden>
                 <div class="form-group">
                     <label for="edit-name">Product name</label>
@@ -48,6 +53,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
     const form = document.querySelector('[data-edit-form]') as HTMLFormElement | null;
     const status = document.querySelector('[data-edit-status]');
+    const editActions = document.querySelector('[data-edit-actions]') as HTMLElement | null;
     const intro = document.querySelector('[data-edit-intro]');
     const save = document.querySelector('[data-edit-save]') as HTMLButtonElement | null;
     const apiBase = getApiBaseUrl();
@@ -69,6 +75,8 @@ const description = 'Correct your listing before it reaches review. Only the bro
     function fail(message: string) {
         say(message, 'error');
         if (form) form.hidden = true;
+        // SCR-36: a dead-end state always offers a way out.
+        if (editActions) editActions.hidden = false;
     }
 
     async function loadListing() {
@@ -186,3 +194,21 @@ const description = 'Correct your listing before it reaches review. Only the bro
         }
     });
 </script>
+
+<style>
+    /* SCR-36: the status reads as a standard body message on this page —
+       the shared .form-note pill (tiny mono, centred) stays for the
+       waitlist/submit notes that wear it on purpose. */
+    [data-edit-status] {
+        font-family: inherit;
+        font-size: var(--text-base);
+        color: var(--color-text);
+        text-align: left;
+        justify-content: flex-start;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 1rem 0 0;
+        opacity: 1;
+    }
+</style>

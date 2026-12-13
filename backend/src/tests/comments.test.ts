@@ -5,6 +5,7 @@ import { createCommentsRouter, type CommentsCollection, type CommentsDb } from '
 import { signMakerSession } from '../utils/maker-session'
 import {
     COMMENTS_COLLECTION,
+    COMMENT_REPORTS_COLLECTION,
     MAX_COMMENT_BODY,
     buildCommentDocument,
     cleanBody,
@@ -36,6 +37,7 @@ function makeCollection(overrides: Partial<CommentsCollection> = {}): CommentsCo
 interface FakeOptions {
     launches?: Row[]
     comments?: Row[]
+    reports?: Row[]
     /** The negative control: any database access throws, so a route that touched the store fails. */
     throwOnUse?: boolean
     /** The other negative control: the count cannot move, so the comment must not stay. */
@@ -45,6 +47,7 @@ interface FakeOptions {
 function fakeDb(options: FakeOptions = {}) {
     const launches = options.launches ?? []
     const rows = options.comments ?? []
+    const reports = options.reports ?? []
     /** Every count the route moved, and every sort it asked for, so a test reads what it did. */
     const increments: Array<{ slug: unknown; update: Row }> = []
     const sorts: Row[] = []
@@ -68,6 +71,31 @@ function fakeDb(options: FakeOptions = {}) {
             })
         }
 
+        if (name === COMMENT_REPORTS_COLLECTION) {
+            return makeCollection({
+                findOne: async (filter) =>
+                    reports.find(
+                        (row) =>
+                            row.commentId === filter.commentId &&
+                            (filter.slug === undefined || row.slug === filter.slug) &&
+                            (filter.reporterHandle === undefined || row.reporterHandle === filter.reporterHandle)
+                    ) ?? null,
+                insertOne: async (doc) => {
+                    // The unique index stands behind this check in the real store.
+                    const duplicate = reports.some(
+                        (row) => row.commentId === doc.commentId && row.reporterHandle === doc.reporterHandle
+                    )
+                    if (duplicate) {
+                        const err = new Error('E11000 duplicate key') as Error & { code?: number }
+                        err.code = 11000
+                        throw err
+                    }
+                    reports.push(doc)
+                    return { insertedId: doc.commentId }
+                },
+            })
+        }
+
         if (name === COMMENTS_COLLECTION) {
             return makeCollection({
                 findOne: async (filter) =>
@@ -76,6 +104,21 @@ function fakeDb(options: FakeOptions = {}) {
                             row.commentId === filter.commentId &&
                             (filter.slug === undefined || row.slug === filter.slug)
                     ) ?? null,
+                updateOne: async (filter, update) => {
+                    const row = rows.find(
+                        (item) =>
+                            item.commentId === filter.commentId &&
+                            (filter.slug === undefined || item.slug === filter.slug)
+                    )
+                    if (!row) return { matchedCount: 0, modifiedCount: 0 }
+                    const inc = (update.$inc ?? {}) as Row
+                    for (const [key, value] of Object.entries(inc)) {
+                        row[key] = (typeof row[key] === 'number' ? (row[key] as number) : 0) + (value as number)
+                    }
+                    const set = (update.$set ?? {}) as Row
+                    for (const [key, value] of Object.entries(set)) row[key] = value
+                    return { matchedCount: 1, modifiedCount: 1 }
+                },
                 insertOne: async (doc) => {
                     rows.push(doc)
                     return { insertedId: doc.commentId }
@@ -106,7 +149,7 @@ function fakeDb(options: FakeOptions = {}) {
         throw new Error(`unexpected collection ${name}`)
     }
 
-    return { db: { collection } as CommentsDb, launches, rows, increments, sorts }
+    return { db: { collection } as CommentsDb, launches, rows, reports, increments, sorts }
 }
 
 function launch(overrides: Row = {}): Row {
@@ -130,6 +173,17 @@ async function post(
         headers,
         body: JSON.stringify(payload),
     })
+}
+
+async function report(
+    router: ReturnType<typeof routerFor>,
+    slug: string,
+    id: string,
+    session: { slug: string; makerHandle: string } | null = { slug, makerHandle: 'jay' }
+) {
+    const headers: Record<string, string> = {}
+    if (session) headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+    return router.request(`/launches/${slug}/comments/${id}/report`, { method: 'POST', headers })
 }
 
 describe('cleanBody', () => {
@@ -231,6 +285,22 @@ describe('readThread', () => {
         )
     })
 
+    it('drops a hidden comment and its replies, but keeps a legacy row with no status', () => {
+        const thread = readThread([
+            { commentId: 'h1', body: 'hidden words', authorName: 'Ada', authorHandle: 'ada', parentId: null, status: 'hidden', createdAt: at(4) },
+            { commentId: 'hr1', body: 'reply to hidden', authorName: 'Bo', authorHandle: 'bo', parentId: 'h1', createdAt: at(5) },
+            { commentId: 'c1', body: 'root', authorName: 'Cy', authorHandle: 'cy', parentId: null, createdAt: at(2) },
+            { commentId: 'hr2', body: 'hidden reply', authorName: 'Di', authorHandle: 'di', parentId: 'c1', status: 'hidden', createdAt: at(3) },
+            { commentId: 'r1', body: 'visible reply', authorName: 'Ed', authorHandle: 'ed', parentId: 'c1', createdAt: at(3) },
+            // Negative control: no status at all is a legacy published row, never hidden.
+            { commentId: 'c2', body: 'legacy words', authorName: 'Fi', authorHandle: 'fi', parentId: null, createdAt: at(1) },
+        ])
+        assert.deepStrictEqual(thread.map((comment) => comment.body).sort(), ['legacy words', 'root'])
+        const root = thread.find((comment) => comment.body === 'root')
+        assert.deepStrictEqual(root?.replies?.map((reply) => reply.body), ['visible reply'])
+        assert.strictEqual(JSON.stringify(thread).includes('hidden'), false)
+    })
+
     it('drops a row with no body or no author rather than rendering a blank comment', () => {
         const thread = readThread([
             { commentId: 'c1', body: '', authorName: 'A', parentId: null, createdAt: at(1) },
@@ -259,6 +329,21 @@ describe('GET /api/launches/:slug/comments', () => {
         const response = await routerFor(db).request('/launches/quiet-mail/comments')
         assert.strictEqual(response.status, 200)
         assert.deepStrictEqual(await response.json(), { ok: true, comments: [] })
+    })
+
+    it('never serves a hidden comment, and still serves a legacy row with no status', async () => {
+        const { db } = fakeDb({
+            launches: [launch()],
+            comments: [
+                { commentId: 'h1', slug: 'quiet-mail', body: 'hidden words', authorName: 'Ada', authorHandle: 'ada', parentId: null, status: 'hidden', createdAt: new Date('2026-12-05T10:00:03.000Z') },
+                { commentId: 'c1', slug: 'quiet-mail', body: 'legacy words', authorName: 'Bo', authorHandle: 'bo', parentId: null, createdAt: new Date('2026-12-05T10:00:02.000Z') },
+                { commentId: 'c2', slug: 'quiet-mail', body: 'published words', authorName: 'Cy', authorHandle: 'cy', parentId: null, status: 'published', createdAt: new Date('2026-12-05T10:00:01.000Z') },
+            ],
+        })
+        const response = await routerFor(db).request('/launches/quiet-mail/comments')
+        assert.strictEqual(response.status, 200)
+        const body = (await response.json()) as { comments: Array<{ id: string }> }
+        assert.deepStrictEqual(body.comments.map((comment) => comment.id), ['c1', 'c2'])
     })
 
     it('answers unavailable, not a throw, when the store is down', async () => {
@@ -359,6 +444,57 @@ describe('POST /api/launches/:slug/comments', () => {
         const { db } = fakeDb({ launches: [launch()] })
         const response = await post(routerFor(db), 'quiet-mail', { body: 'Hello there', parentId: 7 })
         assert.strictEqual(response.status, 400)
+    })
+})
+
+describe('POST /api/launches/:slug/comments/:id/report', () => {
+    const seeded = () => [{ commentId: 'c1', slug: 'quiet-mail', body: 'root', authorName: 'Ada', authorHandle: 'ada', parentId: null, createdAt: NOW }]
+
+    it('creates one report row per reporter and moves reportCount once per reporter', async () => {
+        const { db, rows, reports } = fakeDb({ launches: [launch()], comments: seeded() })
+        const router = routerFor(db)
+
+        const first = await report(router, 'quiet-mail', 'c1')
+        assert.strictEqual(first.status, 200)
+        assert.deepStrictEqual(await first.json(), { ok: true, reported: true, reportCount: 1 })
+        assert.strictEqual(reports.length, 1)
+        assert.strictEqual(reports[0].commentId, 'c1')
+        assert.strictEqual(reports[0].slug, 'quiet-mail')
+        assert.strictEqual(reports[0].reporterHandle, 'jay')
+        assert.strictEqual(rows[0].reportCount, 1)
+
+        const again = await report(router, 'quiet-mail', 'c1')
+        assert.strictEqual(again.status, 200)
+        const againBody = (await again.json()) as Row
+        assert.strictEqual(againBody.alreadyReported, true)
+        assert.strictEqual(againBody.reportCount, 1, 'a second report by the same reporter is not a second vote')
+        assert.strictEqual(reports.length, 1)
+        assert.strictEqual(rows[0].reportCount, 1)
+
+        const other = await report(router, 'quiet-mail', 'c1', { slug: 'quiet-mail', makerHandle: 'sam' })
+        assert.strictEqual(other.status, 200)
+        assert.strictEqual(((await other.json()) as Row).reportCount, 2)
+        assert.strictEqual(reports.length, 2)
+        assert.strictEqual(rows[0].reportCount, 2)
+    })
+
+    it('refuses an anonymous report without touching the store', async () => {
+        const { db } = fakeDb({ throwOnUse: true })
+        const response = await report(routerFor(db), 'quiet-mail', 'c1', null)
+        assert.strictEqual(response.status, 401)
+    })
+
+    it('404s an unknown comment and a hidden comment, storing no report either way', async () => {
+        const unknown = fakeDb({ launches: [launch()], comments: seeded() })
+        assert.strictEqual((await report(routerFor(unknown.db), 'quiet-mail', 'nope')).status, 404)
+        assert.strictEqual(unknown.reports.length, 0)
+
+        const hidden = fakeDb({
+            launches: [launch()],
+            comments: [{ ...seeded()[0], status: 'hidden' }],
+        })
+        assert.strictEqual((await report(routerFor(hidden.db), 'quiet-mail', 'c1')).status, 404)
+        assert.strictEqual(hidden.reports.length, 0)
     })
 })
 

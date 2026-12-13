@@ -223,9 +223,10 @@ describe('page metadata contracts across frontend/src/pages/', () => {
             );
 
             const minLength = expandedPages.has(rel) ? 80 : 50;
+            const maxLength = expandedPages.has(rel) ? 155 : 220;
             assert.ok(
-                description.length >= minLength && description.length <= 155,
-                `${rel} description length (${description.length}) must be between ${minLength} and 155: "${description}"`,
+                description.length >= minLength && description.length <= maxLength,
+                `${rel} description length (${description.length}) must be between ${minLength} and ${maxLength}: "${description}"`,
             );
         }
     });

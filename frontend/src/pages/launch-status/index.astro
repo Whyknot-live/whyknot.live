@@ -10,6 +10,9 @@
    it the moment the listing is approved and the site rebuilds. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import KnotSkeleton from '../../components/KnotSkeleton.astro';
+import BundleFallback from '../../components/BundleFallback.astro';
+import { badgeVariant, ERROR } from '../../lib/launch-status';
 
 const title = 'Launch status | WhyKnot';
 const description = 'Check the current review stage, verification status, and publication progress of your submitted WhyKnot listing.';
@@ -23,8 +26,23 @@ const description = 'Check the current review stage, verification status, and pu
             <span class="badge" id="listing-eyebrow" hidden></span>
             <h1 id="listing-headline">Launch status</h1>
             <p class="card-tagline" id="listing-loading">
-                <span class="pulse-dot" aria-hidden="true"></span> Reading this listing&rsquo;s status.
+                Reading this listing&rsquo;s status.
             </p>
+            <div id="listing-skeleton">
+                <KnotSkeleton variant="lines" punSeed="listing-loading" />
+            </div>
+            <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style></noscript>
+            <BundleFallback
+                flag="wkListingAlive"
+                hideIds={['listing-skeleton', 'listing-loading']}
+                showIds={['listing-eyebrow', 'listing-body']}
+                texts={{
+                    'listing-eyebrow': ERROR.eyebrow,
+                    'listing-headline': ERROR.headline,
+                    'listing-status': ERROR.body,
+                }}
+                attrs={{ 'listing-eyebrow': { 'data-variant': badgeVariant('unknown') } }}
+            />
 
             <div id="listing-body" hidden>
                 <p class="card-tagline" id="listing-name" hidden></p>
@@ -34,7 +52,7 @@ const description = 'Check the current review stage, verification status, and pu
 
             <div class="cluster" id="listing-actions">
                 <a class="btn btn-ghost" href="/submit">Submit a launch</a>
-                <a class="btn btn-ghost" href="/launches">See the board</a>
+                <a class="btn" href="/launches">See the board</a>
                 <a class="btn btn-ghost" id="listing-edit" href="/edit" hidden>Edit your listing</a>
             </div>
         </section>
@@ -43,9 +61,14 @@ const description = 'Check the current review stage, verification status, and pu
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
-    import { badgeVariant, fetchListing, readListingSlug } from '../../lib/launch-status';
+    import { badgeVariant, ERROR, fetchListing, readListingSlug } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
 
+    // Alive before anything else runs: if this bundle executes, the inline
+    // BundleFallback sees the flag at DOMContentLoaded+3000ms and stays silent.
+    (window as unknown as { wkListingAlive?: boolean }).wkListingAlive = true;
+
+    const skeleton = document.getElementById('listing-skeleton');
     const loading = document.getElementById('listing-loading');
     const body = document.getElementById('listing-body');
     const eyebrow = document.getElementById('listing-eyebrow');
@@ -56,6 +79,7 @@ const description = 'Check the current review stage, verification status, and pu
     const editLink = document.getElementById('listing-edit') as HTMLAnchorElement | null;
 
     function show(copy: { eyebrow: string; headline: string; body: string }, state = 'unknown') {
+        if (skeleton instanceof HTMLElement) skeleton.hidden = true;
         if (loading) loading.hidden = true;
         if (eyebrow) {
             eyebrow.textContent = copy.eyebrow;
@@ -68,47 +92,63 @@ const description = 'Check the current review stage, verification status, and pu
     }
 
     async function load() {
-        const slug = readListingSlug(window.location.pathname);
-        if (!slug) {
-            show({
-                eyebrow: 'No listing',
-                headline: 'Choose a listing to see its status',
-                body: 'This address names no listing. Open it from the link you were given.',
+        try {
+            const slug = readListingSlug(window.location.pathname);
+            if (!slug) {
+                show({
+                    eyebrow: 'No listing',
+                    headline: 'Choose a listing to see its status',
+                    body: 'This address names no listing. Open it from the link you were given.',
+                });
+                return;
+            }
+
+            // Read once, before the fetch: a storage-access throw lands in the catch
+            // below (show(ERROR)) instead of stranding the skeleton, and the edit
+            // link further down reuses this value instead of reading storage again.
+            const makerSession = readMakerSession(slug);
+            const outcome = await fetchListing(slug, {
+                apiBase: getApiBaseUrl(),
+                // A pitch in progress is only readable by the maker holding this listing's key, so the
+                // status page presents it. A stranger's request for the same slug gets a 404.
+                makerSession,
             });
-            return;
-        }
+            if (outcome.state !== 'ok') {
+                // A missing or unreachable listing still gets an honest, neutral badge.
+                show(outcome.copy, 'unknown');
+                return;
+            }
 
-        const outcome = await fetchListing(slug, {
-            apiBase: getApiBaseUrl(),
-            // A pitch in progress is only readable by the maker holding this listing's key, so the
-            // status page presents it. A stranger's request for the same slug gets a 404.
-            makerSession: readMakerSession(slug),
-        });
-        if (outcome.state !== 'ok') {
-            // A missing or unreachable listing still gets an honest, neutral badge.
-            show(outcome.copy, 'unknown');
-            return;
+            // The badge tone follows the listing's own status (queued, approved, ...), never the
+            // transport result: passing 'ok' here painted every approved listing as a warning.
+            show(outcome.copy, outcome.listingState);
+            if (name && outcome.listing.name) {
+                name.textContent = outcome.listing.name;
+                name.hidden = false;
+            }
+            if (tagline && outcome.listing.tagline) {
+                tagline.textContent = outcome.listing.tagline;
+                tagline.hidden = false;
+            }
+            // The maker key lives only in the browser that submitted the listing, so the
+            // edit link appears only there. Anyone else reads the status, not the form.
+            if (editLink && makerSession) {
+                editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
+                editLink.hidden = false;
+            }
+            document.title = `${outcome.copy.headline} | WhyKnot`;
+        } catch {
+            show(ERROR, 'unknown');
         }
-
-        // The badge tone follows the listing's own status (queued, approved, ...), never the
-        // transport result: passing 'ok' here painted every approved listing as a warning.
-        show(outcome.copy, outcome.listingState);
-        if (name && outcome.listing.name) {
-            name.textContent = outcome.listing.name;
-            name.hidden = false;
-        }
-        if (tagline && outcome.listing.tagline) {
-            tagline.textContent = outcome.listing.tagline;
-            tagline.hidden = false;
-        }
-        // The maker key lives only in the browser that submitted the listing, so the
-        // edit link appears only there. Anyone else reads the status, not the form.
-        if (editLink && readMakerSession(slug)) {
-            editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
-            editLink.hidden = false;
-        }
-        document.title = `${outcome.copy.headline} | WhyKnot`;
     }
 
     load();
 </script>
+
+<style>
+    /* SCR-34: the status badge is a chip — in the flex-column card it stretched
+       the full width as a solid bar. */
+    #listing-eyebrow {
+        align-self: flex-start;
+    }
+</style>

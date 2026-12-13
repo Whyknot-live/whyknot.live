@@ -122,7 +122,7 @@ const description =
             </ul>
         </section>
 
-        <p class="tool-hint">
+        <p class="tool-hint tools-after">
             Also in tools: the <a href="/tools/og-card">OG card maker</a>.
         </p>
 
@@ -429,3 +429,10 @@ const description =
         initInspector();
     </script>
 </Layout>
+
+<style>
+    /* SCR-51: the cross-tool line sits a paragraph gap below the limits list. */
+    .tools-after {
+        margin-top: var(--space-6);
+    }
+</style>
