@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=eda9e05a2ffcff6fce295c92e3af0ed3562e3c96
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/eda9e05a2f-20261212T231225Z.json (14 checks)
+visual=passed-at-land (real-index search frames judge-opened; no literal tags, marks washed both themes, verdict lane/captures/fix-b1-search/verdict.md)
+pictures=~/work/to-mac/pictures/whyknot/b1search-light.png + b1search-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 0f169a0f1252274f1c8185550a1ee92dadbfe909 APPROVE (lane/research/fix-b1-search-review-2026-12-12.md in books, judge thread; parser edges token-traced, no innerHTML sink, rerun 9/0)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-eda9e05a2ffcff6fce295c92e3af0ed3562e3c96.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - real-index captures passed audit at land (verdict above)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3
