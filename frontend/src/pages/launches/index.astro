@@ -30,14 +30,12 @@ const counts = boardCounts(launches);
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
-        <SectionHeader level={1}
-            eyebrow="Launch board"
-            title="Today's launches"
-            description={description}
-        />
+        <SectionHeader level={1} eyebrow="Launch board" title="Today's launches" description={description} />
         <LaunchBoardTabs current="today" counts={counts} />
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
-            <a class="btn" href="/submit">Submit a launch</a>
+            <a class="btn" href="/submit">
+                Submit a launch
+            </a>
         </div>
         <!-- Paid inventory: Sponsored-labeled, outside the ranked list, zero rank input (C3). -->
         <div class="mb-4">
@@ -45,7 +43,9 @@ const counts = boardCounts(launches);
         </div>
         {board.length > 0 ? (
             <ol class="launch-rows" aria-label="Launches, ranked by backing velocity">
-                {board.map((row) => <LaunchRow launch={row.launch} rank={row.rank} />)}
+                {board.map((row) => (
+                    <LaunchRow launch={row.launch} rank={row.rank} />
+                ))}
             </ol>
         ) : (
             <EmptyState
@@ -56,10 +56,12 @@ const counts = boardCounts(launches);
                 punSeed="launches-empty"
             />
         )}
-        <p class="hand-note" style="margin-top: var(--space-4)">Only launches that have already gone live appear here.</p>
+        <p class="hand-note" style="margin-top: var(--space-4)">
+            Only launches that have already gone live appear here.
+        </p>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
-            Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
+            Ordered by backing velocity (backings plus triple-weighted discussion, per day live). Points-weighted
+            ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

@@ -13,7 +13,7 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
     as: Tag = 'h2',
     className = '',
     delayMs = 0,
-    staggerMs = 30
+    staggerMs = 30,
 }) => {
     const [isVisible, setIsVisible] = useState(false);
     const elementRef = useRef<HTMLElement>(null);
@@ -26,7 +26,7 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
                     observer.disconnect();
                 }
             },
-            { threshold: 0.1 }
+            { threshold: 0.1 },
         );
 
         if (elementRef.current) {
@@ -52,7 +52,7 @@ export const SplitReveal: React.FC<SplitRevealProps> = ({
                             transform: isVisible ? 'translateY(0)' : 'translateY(110%)',
                             opacity: isVisible ? 1 : 0,
                             transition: `transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s ease`,
-                            transitionDelay: `${delayMs + wordIndex * staggerMs}ms`
+                            transitionDelay: `${delayMs + wordIndex * staggerMs}ms`,
                         }}
                     >
                         {word}

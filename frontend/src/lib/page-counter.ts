@@ -65,7 +65,7 @@ export function createPageCounter(fetchImpl?: FetchLike) {
                     () => {
                         recordNow();
                     },
-                    { once: true }
+                    { once: true },
                 );
             }
         },

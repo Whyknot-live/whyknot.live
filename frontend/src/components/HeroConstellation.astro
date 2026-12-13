@@ -19,35 +19,35 @@ export interface Props {
 const { sites = [] } = Astro.props;
 const nodes = sites.slice(0, 48);
 const verifiedCount = nodes.filter((s) => s.verified).length;
-const payload = JSON.stringify(
-    nodes.map((s) => [s.slug, Math.round(s.score), s.verified ? 1 : 0])
-);
+const payload = JSON.stringify(nodes.map((s) => [s.slug, Math.round(s.score), s.verified ? 1 : 0]));
 ---
 
 <div class="cover-bg constellation-bg" data-constellation data-sites={payload} aria-hidden="true">
     <div class="cover-poster constellation-poster" aria-hidden="true"></div>
     <!-- canvas mounted here lazily -->
     {nodes.length > 0 && (
-        <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
+        <span class="constellation-hud" aria-hidden="true">
+            live map · {nodes.length} sites · {verifiedCount} verified
+        </span>
     )}
 </div>
 
 <script>
     function siteTheme() {
-        const saved = document.documentElement.getAttribute("data-theme");
-        if (saved === "light" || saved === "dark") return saved;
-        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const saved = document.documentElement.getAttribute('data-theme');
+        if (saved === 'light' || saved === 'dark') return saved;
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
 
     async function mountConstellation(mount) {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const conn = navigator.connection;
         if (conn && conn.saveData === true) return;
-        if (!("WebGLRenderingContext" in window)) return;
+        if (!('WebGLRenderingContext' in window)) return;
 
         let raw = [];
         try {
-            raw = JSON.parse(mount.getAttribute("data-sites") || "[]");
+            raw = JSON.parse(mount.getAttribute('data-sites') || '[]');
         } catch {
             raw = [];
         }
@@ -55,14 +55,14 @@ const payload = JSON.stringify(
 
         let THREE = null;
         try {
-            THREE = await import("three");
+            THREE = await import('three');
         } catch {
             return;
         }
         if (!THREE) return;
 
-        const canvas = document.createElement("canvas");
-        canvas.setAttribute("aria-hidden", "true");
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-hidden', 'true');
         mount.appendChild(canvas);
 
         let renderer = null;
@@ -113,9 +113,12 @@ const payload = JSON.stringify(
             pts.forEach((q, j) => {
                 if (i === j) return;
                 const d = p.pos.distanceToSquared(q.pos);
-                if (d < bestD) { bestD = d; best = j; }
+                if (d < bestD) {
+                    bestD = d;
+                    best = j;
+                }
             });
-            const key = [Math.min(i, best), Math.max(i, best)].join("-");
+            const key = [Math.min(i, best), Math.max(i, best)].join('-');
             if (!edgeSeen.has(key)) {
                 edgeSeen.add(key);
                 edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, pts[best].pos.x, pts[best].pos.y, pts[best].pos.z);
@@ -123,21 +126,41 @@ const payload = JSON.stringify(
             edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0);
         });
         const edgeGeo = new THREE.BufferGeometry();
-        edgeGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(edgeVerts), 3));
+        edgeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgeVerts), 3));
         const edgeMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.2 });
         world.add(new THREE.LineSegments(edgeGeo, edgeMat));
 
         // Nodes: verified teal vs unverified grey, two draw calls.
         const mkNodes = (list, color, size, opacity) => {
             const g = new THREE.BufferGeometry();
-            g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(list.flatMap((p) => [p.pos.x, p.pos.y, p.pos.z])), 3));
-            const m = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false, sizeAttenuation: true });
+            g.setAttribute(
+                'position',
+                new THREE.BufferAttribute(new Float32Array(list.flatMap((p) => [p.pos.x, p.pos.y, p.pos.z])), 3),
+            );
+            const m = new THREE.PointsMaterial({
+                color,
+                size,
+                transparent: true,
+                opacity,
+                depthWrite: false,
+                sizeAttenuation: true,
+            });
             const obj = new THREE.Points(g, m);
             world.add(obj);
             return m;
         };
-        const verifiedMat = mkNodes(pts.filter((p) => p.verified), 0x2dd4bf, 0.11, 0.95);
-        const plainMat = mkNodes(pts.filter((p) => !p.verified), 0x8fa3a8, 0.075, 0.7);
+        const verifiedMat = mkNodes(
+            pts.filter((p) => p.verified),
+            0x2dd4bf,
+            0.11,
+            0.95,
+        );
+        const plainMat = mkNodes(
+            pts.filter((p) => !p.verified),
+            0x8fa3a8,
+            0.075,
+            0.7,
+        );
 
         // Ambient far shell: depth so the field never reads empty.
         const shellGeo = new THREE.BufferGeometry();
@@ -153,7 +176,7 @@ const payload = JSON.stringify(
                 sp[i * 3 + 1] = u * r * 0.7;
                 sp[i * 3 + 2] = Math.sin(ph) * s * r - 2;
             }
-            shellGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+            shellGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
         }
         const shellMat = new THREE.PointsMaterial({ size: 0.05, transparent: true, opacity: 0.35, depthWrite: false });
         const shell = new THREE.Points(shellGeo, shellMat);
@@ -166,21 +189,27 @@ const payload = JSON.stringify(
             pulseState.push({ node: Math.floor(Math.random() * pts.length), t: Math.random() });
         }
         const pulseGeo = new THREE.BufferGeometry();
-        pulseGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(PULSES * 3), 3));
-        const pulseMat = new THREE.PointsMaterial({ color: 0x5eead4, size: 0.14, transparent: true, opacity: 0.9, depthWrite: false });
+        pulseGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PULSES * 3), 3));
+        const pulseMat = new THREE.PointsMaterial({
+            color: 0x5eead4,
+            size: 0.14,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+        });
         const pulses = new THREE.Points(pulseGeo, pulseMat);
         world.add(pulses);
-        const pulsePos = pulseGeo.getAttribute("position");
+        const pulsePos = pulseGeo.getAttribute('position');
 
         // The knot at the heart: wireframe mark + dust.
         const knotGeo = new THREE.TorusKnotGeometry(1.05, 0.3, 200, 28);
         const knot = new THREE.LineSegments(
             new THREE.WireframeGeometry(knotGeo),
-            new THREE.LineBasicMaterial({ transparent: true, opacity: 0.75 })
+            new THREE.LineBasicMaterial({ transparent: true, opacity: 0.75 }),
         );
         const dust = new THREE.Points(
             new THREE.TorusKnotGeometry(1.05, 0.3, 90, 14),
-            new THREE.PointsMaterial({ size: 0.045, transparent: true, opacity: 0.7, depthWrite: false })
+            new THREE.PointsMaterial({ size: 0.045, transparent: true, opacity: 0.7, depthWrite: false }),
         );
         const knotGroup = new THREE.Group();
         knotGroup.add(knot);
@@ -190,7 +219,7 @@ const payload = JSON.stringify(
         const knotMat = knot.material;
         const dustMat = dust.material;
         const applyTheme = () => {
-            const dark = siteTheme() === "dark";
+            const dark = siteTheme() === 'dark';
             knotMat.color.set(dark ? 0x2dd4bf : 0x0d9488);
             dustMat.color.set(dark ? 0x4dafe6 : 0x1a6994);
             edgeMat.color.set(dark ? 0x7bd2c6 : 0x486664);
@@ -200,9 +229,9 @@ const payload = JSON.stringify(
         };
         applyTheme();
         const themeObs = new MutationObserver(applyTheme);
-        themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-        const section = mount.closest("section");
+        const section = mount.closest('section');
         // Knot sits at the constellation's exact center (aligned with the
         // node field); the camera frames the whole composition right of the
         // type on desktop, above it on narrow screens, never behind text.
@@ -229,8 +258,8 @@ const payload = JSON.stringify(
         ro.observe(section || mount);
 
         const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-        if (window.matchMedia("(pointer: fine)").matches) {
-            window.addEventListener("pointermove", (e) => {
+        if (window.matchMedia('(pointer: fine)').matches) {
+            window.addEventListener('pointermove', (e) => {
                 pointer.tx = (e.clientX / window.innerWidth - 0.5) * 2;
                 pointer.ty = (e.clientY / window.innerHeight - 0.5) * 2;
             });
@@ -240,7 +269,9 @@ const payload = JSON.stringify(
 
         let visible = true;
         const io = new IntersectionObserver((entries) => {
-            entries.forEach((en) => { visible = en.isIntersecting; });
+            entries.forEach((en) => {
+                visible = en.isIntersecting;
+            });
         });
         io.observe(section || mount);
 
@@ -280,33 +311,36 @@ const payload = JSON.stringify(
             pulsePos.needsUpdate = true;
             renderer.render(scene, camera);
         });
-        mount.setAttribute("data-constellation", "live");
+        mount.setAttribute('data-constellation', 'live');
     }
 
     function initConstellations() {
-        document.querySelectorAll("[data-constellation]:not([data-constellation-done])").forEach((mount) => {
+        document.querySelectorAll('[data-constellation]:not([data-constellation-done])').forEach((mount) => {
             if (!(mount instanceof HTMLElement)) return;
-            mount.setAttribute("data-constellation-done", "true");
-            if (!("IntersectionObserver" in window)) {
+            mount.setAttribute('data-constellation-done', 'true');
+            if (!('IntersectionObserver' in window)) {
                 void mountConstellation(mount);
                 return;
             }
-            const io = new IntersectionObserver((entries, obs) => {
-                entries.forEach((en) => {
-                    if (en.isIntersecting) {
-                        obs.disconnect();
-                        void mountConstellation(mount);
-                    }
-                });
-            }, { rootMargin: "240px" });
+            const io = new IntersectionObserver(
+                (entries, obs) => {
+                    entries.forEach((en) => {
+                        if (en.isIntersecting) {
+                            obs.disconnect();
+                            void mountConstellation(mount);
+                        }
+                    });
+                },
+                { rootMargin: '240px' },
+            );
             io.observe(mount);
         });
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initConstellations);
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initConstellations);
     } else {
         initConstellations();
     }
-    document.addEventListener("astro:page-load", initConstellations);
+    document.addEventListener('astro:page-load', initConstellations);
 </script>

@@ -83,7 +83,11 @@ test('makers: an approved claim with the recorded domain verifies the maker', ()
 });
 
 test('makers: a recorded domain written with a scheme or www still matches', () => {
-    const { makers } = applyVerifiedClaims([maker({ domain: 'https://www.ada.builds/' })], [], [row({ domain: 'ADA.builds' })]);
+    const { makers } = applyVerifiedClaims(
+        [maker({ domain: 'https://www.ada.builds/' })],
+        [],
+        [row({ domain: 'ADA.builds' })],
+    );
     assert.equal(makers[0].verified, true);
 });
 
@@ -245,7 +249,7 @@ describe('fetchApprovedClaims build safety', () => {
             return new Response(JSON.stringify({ ok: true, claims: [row()] }), { status: 200 });
         }) as unknown as typeof fetch;
         const results = await Promise.all(
-            Array.from({ length: 50 }, () => fetchApprovedClaims('https://build.example', stub))
+            Array.from({ length: 50 }, () => fetchApprovedClaims('https://build.example', stub)),
         );
         assert.equal(calls, 1);
         assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1));
@@ -270,6 +274,9 @@ describe('fetchApprovedClaims build safety', () => {
             new Response(JSON.stringify({ ok: true, claims: full }), { status: 200 })) as unknown as typeof fetch;
         const rows = await fetchApprovedClaims('https://full.example', stub, (line) => lines.push(line));
         assert.equal(rows?.length, 500);
-        assert.ok(lines.some((line) => /older claim/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`);
+        assert.ok(
+            lines.some((line) => /older claim/i.test(line)),
+            `no truncation line in ${JSON.stringify(lines)}`,
+        );
     });
 });

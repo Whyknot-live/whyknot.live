@@ -1,168 +1,189 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 5, 2026";
+const lastUpdated = 'December 5, 2026';
 const schema = {
-  "@context": "https://schema.org",
-  "@type": "PrivacyPolicy",
-  "name": "Privacy Policy - WhyKnot",
-  "description": "WhyKnot's Privacy Policy: what we collect, what we count, who else sees it, and how to change or remove it.",
-  "url": "https://www.whyknot.live/privacy-policy"
+    '@context': 'https://schema.org',
+    '@type': 'PrivacyPolicy',
+    name: 'Privacy Policy - WhyKnot',
+    description:
+        "WhyKnot's Privacy Policy: what we collect, what we count, who else sees it, and how to change or remove it.",
+    url: 'https://www.whyknot.live/privacy-policy',
 };
 ---
 
 <Layout
-  title="Privacy Policy - WhyKnot"
-  description="What WhyKnot collects, what it counts, who else sees it, and how to have it removed."
-  keywords="privacy policy, data protection, page views, cookies, data rights"
-  schema={schema}
+    title="Privacy Policy - WhyKnot"
+    description="What WhyKnot collects, what it counts, who else sees it, and how to have it removed."
+    keywords="privacy policy, data protection, page views, cookies, data rights"
+    schema={schema}
 >
-  <article class="privacy-page">
-    <section class="privacy-header">
-      <div class="section-container">
-        <div class="header-content">
-          <h1 class="page-title">Privacy Policy</h1>
-          <p class="last-updated">Last updated: {lastUpdated}</p>
-          <p class="intro-text">
-            Five things are worth knowing. What you give us, what we count, who else sees it,
-            how long we keep it, and how to have it changed or removed. The rest of this page
-            is those five, in that order.
-          </p>
-        </div>
-      </div>
-    </section>
+    <article class="privacy-page">
+        <section class="privacy-header">
+            <div class="section-container">
+                <div class="header-content">
+                    <h1 class="page-title">Privacy Policy</h1>
+                    <p class="last-updated">Last updated: {lastUpdated}</p>
+                    <p class="intro-text">
+                        Five things are worth knowing. What you give us, what we count, who else sees it, how long we
+                        keep it, and how to have it changed or removed. The rest of this page is those five, in that
+                        order.
+                    </p>
+                </div>
+            </div>
+        </section>
 
-    <section class="privacy-content">
-      <div class="section-container">
-        <div class="content-wrapper">
-          <nav class="toc" aria-label="Table of contents">
-            <h2 class="toc-title">On this page</h2>
-            <ul class="toc-list">
-              <li><a href="#information-we-collect">What we collect</a></li>
-              <li><a href="#how-we-use-information">How we use it</a></li>
-              <li><a href="#information-sharing">Who else sees it</a></li>
-              <li><a href="#data-retention">How long we keep it</a></li>
-              <li><a href="#your-rights">Your rights</a></li>
-            </ul>
-          </nav>
+        <section class="privacy-content">
+            <div class="section-container">
+                <div class="content-wrapper">
+                    <nav class="toc" aria-label="Table of contents">
+                        <h2 class="toc-title">On this page</h2>
+                        <ul class="toc-list">
+                            <li>
+                                <a href="#information-we-collect">What we collect</a>
+                            </li>
+                            <li>
+                                <a href="#how-we-use-information">How we use it</a>
+                            </li>
+                            <li>
+                                <a href="#information-sharing">Who else sees it</a>
+                            </li>
+                            <li>
+                                <a href="#data-retention">How long we keep it</a>
+                            </li>
+                            <li>
+                                <a href="#your-rights">Your rights</a>
+                            </li>
+                        </ul>
+                    </nav>
 
-          <div class="policy-content">
-            <section id="information-we-collect" class="policy-section">
-              <h2>What we collect</h2>
+                    <div class="policy-content">
+                        <section id="information-we-collect" class="policy-section">
+                            <h2>What we collect</h2>
 
-              <h3>What you give us</h3>
-              <p>
-                Your email address when you join the loop or write to us, and the text of anything
-                you send: a message, a site you submit, a correction. Nothing else is asked for,
-                and there is no account to create.
-              </p>
+                            <h3>What you give us</h3>
+                            <p>
+                                Your email address when you join the loop or write to us, and the text of anything you
+                                send: a message, a site you submit, a correction. Nothing else is asked for, and there
+                                is no account to create.
+                            </p>
 
-              <h3 id="cookies">What we count ourselves</h3>
-              <p>
-                When a page is opened, our own server adds one to that page's daily total. It is a
-                property of the page, not of you: no IP address, no browser or device detail, no
-                cookie and no identifier, so two people reading the same page on the same day are
-                one number in it. There is no analytics script on this site, no advertising pixel
-                and no consent banner, because there is nothing optional to accept.
-              </p>
-              <p>
-                Two preferences stay in this browser's local storage and are never sent: the light
-                or dark you picked, and the fact that you dismissed the storage notice. Opening a
-                site profile mints one random device key so a watch can be counted and the alert
-                choices saved with it; it holds no name, address or other detail, and clearing this
-                site's data removes it. The
-                <a href="/cookie-policy">cookie policy</a> is the same facts in a table.
-              </p>
-            </section>
+                            <h3 id="cookies">What we count ourselves</h3>
+                            <p>
+                                When a page is opened, our own server adds one to that page's daily total. It is a
+                                property of the page, not of you: no IP address, no browser or device detail, no cookie
+                                and no identifier, so two people reading the same page on the same day are one number in
+                                it. There is no analytics script on this site, no advertising pixel and no consent
+                                banner, because there is nothing optional to accept.
+                            </p>
+                            <p>
+                                Two preferences stay in this browser's local storage and are never sent: the light or
+                                dark you picked, and the fact that you dismissed the storage notice. Opening a site
+                                profile mints one random device key so a watch can be counted and the alert choices
+                                saved with it; it holds no name, address or other detail, and clearing this site's data
+                                removes it. The
+                                <a href="/cookie-policy">cookie policy</a> is the same facts in a table.
+                            </p>
+                        </section>
 
-            <section id="how-we-use-information" class="policy-section">
-              <h2>How we use it</h2>
-              <p>
-                Your email is used to send the loop you asked for and to answer what you wrote.
-                A submission is read to decide whether it belongs on the site. Page-view counts are
-                read to see which pages are worth keeping, in totals that identify nobody.
-              </p>
-              <p>
-                We do not profile you, we do not build an advertising audience, and we do not use
-                your address for anything you did not ask for. Every loop email has an unsubscribe
-                link that works in one click.
-              </p>
-            </section>
+                        <section id="how-we-use-information" class="policy-section">
+                            <h2>How we use it</h2>
+                            <p>
+                                Your email is used to send the loop you asked for and to answer what you wrote. A
+                                submission is read to decide whether it belongs on the site. Page-view counts are read
+                                to see which pages are worth keeping, in totals that identify nobody.
+                            </p>
+                            <p>
+                                We do not profile you, we do not build an advertising audience, and we do not use your
+                                address for anything you did not ask for. Every loop email has an unsubscribe link that
+                                works in one click.
+                            </p>
+                        </section>
 
-            <section id="information-sharing" class="policy-section">
-              <h2>Who else sees it</h2>
-              <p>
-                Two services, both doing a job you can see:
-              </p>
-              <ul>
-                <li><strong>Our web host</strong> serves these pages and keeps its own request logs under its own policy.</li>
-                <li><strong>Our email provider</strong> delivers the loop and the replies to what you send us.</li>
-              </ul>
-              <p>
-                Beyond those two, nobody. We do not sell, rent or trade your information, we run no
-                third-party analytics and no advertising network, and we hand nothing over unless a
-                lawful request names it specifically.
-              </p>
-            </section>
+                        <section id="information-sharing" class="policy-section">
+                            <h2>Who else sees it</h2>
+                            <p>Two services, both doing a job you can see:</p>
+                            <ul>
+                                <li>
+                                    <strong>Our web host</strong> serves these pages and keeps its own request logs
+                                    under its own policy.
+                                </li>
+                                <li>
+                                    <strong>Our email provider</strong> delivers the loop and the replies to what you
+                                    send us.
+                                </li>
+                            </ul>
+                            <p>
+                                Beyond those two, nobody. We do not sell, rent or trade your information, we run no
+                                third-party analytics and no advertising network, and we hand nothing over unless a
+                                lawful request names it specifically.
+                            </p>
+                        </section>
 
-            <section id="data-retention" class="policy-section">
-              <h2>How long we keep it</h2>
-              <ul>
-                <li><strong>Loop address:</strong> until you unsubscribe, then removed.</li>
-                <li><strong>Messages and submissions:</strong> up to three years, so a correction or a repeat request still has its history.</li>
-                <li><strong>Page-view counts:</strong> numbers with nothing personal in them, kept as long as the page exists.</li>
-              </ul>
-              <p>
-                When any of it is no longer needed, it is deleted rather than archived.
-              </p>
-            </section>
+                        <section id="data-retention" class="policy-section">
+                            <h2>How long we keep it</h2>
+                            <ul>
+                                <li>
+                                    <strong>Loop address:</strong> until you unsubscribe, then removed.
+                                </li>
+                                <li>
+                                    <strong>Messages and submissions:</strong> up to three years, so a correction or a
+                                    repeat request still has its history.
+                                </li>
+                                <li>
+                                    <strong>Page-view counts:</strong> numbers with nothing personal in them, kept as
+                                    long as the page exists.
+                                </li>
+                            </ul>
+                            <p>When any of it is no longer needed, it is deleted rather than archived.</p>
+                        </section>
 
-            <section id="your-rights" class="policy-section">
-              <h2>Your rights</h2>
-              <p>
-                You can ask what we hold about you, have a mistake corrected, have it deleted, take
-                a copy with you, object to a use, or ask us to pause one. Write to
-                <a href="mailto:privacy@whyknot.live">privacy@whyknot.live</a> and we answer within
-                30 days; there is no form and no fee.
-              </p>
-              <p>
-                If you are in the EU or UK you may also complain to your local data protection
-                authority. If you are in California you may ask what we hold and ask us to delete it,
-                and we will not treat you differently for asking. This site is not directed at
-                children under 13, and if we learn we hold a child's details we delete them.
-              </p>
-              <p>
-                When this policy changes, the date at the top changes with it, and a change that
-                affects what we hold is emailed to the loop before it takes effect.
-              </p>
-            </section>
-          </div>
-        </div>
-      </div>
-    </section>
-  </article>
+                        <section id="your-rights" class="policy-section">
+                            <h2>Your rights</h2>
+                            <p>
+                                You can ask what we hold about you, have a mistake corrected, have it deleted, take a
+                                copy with you, object to a use, or ask us to pause one. Write to
+                                <a href="mailto:privacy@whyknot.live">privacy@whyknot.live</a> and we answer within 30
+                                days; there is no form and no fee.
+                            </p>
+                            <p>
+                                If you are in the EU or UK you may also complain to your local data protection
+                                authority. If you are in California you may ask what we hold and ask us to delete it,
+                                and we will not treat you differently for asking. This site is not directed at children
+                                under 13, and if we learn we hold a child's details we delete them.
+                            </p>
+                            <p>
+                                When this policy changes, the date at the top changes with it, and a change that affects
+                                what we hold is emailed to the loop before it takes effect.
+                            </p>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </article>
 </Layout>
 
 <script>
-  function initTOCScrolling() {
-    const tocLinks = document.querySelectorAll('.toc-list a');
+    function initTOCScrolling() {
+        const tocLinks = document.querySelectorAll('.toc-list a');
 
-    tocLinks.forEach((link) => {
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
-        const targetId = link.getAttribute('href')?.substring(1);
-        const targetElement = document.getElementById(targetId || '');
+        tocLinks.forEach((link) => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetId = link.getAttribute('href')?.substring(1);
+                const targetElement = document.getElementById(targetId || '');
 
-        if (targetElement) {
-          const offset = 100;
-          const elementPosition = targetElement.getBoundingClientRect().top + window.scrollY - offset;
+                if (targetElement) {
+                    const offset = 100;
+                    const elementPosition = targetElement.getBoundingClientRect().top + window.scrollY - offset;
 
-          window.scrollTo({ top: elementPosition, behavior: 'smooth' });
-        }
-      });
-    });
-  }
+                    window.scrollTo({ top: elementPosition, behavior: 'smooth' });
+                }
+            });
+        });
+    }
 
-  document.addEventListener('DOMContentLoaded', initTOCScrolling);
-  document.addEventListener('astro:page-load', initTOCScrolling);
+    document.addEventListener('DOMContentLoaded', initTOCScrolling);
+    document.addEventListener('astro:page-load', initTOCScrolling);
 </script>

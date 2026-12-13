@@ -32,18 +32,12 @@ describe('weekKey', () => {
 
 describe('formatDayRange', () => {
     it('names both ends of a trailing week in one line', () => {
-        assert.strictEqual(
-            formatDayRange('2026-11-29T12:00:00Z', '2026-12-05T12:00:00Z'),
-            '29 Nov \u2013 5 Dec',
-        );
+        assert.strictEqual(formatDayRange('2026-11-29T12:00:00Z', '2026-12-05T12:00:00Z'), '29 Nov \u2013 5 Dec');
     });
 
     it('keeps both ends in UTC, so a page rendered in any timezone shows the board it counted', () => {
         // 23:30 UTC is already the next day in IST; the range must not slide.
-        assert.strictEqual(
-            formatDayRange('2026-12-01T23:30:00Z', '2026-12-02T23:30:00Z'),
-            '1 Dec \u2013 2 Dec',
-        );
+        assert.strictEqual(formatDayRange('2026-12-01T23:30:00Z', '2026-12-02T23:30:00Z'), '1 Dec \u2013 2 Dec');
     });
 });
 
@@ -86,7 +80,10 @@ describe('rankedRecent', () => {
 
     it('keeps only launches inside the window, order preserved', () => {
         const input = [mk('old', '2026-09-01T00:00:00Z'), mk('new', '2026-10-07T00:00:00Z')];
-        assert.deepStrictEqual(rankedRecent(input, 7, now).map((l) => l.slug), ['new']);
+        assert.deepStrictEqual(
+            rankedRecent(input, 7, now).map((l) => l.slug),
+            ['new'],
+        );
     });
 
     it('returns empty when nothing is recent — the caller falls back', () => {
@@ -97,7 +94,11 @@ describe('rankedRecent', () => {
 
 describe('launchDayBounds / liveOnly', () => {
     const liveOld = { slug: 'live-old', publishedAt: '2026-09-09T00:00:00Z', status: 'live' as const };
-    const scheduledFuture = { slug: 'scheduled-future', publishedAt: '2027-01-05T00:00:00Z', status: 'scheduled' as const };
+    const scheduledFuture = {
+        slug: 'scheduled-future',
+        publishedAt: '2027-01-05T00:00:00Z',
+        status: 'scheduled' as const,
+    };
 
     it('anchors on the newest live launch, never on a scheduled one', () => {
         // Regression: a future slotDate used to become the board's "today",
@@ -114,7 +115,10 @@ describe('launchDayBounds / liveOnly', () => {
 
     it('liveOnly drops scheduled entries and keeps order', () => {
         const kept = liveOnly([scheduledFuture, liveOld]);
-        assert.deepStrictEqual(kept.map((l) => l.slug), ['live-old']);
+        assert.deepStrictEqual(
+            kept.map((l) => l.slug),
+            ['live-old'],
+        );
         assert.strictEqual(isScheduled(scheduledFuture), true);
         assert.strictEqual(isScheduled(liveOld), false);
     });
@@ -122,14 +126,7 @@ describe('launchDayBounds / liveOnly', () => {
 
 describe('unansweredCount', () => {
     it('counts comments without makerReplyAt', () => {
-        assert.strictEqual(
-            unansweredCount([
-                { makerReplyAt: '2026-09-09T10:00:00Z' },
-                {},
-                { makerReplyAt: null },
-            ]),
-            2,
-        );
+        assert.strictEqual(unansweredCount([{ makerReplyAt: '2026-09-09T10:00:00Z' }, {}, { makerReplyAt: null }]), 2);
         assert.strictEqual(unansweredCount([]), 0);
     });
 });
@@ -140,10 +137,7 @@ describe('isUpcoming / isIn30dWindow', () => {
         assert.strictEqual(isUpcoming({ publishedAt: '2026-09-10T00:00:00Z' }, now), true);
         assert.strictEqual(isUpcoming({ publishedAt: '2026-09-08T00:00:00Z' }, now), false);
         assert.strictEqual(
-            isUpcoming(
-                { publishedAt: '2026-09-08T00:00:00Z', scheduledAt: '2026-09-12T00:00:00Z' },
-                now,
-            ),
+            isUpcoming({ publishedAt: '2026-09-08T00:00:00Z', scheduledAt: '2026-09-12T00:00:00Z' }, now),
             true,
         );
     });

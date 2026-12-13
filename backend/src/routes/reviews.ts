@@ -26,12 +26,12 @@
  * A store outage is an answer: `503 { ok: false }` with no numbers, because zeros would read as a
  * real, empty site.
  */
-import { Hono } from 'hono'
-import { validateEnv } from '../utils/env'
-import { connectMongo, getDb } from '../utils/mongo'
-import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
-import { extractBearerToken, makerSessionSecret } from './submit'
+import { Hono } from 'hono';
+import { validateEnv } from '../utils/env';
+import { connectMongo, getDb } from '../utils/mongo';
+import { apiLogger } from '../utils/logger';
+import { verifyMakerSession } from '../utils/maker-session';
+import { extractBearerToken, makerSessionSecret } from './submit';
 import {
     MAX_REVIEWS,
     REVIEWS_COLLECTION,
@@ -42,43 +42,43 @@ import {
     reviewAuthorKey,
     summariseReviews,
     toPublicReview,
-} from '../utils/reviews'
+} from '../utils/reviews';
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface ReviewsCollection {
     find(filter: Record<string, unknown>): {
-        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> }
-    }
-    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
-    insertOne(doc: Record<string, unknown>): Promise<unknown>
+        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> };
+    };
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>;
+    insertOne(doc: Record<string, unknown>): Promise<unknown>;
     updateOne(
         filter: Record<string, unknown>,
-        update: Record<string, unknown>
-    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+        update: Record<string, unknown>,
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>;
+    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface ReviewsDb {
-    collection(name: string): ReviewsCollection
+    collection(name: string): ReviewsCollection;
 }
 
 export interface ReviewsDeps {
     /** Resolve the database per request; production connects lazily, a test hands over a fake. */
-    db?: () => Promise<ReviewsDb>
+    db?: () => Promise<ReviewsDb>;
     /** The maker session key; a test signs its own tokens with a fixed secret. */
-    secret?: () => string
+    secret?: () => string;
     /** The clock, so a test can assert the stored dates. */
-    now?: () => Date
+    now?: () => Date;
 }
 
 async function defaultDb(): Promise<ReviewsDb> {
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    return getDb() as unknown as ReviewsDb
+    const env = validateEnv();
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+    return getDb() as unknown as ReviewsDb;
 }
 
 function defaultSecret(): string {
-    return makerSessionSecret(validateEnv())
+    return makerSessionSecret(validateEnv());
 }
 
 /**
@@ -86,15 +86,15 @@ function defaultSecret(): string {
  * failure can be retried by the next review. Its permanent home is the index list in
  * `utils/mongo.ts`; see the note beside `REVIEW_UNIQUE_INDEX` in `utils/reviews.ts`.
  */
-const fenceReady = new WeakMap<object, true>()
+const fenceReady = new WeakMap<object, true>();
 
 function reviewFenceReady(db: ReviewsDb): Promise<boolean> {
-    const collection = db.collection(REVIEWS_COLLECTION)
-    if (fenceReady.get(db)) return Promise.resolve(true)
+    const collection = db.collection(REVIEWS_COLLECTION);
+    if (fenceReady.get(db)) return Promise.resolve(true);
     return ensureReviewUniqueness(collection).then((ready) => {
-        if (ready) fenceReady.set(db, true)
-        return ready
-    })
+        if (ready) fenceReady.set(db, true);
+        return ready;
+    });
 }
 
 /**
@@ -104,86 +104,83 @@ function reviewFenceReady(db: ReviewsDb): Promise<boolean> {
  * second, limited read for the list - the wire shape would not change.
  */
 function readSiteReviews(collection: ReviewsCollection, slug: string) {
-    return collection
-        .find({ slug })
-        .sort({ createdAt: -1 })
-        .toArray()
+    return collection.find({ slug }).sort({ createdAt: -1 }).toArray();
 }
 
 export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
-    const router = new Hono()
-    const resolveDb = deps.db ?? defaultDb
-    const resolveSecret = deps.secret ?? defaultSecret
-    const now = deps.now ?? (() => new Date())
+    const router = new Hono();
+    const resolveDb = deps.db ?? defaultDb;
+    const resolveSecret = deps.secret ?? defaultSecret;
+    const now = deps.now ?? (() => new Date());
 
     router.get('/sites/:slug/reviews', async (c) => {
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false }, 404)
+            return c.json({ ok: false }, 404);
         }
         try {
-            const db = await resolveDb()
-            const rows = await readSiteReviews(db.collection(REVIEWS_COLLECTION), slug)
-            const summary = summariseReviews(rows)
+            const db = await resolveDb();
+            const rows = await readSiteReviews(db.collection(REVIEWS_COLLECTION), slug);
+            const summary = summariseReviews(rows);
             const reviews = rows
                 .map((row) => toPublicReview(row))
                 .filter((review): review is NonNullable<typeof review> => review !== null)
-                .slice(0, MAX_REVIEWS)
-            return c.json({ ok: true, average: summary.average, count: summary.count, reviews })
+                .slice(0, MAX_REVIEWS);
+            return c.json({ ok: true, average: summary.average, count: summary.count, reviews });
         } catch (err) {
             apiLogger.error('Public reviews error', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
+            });
             // No `average`, no `count`, no `reviews`: a caller must not be able to read an outage
             // as an empty site.
-            return c.json({ ok: false }, 503)
+            return c.json({ ok: false }, 503);
         }
-    })
+    });
 
     router.post('/sites/:slug/reviews', async (c) => {
         // Authenticate BEFORE the slug check and before any database work: an unauthenticated
         // caller gets a 401 without the request ever reaching Mongo.
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const token = extractBearerToken(c.req.header('Authorization'));
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null;
         if (!token || !session) {
-            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') })
-            return c.json({ ok: false, error: 'unauthorized' }, 401)
+            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') });
+            return c.json({ ok: false, error: 'unauthorized' }, 401);
         }
 
-        const authorHandle = reviewAuthorKey(session.makerHandle)
+        const authorHandle = reviewAuthorKey(session.makerHandle);
         if (!authorHandle) {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
 
-        let payload: unknown
+        let payload: unknown;
         try {
-            payload = await c.req.json()
+            payload = await c.req.json();
         } catch {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
-        const input = parseReviewInput(payload)
+        const input = parseReviewInput(payload);
         if (!input.ok) {
-            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400)
+            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400);
         }
 
         try {
-            const db = await resolveDb()
+            const db = await resolveDb();
             // Fail closed when the fence cannot be built: without it two racing submits can both
             // insert, and the profile would show two reviews from one person.
             if (!(await reviewFenceReady(db))) {
-                apiLogger.error('Review refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+                apiLogger.error('Review refused: the unique fence is missing', { slug });
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503);
             }
 
-            const collection = db.collection(REVIEWS_COLLECTION)
-            const existing = await collection.findOne({ slug, authorHandle })
-            const createdAt = existing && existing.createdAt instanceof Date ? existing.createdAt : null
+            const collection = db.collection(REVIEWS_COLLECTION);
+            const existing = await collection.findOne({ slug, authorHandle });
+            const createdAt = existing && existing.createdAt instanceof Date ? existing.createdAt : null;
             const doc = buildReviewDocument({
                 slug,
                 authorHandle: session.makerHandle,
@@ -191,24 +188,24 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 body: input.body,
                 now: now(),
                 createdAt,
-            })
+            });
             if (!doc) {
-                return c.json({ ok: false, error: 'invalid_request' }, 400)
+                return c.json({ ok: false, error: 'invalid_request' }, 400);
             }
 
-            let created = false
+            let created = false;
             if (!existing) {
                 try {
                     await collection.insertOne({
                         ...doc,
                         authorName: session.makerHandle,
                         updatedAt: null,
-                    })
-                    created = true
+                    });
+                    created = true;
                 } catch (err) {
                     // Two racing first-writes: one of them owns the row now, so this one is the
                     // edit. Any other error is a real failure and goes to the outer catch.
-                    if (!isDuplicateReviewError(err)) throw err
+                    if (!isDuplicateReviewError(err)) throw err;
                 }
             }
 
@@ -227,14 +224,14 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                             // would be text no editor has read (Jay's pick, 5 Dec 2026).
                             status: 'pending',
                         },
-                    }
-                )
+                    },
+                );
             }
 
             // Read the site's set back for the true numbers: the answer a reader sees must be the
             // same arithmetic the next GET will do, not a count guessed from this one write.
-            const rows = await readSiteReviews(collection, slug)
-            const summary = summariseReviews(rows)
+            const rows = await readSiteReviews(collection, slug);
+            const summary = summariseReviews(rows);
             return c.json({
                 ok: true,
                 created,
@@ -245,17 +242,17 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 average: summary.average,
                 count: summary.count,
                 review: toPublicReview({ ...doc, authorName: session.makerHandle }),
-            })
+            });
         } catch (err) {
             apiLogger.error('Review failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
-            return c.json({ ok: false, error: 'server_error' }, 503)
+            });
+            return c.json({ ok: false, error: 'server_error' }, 503);
         }
-    })
+    });
 
-    return router
+    return router;
 }
 
-export default createReviewsRouter()
+export default createReviewsRouter();

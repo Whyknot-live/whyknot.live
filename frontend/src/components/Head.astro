@@ -1,68 +1,64 @@
 ---
-import { serializeJsonLd } from "../lib/json-ld";
+import { serializeJsonLd } from '../lib/json-ld';
 
 export interface Props {
-  title?: string;
-  description?: string;
-  keywords?: string;
-  image?: string;
-  type?: "website" | "article" | "product";
-  publishedTime?: string;
-  modifiedTime?: string;
-  author?: string;
-  canonical?: string;
-  noindex?: boolean;
-  schema?: Record<string, unknown>;
+    title?: string;
+    description?: string;
+    keywords?: string;
+    image?: string;
+    type?: 'website' | 'article' | 'product';
+    publishedTime?: string;
+    modifiedTime?: string;
+    author?: string;
+    canonical?: string;
+    noindex?: boolean;
+    schema?: Record<string, unknown>;
 }
 
 const {
-  title = "WhyKnot - Discover websites worth finding",
-  description = "A curated directory of innovative websites, creative tools and web experiences.",
-  keywords = "innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery",
-  image = "/images/og-image.png",
-  type = "website",
-  publishedTime,
-  modifiedTime,
-  author = "WhyKnot Team",
-  canonical,
-  noindex = false,
-  schema,
+    title = 'WhyKnot - Discover websites worth finding',
+    description = 'A curated directory of innovative websites, creative tools and web experiences.',
+    keywords = 'innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery',
+    image = '/images/og-image.png',
+    type = 'website',
+    publishedTime,
+    modifiedTime,
+    author = 'WhyKnot Team',
+    canonical,
+    noindex = false,
+    schema,
 } = Astro.props;
 
 // Derive site from Astro.site when available to avoid hardcoding
-const site = Astro.site?.origin ?? "https://www.whyknot.live";
+const site = Astro.site?.origin ?? 'https://www.whyknot.live';
 const currentUrl = canonical || new URL(Astro.url.pathname, site).href;
 const imageUrl = new URL(image, site).href;
 
 // Default structured data for Organization
 const defaultSchema = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "WhyKnot",
-  description: "Discover innovative websites and tools",
-  url: site,
-  logo: {
-    "@type": "ImageObject",
-    url: `${site}/images/logo-y-knot.png`,
-    width: 1024,
-    height: 1024,
-  },
-  sameAs: [
-    "https://twitter.com/whyknot_live",
-    "https://linkedin.com/company/whyknot-live",
-  ],
-  contactPoint: {
-    "@type": "ContactPoint",
-    contactType: "customer service",
-    email: "hello@whyknot.live",
-  },
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'WhyKnot',
+    description: 'Discover innovative websites and tools',
+    url: site,
+    logo: {
+        '@type': 'ImageObject',
+        url: `${site}/images/logo-y-knot.png`,
+        width: 1024,
+        height: 1024,
+    },
+    sameAs: ['https://twitter.com/whyknot_live', 'https://linkedin.com/company/whyknot-live'],
+    contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer service',
+        email: 'hello@whyknot.live',
+    },
 };
 
 const finalSchema = schema || defaultSchema;
 
 // Analytics and advertising remain disabled until an explicit owner decision.
 ---
-
 
 <!-- Essential Meta Tags -->
 <meta charset="utf-8" />
@@ -87,21 +83,9 @@ const finalSchema = schema || defaultSchema;
 <meta property="og:image:height" content="630" />
 <meta property="og:site_name" content="WhyKnot" />
 <meta property="og:locale" content="en_US" />
-{
-  publishedTime && (
-    <meta property="article:published_time" content={publishedTime} />
-  )
-}
-{
-  modifiedTime && (
-    <meta property="article:modified_time" content={modifiedTime} />
-  )
-}
-{
-  author && type === "article" && (
-    <meta property="article:author" content={author} />
-  )
-}
+{publishedTime && <meta property="article:published_time" content={publishedTime} />}
+{modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
+{author && type === 'article' && <meta property="article:author" content={author} />}
 
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image" />
@@ -125,12 +109,7 @@ const finalSchema = schema || defaultSchema;
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
 <!-- JSON-LD Structured Data -->
-<script
-  type="application/ld+json"
-  is:inline
-  set:html={serializeJsonLd(finalSchema)}
-/>
-
+<script type="application/ld+json" is:inline set:html={serializeJsonLd(finalSchema)} />
 <!-- Additional Meta for Search Engines -->
 <meta name="revisit-after" content="7 days" />
 <meta name="rating" content="general" />
@@ -146,22 +125,22 @@ const finalSchema = schema || defaultSchema;
 
 <!-- Performance Hints -->
 <link
-  rel="preload"
-  href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
-  as="style"
-  id="font-preload"
-/>
-<noscript
-  ><link
+    rel="preload"
     href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
-    rel="stylesheet"
-  /></noscript
->
+    as="style"
+    id="font-preload"
+/>
+<noscript>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet"
+    />
+</noscript>
 <script is:inline>
-  const fontLink = document.getElementById("font-preload");
-  if (fontLink) {
-    fontLink.rel = "stylesheet";
-  }
+    const fontLink = document.getElementById('font-preload');
+    if (fontLink) {
+        fontLink.rel = 'stylesheet';
+    }
 </script>
 
 <!-- Feed Discovery -->

@@ -19,9 +19,7 @@ const description = 'Every launch from the last thirty days, newest first. The r
 // they would both show as live and push the rolling window's anchor into the future.
 // The newest-first sort stays here, where the date-order guard reads it.
 const launches = await getFlatLaunches();
-const board = boardRows('month', launches).sort(
-    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
-);
+const board = boardRows('month', launches).sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 const counts = boardCounts(launches);
 ---
 
@@ -49,8 +47,8 @@ const counts = boardCounts(launches);
             )}
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            The rolling 30-day board: everything from the last thirty days, newest first.
-            Weekly winners are archived separately. <a href="/launches/winners">Past winners</a>
+            The rolling 30-day board: everything from the last thirty days, newest first. Weekly winners are archived
+            separately. <a href="/launches/winners">Past winners</a>
         </p>
     </div>
 </Layout>

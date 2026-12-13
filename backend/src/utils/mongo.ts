@@ -1,16 +1,16 @@
-import { MongoClient, Db, ServerApiVersion } from 'mongodb'
-import { dbLogger } from './logger'
+import { MongoClient, Db, ServerApiVersion } from 'mongodb';
+import { dbLogger } from './logger';
 
-let client: MongoClient | null = null
-let db: Db | null = null
+let client: MongoClient | null = null;
+let db: Db | null = null;
 
 export async function connectMongo(uri: string, dbName: string) {
     if (client && db) {
-        dbLogger.debug('Using existing MongoDB connection')
-        return { client, db }
+        dbLogger.debug('Using existing MongoDB connection');
+        return { client, db };
     }
 
-    dbLogger.debug('Creating new MongoDB connection', { dbName })
+    dbLogger.debug('Creating new MongoDB connection', { dbName });
 
     // MongoDB Free Tier (M0) Optimizations:
     // - M0 has 500 max connections shared across all apps
@@ -37,50 +37,26 @@ export async function connectMongo(uri: string, dbName: string) {
         tlsAllowInvalidCertificates: process.env.NODE_ENV === 'development',
         tlsAllowInvalidHostnames: process.env.NODE_ENV === 'development',
         directConnection: false, // Important for replica sets
-    })
+    });
 
-    dbLogger.debug('Connecting to MongoDB...')
-    await client.connect()
-    db = client.db(dbName)
+    dbLogger.debug('Connecting to MongoDB...');
+    await client.connect();
+    db = client.db(dbName);
 
     // Verify connection
-    await db.admin().ping()
-    dbLogger.debug('MongoDB ping successful')
+    await db.admin().ping();
+    dbLogger.debug('MongoDB ping successful');
 
     // Ensure indexes with background creation to not block
     try {
-        await db.collection('waitlist').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('entitlements').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('payment_orders').createIndex(
-            { orderId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('payment_events').createIndex(
-            { key: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('subscriptions').createIndex(
-            { subscriptionId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('submissions').createIndex(
-            { urlNormalized: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('submissions').createIndex(
-            { slug: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('submissions').createIndex(
-            { status: 1, slotDate: 1 },
-            { background: true }
-        )
+        await db.collection('waitlist').createIndex({ email: 1 }, { unique: true, background: true });
+        await db.collection('entitlements').createIndex({ email: 1 }, { unique: true, background: true });
+        await db.collection('payment_orders').createIndex({ orderId: 1 }, { unique: true, background: true });
+        await db.collection('payment_events').createIndex({ key: 1 }, { unique: true, background: true });
+        await db.collection('subscriptions').createIndex({ subscriptionId: 1 }, { unique: true, background: true });
+        await db.collection('submissions').createIndex({ urlNormalized: 1 }, { unique: true, background: true });
+        await db.collection('submissions').createIndex({ slug: 1 }, { unique: true, background: true });
+        await db.collection('submissions').createIndex({ status: 1, slotDate: 1 }, { background: true });
         // Sponsored slot inventory: one PAID order per slot+date.
         //
         // The legacy index made {slot, date} unique across EVERY status, so an
@@ -92,8 +68,8 @@ export async function connectMongo(uri: string, dbName: string) {
         // is dropped only after it exists. If the partial index cannot be
         // created (duplicate paid rows), the old stricter index stays in place
         // rather than leaving the collection with no uniqueness at all.
-        const slotOrders = db.collection('slot_orders')
-        let paidOnlyIndexReady = false
+        const slotOrders = db.collection('slot_orders');
+        let paidOnlyIndexReady = false;
         try {
             await slotOrders.createIndex(
                 { slot: 1, date: 1, status: 1 },
@@ -101,148 +77,101 @@ export async function connectMongo(uri: string, dbName: string) {
                     unique: true,
                     background: true,
                     partialFilterExpression: { status: 'paid' },
-                    name: 'slot_orders_slot_date_paid'
-                }
-            )
-            paidOnlyIndexReady = true
+                    name: 'slot_orders_slot_date_paid',
+                },
+            );
+            paidOnlyIndexReady = true;
         } catch (error) {
             dbLogger.warn('slot_orders paid-only index not created, legacy index kept', {
-                error: error instanceof Error ? error.message : 'Unknown error'
-            })
+                error: error instanceof Error ? error.message : 'Unknown error',
+            });
         }
         if (paidOnlyIndexReady) {
             try {
-                const existing = await slotOrders.indexes()
+                const existing = await slotOrders.indexes();
                 if (existing.some((index) => index.name === 'slot_orders_slot_1_date_1')) {
-                    await slotOrders.dropIndex('slot_orders_slot_1_date_1')
-                    dbLogger.info('slot_orders legacy all-status index dropped')
+                    await slotOrders.dropIndex('slot_orders_slot_1_date_1');
+                    dbLogger.info('slot_orders legacy all-status index dropped');
                 }
             } catch (error) {
                 dbLogger.warn('slot_orders legacy index drop failed', {
-                    error: error instanceof Error ? error.message : 'Unknown error'
-                })
+                    error: error instanceof Error ? error.message : 'Unknown error',
+                });
             }
         }
-        await db.collection('slot_orders').createIndex(
-            { orderId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('slot_events').createIndex(
-            { slot: 1, kind: 1 },
-            { background: true }
-        )
-        await db.collection('claims').createIndex(
-            { claimId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('claims').createIndex(
-            { makerHandle: 1, createdAt: -1 },
-            { background: true }
-        )
-        await db.collection('claims').createIndex(
-            { status: 1, createdAt: -1 },
-            { background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { confirmToken: 1 },
-            { background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { unsubscribeToken: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_issues').createIndex(
-            { slug: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_issues').createIndex(
-            { number: -1 },
-            { background: true }
-        )
-        await db.collection('newsletter_sends').createIndex(
-            { issueSlug: 1, email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_sends').createIndex(
-            { issueSlug: 1 },
-            { background: true }
-        )
+        await db.collection('slot_orders').createIndex({ orderId: 1 }, { unique: true, background: true });
+        await db.collection('slot_events').createIndex({ slot: 1, kind: 1 }, { background: true });
+        await db.collection('claims').createIndex({ claimId: 1 }, { unique: true, background: true });
+        await db.collection('claims').createIndex({ makerHandle: 1, createdAt: -1 }, { background: true });
+        await db.collection('claims').createIndex({ status: 1, createdAt: -1 }, { background: true });
+        await db.collection('newsletter_subscribers').createIndex({ email: 1 }, { unique: true, background: true });
+        await db.collection('newsletter_subscribers').createIndex({ confirmToken: 1 }, { background: true });
+        await db
+            .collection('newsletter_subscribers')
+            .createIndex({ unsubscribeToken: 1 }, { unique: true, background: true });
+        await db.collection('newsletter_issues').createIndex({ slug: 1 }, { unique: true, background: true });
+        await db.collection('newsletter_issues').createIndex({ number: -1 }, { background: true });
+        await db
+            .collection('newsletter_sends')
+            .createIndex({ issueSlug: 1, email: 1 }, { unique: true, background: true });
+        await db.collection('newsletter_sends').createIndex({ issueSlug: 1 }, { background: true });
         // Inbound mail: one row per Message-ID + recipient (a retried delivery stores nothing
         // new), and newest-first reads for the list.
-        await db.collection('mail_messages').createIndex(
-            { messageKey: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('mail_messages').createIndex(
-            { receivedAt: -1 },
-            { background: true }
-        )
+        await db.collection('mail_messages').createIndex({ messageKey: 1 }, { unique: true, background: true });
+        await db.collection('mail_messages').createIndex({ receivedAt: -1 }, { background: true });
         // Scanned sites: one row per host (a rescan updates), newest first for the public list.
-        await db.collection('site_scans').createIndex(
-            { host: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('site_scans').createIndex(
-            { scannedAt: -1 },
-            { background: true }
-        )
+        await db.collection('site_scans').createIndex({ host: 1 }, { unique: true, background: true });
+        await db.collection('site_scans').createIndex({ scannedAt: -1 }, { background: true });
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
-        await db.collection('watches').createIndex(
-            { slug: 1, deviceKey: 1 },
-            { unique: true, background: true }
-        )
-        dbLogger.info('MongoDB indexes created successfully')
+        await db.collection('watches').createIndex({ slug: 1, deviceKey: 1 }, { unique: true, background: true });
+        dbLogger.info('MongoDB indexes created successfully');
     } catch (error) {
         dbLogger.warn('Index creation warning', {
-            error: error instanceof Error ? error.message : 'Unknown error'
-        })
+            error: error instanceof Error ? error.message : 'Unknown error',
+        });
         // Don't fail on index creation errors in production
     }
 
     // Add TTL index for automatic cleanup if needed (optional)
     // Uncomment to auto-delete entries after 365 days
     // await db.collection('waitlist').createIndex(
-    //   { createdAt: 1 }, 
+    //   { createdAt: 1 },
     //   { expireAfterSeconds: 31536000, background: true }
     // )
 
-    dbLogger.info('MongoDB connected and ready', { dbName })
-    return { client, db }
+    dbLogger.info('MongoDB connected and ready', { dbName });
+    return { client, db };
 }
 
 export function getDb() {
-    if (!db) throw new Error('MongoDB not connected')
-    return db
+    if (!db) throw new Error('MongoDB not connected');
+    return db;
 }
 
 export async function closeMongo() {
     if (client) {
-        dbLogger.debug('Closing MongoDB connection...')
-        await client.close()
-        client = null
-        db = null
-        dbLogger.info('MongoDB connection closed')
+        dbLogger.debug('Closing MongoDB connection...');
+        await client.close();
+        client = null;
+        db = null;
+        dbLogger.info('MongoDB connection closed');
     }
 }
 
 export async function checkMongoHealth(): Promise<boolean> {
     try {
         if (!client || !db) {
-            dbLogger.debug('MongoDB health check: not connected')
-            return false
+            dbLogger.debug('MongoDB health check: not connected');
+            return false;
         }
-        await db.admin().ping()
-        dbLogger.debug('MongoDB health check: healthy')
-        return true
+        await db.admin().ping();
+        dbLogger.debug('MongoDB health check: healthy');
+        return true;
     } catch (error) {
         dbLogger.warn('MongoDB health check failed', {
-            error: error instanceof Error ? error.message : 'Unknown error'
-        })
-        return false
+            error: error instanceof Error ? error.message : 'Unknown error',
+        });
+        return false;
     }
 }

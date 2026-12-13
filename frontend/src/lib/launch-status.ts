@@ -10,26 +10,26 @@
  * the API said, and an unknown or missing status is never shown as approved.
  */
 
-export type ListingState = 'queued' | 'changes_requested' | 'approved' | 'rejected' | 'unknown'
+export type ListingState = 'queued' | 'changes_requested' | 'approved' | 'rejected' | 'unknown';
 
 export interface ListingView {
-    slug: string
-    name: string
-    tagline: string
-    slotDate: string
-    status: string
+    slug: string;
+    name: string;
+    tagline: string;
+    slotDate: string;
+    status: string;
 }
 
 export interface ListingCopy {
-    eyebrow: string
-    headline: string
-    body: string
+    eyebrow: string;
+    headline: string;
+    body: string;
 }
 
 export type ListingOutcome =
     | { state: 'ok'; listing: ListingView; listingState: ListingState; copy: ListingCopy }
     | { state: 'not_found'; copy: ListingCopy }
-    | { state: 'error'; copy: ListingCopy }
+    | { state: 'error'; copy: ListingCopy };
 
 const BASE: Record<ListingState, ListingCopy> = {
     queued: {
@@ -40,7 +40,7 @@ const BASE: Record<ListingState, ListingCopy> = {
     changes_requested: {
         eyebrow: 'Changes requested',
         headline: 'The reviewer asked for changes',
-        body: 'The note is in the maker\'s inbox. The listing opens once the changes are in.',
+        body: "The note is in the maker's inbox. The listing opens once the changes are in.",
     },
     approved: {
         eyebrow: 'Approved',
@@ -50,26 +50,26 @@ const BASE: Record<ListingState, ListingCopy> = {
     rejected: {
         eyebrow: 'Not accepted',
         headline: 'This launch was not accepted',
-        body: 'The reviewer\'s reasons are with the maker. Nothing here is hidden from them.',
+        body: "The reviewer's reasons are with the maker. Nothing here is hidden from them.",
     },
     unknown: {
         eyebrow: 'Status unavailable',
         headline: 'This listing cannot be shown yet',
         body: 'We could not read a review status for it. Try again in a minute.',
     },
-}
+};
 
 const NOT_FOUND: ListingCopy = {
     eyebrow: 'No listing',
     headline: 'No launch at this address',
     body: 'The link may be mistyped, or the listing may have been removed. You can still submit a launch.',
-}
+};
 
 const ERROR: ListingCopy = {
     eyebrow: 'Could not load',
     headline: 'This listing did not load',
     body: 'The launch service did not answer. The address is right; try again in a moment.',
-}
+};
 
 /**
  * The slug a launch URL carries: the segment after `/launches/`.
@@ -79,13 +79,13 @@ const ERROR: ListingCopy = {
  * this page — the build produces it, and a real resource beats the rewrite.
  */
 export function readListingSlug(pathname: string): string | null {
-    const path = pathname.split('?')[0].split('#')[0]
-    const match = /^\/launches\/([^/]+)\/?$/.exec(path)
-    if (!match) return null
+    const path = pathname.split('?')[0].split('#')[0];
+    const match = /^\/launches\/([^/]+)\/?$/.exec(path);
+    if (!match) return null;
     try {
-        return decodeURIComponent(match[1])
+        return decodeURIComponent(match[1]);
     } catch {
-        return match[1]
+        return match[1];
     }
 }
 
@@ -94,12 +94,12 @@ const KNOWN: Record<string, ListingState> = {
     changes_requested: 'changes_requested',
     approved: 'approved',
     rejected: 'rejected',
-}
+};
 
 /** Map a stored status to one of the page's states. Anything unrecognised is `unknown`. */
 export function toListingState(status: unknown): ListingState {
-    if (typeof status !== 'string') return 'unknown'
-    return KNOWN[status] ?? 'unknown'
+    if (typeof status !== 'string') return 'unknown';
+    return KNOWN[status] ?? 'unknown';
 }
 
 /**
@@ -113,26 +113,26 @@ const VARIANTS: Record<ListingState, string> = {
     approved: 'success',
     rejected: 'danger',
     unknown: 'warning',
-}
+};
 
 export function badgeVariant(state: string): string {
-    return VARIANTS[state as ListingState] ?? VARIANTS.unknown
+    return VARIANTS[state as ListingState] ?? VARIANTS.unknown;
 }
 
 /** The copy for a listing. Never says approved unless the stored status said so. */
 export function describeListing(listing: {
-    slug: string
-    name?: unknown
-    tagline?: unknown
-    slotDate?: unknown
-    status?: unknown
+    slug: string;
+    name?: unknown;
+    tagline?: unknown;
+    slotDate?: unknown;
+    status?: unknown;
 }): { state: ListingState; copy: ListingCopy } {
-    const state = toListingState(listing.status)
-    const base = BASE[state]
+    const state = toListingState(listing.status);
+    const base = BASE[state];
     const slot =
         typeof listing.slotDate === 'string' && listing.slotDate.trim().length > 0
             ? `Reserved for ${listing.slotDate.trim()}.`
-            : ''
+            : '';
     return {
         state,
         copy: {
@@ -140,14 +140,14 @@ export function describeListing(listing: {
             headline: base.headline,
             body: slot ? `${base.body} ${slot}` : base.body,
         },
-    }
+    };
 }
 
 export interface FetchDeps {
-    apiBase: string
-    fetchImpl?: typeof fetch
+    apiBase: string;
+    fetchImpl?: typeof fetch;
     /** This listing's maker key, when the browser holds one. Without it a pitch in progress is a 404. */
-    makerSession?: string | null
+    makerSession?: string | null;
 }
 
 /**
@@ -156,27 +156,27 @@ export interface FetchDeps {
  * and a dropped connection is `error` (never `not_found`).
  */
 export async function fetchListing(slug: string, deps: FetchDeps): Promise<ListingOutcome> {
-    const doFetch = deps.fetchImpl ?? fetch
-    const url = `${deps.apiBase.replace(/\/+$/, '')}/api/submissions/${encodeURIComponent(slug)}`
-    const headers: Record<string, string> = { accept: 'application/json' }
-    if (deps.makerSession) headers.authorization = `Bearer ${deps.makerSession}`
-    let res: Response
+    const doFetch = deps.fetchImpl ?? fetch;
+    const url = `${deps.apiBase.replace(/\/+$/, '')}/api/submissions/${encodeURIComponent(slug)}`;
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (deps.makerSession) headers.authorization = `Bearer ${deps.makerSession}`;
+    let res: Response;
     try {
-        res = await doFetch(url, { headers })
+        res = await doFetch(url, { headers });
     } catch {
-        return { state: 'error', copy: ERROR }
+        return { state: 'error', copy: ERROR };
     }
-    if (res.status === 404) return { state: 'not_found', copy: NOT_FOUND }
-    let body: unknown = null
+    if (res.status === 404) return { state: 'not_found', copy: NOT_FOUND };
+    let body: unknown = null;
     try {
-        body = await res.json()
+        body = await res.json();
     } catch {
-        body = null
+        body = null;
     }
-    if (!res.ok) return { state: 'error', copy: ERROR }
-    const raw = (body ?? {}) as Record<string, unknown>
+    if (!res.ok) return { state: 'error', copy: ERROR };
+    const raw = (body ?? {}) as Record<string, unknown>;
     if (typeof raw.slug !== 'string' || raw.slug.length === 0) {
-        return { state: 'error', copy: ERROR }
+        return { state: 'error', copy: ERROR };
     }
     const listing: ListingView = {
         slug: raw.slug,
@@ -184,7 +184,7 @@ export async function fetchListing(slug: string, deps: FetchDeps): Promise<Listi
         tagline: typeof raw.tagline === 'string' ? raw.tagline : '',
         slotDate: typeof raw.slotDate === 'string' ? raw.slotDate : '',
         status: typeof raw.status === 'string' ? raw.status : '',
-    }
-    const { state, copy } = describeListing(listing)
-    return { state: 'ok', listing, listingState: state, copy }
+    };
+    const { state, copy } = describeListing(listing);
+    return { state: 'ok', listing, listingState: state, copy };
 }

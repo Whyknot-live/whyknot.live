@@ -24,12 +24,15 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             const canvas = root.querySelector('canvas');
             if (!canvas) return;
 
-            const observer = new IntersectionObserver(([entry]) => {
-                if (entry.isIntersecting) {
-                    observer.disconnect();
-                    startThree(canvas, parseInt((root as HTMLElement).dataset.particles || '48', 10));
-                }
-            }, { threshold: 0.05 });
+            const observer = new IntersectionObserver(
+                ([entry]) => {
+                    if (entry.isIntersecting) {
+                        observer.disconnect();
+                        startThree(canvas, parseInt((root as HTMLElement).dataset.particles || '48', 10));
+                    }
+                },
+                { threshold: 0.05 },
+            );
 
             observer.observe(root);
         });
@@ -43,7 +46,12 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / (canvas.clientHeight || 1), 0.1, 1000);
             camera.position.z = 80;
 
-            const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+            const renderer = new THREE.WebGLRenderer({
+                canvas,
+                alpha: true,
+                antialias: true,
+                powerPreference: 'low-power',
+            });
             renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
@@ -72,7 +80,7 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
                 size: 2.2,
                 transparent: true,
                 opacity: 0.65,
-                blending: THREE.AdditiveBlending
+                blending: THREE.AdditiveBlending,
             });
 
             const points = new THREE.Points(geometry, material);
@@ -82,7 +90,7 @@ const { opacity = 0.35, particleCount = 48 } = Astro.props;
             const lineMaterial = new THREE.LineBasicMaterial({
                 color: 0x20c5b5,
                 transparent: true,
-                opacity: 0.12
+                opacity: 0.12,
             });
 
             let mouseX = 0;

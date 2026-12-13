@@ -17,10 +17,10 @@
  * An outage is an answer: `503 { ok: false }` with no count, because `0` would read as a real,
  * unwatched site.
  */
-import { Hono } from 'hono'
-import { validateEnv } from '../utils/env'
-import { connectMongo, getDb } from '../utils/mongo'
-import { apiLogger } from '../utils/logger'
+import { Hono } from 'hono';
+import { validateEnv } from '../utils/env';
+import { connectMongo, getDb } from '../utils/mongo';
+import { apiLogger } from '../utils/logger';
 import {
     WATCHES_COLLECTION,
     countWatchers,
@@ -29,36 +29,36 @@ import {
     normaliseDeviceKey,
     parseWatchInput,
     toWatchState,
-} from '../utils/watches'
+} from '../utils/watches';
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface WatchesCollection {
-    find(filter: Record<string, unknown>): { toArray(): Promise<Record<string, unknown>[]> }
-    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    find(filter: Record<string, unknown>): { toArray(): Promise<Record<string, unknown>[]> };
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>;
     updateOne(
         filter: Record<string, unknown>,
         update: Record<string, unknown>,
-        options?: { upsert?: boolean }
-    ): Promise<{ matchedCount?: number; modifiedCount?: number; upsertedCount?: number }>
-    deleteOne(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+        options?: { upsert?: boolean },
+    ): Promise<{ matchedCount?: number; modifiedCount?: number; upsertedCount?: number }>;
+    deleteOne(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>;
+    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface WatchesDb {
-    collection(name: string): WatchesCollection
+    collection(name: string): WatchesCollection;
 }
 
 export interface WatchesDeps {
     /** Resolve the database per request; production connects lazily, a test hands over a fake. */
-    db?: () => Promise<WatchesDb>
+    db?: () => Promise<WatchesDb>;
     /** The clock, so a test can assert the stored dates. */
-    now?: () => Date
+    now?: () => Date;
 }
 
 async function defaultDb(): Promise<WatchesDb> {
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    return getDb() as unknown as WatchesDb
+    const env = validateEnv();
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+    return getDb() as unknown as WatchesDb;
 }
 
 /**
@@ -66,98 +66,98 @@ async function defaultDb(): Promise<WatchesDb> {
  * failure can be retried by the next watch. Its permanent home is the index list in
  * `utils/mongo.ts`; see the note beside `WATCH_UNIQUE_INDEX`.
  */
-const fenceReady = new WeakMap<object, true>()
+const fenceReady = new WeakMap<object, true>();
 
 function watchFenceReady(db: WatchesDb): Promise<boolean> {
-    const collection = db.collection(WATCHES_COLLECTION)
-    if (fenceReady.get(db)) return Promise.resolve(true)
+    const collection = db.collection(WATCHES_COLLECTION);
+    if (fenceReady.get(db)) return Promise.resolve(true);
     return ensureWatchUniqueness(collection).then((ready) => {
-        if (ready) fenceReady.set(db, true)
-        return ready
-    })
+        if (ready) fenceReady.set(db, true);
+        return ready;
+    });
 }
 
 /** The count after a write, from the rows themselves rather than from this request's own change. */
 async function readCount(db: WatchesDb, slug: string): Promise<number> {
-    const rows = await db.collection(WATCHES_COLLECTION).find({ slug }).toArray()
-    return countWatchers(rows)
+    const rows = await db.collection(WATCHES_COLLECTION).find({ slug }).toArray();
+    return countWatchers(rows);
 }
 
 export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
-    const router = new Hono()
-    const resolveDb = deps.db ?? defaultDb
+    const router = new Hono();
+    const resolveDb = deps.db ?? defaultDb;
 
     router.get('/sites/:slug/watches', async (c) => {
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
         // An absent header is the public read. A present but malformed one is refused: silently
         // treating it as absent would hide a client bug and hand back "not watching" instead.
-        const offeredKey = c.req.header('X-Watch-Key')
-        let deviceKey: string | null = null
+        const offeredKey = c.req.header('X-Watch-Key');
+        let deviceKey: string | null = null;
         if (offeredKey !== undefined && offeredKey.trim() !== '') {
-            deviceKey = normaliseDeviceKey(offeredKey)
+            deviceKey = normaliseDeviceKey(offeredKey);
             if (!deviceKey) {
-                return c.json({ ok: false, error: 'invalid_key' }, 400)
+                return c.json({ ok: false, error: 'invalid_key' }, 400);
             }
         }
 
         try {
-            const db = await resolveDb()
-            const collection = db.collection(WATCHES_COLLECTION)
-            const count = await readCount(db, slug)
+            const db = await resolveDb();
+            const collection = db.collection(WATCHES_COLLECTION);
+            const count = await readCount(db, slug);
             if (!deviceKey) {
-                return c.json({ ok: true, count })
+                return c.json({ ok: true, count });
             }
-            const row = await collection.findOne({ slug, deviceKey })
-            const state = toWatchState(row)
-            return c.json({ ok: true, count, watching: state.watching, alerts: state.alerts })
+            const row = await collection.findOne({ slug, deviceKey });
+            const state = toWatchState(row);
+            return c.json({ ok: true, count, watching: state.watching, alerts: state.alerts });
         } catch (err) {
             apiLogger.error('Public watchers error', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
+            });
             // No `count`: an outage must not be readable as "nobody watches this".
-            return c.json({ ok: false }, 503)
+            return c.json({ ok: false }, 503);
         }
-    })
+    });
 
     router.put('/sites/:slug/watches', async (c) => {
         // The key is checked before the slug and before any database work: a caller without one
         // cannot write, and nothing reaches Mongo on their behalf.
-        const deviceKey = normaliseDeviceKey(c.req.header('X-Watch-Key'))
+        const deviceKey = normaliseDeviceKey(c.req.header('X-Watch-Key'));
         if (!deviceKey) {
-            return c.json({ ok: false, error: 'invalid_key' }, 400)
+            return c.json({ ok: false, error: 'invalid_key' }, 400);
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
 
-        let payload: unknown
+        let payload: unknown;
         try {
-            payload = await c.req.json()
+            payload = await c.req.json();
         } catch {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
-        const input = parseWatchInput(payload)
+        const input = parseWatchInput(payload);
         if (!input.ok) {
-            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400)
+            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400);
         }
 
         try {
-            const db = await resolveDb()
+            const db = await resolveDb();
             // A saved watch that cannot be counted is not saved: fail closed when the fence is
             // missing, because two racing clicks would otherwise become two watchers.
             if (input.watching && !(await watchFenceReady(db))) {
-                apiLogger.error('Watch refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'watches_unavailable' }, 503)
+                apiLogger.error('Watch refused: the unique fence is missing', { slug });
+                return c.json({ ok: false, error: 'watches_unavailable' }, 503);
             }
 
-            const collection = db.collection(WATCHES_COLLECTION)
-            const at = (deps.now ?? (() => new Date()))()
+            const collection = db.collection(WATCHES_COLLECTION);
+            const at = (deps.now ?? (() => new Date()))();
             if (input.watching) {
                 try {
                     await collection.updateOne(
@@ -166,39 +166,36 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                             $set: { alerts: input.alerts, updatedAt: at },
                             $setOnInsert: { createdAt: at },
                         },
-                        { upsert: true }
-                    )
+                        { upsert: true },
+                    );
                 } catch (err) {
                     // Two racing first writes: one owns the row now, so this is a plain update.
-                    if (!isDuplicateWatchError(err)) throw err
-                    await collection.updateOne(
-                        { slug, deviceKey },
-                        { $set: { alerts: input.alerts, updatedAt: at } }
-                    )
+                    if (!isDuplicateWatchError(err)) throw err;
+                    await collection.updateOne({ slug, deviceKey }, { $set: { alerts: input.alerts, updatedAt: at } });
                 }
             } else {
                 // Unwatch is idempotent: a row that is already gone is the state the caller asked
                 // for, not an error.
-                await collection.deleteOne({ slug, deviceKey })
+                await collection.deleteOne({ slug, deviceKey });
             }
 
-            const count = await readCount(db, slug)
+            const count = await readCount(db, slug);
             return c.json({
                 ok: true,
                 count,
                 watching: input.watching,
                 alerts: input.alerts,
-            })
+            });
         } catch (err) {
             apiLogger.error('Watch write failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
-            return c.json({ ok: false }, 503)
+            });
+            return c.json({ ok: false }, 503);
         }
-    })
+    });
 
-    return router
+    return router;
 }
 
-export default createWatchesRouter()
+export default createWatchesRouter();

@@ -24,12 +24,12 @@ export const VOTE_WEIGHTS = {
     verified: 1,
     /** A vote we cannot tie to a domain. Worth a quarter: present, and never equal. */
     unverified: 0.25,
-} as const
+} as const;
 
-export type VoteSource = keyof typeof VOTE_WEIGHTS
+export type VoteSource = keyof typeof VOTE_WEIGHTS;
 
 /** How many votes of each kind a launch collected, when we know. */
-export type VotesBySource = Partial<Record<VoteSource, number>>
+export type VotesBySource = Partial<Record<VoteSource, number>>;
 
 /**
  * A launch's velocity contribution halves over this many days.
@@ -38,12 +38,12 @@ export type VotesBySource = Partial<Record<VoteSource, number>>
  * ~6% at day 56, so a genuinely live launch beats a stale spike, while a launch still being voted
  * on is not punished. Seven makes the board a one-week memory; thirty barely changes today's order.
  */
-export const VELOCITY_HALF_LIFE_DAYS = 14
+export const VELOCITY_HALF_LIFE_DAYS = 14;
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function isSource(value: string): value is VoteSource {
-    return Object.prototype.hasOwnProperty.call(VOTE_WEIGHTS, value)
+    return Object.prototype.hasOwnProperty.call(VOTE_WEIGHTS, value);
 }
 
 /**
@@ -57,23 +57,23 @@ function isSource(value: string): value is VoteSource {
 export function weightedVotes(votes: number, bySource?: VotesBySource | null): number {
     if (!bySource) {
         if (!Number.isFinite(votes) || votes < 0) {
-            throw new RangeError(`weightedVotes: vote count must be a finite number >= 0, got ${votes}`)
+            throw new RangeError(`weightedVotes: vote count must be a finite number >= 0, got ${votes}`);
         }
-        return votes * VOTE_WEIGHTS.verified
+        return votes * VOTE_WEIGHTS.verified;
     }
 
-    let total = 0
+    let total = 0;
     for (const [source, count] of Object.entries(bySource)) {
-        if (count === undefined) continue
+        if (count === undefined) continue;
         if (!isSource(source)) {
-            throw new RangeError(`weightedVotes: unknown vote source "${source}"`)
+            throw new RangeError(`weightedVotes: unknown vote source "${source}"`);
         }
         if (!Number.isFinite(count) || count < 0) {
-            throw new RangeError(`weightedVotes: ${source} count must be a finite number >= 0, got ${count}`)
+            throw new RangeError(`weightedVotes: ${source} count must be a finite number >= 0, got ${count}`);
         }
-        total += count * VOTE_WEIGHTS[source]
+        total += count * VOTE_WEIGHTS[source];
     }
-    return total
+    return total;
 }
 
 /**
@@ -83,12 +83,12 @@ export function weightedVotes(votes: number, bySource?: VotesBySource | null): n
  * it a one-day floor would quietly shave ~5% off a brand-new launch's velocity.
  */
 export function ageInDays(publishedAt: Date, now: number): number {
-    return Math.max(0, (now - publishedAt.valueOf()) / DAY_MS)
+    return Math.max(0, (now - publishedAt.valueOf()) / DAY_MS);
 }
 
 /** Days a launch has been live, never less than one, so a same-day launch cannot divide by zero. */
 export function daysLive(publishedAt: Date, now: number): number {
-    return Math.max(1, ageInDays(publishedAt, now))
+    return Math.max(1, ageInDays(publishedAt, now));
 }
 
 /**
@@ -98,7 +98,7 @@ export function daysLive(publishedAt: Date, now: number): number {
  * nothing that reads it should change by accident.
  */
 export function decayedVelocity(rate: number, publishedAt: Date, now: number): number {
-    return rate * Math.pow(0.5, ageInDays(publishedAt, now) / VELOCITY_HALF_LIFE_DAYS)
+    return rate * Math.pow(0.5, ageInDays(publishedAt, now) / VELOCITY_HALF_LIFE_DAYS);
 }
 
 /**
@@ -115,20 +115,22 @@ export function decayedVelocity(rate: number, publishedAt: Date, now: number): n
  */
 export function backingVelocity(
     launch: {
-        votes: number
-        comments: number
-        votesBySource?: VotesBySource | null
-        publishedAt: Date
+        votes: number;
+        comments: number;
+        votesBySource?: VotesBySource | null;
+        publishedAt: Date;
     },
-    now: number
+    now: number,
 ): number {
-    return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)
+    return (
+        (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)
+    );
 }
 
 /** One board row: the launch with the position it holds on the board. */
 export interface RankedLaunch<T> {
-    rank: number
-    launch: T
+    rank: number;
+    launch: T;
 }
 
 /**
@@ -138,11 +140,10 @@ export interface RankedLaunch<T> {
  * number is derived from the sorted array rather than counted in the markup.
  * Sorting a copy leaves the store's own order untouched.
  */
-export function rankedBoard<T extends { votes: number; comments: number; votesBySource?: VotesBySource | null; publishedAt: Date }>(
-    launches: readonly T[],
-    now: number
-): RankedLaunch<T>[] {
+export function rankedBoard<
+    T extends { votes: number; comments: number; votesBySource?: VotesBySource | null; publishedAt: Date },
+>(launches: readonly T[], now: number): RankedLaunch<T>[] {
     return [...launches]
         .sort((a, b) => backingVelocity(b, now) - backingVelocity(a, now))
-        .map((launch, index) => ({ rank: index + 1, launch }))
+        .map((launch, index) => ({ rank: index + 1, launch }));
 }

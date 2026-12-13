@@ -25,9 +25,7 @@ const counts = boardCounts(launches);
 function scheduledFor(launch: (typeof launches)[number]): Date {
     const withSchedule = launch as unknown as { scheduledAt?: Date | string };
     if (withSchedule.scheduledAt) {
-        return withSchedule.scheduledAt instanceof Date
-            ? withSchedule.scheduledAt
-            : new Date(withSchedule.scheduledAt);
+        return withSchedule.scheduledAt instanceof Date ? withSchedule.scheduledAt : new Date(withSchedule.scheduledAt);
     }
     return launch.publishedAt;
 }
@@ -64,8 +62,8 @@ function scheduledFor(launch: (typeof launches)[number]): Date {
             )}
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Countdowns tick down to the scheduled open. Notify-me follows with maker accounts.
-            Until then, check back on launch day. <a href="/launches">Today's board</a>
+            Countdowns tick down to the scheduled open. Notify-me follows with maker accounts. Until then, check back on
+            launch day. <a href="/launches">Today's board</a>
         </p>
     </div>
 </Layout>

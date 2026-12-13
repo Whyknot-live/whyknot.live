@@ -22,70 +22,95 @@ const body =
 const emailId = `newsletter-email-${variant}`;
 ---
 
-{
-    isSearchZero ? (
-        <section class="newsletter-section" aria-labelledby={`${emailId}-title`}>
-            <h3 class="newsletter-title" id={`${emailId}-title`}>{title}</h3>
-            <p class="newsletter-description">{body}</p>
-            <form class="newsletter-form" data-newsletter-form data-source={source} data-query={query} novalidate>
-                <label class="is-hidden" for={emailId}>Email address</label>
-                <input
-                    class="newsletter-input"
-                    type="email"
-                    id={emailId}
-                    name="email"
-                    placeholder="you@example.com"
-                    autocomplete="email"
-                    required
-                    maxlength="254"
-                    data-nl-email
-                />
-                <input
-                    class="is-hidden"
-                    type="text"
-                    name="company"
-                    tabindex="-1"
-                    autocomplete="off"
-                    aria-hidden="true"
-                    data-nl-honeypot
-                />
-                <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
-            </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">You are on the list.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">Something went wrong. Please try again.</p>
-        </section>
-    ) : (
-        <div>
-            <p class="newsletter-description" style="margin-bottom: 1rem">{body}</p>
-            <form class="newsletter-form" style="margin: 0" data-newsletter-form data-source={source} data-query={query} novalidate>
-                <label class="is-hidden" for={emailId}>Email address</label>
-                <input
-                    class="newsletter-input"
-                    type="email"
-                    id={emailId}
-                    name="email"
-                    placeholder="you@example.com"
-                    autocomplete="email"
-                    required
-                    maxlength="254"
-                    data-nl-email
-                />
-                <input
-                    class="is-hidden"
-                    type="text"
-                    name="company"
-                    tabindex="-1"
-                    autocomplete="off"
-                    aria-hidden="true"
-                    data-nl-honeypot
-                />
-                <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
-            </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">You are on the list.</p>
-            <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 0.75rem">Something went wrong. Please try again.</p>
-        </div>
-    )
-}
+{isSearchZero ? (
+    <section class="newsletter-section" aria-labelledby={`${emailId}-title`}>
+        <h3 class="newsletter-title" id={`${emailId}-title`}>
+            {title}
+        </h3>
+        <p class="newsletter-description">{body}</p>
+        <form class="newsletter-form" data-newsletter-form data-source={source} data-query={query} novalidate>
+            <label class="is-hidden" for={emailId}>
+                Email address
+            </label>
+            <input
+                class="newsletter-input"
+                type="email"
+                id={emailId}
+                name="email"
+                placeholder="you@example.com"
+                autocomplete="email"
+                required
+                maxlength="254"
+                data-nl-email
+            />
+            <input
+                class="is-hidden"
+                type="text"
+                name="company"
+                tabindex="-1"
+                autocomplete="off"
+                aria-hidden="true"
+                data-nl-honeypot
+            />
+            <button class="newsletter-button" type="submit" data-nl-submit>
+                Subscribe
+            </button>
+        </form>
+        <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">
+            You are on the list.
+        </p>
+        <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">
+            Something went wrong. Please try again.
+        </p>
+    </section>
+) : (
+    <div>
+        <p class="newsletter-description" style="margin-bottom: 1rem">
+            {body}
+        </p>
+        <form
+            class="newsletter-form"
+            style="margin: 0"
+            data-newsletter-form
+            data-source={source}
+            data-query={query}
+            novalidate
+        >
+            <label class="is-hidden" for={emailId}>
+                Email address
+            </label>
+            <input
+                class="newsletter-input"
+                type="email"
+                id={emailId}
+                name="email"
+                placeholder="you@example.com"
+                autocomplete="email"
+                required
+                maxlength="254"
+                data-nl-email
+            />
+            <input
+                class="is-hidden"
+                type="text"
+                name="company"
+                tabindex="-1"
+                autocomplete="off"
+                aria-hidden="true"
+                data-nl-honeypot
+            />
+            <button class="newsletter-button" type="submit" data-nl-submit>
+                Subscribe
+            </button>
+        </form>
+        <p class="form-success" hidden data-nl-success role="status" style="margin-top: 0.75rem">
+            You are on the list.
+        </p>
+        <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 0.75rem">
+            Something went wrong. Please try again.
+        </p>
+    </div>
+)}
 
 <script>
     import { subscribeSuccessMessage } from '../lib/newsletter-subscribe';
@@ -98,7 +123,8 @@ const emailId = `newsletter-email-${variant}`;
             const email = form.querySelector('[data-nl-email]');
             const honeypot = form.querySelector('[data-nl-honeypot]');
             const submit = form.querySelector('[data-nl-submit]');
-            const success = form.parentElement?.querySelector('[data-nl-success]') ?? form.querySelector('[data-nl-success]');
+            const success =
+                form.parentElement?.querySelector('[data-nl-success]') ?? form.querySelector('[data-nl-success]');
             const error = form.parentElement?.querySelector('[data-nl-error]') ?? form.querySelector('[data-nl-error]');
             if (!(email instanceof HTMLInputElement)) return;
 
@@ -116,7 +142,9 @@ const emailId = `newsletter-email-${variant}`;
                 email.disabled = busy;
             };
             const resolveUrl = () => {
-                const base = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
+                const base = (
+                    (import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? ''
+                ).trim();
                 return base ? `${base.replace(/\/$/, '')}/api/newsletter/subscribe` : '/api/newsletter/subscribe';
             };
             const readQuery = () => {

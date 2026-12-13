@@ -15,13 +15,7 @@ import CommentThread from '../../components/CommentThread.astro';
 import CommentForm from '../../components/CommentForm.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
-import {
-    getFlatLaunches,
-    getFlatMakers,
-    getFlatSites,
-    launchesForMaker,
-    formatDate,
-} from '../../lib/content';
+import { getFlatLaunches, getFlatMakers, getFlatSites, launchesForMaker, formatDate } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
 
 export async function getStaticPaths() {
@@ -33,8 +27,12 @@ const { launch } = Astro.props;
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
-const makerLaunches = launch.makerHandle ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug) : [];
-const related = allLaunches.filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug).slice(0, 2);
+const makerLaunches = launch.makerHandle
+    ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug)
+    : [];
+const related = allLaunches
+    .filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug)
+    .slice(0, 2);
 
 const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
@@ -45,12 +43,7 @@ const facts = launchFacts(launch, site, formatDate);
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs
-            trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: launch.name },
-            ]}
-        />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: launch.name }]} />
         <article>
             <div class="launch-hero">
                 <div class="launch-media">
@@ -65,7 +58,9 @@ const facts = launchFacts(launch, site, formatDate);
                         {launch.status === 'scheduled' ? (
                             <span class="badge badge-info">Scheduled</span>
                         ) : (
-                            <span class={`badge${launch.badge === "Editor's Pick" ? ' badge-pick' : launch.badge === 'Verified' ? ' badge-success' : launch.badge === 'Screened' ? ' badge-info' : ''}`}>
+                            <span
+                                class={`badge${launch.badge === "Editor's Pick" ? ' badge-pick' : launch.badge === 'Verified' ? ' badge-success' : launch.badge === 'Screened' ? ' badge-info' : ''}`}
+                            >
                                 {launch.badge}
                             </span>
                         )}
@@ -76,15 +71,22 @@ const facts = launchFacts(launch, site, formatDate);
                     <p class="profile-tagline">{launch.tagline}</p>
                     {launch.status === 'scheduled' && (
                         <p class="card-tagline">
-                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Backing and discussion open on launch day.
+                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Backing and discussion
+                            open on launch day.
                         </p>
                     )}
                     <div class="launch-actions">
                         <BoostButton boosts={launch.votes} slug={launch.slug} />
                         <a class="launch-action-link" href="#comments">
-                            {launch.comments === 0 ? 'Join the discussion' : plural(launch.comments, 'comment', 'comments')}
+                            {launch.comments === 0
+                                ? 'Join the discussion'
+                                : plural(launch.comments, 'comment', 'comments')}
                         </a>
-                        {launch.url && <a class="btn" href={launch.url}>Visit website</a>}
+                        {launch.url && (
+                            <a class="btn" href={launch.url}>
+                                Visit website
+                            </a>
+                        )}
                         {maker && (
                             <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
@@ -97,9 +99,7 @@ const facts = launchFacts(launch, site, formatDate);
                         {facts.map((fact) => (
                             <div class="launch-fact">
                                 <dt>{fact.label}</dt>
-                                <dd>
-                                    {fact.href ? <a href={fact.href}>{fact.value}</a> : fact.value}
-                                </dd>
+                                <dd>{fact.href ? <a href={fact.href}>{fact.value}</a> : fact.value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -109,7 +109,9 @@ const facts = launchFacts(launch, site, formatDate);
             {hasStory({ makerStory }) && (
                 <section aria-labelledby="launch-story" style="margin-top: var(--space-8)">
                     <h2 id="launch-story">Maker story</h2>
-                    <div class="card"><p>{makerStory}</p></div>
+                    <div class="card">
+                        <p>{makerStory}</p>
+                    </div>
                 </section>
             )}
 
@@ -120,10 +122,13 @@ const facts = launchFacts(launch, site, formatDate);
                         <div class="card-meta-row">
                             <ScoreRing score={site.score} label="WhyKnot" size="sm" />
                             <ScoreRing score={site.performance} label="Perf" size="sm" />
-                            <a class="btn btn-ghost" href={`/sites/${site.slug}`}>Full profile</a>
+                            <a class="btn btn-ghost" href={`/sites/${site.slug}`}>
+                                Full profile
+                            </a>
                         </div>
                         <p class="card-tagline" style="margin-top: var(--space-3)">
-                            Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the profile.
+                            Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the
+                            profile.
                         </p>
                     </div>
                 </section>
@@ -167,8 +172,12 @@ const facts = launchFacts(launch, site, formatDate);
                 <section aria-labelledby="launch-more" style="margin-top: var(--space-8)">
                     <h2 id="launch-more">More launches</h2>
                     <div class="card-grid" data-cols="2">
-                        {makerLaunches.map((entry) => <LaunchCard launch={entry} />)}
-                        {related.map((entry) => <LaunchCard launch={entry} />)}
+                        {makerLaunches.map((entry) => (
+                            <LaunchCard launch={entry} />
+                        ))}
+                        {related.map((entry) => (
+                            <LaunchCard launch={entry} />
+                        ))}
                     </div>
                 </section>
             )}
@@ -177,7 +186,9 @@ const facts = launchFacts(launch, site, formatDate);
                 <h2 id="launch-embed">Share your rank</h2>
                 <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
                 <div class="cluster">
-                    <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                    <a class="btn" href={`/badges?launch=${launch.slug}`}>
+                        Get embed badges
+                    </a>
                 </div>
             </section>
         </article>

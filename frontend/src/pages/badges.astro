@@ -35,37 +35,39 @@ const THEMES = ['light', 'dark', 'auto'] as const;
 const SIZES = ['sm', 'md', 'lg'] as const;
 
 interface BadgeCard {
-    id: string
-    title: string
-    blurb: string
-    snippets: Record<string, string> // key: `${theme}-${size}`
+    id: string;
+    title: string;
+    blurb: string;
+    snippets: Record<string, string>; // key: `${theme}-${size}`
 }
 
 function cardSnippets(build: (opts: EmbedOptions) => string): Record<string, string> {
-    const out: Record<string, string> = {}
+    const out: Record<string, string> = {};
     for (const theme of THEMES) {
         for (const size of SIZES) {
-            out[`${theme}-${size}`] = build({ theme, size })
+            out[`${theme}-${size}`] = build({ theme, size });
         }
     }
-    return out
+    return out;
 }
 
-const cards: BadgeCard[] = []
+const cards: BadgeCard[] = [];
 if (site) {
     cards.push({
         id: 'score',
         title: 'Score badge',
         blurb: `Your live WhyKnot score, linked back to your profile. Updates when the audit does.`,
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.id, name: site.name, score: site.score }, opts)),
-    })
+        snippets: cardSnippets((opts) =>
+            buildScoreBadgeHtml({ slug: site.id, name: site.name, score: site.score }, opts),
+        ),
+    });
     if (site.verified) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
             blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
             snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.id, name: site.name }, opts)),
-        })
+        });
     }
 }
 if (launch) {
@@ -74,32 +76,43 @@ if (launch) {
             id: 'editors-pick',
             title: "Editor's Pick badge",
             blurb: 'The editorial pick, linked back to your launch page.',
-            snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-        })
+            snippets: cardSnippets((opts) =>
+                buildEditorsPickBadgeHtml(
+                    { slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge },
+                    opts,
+                ),
+            ),
+        });
     }
     cards.push({
         id: 'rank',
         title: 'Rank badge',
         blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
-        snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-    })
+        snippets: cardSnippets((opts) =>
+            buildRankBadgeHtml({ slug: launch.id, name: launch.name, rank: launch.rank, badge: launch.badge }, opts),
+        ),
+    });
 }
 
-const usingExample = cards.length === 0 && Boolean(exampleSite || exampleLaunch)
+const usingExample = cards.length === 0 && Boolean(exampleSite || exampleLaunch);
 if (usingExample && exampleSite) {
     cards.push({
         id: 'score',
         title: 'Score badge',
         blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: exampleSite.id, name: exampleSite.name, score: exampleSite.score }, opts)),
-    })
+        snippets: cardSnippets((opts) =>
+            buildScoreBadgeHtml({ slug: exampleSite.id, name: exampleSite.name, score: exampleSite.score }, opts),
+        ),
+    });
     if (exampleSite.verified) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
             blurb: 'Domain ownership, proven by our claim check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: exampleSite.id, name: exampleSite.name }, opts)),
-        })
+            snippets: cardSnippets((opts) =>
+                buildVerifiedBadgeHtml({ slug: exampleSite.id, name: exampleSite.name }, opts),
+            ),
+        });
     }
 }
 if (usingExample && exampleLaunch) {
@@ -109,25 +122,46 @@ if (usingExample && exampleLaunch) {
                 id: 'editors-pick',
                 title: "Editor's Pick badge",
                 blurb: 'The editorial pick, linked back to your launch page.',
-                snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
-            })
+                snippets: cardSnippets((opts) =>
+                    buildEditorsPickBadgeHtml(
+                        {
+                            slug: exampleLaunch.id,
+                            name: exampleLaunch.name,
+                            rank: exampleLaunch.rank,
+                            badge: exampleLaunch.badge,
+                        },
+                        opts,
+                    ),
+                ),
+            });
         }
         cards.push({
             id: 'rank',
             title: 'Rank badge',
             blurb: `Your board rank (#${exampleLaunch.rank}), linked back to your launch page.`,
-            snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: exampleLaunch.id, name: exampleLaunch.name, rank: exampleLaunch.rank, badge: exampleLaunch.badge }, opts)),
-        })
+            snippets: cardSnippets((opts) =>
+                buildRankBadgeHtml(
+                    {
+                        slug: exampleLaunch.id,
+                        name: exampleLaunch.name,
+                        rank: exampleLaunch.rank,
+                        badge: exampleLaunch.badge,
+                    },
+                    opts,
+                ),
+            ),
+        });
     }
 }
 
-const contextName = site?.name ?? launch?.name ?? ''
+const contextName = site?.name ?? launch?.name ?? '';
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Badges' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Badges that travel"
             title="Put WhyKnot on your site"
             aside="Zero JavaScript. Light and dark. Three sizes. Score and rank only, never for sale."
@@ -154,7 +188,9 @@ const contextName = site?.name ?? launch?.name ?? ''
             </p>
         )}
         {!usingExample && contextName && (
-            <p class="badge-example-note">Badges for <strong>{contextName}</strong>, each linked back to your profile with embed tracking.</p>
+            <p class="badge-example-note">
+                Badges for <strong>{contextName}</strong>, each linked back to your profile with embed tracking.
+            </p>
         )}
         {cards.length === 0 && (
             <EmptyState
@@ -168,7 +204,12 @@ const contextName = site?.name ?? launch?.name ?? ''
         )}
 
         {cards.map((card) => (
-            <section class="badge-card" aria-labelledby={`badge-${card.id}-title`} data-badge-card data-card-id={card.id}>
+            <section
+                class="badge-card"
+                aria-labelledby={`badge-${card.id}-title`}
+                data-badge-card
+                data-card-id={card.id}
+            >
                 <h2 id={`badge-${card.id}-title`}>{card.title}</h2>
                 <p>{card.blurb}</p>
 
@@ -201,18 +242,28 @@ const contextName = site?.name ?? launch?.name ?? ''
 
                 <pre class="badge-code"><code data-code></code></pre>
 
-                <button type="button" class="btn badge-copy" data-copy>Copy snippet</button>
+                <button type="button" class="btn badge-copy" data-copy>
+                    Copy snippet
+                </button>
             </section>
         ))}
 
         <section aria-labelledby="badge-how">
             <h2 id="badge-how">How embedding works</h2>
             <ol class="method-list">
-                <li>Pick a theme. <strong>Auto</strong> follows the reader's system theme — no script involved.</li>
+                <li>
+                    Pick a theme. <strong>Auto</strong> follows the reader's system theme — no script involved.
+                </li>
                 <li>Pick a size. The snippet is pure HTML and CSS; it works pasted into any page.</li>
-                <li>Copy and paste. The badge links back to your profile with embed tracking, so you can measure click-throughs.</li>
+                <li>
+                    Copy and paste. The badge links back to your profile with embed tracking, so you can measure
+                    click-throughs.
+                </li>
             </ol>
-            <p>Badges reflect score, rank and editorial state only. They are never for sale, and money never changes what they show.</p>
+            <p>
+                Badges reflect score, rank and editorial state only. They are never for sale, and money never changes
+                what they show.
+            </p>
         </section>
     </div>
 
@@ -238,14 +289,18 @@ const contextName = site?.name ?? launch?.name ?? ''
             cardEl.querySelectorAll('[data-variant-theme]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     theme = btn.getAttribute('data-variant-theme') ?? 'auto';
-                    cardEl.querySelectorAll('[data-variant-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+                    cardEl
+                        .querySelectorAll('[data-variant-theme]')
+                        .forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
                     render();
                 });
             });
             cardEl.querySelectorAll('[data-variant-size]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     size = btn.getAttribute('data-variant-size') ?? 'md';
-                    cardEl.querySelectorAll('[data-variant-size]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+                    cardEl
+                        .querySelectorAll('[data-variant-size]')
+                        .forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
                     render();
                 });
             });
@@ -265,7 +320,9 @@ const contextName = site?.name ?? launch?.name ?? ''
                         ta.remove();
                         copyBtn.textContent = 'Copied';
                     }
-                    setTimeout(() => { copyBtn.textContent = 'Copy snippet'; }, 2000);
+                    setTimeout(() => {
+                        copyBtn.textContent = 'Copy snippet';
+                    }, 2000);
                 });
             }
 

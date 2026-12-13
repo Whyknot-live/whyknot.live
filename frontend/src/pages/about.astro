@@ -3,20 +3,39 @@ import Layout from '../layouts/Layout.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import HeroKnot from '../components/HeroKnot.astro';
 ---
-<Layout title="About WhyKnot" description="A curated directory for websites, creative tools and web experiences worth finding." constrainContent>
+
+<Layout
+    title="About WhyKnot"
+    description="A curated directory for websites, creative tools and web experiences worth finding."
+    constrainContent
+>
     <article class="section">
-        <SectionHeader level={1} eyebrow="About" title="A better way to find the web."
-            description="WhyKnot is a curated directory for innovative websites, creative tools and web experiences." />
+        <SectionHeader
+            level={1}
+            eyebrow="About"
+            title="A better way to find the web."
+            description="WhyKnot is a curated directory for innovative websites, creative tools and web experiences."
+        />
         <HeroKnot size="sm" static caption={null} />
         <h2>Discovery with evidence</h2>
-        <p>Editorial judgment and automated screening serve different purposes. We explain both. A score is not a promise. A verified badge records domain ownership, not an endorsement.</p>
+        <p>
+            Editorial judgment and automated screening serve different purposes. We explain both. A score is not a
+            promise. A verified badge records domain ownership, not an endorsement.
+        </p>
         <h2>A place for makers</h2>
-        <p>Makers can submit a site and claim their profile. Every listing goes through review before it joins the library. An empty shelf is better than invented recommendations.</p>
+        <p>
+            Makers can submit a site and claim their profile. Every listing goes through review before it joins the
+            library. An empty shelf is better than invented recommendations.
+        </p>
         <h2>Money stays separate</h2>
         <p>Sponsored placements are labeled. Payment has no input into editorial scores or ranking.</p>
         <div class="cluster">
-            <a class="btn" href="/submit">Submit a site</a>
-            <a class="btn btn-ghost" href="/legal/methodology">Read the methodology</a>
+            <a class="btn" href="/submit">
+                Submit a site
+            </a>
+            <a class="btn btn-ghost" href="/legal/methodology">
+                Read the methodology
+            </a>
         </div>
     </article>
 </Layout>

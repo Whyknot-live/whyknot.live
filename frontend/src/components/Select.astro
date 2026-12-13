@@ -47,7 +47,9 @@ const hintId = `${id}-hint`;
         aria-describedby={hint ? hintId : undefined}
         data-select-btn
     >
-        <span id={valueId} data-select-value>{initialLabel}</span>
+        <span id={valueId} data-select-value>
+            {initialLabel}
+        </span>
         <Icon name="chevron-down" size="sm" />
     </button>
     <ul class="wk-select-list" id={listId} role="listbox" aria-label={label} hidden data-select-list>
@@ -67,7 +69,11 @@ const hintId = `${id}-hint`;
             </li>
         ))}
     </ul>
-    {hint && <p class="wk-select-hint" id={hintId}>{hint}</p>}
+    {hint && (
+        <p class="wk-select-hint" id={hintId}>
+            {hint}
+        </p>
+    )}
 </div>
 
 <script>
@@ -135,7 +141,7 @@ const hintId = `${id}-hint`;
             }, 500);
             const options = optionsOf(root);
             const match = options.findIndex((option) =>
-                (option.getAttribute('data-label') ?? option.textContent ?? '').toLowerCase().startsWith(typeBuffer)
+                (option.getAttribute('data-label') ?? option.textContent ?? '').toLowerCase().startsWith(typeBuffer),
             );
             if (match >= 0) {
                 if (!root.classList.contains('open')) setOpen(root, true);
@@ -154,7 +160,9 @@ const hintId = `${id}-hint`;
             const valueSlot = root.querySelector('[data-select-value]');
             if (valueSlot) valueSlot.textContent = nextLabel;
             const controlName = root.getAttribute('data-name') ?? '';
-            root.dispatchEvent(new CustomEvent('wk-select-change', { bubbles: true, detail: { name: controlName, value: nextValue } }));
+            root.dispatchEvent(
+                new CustomEvent('wk-select-change', { bubbles: true, detail: { name: controlName, value: nextValue } }),
+            );
             setOpen(root, false);
             const button = root.querySelector('[data-select-btn]');
             if (button instanceof HTMLElement) button.focus();
@@ -172,7 +180,12 @@ const hintId = `${id}-hint`;
                 if (willOpen) focusOption(root, selectedIndex(root));
             });
             button.addEventListener('keydown', (event) => {
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+                if (
+                    event.key === 'ArrowDown' ||
+                    event.key === 'ArrowUp' ||
+                    event.key === 'Enter' ||
+                    event.key === ' '
+                ) {
                     event.preventDefault();
                     if (!root.classList.contains('open')) {
                         setOpen(root, true);

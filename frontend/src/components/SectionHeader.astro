@@ -45,5 +45,9 @@ const Heading = level === 1 ? 'h1' : 'h2';
         {description && <p class="section-description">{description}</p>}
         {aside && <p class="hand-note section-aside">{aside}</p>}
     </div>
-    {href && linkLabel && <a class="btn btn-ghost section-link" href={href}>{linkLabel} <Icon name="arrow-right" size="sm" /></a>}
+    {href && linkLabel && (
+        <a class="btn btn-ghost section-link" href={href}>
+            {linkLabel} <Icon name="arrow-right" size="sm" />
+        </a>
+    )}
 </div>

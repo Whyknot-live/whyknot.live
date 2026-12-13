@@ -16,28 +16,39 @@ const description =
 <Layout title={title} description={description} constrainContent>
     <div class="section">
         <Breadcrumbs trail={[{ label: 'llms.txt inspector' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Tools"
             title="Read what a crawler is handed"
             aside="No queue. No server. No score."
         />
 
         <p class="tool-lead">
-            The opposite of the Screener: no queue, no wait, no server. Paste your page source or your llms.txt
-            and it is read in this tab — your markup never leaves it, and nothing is stored.
+            The opposite of the Screener: no queue, no wait, no server. Paste your page source or your llms.txt and it
+            is read in this tab — your markup never leaves it, and nothing is stored.
         </p>
 
         <div class="tool-stack">
             <div class="tool-seg" role="group" aria-label="What are you pasting">
-                <button type="button" data-mode="html" aria-pressed="true" aria-controls="panel-html">Page source</button>
-                <button type="button" data-mode="llms" aria-pressed="false" aria-controls="panel-llms">llms.txt</button>
-                <button type="button" data-mode="url" aria-pressed="false" aria-controls="panel-url">Fetch a URL</button>
+                <button type="button" data-mode="html" aria-pressed="true" aria-controls="panel-html">
+                    Page source
+                </button>
+                <button type="button" data-mode="llms" aria-pressed="false" aria-controls="panel-llms">
+                    llms.txt
+                </button>
+                <button type="button" data-mode="url" aria-pressed="false" aria-controls="panel-url">
+                    Fetch a URL
+                </button>
             </div>
 
             <section class="tool-panel" id="panel-html" data-panel="html" aria-labelledby="html-heading">
-                <h2 id="html-heading" class="tool-panel-title">Page source</h2>
+                <h2 id="html-heading" class="tool-panel-title">
+                    Page source
+                </h2>
                 <div class="tool-field">
-                    <label class="tool-label" for="html-input">Paste the HTML</label>
+                    <label class="tool-label" for="html-input">
+                        Paste the HTML
+                    </label>
                     <textarea
                         class="form-textarea tool-code-input"
                         id="html-input"
@@ -52,14 +63,20 @@ const description =
                     </p>
                 </div>
                 <div class="tool-actions">
-                    <button type="button" class="btn btn-primary" data-html-run>Check the markup</button>
+                    <button type="button" class="btn btn-primary" data-html-run>
+                        Check the markup
+                    </button>
                 </div>
             </section>
 
             <section class="tool-panel" id="panel-llms" data-panel="llms" aria-labelledby="llms-heading" hidden>
-                <h2 id="llms-heading" class="tool-panel-title">llms.txt</h2>
+                <h2 id="llms-heading" class="tool-panel-title">
+                    llms.txt
+                </h2>
                 <div class="tool-field">
-                    <label class="tool-label" for="llms-input">Paste the file</label>
+                    <label class="tool-label" for="llms-input">
+                        Paste the file
+                    </label>
                     <textarea
                         class="form-textarea tool-code-input tool-code-input--short"
                         id="llms-input"
@@ -69,19 +86,25 @@ const description =
                         placeholder="# Your project&#10;&#10;&gt; One sentence on what it is.&#10;&#10;## Docs&#10;- [Start here](https://example.com/docs)"
                     ></textarea>
                     <p class="tool-hint">
-                        Eight structural checks from llms.txt v2.1: the one required H1, the optional summary and
-                        Base URL, the section and link shape, and the targets themselves.
+                        Eight structural checks from llms.txt v2.1: the one required H1, the optional summary and Base
+                        URL, the section and link shape, and the targets themselves.
                     </p>
                 </div>
                 <div class="tool-actions">
-                    <button type="button" class="btn btn-primary" data-llms-run>Check the file</button>
+                    <button type="button" class="btn btn-primary" data-llms-run>
+                        Check the file
+                    </button>
                 </div>
             </section>
 
             <section class="tool-panel" id="panel-url" data-panel="url" aria-labelledby="url-heading" hidden>
-                <h2 id="url-heading" class="tool-panel-title">Fetch a URL</h2>
+                <h2 id="url-heading" class="tool-panel-title">
+                    Fetch a URL
+                </h2>
                 <div class="tool-field">
-                    <label class="tool-label" for="url-input">Site address</label>
+                    <label class="tool-label" for="url-input">
+                        Site address
+                    </label>
                     <input
                         class="form-input"
                         id="url-input"
@@ -94,17 +117,21 @@ const description =
                         placeholder="example.com"
                     />
                     <p class="tool-hint">
-                        This reads the page and its <code>/llms.txt</code> straight from your browser. Most sites
-                        do not permit that, and then it tells you so rather than guessing. Paste mode always works.
+                        This reads the page and its <code>/llms.txt</code> straight from your browser. Most sites do not
+                        permit that, and then it tells you so rather than guessing. Paste mode always works.
                     </p>
                 </div>
                 <div class="tool-actions">
-                    <button type="button" class="btn btn-primary" data-url-run>Fetch and check</button>
+                    <button type="button" class="btn btn-primary" data-url-run>
+                        Fetch and check
+                    </button>
                 </div>
             </section>
 
             <section class="tool-panel" aria-labelledby="results-heading">
-                <h2 id="results-heading" class="tool-panel-title">Results</h2>
+                <h2 id="results-heading" class="tool-panel-title">
+                    Results
+                </h2>
                 <p class="tool-status" data-results-status role="status" aria-live="polite">
                     Nothing checked yet. Paste something above.
                 </p>
@@ -115,10 +142,23 @@ const description =
         <section class="tool-limits" aria-labelledby="inspector-limits">
             <h2 id="inspector-limits">What this cannot do</h2>
             <ul>
-                <li>A passing file proves syntax, not readership. Nothing here shows that any AI system fetches, reads or cites your site.</li>
-                <li>We check the root <code>/llms.txt</code> and the <code>rel</code> links in the HTML you paste. We do not crawl your site, probe the links inside the file, or test whether your CDN blocks GPTBot — that needs a server and a forged user agent.</li>
-                <li>No score out of 100. Eight checks can honestly say pass, warn or fail; a number on top would look like a measurement without being one.</li>
-                <li>URL mode only works where the site allows cross-origin reads. Most sites do not. Paste mode always works.</li>
+                <li>
+                    A passing file proves syntax, not readership. Nothing here shows that any AI system fetches, reads
+                    or cites your site.
+                </li>
+                <li>
+                    We check the root <code>/llms.txt</code> and the <code>rel</code> links in the HTML you paste. We do
+                    not crawl your site, probe the links inside the file, or test whether your CDN blocks GPTBot — that
+                    needs a server and a forged user agent.
+                </li>
+                <li>
+                    No score out of 100. Eight checks can honestly say pass, warn or fail; a number on top would look
+                    like a measurement without being one.
+                </li>
+                <li>
+                    URL mode only works where the site allows cross-origin reads. Most sites do not. Paste mode always
+                    works.
+                </li>
             </ul>
         </section>
 
@@ -127,7 +167,12 @@ const description =
         </p>
 
         <div class="tool-cta">
-            <p>Built something with actual craft? <a href="/submit" class="btn btn-primary">Submit your site</a></p>
+            <p>
+                Built something with actual craft?{' '}
+                <a href="/submit" class="btn btn-primary">
+                    Submit your site
+                </a>
+            </p>
         </div>
     </div>
 

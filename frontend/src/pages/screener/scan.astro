@@ -15,10 +15,14 @@ const steps = [
 
 <Layout title={title} description={description}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
+        <Breadcrumbs
+            trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]}
+        />
 
         <section class="scan-shell" aria-labelledby="scan-title">
-            <h1 id="scan-title" class="scan-title">Auditing your site</h1>
+            <h1 id="scan-title" class="scan-title">
+                Auditing your site
+            </h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
             <ol class="scan-steps" id="scan-steps">
@@ -29,17 +33,23 @@ const steps = [
                             <span class="scan-step-name">{s.name}</span>
                             <span class="scan-step-desc">{s.desc}</span>
                         </div>
-                        <span class="scan-step-status" data-status>Waiting</span>
+                        <span class="scan-step-status" data-status>
+                            Waiting
+                        </span>
                     </li>
                 ))}
             </ol>
 
-            <p class="scan-log" id="scan-log" aria-live="polite">Starting the scan.</p>
+            <p class="scan-log" id="scan-log" aria-live="polite">
+                Starting the scan.
+            </p>
 
             <div class="scan-error" id="scan-error" role="alert" hidden>
                 <p class="scan-error-title">The scan could not complete.</p>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <a href="/screener" class="btn btn-secondary scan-error-back">
+                    Try another link
+                </a>
             </div>
         </section>
     </div>

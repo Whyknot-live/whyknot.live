@@ -22,7 +22,9 @@ const { label, items } = Astro.props;
     <ul class="dropdown-menu" role="menu" data-dropdown-menu>
         {items.map((item) => (
             <li role="none">
-                <a role="menuitem" href={item.href}>{item.label}</a>
+                <a role="menuitem" href={item.href}>
+                    {item.label}
+                </a>
             </li>
         ))}
     </ul>

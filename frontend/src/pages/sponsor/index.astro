@@ -44,7 +44,11 @@ const TIERS = [
         period: 'per 7 days',
         slot: 'pinned-week',
         blurb: 'Seven days of Boost in one invoice. For launches with a week-long story to tell.',
-        features: ['7 consecutive Boost days', 'Labeled every day, no rank input', 'Weekly occupancy + revenue reported'],
+        features: [
+            '7 consecutive Boost days',
+            'Labeled every day, no rank input',
+            'Weekly occupancy + revenue reported',
+        ],
         cta: 'Ask about a week',
         href: '/contact',
     },
@@ -54,7 +58,8 @@ const TIERS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sponsor' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."
             description="Paid placement is always labeled, always outside the ranked grid, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
@@ -72,88 +77,146 @@ const TIERS = [
                         <h3 style="margin: 0">{tier.name}</h3>
                         <SponsoredTag />
                     </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
+                    <p>
+                        <strong style="font-size: var(--text-2xl)">{tier.price}</strong>{' '}
+                        <span class="card-tagline">{tier.period}</span>
+                    </p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
-                        {tier.features.map((feature) => <li>{feature}</li>)}
+                        {tier.features.map((feature) => (
+                            <li>{feature}</li>
+                        ))}
                     </ul>
                     <div class="card-foot">
                         {'href' in tier && tier.href ? (
-                            <a class="btn" href={tier.href}>{tier.cta}</a>
+                            <a class="btn" href={tier.href}>
+                                {tier.cta}
+                            </a>
                         ) : (
-                            <a class="btn btn-outline" href="#book">View booking status</a>
+                            <a class="btn btn-outline" href="#book">
+                                View booking status
+                            </a>
                         )}
                     </div>
                 </article>
             ))}
         </div>
 
-        <h2 id="book" class="sponsor-booking-title">Booking status</h2>
+        <h2 id="book" class="sponsor-booking-title">
+            Booking status
+        </h2>
         {!checkoutOpen && (
-            <p class="method-note" id="sponsor-checkout-status">Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.</p>
+            <p class="method-note" id="sponsor-checkout-status">
+                Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.
+            </p>
         )}
-        <p><a class="btn btn-outline" href="/newsletter#subscribe">Follow launch updates</a></p>
+        <p>
+            <a class="btn btn-outline" href="/newsletter#subscribe">
+                Follow launch updates
+            </a>
+        </p>
         <p class="card-tagline">
-            Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened).
-            Sponsorship cannot change a score, a rank, or a badge.
+            Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened). Sponsorship cannot
+            change a score, a rank, or a badge.
             <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
         </p>
 
-        <form id="sponsor-form" class="card spot-card sponsor-booking" data-checkout-available={String(checkoutOpen)} aria-describedby={checkoutOpen ? undefined : 'sponsor-checkout-status'}>
+        <form
+            id="sponsor-form"
+            class="card spot-card sponsor-booking"
+            data-checkout-available={String(checkoutOpen)}
+            aria-describedby={checkoutOpen ? undefined : 'sponsor-checkout-status'}
+        >
             <fieldset disabled={!checkoutOpen} class="sponsor-booking-fields">
-            <legend>{checkoutOpen ? 'Book a slot' : 'Booking preview. Not available yet.'}</legend>
-            <div>
-                <label for="sponsor-email"><strong>Receipt email</strong></label>
-                <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
-            </div>
-            <div>
-                <label for="sponsor-url"><strong>Launch URL</strong></label>
-                <input id="sponsor-url" name="url" type="url" required placeholder="https://your-launch.whyknot.live/launches/yours" class="form-input" />
-            </div>
-            <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
+                <legend>{checkoutOpen ? 'Book a slot' : 'Booking preview. Not available yet.'}</legend>
                 <div>
-                    <label for="sponsor-slot-btn"><strong>Slot</strong></label>
-                    <Select
-                        id="sponsor-slot"
-                        name="slot"
-                        label="Slot"
-                        showLabel={false}
-                        value="launch-boost"
-                        options={[
-                            { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
-                            { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
-                        ]}
+                    <label for="sponsor-email">
+                        <strong>Receipt email</strong>
+                    </label>
+                    <input
+                        id="sponsor-email"
+                        name="email"
+                        type="email"
+                        required
+                        autocomplete="email"
+                        placeholder="maker@example.com"
+                        class="form-input"
                     />
                 </div>
                 <div>
-                    <label for="sponsor-date-btn"><strong>Date</strong></label>
-                    <Select
-                        id="sponsor-date"
-                        name="date"
-                        label="Date"
-                        showLabel={false}
-                        value=""
-                        options={[{ value: '', label: 'Booking not open yet' }]}
+                    <label for="sponsor-url">
+                        <strong>Launch URL</strong>
+                    </label>
+                    <input
+                        id="sponsor-url"
+                        name="url"
+                        type="url"
+                        required
+                        placeholder="https://your-launch.whyknot.live/launches/yours"
+                        class="form-input"
                     />
                 </div>
-            </div>
-            <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
-            <div>
-                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
-            </div>
-            <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
+                <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
+                    <div>
+                        <label for="sponsor-slot-btn">
+                            <strong>Slot</strong>
+                        </label>
+                        <Select
+                            id="sponsor-slot"
+                            name="slot"
+                            label="Slot"
+                            showLabel={false}
+                            value="launch-boost"
+                            options={[
+                                { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
+                                { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
+                            ]}
+                        />
+                    </div>
+                    <div>
+                        <label for="sponsor-date-btn">
+                            <strong>Date</strong>
+                        </label>
+                        <Select
+                            id="sponsor-date"
+                            name="date"
+                            label="Date"
+                            showLabel={false}
+                            value=""
+                            options={[{ value: '', label: 'Booking not open yet' }]}
+                        />
+                    </div>
+                </div>
+                <p class="card-tagline" id="sponsor-availability-note">
+                    Next 30 days, 1 slot/day per type. Taken dates are marked paid.
+                </p>
+                <div>
+                    <button class="btn" id="sponsor-submit" type="submit">
+                        {checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}
+                    </button>
+                </div>
+                <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
             </fieldset>
         </form>
 
         <h2 style="margin-top: var(--space-8)">The money rules</h2>
         <AccordionItem title="Does paying improve my score or rank?" open={true} id="sponsor-money-score">
-            <p>No. Ranking inputs have no sponsored field. Label coverage is 100% and rank-input fields containing sponsored is 0, checked live in <a href="/legal/methodology#sponsored-metrics">slot metrics</a>.</p>
+            <p>
+                No. Ranking inputs have no sponsored field. Label coverage is 100% and rank-input fields containing
+                sponsored is 0, checked live in <a href="/legal/methodology#sponsored-metrics">slot metrics</a>.
+            </p>
         </AccordionItem>
         <AccordionItem title="Who can buy a slot?" id="sponsor-money-eligibility">
-            <p>Listed + screened launches only. If your launch is still in the review queue, <a href="/submit">submit it</a> first. Slots open once screening passes.</p>
+            <p>
+                Listed + screened launches only. If your launch is still in the review queue,{' '}
+                <a href="/submit">submit it</a> first. Slots open once screening passes.
+            </p>
         </AccordionItem>
         <AccordionItem title="How do I pay?" id="sponsor-money-payment">
-            <p>Razorpay invoice in INR. The backend creates the order; the frontend never sees secrets. GST receipt by email.</p>
+            <p>
+                Razorpay invoice in INR. The backend creates the order; the frontend never sees secrets. GST receipt by
+                email.
+            </p>
         </AccordionItem>
 
         <p class="method-note" style="margin-top: var(--space-8)">
@@ -278,7 +341,9 @@ const TIERS = [
                 setDateOptions(items);
             }
         } catch {
-            setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
+            setDateOptions([
+                { value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false },
+            ]);
         }
     }
 
@@ -313,14 +378,16 @@ const TIERS = [
             const res = await fetch(`${apiBase}/api/sponsor/order`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, slot, date, url })
+                body: JSON.stringify({ email, slot, date, url }),
             });
             const data = await res.json();
             if (!res.ok) {
                 if (data.error === 'slot_taken') throw new Error('That date just sold. Pick another day.');
-                if (data.error === 'slot_pending') throw new Error('That date is being booked right now. Try again in a few minutes.');
+                if (data.error === 'slot_pending')
+                    throw new Error('That date is being booked right now. Try again in a few minutes.');
                 if (data.error === 'invalid_date') throw new Error('That date is outside the 30-day window.');
-                if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
+                if (data.error === 'payments_not_configured')
+                    throw new Error('Checkout opens soon. Join the loop and we will notify you.');
                 throw new Error(data.error ?? 'Order failed');
             }
             await loadRazorpay();
@@ -336,7 +403,14 @@ const TIERS = [
                 handler: () => {
                     window.location.href = '/payment/success?plan=sponsor';
                 },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
+                modal: {
+                    ondismiss: () => {
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.textContent = orig;
+                        }
+                    },
+                },
             });
             rzp.open();
         } catch (err) {

@@ -32,7 +32,9 @@ const counts = boardCounts(launches);
                         <div>
                             <p class="card-meta-row">
                                 <span class="badge badge-pick">Winner · {week}</span>
-                                <a class="card-tagline" href={`/launches/winners/${week}`}>Week detail →</a>
+                                <a class="card-tagline" href={`/launches/winners/${week}`}>
+                                    Week detail →
+                                </a>
                             </p>
                             <LaunchCard launch={winner} />
                         </div>
@@ -50,8 +52,8 @@ const counts = boardCounts(launches);
             )}
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            One winner per ISO week, ranked by backing velocity (backings plus triple-weighted
-            discussion, per day live). <a href="/legal/methodology">How ranking works</a>
+            One winner per ISO week, ranked by backing velocity (backings plus triple-weighted discussion, per day
+            live). <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

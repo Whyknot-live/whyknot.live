@@ -5,7 +5,32 @@
    hard-coding 11/14/15/16/18/20/32 widths ad hoc.
    Paths live in one lookup table and render via set:html (trusted static
    strings, never user input). */
-export type IconName = 'sun' | 'moon' | 'chevron-down' | 'close' | 'arrow-right' | 'arrow-left' | 'check' | 'alert' | 'shield' | 'clock' | 'search' | 'eye' | 'star' | 'spinner' | 'knot' | 'boost' | 'trend-up' | 'trend-down' | 'mail' | 'message' | 'file' | 'help' | 'users' | 'layers' | 'zap';
+export type IconName =
+    | 'sun'
+    | 'moon'
+    | 'chevron-down'
+    | 'close'
+    | 'arrow-right'
+    | 'arrow-left'
+    | 'check'
+    | 'alert'
+    | 'shield'
+    | 'clock'
+    | 'search'
+    | 'eye'
+    | 'star'
+    | 'spinner'
+    | 'knot'
+    | 'boost'
+    | 'trend-up'
+    | 'trend-down'
+    | 'mail'
+    | 'message'
+    | 'file'
+    | 'help'
+    | 'users'
+    | 'layers'
+    | 'zap';
 
 export interface Props {
     name: IconName;
@@ -65,5 +90,4 @@ const body = PATHS[name] ?? '';
     aria-label={label}
     focusable="false"
     set:html={body}
->
-</svg>
+/>

@@ -18,10 +18,13 @@ const sites = (await getFlatSites()).sort((a, b) => b.publishedAt.valueOf() - a.
         <SectionHeader level={1} eyebrow="Feed" title="New" description={description} />
         {sites.length > 0 ? (
             <div class="card-grid" data-cols="3">
-                {sites.map((site) => <SiteCard site={site} />)}
+                {sites.map((site) => (
+                    <SiteCard site={site} />
+                ))}
             </div>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="No new sites yet"
                 body="New entries appear here after an audit and an editorial pass."
                 actionHref="/submit"

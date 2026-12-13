@@ -82,7 +82,9 @@ function fail(message) {
 
 function usage() {
     console.info('promote-launches.mjs — approved submissions -> frontend/src/content/launches.json');
-    console.info('usage: bun frontend/scripts/promote-launches.mjs [--dry-run] [--api <origin>] [--env-file <path>] [--file <path>]');
+    console.info(
+        'usage: bun frontend/scripts/promote-launches.mjs [--dry-run] [--api <origin>] [--env-file <path>] [--file <path>]',
+    );
 }
 
 function parseArgs(argv) {
@@ -95,8 +97,10 @@ function parseArgs(argv) {
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === '--dry-run') opts.dryRun = true;
-        else if (arg === '-h' || arg === '--help') { usage(); process.exit(0); }
-        else if (arg === '--api') opts.api = valueOf(arg, undefined, argv[++i]);
+        else if (arg === '-h' || arg === '--help') {
+            usage();
+            process.exit(0);
+        } else if (arg === '--api') opts.api = valueOf(arg, undefined, argv[++i]);
         else if (arg.startsWith('--api=')) opts.api = valueOf('--api', arg.slice('--api='.length));
         else if (arg === '--env-file') opts.envFile = valueOf(arg, undefined, argv[++i]);
         else if (arg.startsWith('--env-file=')) opts.envFile = valueOf('--env-file', arg.slice('--env-file='.length));
@@ -125,8 +129,10 @@ function readEnvFile(path) {
         const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(trimmed);
         if (!match) continue;
         let value = match[2].trim();
-        if ((value.startsWith('"') && value.endsWith('"') && value.length >= 2)
-            || (value.startsWith("'") && value.endsWith("'") && value.length >= 2)) {
+        if (
+            (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+            (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+        ) {
             value = value.slice(1, -1);
         }
         out[match[1]] = value;
@@ -140,8 +146,16 @@ async function signAdminJwt(secret) {
     const base64url = (input) => Buffer.from(input).toString('base64url');
     const header = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const payload = base64url(JSON.stringify({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 }));
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const signature = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${header}.${payload}`))).toString('base64url');
+    const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign'],
+    );
+    const signature = Buffer.from(
+        await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${header}.${payload}`)),
+    ).toString('base64url');
     return `${header}.${payload}.${signature}`;
 }
 
@@ -171,7 +185,9 @@ async function fetchApproved(origin, token) {
     let duplicates = 0;
     for (let page = 1; ; page++) {
         if (page > MAX_PAGES) {
-            fail(`pagination still reports more pages at the ${MAX_PAGES}-page cap — refusing to promote a partial fetch`);
+            fail(
+                `pagination still reports more pages at the ${MAX_PAGES}-page cap — refusing to promote a partial fetch`,
+            );
         }
         const url = `${origin}/api/admin/submissions?status=approved&page=${page}&limit=${PAGE_SIZE}`;
         let response;
@@ -197,13 +213,22 @@ async function fetchApproved(origin, token) {
             fail(`GET ${url} returned an unexpected shape (expected { ok: true, data: [...] })`);
         }
         const pagination = body.pagination;
-        if (pagination === null || typeof pagination !== 'object' || Array.isArray(pagination)
-            || !Number.isInteger(pagination.pages) || pagination.pages < 1) {
-            fail(`GET ${url} returned missing or malformed pagination (expected { pagination: { pages: >= 1 } }) — refusing to promote a partial fetch`);
+        if (
+            pagination === null ||
+            typeof pagination !== 'object' ||
+            Array.isArray(pagination) ||
+            !Number.isInteger(pagination.pages) ||
+            pagination.pages < 1
+        ) {
+            fail(
+                `GET ${url} returned missing or malformed pagination (expected { pagination: { pages: >= 1 } }) — refusing to promote a partial fetch`,
+            );
         }
         if (body.data.length === 0) {
             if (page < pagination.pages) {
-                console.info(`promote-launches: page ${page} is empty; stopping the fetch (pagination reports ${pagination.pages} page(s))`);
+                console.info(
+                    `promote-launches: page ${page} is empty; stopping the fetch (pagination reports ${pagination.pages} page(s))`,
+                );
             }
             break;
         }
@@ -254,11 +279,14 @@ function validateSubmissions(docs) {
             if (!nonEmptyString(doc[field])) errors.push(`${at}: missing or empty "${field}"`);
         }
         if (nonEmptyString(doc.makerHandle) && !MAKER_HANDLE.test(doc.makerHandle)) {
-            errors.push(`${at}: "makerHandle" must match ^[A-Za-z0-9_-]+$ after stripping one leading "@", got "${doc.makerHandle}"`);
+            errors.push(
+                `${at}: "makerHandle" must match ^[A-Za-z0-9_-]+$ after stripping one leading "@", got "${doc.makerHandle}"`,
+            );
         }
-        const slotOk = typeof doc.slotDate === 'string'
-            && /^\d{4}-\d{2}-\d{2}$/.test(doc.slotDate)
-            && !Number.isNaN(Date.parse(doc.slotDate));
+        const slotOk =
+            typeof doc.slotDate === 'string' &&
+            /^\d{4}-\d{2}-\d{2}$/.test(doc.slotDate) &&
+            !Number.isNaN(Date.parse(doc.slotDate));
         if (!slotOk) errors.push(`${at}: "slotDate" must be a valid YYYY-MM-DD date`);
         if (doc.url !== undefined && doc.url !== null) {
             if (typeof doc.url !== 'string') {
@@ -290,9 +318,10 @@ function validateSubmissions(docs) {
 // whole-word (grapheme-safe) boundaries when available; the fallback backs a
 // trailing high surrogate off before slicing at the last space. The cap counts
 // UTF-16 code units, matching launchSchema's .max(1200).
-const wordSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-    ? new Intl.Segmenter(undefined, { granularity: 'word' })
-    : null;
+const wordSegmenter =
+    typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter(undefined, { granularity: 'word' })
+        : null;
 
 function truncateAtWord(text, max) {
     const trimmed = text.trim();
@@ -421,13 +450,17 @@ async function main() {
             continue;
         }
         const current = launches[doc.slug];
-        const sameName = current !== null && typeof current === 'object'
-            && String(current.name ?? '').trim() === doc.name.trim();
-        const sameHandle = current !== null && typeof current === 'object'
-            && String(current.makerHandle ?? '').trim() === doc.makerHandle.trim();
+        const sameName =
+            current !== null && typeof current === 'object' && String(current.name ?? '').trim() === doc.name.trim();
+        const sameHandle =
+            current !== null &&
+            typeof current === 'object' &&
+            String(current.makerHandle ?? '').trim() === doc.makerHandle.trim();
         if (sameName && sameHandle) {
             skipped.push(doc.slug);
-            console.info(`  - skip ${doc.slug}: already in launches.json as the same product (name + makerHandle match); never overwritten`);
+            console.info(
+                `  - skip ${doc.slug}: already in launches.json as the same product (name + makerHandle match); never overwritten`,
+            );
         } else {
             collisions.push(doc);
         }
@@ -435,24 +468,33 @@ async function main() {
     if (collisions.length > 0) {
         for (const doc of collisions) {
             const current = launches[doc.slug];
-            console.error(`  - COLLISION ${doc.slug}: launches.json has "${String(current?.name ?? '(unknown)').trim()}" (makerHandle "${String(current?.makerHandle ?? '(none)').trim()}"), submission has "${doc.name.trim()}" (makerHandle "${doc.makerHandle.trim()}")`);
+            console.error(
+                `  - COLLISION ${doc.slug}: launches.json has "${String(current?.name ?? '(unknown)').trim()}" (makerHandle "${String(current?.makerHandle ?? '(none)').trim()}"), submission has "${doc.name.trim()}" (makerHandle "${doc.makerHandle.trim()}")`,
+            );
         }
-        fail(`${collisions.length} approved submission(s) collide with a different product already at that slug — a maker was promised that URL; resolve by hand (rename the submission or the existing entry), ${opts.target} not touched`);
+        fail(
+            `${collisions.length} approved submission(s) collide with a different product already at that slug — a maker was promised that URL; resolve by hand (rename the submission or the existing entry), ${opts.target} not touched`,
+        );
     }
-    console.info(`promote-launches: ${docs.length} approved submission(s); ${pending.length} to promote, ${skipped.length} already in launches.json as the same product (skipped)`);
+    console.info(
+        `promote-launches: ${docs.length} approved submission(s); ${pending.length} to promote, ${skipped.length} already in launches.json as the same product (skipped)`,
+    );
 
     if (pending.length === 0) {
         console.info(`promote-launches: OK, 0 changes; ${opts.target} untouched`);
         return;
     }
 
-    const ranks = Object.values(launches)
-        .map((entry) => (entry && typeof entry === 'object' && Number.isInteger(entry.rank) ? entry.rank : 0));
+    const ranks = Object.values(launches).map((entry) =>
+        entry && typeof entry === 'object' && Number.isInteger(entry.rank) ? entry.rank : 0,
+    );
     let nextRank = ranks.length > 0 ? Math.max(...ranks) + 1 : 1;
     // UTC day (toISOString), matching how the boards read publishedAt — a local
     // date could disagree with launchDayBounds around midnight.
     const today = new Date().toISOString().slice(0, 10);
-    pending.sort((a, b) => (a.slotDate === b.slotDate ? a.slug.localeCompare(b.slug) : a.slotDate.localeCompare(b.slotDate)));
+    pending.sort((a, b) =>
+        a.slotDate === b.slotDate ? a.slug.localeCompare(b.slug) : a.slotDate.localeCompare(b.slotDate),
+    );
 
     const added = pending.map((doc) => {
         const entry = buildEntry(doc, nextRank++, today);
@@ -462,7 +504,9 @@ async function main() {
 
     // 4. Single write at the very end, or report-only.
     if (opts.dryRun) {
-        console.info(`promote-launches: dry run, would append ${added.length} entr${added.length === 1 ? 'y' : 'ies'} to ${opts.target}; not written`);
+        console.info(
+            `promote-launches: dry run, would append ${added.length} entr${added.length === 1 ? 'y' : 'ies'} to ${opts.target}; not written`,
+        );
         return;
     }
     const out = appendEntries(raw, added);

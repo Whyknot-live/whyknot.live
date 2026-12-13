@@ -11,9 +11,9 @@
  * .card rule, so the declaration counts are all zero; the report must still name a
  * non-zero rule-line count.
  */
-import { describe, it } from 'node:test'
-import assert from 'node:assert/strict'
-import { HEADER, checkTokens, compareTokens } from './sync-tokens-lib'
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { HEADER, checkTokens, compareTokens } from './sync-tokens-lib';
 
 const frontendSource = `:root {
     --color-accent-500: #189386;
@@ -25,7 +25,7 @@ const frontendSource = `:root {
     padding: var(--space-6);
     gap: var(--space-3);
 }
-`
+`;
 
 const adminDriftedBody = `:root {
     --color-accent-500: #189386;
@@ -37,37 +37,37 @@ const adminDriftedBody = `:root {
     padding: clamp(1.8rem, 2vw, 2.5rem) clamp(1.6rem, 2vw, 2rem);
     gap: 1rem;
 }
-`
+`;
 
 describe('sync-tokens drift report', () => {
     it('names rule-body drift when every custom property matches', () => {
-        const actual = HEADER + adminDriftedBody
-        const diff = compareTokens(frontendSource, actual)
-        assert.equal(diff.declarationCount, 0, 'fixtures must differ only in rule bodies')
-        assert.ok(diff.ruleLineCount > 0, 'rule-line count must be non-zero for rule-body drift')
+        const actual = HEADER + adminDriftedBody;
+        const diff = compareTokens(frontendSource, actual);
+        assert.equal(diff.declarationCount, 0, 'fixtures must differ only in rule bodies');
+        assert.ok(diff.ruleLineCount > 0, 'rule-line count must be non-zero for rule-body drift');
 
-        const result = checkTokens(frontendSource, actual)
-        assert.equal(result.exitCode, 1, 'drifted files must exit 1')
+        const result = checkTokens(frontendSource, actual);
+        assert.equal(result.exitCode, 1, 'drifted files must exit 1');
 
-        const report = result.report.join('\n')
-        assert.match(report, /rule lines that differ: [1-9]\d*/, 'report must print a non-zero rule-line count')
+        const report = result.report.join('\n');
+        assert.match(report, /rule lines that differ: [1-9]\d*/, 'report must print a non-zero rule-line count');
         assert.match(
             report,
             /the difference is in rule bodies, not custom properties/,
             'report must say the drift is in rule bodies',
-        )
-        const ruleLine = result.report.find((line) => line.includes('rule lines that differ:'))
-        assert.ok(ruleLine && !ruleLine.trim().endsWith(': 0'), 'report must never print a zero rule-line count')
-    })
+        );
+        const ruleLine = result.report.find((line) => line.includes('rule lines that differ:'));
+        assert.ok(ruleLine && !ruleLine.trim().endsWith(': 0'), 'report must never print a zero rule-line count');
+    });
 
     it('reports zero and exits 0 for identical files', () => {
-        const actual = HEADER + frontendSource
-        const diff = compareTokens(frontendSource, actual)
-        assert.equal(diff.declarationCount, 0)
-        assert.equal(diff.ruleLineCount, 0)
+        const actual = HEADER + frontendSource;
+        const diff = compareTokens(frontendSource, actual);
+        assert.equal(diff.declarationCount, 0);
+        assert.equal(diff.ruleLineCount, 0);
 
-        const result = checkTokens(frontendSource, actual)
-        assert.equal(result.exitCode, 0, 'identical files must exit 0')
-        assert.deepEqual(result.report, [])
-    })
-})
+        const result = checkTokens(frontendSource, actual);
+        assert.equal(result.exitCode, 0, 'identical files must exit 0');
+        assert.deepEqual(result.report, []);
+    });
+});

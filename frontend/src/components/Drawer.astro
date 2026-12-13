@@ -11,10 +11,22 @@ export interface Props {
 const { id, title } = Astro.props;
 ---
 
-<aside class="drawer" id={id} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-hidden="true" inert data-drawer tabindex="-1">
+<aside
+    class="drawer"
+    id={id}
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby={`${id}-title`}
+    aria-hidden="true"
+    inert
+    data-drawer
+    tabindex="-1"
+>
     <div class="modal-head">
         <h2 id={`${id}-title`}>{title}</h2>
-        <button type="button" class="modal-x" data-drawer-close aria-label={`Close ${title}`}><Icon name="close" size="sm" /></button>
+        <button type="button" class="modal-x" data-drawer-close aria-label={`Close ${title}`}>
+            <Icon name="close" size="sm" />
+        </button>
     </div>
     <div class="modal-body">
         <slot />
@@ -23,7 +35,8 @@ const { id, title } = Astro.props;
 
 <script>
     function initDrawers() {
-        const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const FOCUSABLE =
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
         function lockScroll() {
             const count = Number(document.documentElement.getAttribute('data-wk-locks') ?? '0');
@@ -68,7 +81,7 @@ const { id, title } = Astro.props;
 
         const trapTab = (event, drawer) => {
             const items = Array.from(drawer.querySelectorAll(FOCUSABLE)).filter(
-                (el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0
+                (el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0,
             );
             if (items.length === 0) {
                 event.preventDefault();

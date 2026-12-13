@@ -35,7 +35,9 @@ const description = 'Correct your listing before it reaches review. Only the bro
                     <textarea class="form-input" id="edit-story" name="story" rows="5" maxlength="5000"></textarea>
                 </div>
                 <div class="cluster">
-                    <button type="submit" class="btn btn-primary" data-edit-save>Save changes</button>
+                    <button type="submit" class="btn btn-primary" data-edit-save>
+                        Save changes
+                    </button>
                 </div>
             </form>
         </div>
@@ -78,7 +80,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
         }
         if (!token) {
             fail(
-                `This browser holds no key for "${slug}". Submit the listing again from this browser, or write to us and we will sort it.`
+                `This browser holds no key for "${slug}". Submit the listing again from this browser, or write to us and we will sort it.`,
             );
             return;
         }
@@ -88,7 +90,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
         // it never loaded.
         try {
             const res = await fetch(`${apiBase}/api/submissions/${encodeURIComponent(slug)}`, {
-                headers: { Authorization: `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (res.status === 404) {
                 fail('That listing does not exist.');
@@ -134,7 +136,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 .map((t) => t.trim())
                 .filter(Boolean)
                 .slice(0, 5),
-            story: story.value.trim()
+            story: story.value.trim(),
         };
 
         if (save) {
@@ -146,9 +148,9 @@ const description = 'Correct your listing before it reaches review. Only the bro
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok) {

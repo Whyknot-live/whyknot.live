@@ -31,7 +31,8 @@ const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()
                 ))}
             </div>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="No makers yet"
                 body="A maker appears once an editor writes a profile or an owner verifies their domain."
                 actionHref="/maker/claim"

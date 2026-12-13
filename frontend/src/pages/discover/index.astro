@@ -32,7 +32,8 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
 <Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Discover' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"
             aside="Scored on real performance and read by an editor."
@@ -40,16 +41,28 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
             linkLabel="Search"
         />
         <div class="filter-bar" role="group" aria-label="Filter and sort sites">
-            <span class="filter-label" id="filter-cat-label">Category</span>
+            <span class="filter-label" id="filter-cat-label">
+                Category
+            </span>
             <div class="cluster" role="group" aria-labelledby="filter-cat-label" data-category-group>
-                <button type="button" class="chip" data-category="all" data-selected="true" aria-pressed="true">All</button>
+                <button type="button" class="chip" data-category="all" data-selected="true" aria-pressed="true">
+                    All
+                </button>
                 {categories.map((category) => (
-                    <button type="button" class="chip" data-category={category} data-selected="false" aria-pressed="false">
+                    <button
+                        type="button"
+                        class="chip"
+                        data-category={category}
+                        data-selected="false"
+                        aria-pressed="false"
+                    >
                         {category}
                     </button>
                 ))}
             </div>
-            <label class="filter-label" for="discover-sort-btn">Sort</label>
+            <label class="filter-label" for="discover-sort-btn">
+                Sort
+            </label>
             <Select
                 id="discover-sort"
                 name="sort"
@@ -62,7 +75,9 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     { value: 'newest', label: 'Newest' },
                 ]}
             />
-            <span class="filter-label" aria-live="polite" data-result-count>{sites.length} sites</span>
+            <span class="filter-label" aria-live="polite" data-result-count>
+                {sites.length} sites
+            </span>
         </div>
         <div class="card-grid" data-cols="3" data-site-grid>
             {sites.map((site) => (
@@ -71,7 +86,9 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     data-category={site.category}
                     data-score={site.score}
                     data-performance={site.performance}
-                    data-published={site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)}
+                    data-published={
+                        site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)
+                    }
                 >
                     <SiteCard site={site} />
                 </div>
@@ -80,9 +97,11 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
         <div data-empty hidden={sites.length > 0}>
             <EmptyState
                 title={sites.length === 0 ? 'Nothing listed yet' : 'No sites in this category yet'}
-                body={sites.length === 0
-                    ? 'The first curated sites are in review. Every entry is audited before it appears.'
-                    : 'Curation is ongoing. Try another category or check back soon.'}
+                body={
+                    sites.length === 0
+                        ? 'The first curated sites are in review. Every entry is audited before it appears.'
+                        : 'Curation is ongoing. Try another category or check back soon.'
+                }
                 actionHref={sites.length === 0 ? '/submit' : '/collections'}
                 actionLabel={sites.length === 0 ? 'Submit a site' : 'Browse collections'}
                 note="knot a dead end: try another thread."
@@ -125,9 +144,13 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 return show;
             });
             visible.sort((a, b) => {
-                if (sortKey === 'performance') return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
+                if (sortKey === 'performance')
+                    return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
                 if (sortKey === 'newest')
-                    return new Date(b.getAttribute('data-published') ?? '').valueOf() - new Date(a.getAttribute('data-published') ?? '').valueOf();
+                    return (
+                        new Date(b.getAttribute('data-published') ?? '').valueOf() -
+                        new Date(a.getAttribute('data-published') ?? '').valueOf()
+                    );
                 return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score'));
             });
             visible.forEach((card) => grid.appendChild(card));

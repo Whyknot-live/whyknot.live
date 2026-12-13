@@ -15,7 +15,11 @@
     border-radius: var(--radius-full);
     background: color-mix(in srgb, var(--color-surface) 75%, transparent);
     border: 1px solid var(--color-border);
-    transition: border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), background-color var(--transition-fast);
+    transition:
+        border-color var(--transition-fast),
+        color var(--transition-fast),
+        transform var(--transition-fast),
+        background-color var(--transition-fast);
 }
 .prism-secondary:hover {
     color: var(--color-text);
@@ -45,7 +49,7 @@
     overflow: clip;
 }
 .prism-proof::before {
-    content: "";
+    content: '';
     position: absolute;
     top: 0;
     left: 10%;
@@ -81,7 +85,7 @@
     color: var(--color-accent-300);
 }
 .proof-num {
-    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-family: var(--font-display, 'Bebas Neue', sans-serif);
     font-size: clamp(2.4rem, 5vw, 3.4rem);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
@@ -163,20 +167,41 @@
     position: absolute;
     inset: 0;
     background:
-        radial-gradient(55% 45% at 72% 32%, color-mix(in srgb, var(--color-accent-300) 26%, transparent), transparent 70%),
-        radial-gradient(45% 40% at 18% 78%, color-mix(in srgb, var(--color-blue-400) 18%, transparent), transparent 70%),
+        radial-gradient(
+            55% 45% at 72% 32%,
+            color-mix(in srgb, var(--color-accent-300) 26%, transparent),
+            transparent 70%
+        ),
+        radial-gradient(
+            45% 40% at 18% 78%,
+            color-mix(in srgb, var(--color-blue-400) 18%, transparent),
+            transparent 70%
+        ),
         var(--color-bg);
     transition: opacity 0.7s ease;
 }
-.cover-bg[data-cover="live"] .cover-poster { opacity: 0; }
+.cover-bg[data-cover='live'] .cover-poster {
+    opacity: 0;
+}
 .hero-cover-scrim {
     position: absolute;
     inset: 0;
     z-index: 1;
     pointer-events: none;
     background:
-        linear-gradient(180deg, color-mix(in srgb, var(--color-bg) 30%, transparent) 0%, transparent 32%, transparent 52%, color-mix(in srgb, var(--color-bg) 78%, transparent) 100%),
-        linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 72%, transparent) 0%, color-mix(in srgb, var(--color-bg) 30%, transparent) 46%, transparent 72%);
+        linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--color-bg) 30%, transparent) 0%,
+            transparent 32%,
+            transparent 52%,
+            color-mix(in srgb, var(--color-bg) 78%, transparent) 100%
+        ),
+        linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--color-bg) 72%, transparent) 0%,
+            color-mix(in srgb, var(--color-bg) 30%, transparent) 46%,
+            transparent 72%
+        );
 }
 .hero-cover-content {
     position: relative;
@@ -184,7 +209,7 @@
     width: 100%;
 }
 .hero-cover-content .gateway-title {
-    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-family: var(--font-display, 'Bebas Neue', sans-serif);
     font-size: clamp(3.4rem, 9.2vw, 6.8rem);
     line-height: 0.94;
     letter-spacing: 0.02em;
@@ -210,15 +235,17 @@
     animation: gradientShift 6s ease-in-out infinite;
     filter: drop-shadow(0 2px 14px rgba(32, 197, 181, 0.28));
 }
-:root[data-theme="dark"] .hero-cover-content .gateway-title .gradient-text,
-:root[data-theme="dark"] .gateway-title .gradient-text {
+:root[data-theme='dark'] .hero-cover-content .gateway-title .gradient-text,
+:root[data-theme='dark'] .gateway-title .gradient-text {
     filter: drop-shadow(0 2px 18px rgba(32, 197, 181, 0.45));
 }
 .hero-cover-content .gateway-sub {
     margin-top: 1.1rem;
     max-width: 46ch;
 }
-.hero-cover-content .scan-bar { max-width: 34rem; }
+.hero-cover-content .scan-bar {
+    max-width: 34rem;
+}
 .hero-cover-meta {
     margin-top: 1.4rem;
     font-family: var(--font-mono);
@@ -255,19 +282,34 @@
     animation: livePulse 2.4s ease-in-out infinite;
 }
 @keyframes livePulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.4; transform: scale(0.85); }
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.4;
+        transform: scale(0.85);
+    }
 }
 
 /* ---------- Constellation poster: dot-grid echoes the live map ---------- */
 .constellation-poster {
     background:
-        radial-gradient(60% 50% at 50% 42%, color-mix(in srgb, var(--color-accent-300) 14%, transparent), transparent 70%),
+        radial-gradient(
+            60% 50% at 50% 42%,
+            color-mix(in srgb, var(--color-accent-300) 14%, transparent),
+            transparent 70%
+        ),
         radial-gradient(color-mix(in srgb, var(--color-text-muted) 30%, transparent) 1px, transparent 1.5px),
         var(--color-bg);
-    background-size: auto, 22px 22px;
+    background-size:
+        auto,
+        22px 22px;
 }
-.constellation-bg[data-constellation="live"] .constellation-poster { opacity: 0; }
+.constellation-bg[data-constellation='live'] .constellation-poster {
+    opacity: 0;
+}
 .constellation-hud {
     position: absolute;
     z-index: 2;
@@ -291,13 +333,13 @@
     transform: rotate(2deg);
     position: relative;
 }
-:root[data-theme="dark"] .tape-note {
+:root[data-theme='dark'] .tape-note {
     background: color-mix(in srgb, var(--note-paper) 82%, var(--color-bg));
     color: var(--note-paper-ink-muted);
 }
 .tape-note::before,
 .tape-note::after {
-    content: "";
+    content: '';
     position: absolute;
     top: -0.6rem;
     width: 2.2rem;
@@ -306,8 +348,14 @@
     border-inline: 1px dashed color-mix(in srgb, var(--note-tape-border) 40%, transparent);
     opacity: 0.9;
 }
-.tape-note::before { left: 0.6rem; transform: rotate(-8deg); }
-.tape-note::after { right: 0.6rem; transform: rotate(8deg); }
+.tape-note::before {
+    left: 0.6rem;
+    transform: rotate(-8deg);
+}
+.tape-note::after {
+    right: 0.6rem;
+    transform: rotate(8deg);
+}
 
 .hero-tape {
     position: absolute;
@@ -375,8 +423,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cover-poster { transition: none; }
-    .prism-poster { transition: none; }
+    .cover-poster {
+        transition: none;
+    }
+    .prism-poster {
+        transition: none;
+    }
 }
 
 /* ---------- Prism Hero (Editorial split with 3D procedural glass knot) ---------- */
@@ -389,7 +441,11 @@
     padding-top: clamp(5rem, 11vh, 7rem);
     padding-bottom: clamp(2.5rem, 6vh, 4rem);
     background:
-        radial-gradient(60% 45% at 78% 30%, color-mix(in srgb, var(--color-accent-300) 14%, transparent), transparent 70%),
+        radial-gradient(
+            60% 45% at 78% 30%,
+            color-mix(in srgb, var(--color-accent-300) 14%, transparent),
+            transparent 70%
+        ),
         var(--color-bg);
 }
 
@@ -401,11 +457,13 @@
     width: 100%;
 }
 @media (min-width: 960px) {
-    .hero-prism-grid { grid-template-columns: 1.08fr 0.92fr; }
+    .hero-prism-grid {
+        grid-template-columns: 1.08fr 0.92fr;
+    }
 }
 
 .hero-prism-copy .gateway-title {
-    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-family: var(--font-display, 'Bebas Neue', sans-serif);
     font-size: clamp(2.8rem, 6.4vw, 5.2rem);
     line-height: 0.98;
     letter-spacing: 0.02em;
@@ -430,7 +488,7 @@
     animation: gradientShift 6s ease-in-out infinite;
     filter: drop-shadow(0 2px 14px rgba(32, 197, 181, 0.28));
 }
-:root[data-theme="dark"] .hero-prism-copy .gateway-title .gradient-text {
+:root[data-theme='dark'] .hero-prism-copy .gateway-title .gradient-text {
     filter: drop-shadow(0 2px 18px rgba(32, 197, 181, 0.45));
 }
 .topics-strip {
@@ -440,7 +498,9 @@
     margin-top: 1.1rem;
     max-width: 44ch;
 }
-.hero-prism-copy .scan-bar { max-width: 34rem; }
+.hero-prism-copy .scan-bar {
+    max-width: 34rem;
+}
 
 /* Stage: 3D glass knot container */
 .prism-stage {
@@ -455,8 +515,10 @@
     box-shadow: 0 12px 36px -12px rgba(5, 34, 34, 0.08);
     isolation: isolate;
 }
-:root[data-theme="dark"] .prism-stage {
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.4), 0 0 24px -4px rgba(32, 197, 181, 0.12);
+:root[data-theme='dark'] .prism-stage {
+    box-shadow:
+        0 16px 48px -12px rgba(0, 0, 0, 0.4),
+        0 0 24px -4px rgba(32, 197, 181, 0.12);
 }
 .prism-stage canvas {
     position: absolute;
@@ -471,7 +533,11 @@
     display: grid;
     place-items: center;
     background:
-        radial-gradient(70% 55% at 50% 38%, color-mix(in srgb, var(--color-accent-300) 32%, transparent), transparent 70%),
+        radial-gradient(
+            70% 55% at 50% 38%,
+            color-mix(in srgb, var(--color-accent-300) 32%, transparent),
+            transparent 70%
+        ),
         linear-gradient(165deg, var(--color-surface), var(--color-surface-alt));
     transition: opacity 0.7s ease;
 }
@@ -479,7 +545,9 @@
     font-size: clamp(4rem, 12vw, 7rem);
     line-height: 1;
 }
-.prism-stage[data-prism="live"] .prism-poster { opacity: 0; }
+.prism-stage[data-prism='live'] .prism-poster {
+    opacity: 0;
+}
 .prism-caption {
     position: absolute;
     z-index: 2;
@@ -492,7 +560,11 @@
     color: var(--color-text-muted);
 }
 @media (max-width: 959px) {
-    .hero-prism-section { min-height: auto; }
-    .prism-stage { height: 20rem; min-height: 20rem; }
+    .hero-prism-section {
+        min-height: auto;
+    }
+    .prism-stage {
+        height: 20rem;
+        min-height: 20rem;
+    }
 }
-

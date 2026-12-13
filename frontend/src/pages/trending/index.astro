@@ -31,13 +31,17 @@ const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompa
                                     <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
                                 </span>
                             </span>
-                            <span class="rank-value"><span class="sr-only">WhyKnot score </span>{site.score}</span>
+                            <span class="rank-value">
+                                <span class="sr-only">WhyKnot score </span>
+                                {site.score}
+                            </span>
                         </a>
                     </li>
                 ))}
             </ol>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="Nothing trending yet"
                 body="The board fills once audited sites enter the library."
                 actionHref="/submit"
@@ -47,7 +51,8 @@ const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompa
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ranked by WhyKnot score (editorial judgment plus automated screening). <a href="/legal/methodology">How ranking works</a>
+            Ranked by WhyKnot score (editorial judgment plus automated screening).{' '}
+            <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

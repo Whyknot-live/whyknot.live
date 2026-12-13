@@ -19,13 +19,7 @@ import SiteReviews from '../../components/SiteReviews.astro';
 import WatchButton from '../../components/WatchButton.astro';
 import AlertPrefs from '../../components/AlertPrefs.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
-import {
-    getFlatSites,
-    getFlatCollections,
-    similarSites,
-    collectionsForSite,
-    formatDate,
-} from '../../lib/content';
+import { getFlatSites, getFlatCollections, similarSites, collectionsForSite, formatDate } from '../../lib/content';
 import { alternativeSites, stackHref } from '../../lib/alternatives';
 import { siteFaqPairs, siteSchemaGraph } from '../../lib/site-schema';
 import { categoryHref } from '../../lib/links';
@@ -50,9 +44,7 @@ const editorialSource = hasReport ? 'editor' : 'detected';
 // out of the sitemap until an editor reviews it (backend/src/routes/admin-sites.ts), and the page
 // says so instead of presenting the scan as an endorsement.
 const unreviewedScan = site.origin === 'scan' && site.reviewed !== true;
-const title = site.tagline
-    ? `${site.name}: ${site.tagline} | WhyKnot`
-    : `${site.name} | WhyKnot`;
+const title = site.tagline ? `${site.name}: ${site.tagline} | WhyKnot` : `${site.name} | WhyKnot`;
 const description = site.tagline
     ? `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot with performance ${site.performance}/100.`
     : `${site.name} in the WhyKnot library: scored ${site.score}/100 with performance ${site.performance}/100.`;
@@ -89,9 +81,13 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <div class="profile-identity">
                     <div class="card-meta-row">
                         <span>{site.type}</span>
-                        <span class="meta-sep" aria-hidden="true">·</span>
+                        <span class="meta-sep" aria-hidden="true">
+                            ·
+                        </span>
                         <span>{site.category}</span>
-                        <span class="meta-sep" aria-hidden="true">·</span>
+                        <span class="meta-sep" aria-hidden="true">
+                            ·
+                        </span>
                         <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
                     </div>
                     <h1>{site.name}</h1>
@@ -100,8 +96,14 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                         <SourceLine source={editorialSource} timestamp={published} confidence={site.confidence} />
                     </div>
                     <div class="cluster">
-                        <a class="btn" href={site.url}>Visit website</a>
-                        {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
+                        <a class="btn" href={site.url}>
+                            Visit website
+                        </a>
+                        {hasReport && (
+                            <a class="btn btn-ghost" href="./report.md">
+                                Markdown report
+                            </a>
+                        )}
                         <WatchButton slug={site.slug} name={site.name} />
                     </div>
                 </div>
@@ -126,46 +128,100 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <h2 id="profile-facts">Facts</h2>
                 <div class="table-scroll">
                     <table class="data-table">
-                        <thead><tr><th scope="col">Fact</th><th scope="col">Value</th><th scope="col">Provenance</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th scope="col">Fact</th>
+                                <th scope="col">Value</th>
+                                <th scope="col">Provenance</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             <tr>
                                 <td>Website</td>
-                                <td><a href={site.url}>{site.url}</a></td>
-                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
+                                <td>
+                                    <a href={site.url}>{site.url}</a>
+                                </td>
+                                <td>
+                                    <SourceLine source={editorialSource} timestamp={published} />
+                                </td>
                             </tr>
                             <tr>
                                 <td>Verification</td>
-                                <td><VerifyBadge state={site.verified ? 'verified' : 'unverified'} /></td>
-                                <td><SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} /></td>
+                                <td>
+                                    <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+                                </td>
+                                <td>
+                                    <SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} />
+                                </td>
                             </tr>
                             {site.audience && (
-                                <tr><td>Who it is for</td><td>{site.audience}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr>
+                                    <td>Who it is for</td>
+                                    <td>{site.audience}</td>
+                                    <td>
+                                        <SourceLine source="editor" timestamp={published} />
+                                    </td>
+                                </tr>
                             )}
                             {site.businessModel && (
-                                <tr><td>Business model</td><td>{site.businessModel}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr>
+                                    <td>Business model</td>
+                                    <td>{site.businessModel}</td>
+                                    <td>
+                                        <SourceLine source="editor" timestamp={published} />
+                                    </td>
+                                </tr>
                             )}
                             {site.intent && (
-                                <tr><td>Intent</td><td>{site.intent}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr>
+                                    <td>Intent</td>
+                                    <td>{site.intent}</td>
+                                    <td>
+                                        <SourceLine source="editor" timestamp={published} />
+                                    </td>
+                                </tr>
                             )}
                             {site.industry && (
-                                <tr><td>Industry</td><td>{site.industry}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr>
+                                    <td>Industry</td>
+                                    <td>{site.industry}</td>
+                                    <td>
+                                        <SourceLine source="editor" timestamp={published} />
+                                    </td>
+                                </tr>
                             )}
                             {site.style && (
-                                <tr><td>Visual style</td><td>{site.style}</td><td><SourceLine source="editor" timestamp={published} /></td></tr>
+                                <tr>
+                                    <td>Visual style</td>
+                                    <td>{site.style}</td>
+                                    <td>
+                                        <SourceLine source="editor" timestamp={published} />
+                                    </td>
+                                </tr>
                             )}
                             {site.stack.length > 0 && (
                                 <tr>
                                     <td>Technology</td>
                                     <td>
-                                        <span class="cluster">{site.stack.map((tech) => <TechBadge name={tech} href={stackHref(tech)} />)}</span>
+                                        <span class="cluster">
+                                            {site.stack.map((tech) => (
+                                                <TechBadge name={tech} href={stackHref(tech)} />
+                                            ))}
+                                        </span>
                                     </td>
-                                    <td><SourceLine source="detected" timestamp={published} confidence="med" /></td>
+                                    <td>
+                                        <SourceLine source="detected" timestamp={published} confidence="med" />
+                                    </td>
                                 </tr>
                             )}
                             <tr>
                                 <td>Added to library</td>
-                                <td><time datetime={published}>{published}</time></td>
-                                <td><SourceLine source={editorialSource} timestamp={published} /></td>
+                                <td>
+                                    <time datetime={published}>{published}</time>
+                                </td>
+                                <td>
+                                    <SourceLine source={editorialSource} timestamp={published} />
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -175,8 +231,8 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             <section aria-labelledby="profile-follow" style="margin-top: var(--space-8)">
                 <h2 id="profile-follow">Follow updates</h2>
                 <p class="field-hint" style="margin-bottom: var(--space-3)">
-                    A watch is saved in this browser, and the count beside the button is the number of
-                    devices watching this profile.
+                    A watch is saved in this browser, and the count beside the button is the number of devices watching
+                    this profile.
                 </p>
                 <AlertPrefs slug={site.slug} name={site.name} />
             </section>
@@ -186,7 +242,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             {site.editorNote && (
                 <section aria-labelledby="profile-note" style="margin-top: var(--space-8)">
                     <h2 id="profile-note">Editor's note</h2>
-                    <div class="callout"><p class="callout-description">{site.editorNote}</p></div>
+                    <div class="callout">
+                        <p class="callout-description">{site.editorNote}</p>
+                    </div>
                     <div class="card-meta-row" style="margin-top: var(--space-2)">
                         <SourceLine source="editor" timestamp={published} />
                     </div>
@@ -217,7 +275,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
 
             {alternatives.length > 0 && (
                 <section aria-labelledby="profile-alternatives" style="margin-top: var(--space-8)">
-                    <h2 id="profile-alternatives" class="sr-only">Alternatives</h2>
+                    <h2 id="profile-alternatives" class="sr-only">
+                        Alternatives
+                    </h2>
                     <AlternativesGraph subjectName={site.name} rows={alternatives} />
                 </section>
             )}
@@ -226,7 +286,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <section aria-labelledby="profile-similar" style="margin-top: var(--space-8)">
                     <SectionHeader title="Similar sites" />
                     <div class="card-grid" data-cols="3" id="profile-similar">
-                        {similar.map((entry) => <SiteCard site={entry} />)}
+                        {similar.map((entry) => (
+                            <SiteCard site={entry} />
+                        ))}
                     </div>
                 </section>
             )}
@@ -250,9 +312,17 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
             <section aria-labelledby="profile-machine" style="margin-top: var(--space-8)">
                 <h2 id="profile-machine">Machine-readable</h2>
                 <div class="cluster">
-                    {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
-                    <a class="btn btn-ghost" href="/llms.txt">llms.txt</a>
-                    <a class="btn btn-ghost" href="/llms-full.txt">llms-full.txt</a>
+                    {hasReport && (
+                        <a class="btn btn-ghost" href="./report.md">
+                            Markdown report
+                        </a>
+                    )}
+                    <a class="btn btn-ghost" href="/llms.txt">
+                        llms.txt
+                    </a>
+                    <a class="btn btn-ghost" href="/llms-full.txt">
+                        llms-full.txt
+                    </a>
                 </div>
             </section>
 
@@ -260,7 +330,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <h2 id="profile-embed">Share your score</h2>
                 <p>Copy a zero-JS badge that links back here. Score and rank only — never for sale.</p>
                 <div class="cluster">
-                    <a class="btn" href={`/badges?slug=${site.slug}`}>Get embed badges</a>
+                    <a class="btn" href={`/badges?slug=${site.slug}`}>
+                        Get embed badges
+                    </a>
                 </div>
             </section>
         </article>

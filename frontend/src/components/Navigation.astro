@@ -64,7 +64,9 @@ function isActive(href: string): boolean {
                 ),
             )}
             <span class="nav-cta">
-                <a href="/#waitlist" class="btn">Join the loop</a>
+                <a href="/#waitlist" class="btn">
+                    Join the loop
+                </a>
             </span>
             <ThemeToggle />
         </div>
@@ -93,13 +95,21 @@ function isActive(href: string): boolean {
                         {item.label}
                     </a>
                 ) : (
-                    <a href={item.href} class="mobile-nav-link" aria-disabled="true" title={`${item.label} is coming soon`} onclick="return false;">
+                    <a
+                        href={item.href}
+                        class="mobile-nav-link"
+                        aria-disabled="true"
+                        title={`${item.label} is coming soon`}
+                        onclick="return false;"
+                    >
                         {item.label} <span class="soon-tag">Soon</span>
                     </a>
                 ),
             )}
             <div class="mobile-nav-cta">
-                <a href="/#waitlist" class="btn mobile-nav-btn">Join the loop</a>
+                <a href="/#waitlist" class="btn mobile-nav-btn">
+                    Join the loop
+                </a>
             </div>
             <div class="mobile-nav-cta">
                 <ThemeToggle showLabel={true} className="mobile-nav-btn" />

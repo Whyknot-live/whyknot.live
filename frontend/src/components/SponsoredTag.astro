@@ -11,6 +11,10 @@ interface Props {
 
 const { showWhy = false } = Astro.props;
 ---
-<span class="sponsored-tag">Sponsored</span>{showWhy && (
-    <a class="card-tagline" data-no-track href="/legal/methodology#sponsored-metrics">Why?</a>
+
+<span class="sponsored-tag">Sponsored</span>
+{showWhy && (
+    <a class="card-tagline" data-no-track href="/legal/methodology#sponsored-metrics">
+        Why?
+    </a>
 )}

@@ -11,7 +11,9 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
 ---
 
 <div class="slot-picker" data-slot-picker data-days={days} data-input-name={inputName}>
-    <p class="form-note" data-slot-status>Scanning launch queue availability…</p>
+    <p class="form-note" data-slot-status>
+        Scanning launch queue availability…
+    </p>
     <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Available launch dates"></div>
 </div>
 
@@ -71,7 +73,10 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
                 });
                 (root as HTMLElement).dataset.value = card.value;
                 options.dispatchEvent(
-                    new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: inputName, value: card.value } })
+                    new CustomEvent('wk-radio-change', {
+                        bubbles: true,
+                        detail: { name: inputName, value: card.value },
+                    }),
                 );
                 if (moveFocus) card.focus();
             };

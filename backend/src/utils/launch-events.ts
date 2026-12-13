@@ -135,8 +135,7 @@ export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: 
                 best === undefined ||
                 score > bestScore ||
                 (score === bestScore &&
-                    (launch.votes > best.votes ||
-                        (launch.votes === best.votes && launch.slug < best.slug)))
+                    (launch.votes > best.votes || (launch.votes === best.votes && launch.slug < best.slug)))
             ) {
                 best = launch;
                 bestScore = score;

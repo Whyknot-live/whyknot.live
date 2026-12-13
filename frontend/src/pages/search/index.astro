@@ -19,7 +19,9 @@ const emptyNote = knotPun('search-empty');
         <Breadcrumbs trail={[{ label: 'Search' }]} />
         <SectionHeader level={1} eyebrow="Search" title="Search the library" description={description} />
         <form class="filter-bar" role="search" data-search-form>
-            <label class="filter-label" for="site-search">Query</label>
+            <label class="filter-label" for="site-search">
+                Query
+            </label>
             <input
                 type="search"
                 id="site-search"
@@ -28,10 +30,16 @@ const emptyNote = knotPun('search-empty');
                 autocomplete="off"
                 data-search-input
             />
-            <button type="submit" class="btn">Search</button>
+            <button type="submit" class="btn">
+                Search
+            </button>
         </form>
-        <p class="card-tagline" aria-live="polite" data-search-status>Type to search across every page.</p>
-        <p class="hand-note" data-search-note hidden>{emptyNote}</p>
+        <p class="card-tagline" aria-live="polite" data-search-status>
+            Type to search across every page.
+        </p>
+        <p class="hand-note" data-search-note hidden>
+            {emptyNote}
+        </p>
         <div data-search-empty hidden>
             <HeroKnot size="sm" static tone="ghost" caption={null} punSeed="search-empty" />
             <div style="margin-top: var(--space-5)">
@@ -41,8 +49,8 @@ const emptyNote = knotPun('search-empty');
         <div class="leaderboard" data-search-results></div>
         <div data-search-fallback hidden>
             <p class="method-note">
-                The search index is generated when the site builds. If you are browsing a development preview,
-                use <a href="/discover">Discover</a> instead.
+                The search index is generated when the site builds. If you are browsing a development preview, use{' '}
+                <a href="/discover">Discover</a> instead.
             </p>
         </div>
     </div>
@@ -57,7 +65,12 @@ const emptyNote = knotPun('search-empty');
         const note = document.querySelector('[data-search-note]');
         const empty = document.querySelector('[data-search-empty]');
         const fallback = document.querySelector('[data-search-fallback]');
-        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+        if (
+            !(form instanceof HTMLFormElement) ||
+            !(input instanceof HTMLInputElement) ||
+            !(results instanceof HTMLElement)
+        )
+            return;
 
         const setEmpty = (visible) => {
             if (note instanceof HTMLElement) note.hidden = !visible;
@@ -93,7 +106,8 @@ const emptyNote = knotPun('search-empty');
             const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
             results.innerHTML = '';
             setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+            if (status)
+                status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
             for (const item of items) {
                 const row = document.createElement('a');
                 row.className = 'leaderboard-row';
@@ -109,7 +123,8 @@ const emptyNote = knotPun('search-empty');
                 row.appendChild(main);
                 results.appendChild(row);
             }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
+            if (items.length === 0 && status)
+                status.textContent = `No matches for “${query}”. Try fewer words: even the best knots slip.`;
         };
 
         form.addEventListener('submit', (event) => {

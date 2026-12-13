@@ -22,40 +22,40 @@
  * `routes/sites.ts`. It must never fall back to zeros, because zeros are a real reading (a fresh
  * database) and the page has to be able to tell "nothing yet" from "could not count".
  */
-import { Hono } from 'hono'
-import { validateEnv } from '../utils/env'
-import { connectMongo, getDb } from '../utils/mongo'
-import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
-import { SITE_SCANS_COLLECTION } from '../utils/sites'
-import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes'
-import { PAGE_VIEWS_COLLECTION } from '../utils/page-views'
-import { apiLogger } from '../utils/logger'
+import { Hono } from 'hono';
+import { validateEnv } from '../utils/env';
+import { connectMongo, getDb } from '../utils/mongo';
+import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog';
+import { SITE_SCANS_COLLECTION } from '../utils/sites';
+import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes';
+import { PAGE_VIEWS_COLLECTION } from '../utils/page-views';
+import { apiLogger } from '../utils/logger';
 
-const SUBMISSIONS_COLLECTION = 'submissions'
+const SUBMISSIONS_COLLECTION = 'submissions';
 
 /** The slice of the driver these reads need, so a test can pass a fake. */
 export interface StatsCollection {
-    countDocuments(filter?: Record<string, unknown>): Promise<number>
+    countDocuments(filter?: Record<string, unknown>): Promise<number>;
     /** Only the page-view total uses this; a fake that counts rows is enough for the other four. */
-    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>
+    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
 }
 
 export interface StatsDb {
-    collection(name: string): StatsCollection
+    collection(name: string): StatsCollection;
 }
 
 export interface StatsDeps {
     /** Resolve the database per request; production connects lazily, a test hands over a fake. */
-    db: () => Promise<StatsDb>
+    db: () => Promise<StatsDb>;
 }
 
 const defaultDeps: StatsDeps = {
     db: async () => {
-        const env = validateEnv()
-        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-        return getDb() as unknown as StatsDb
+        const env = validateEnv();
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+        return getDb() as unknown as StatsDb;
     },
-}
+};
 
 /**
  * The site's whole traffic, as the one number Jay chose to publish (5 Dec 2026).
@@ -67,18 +67,18 @@ const defaultDeps: StatsDeps = {
 async function readViewTotal(db: StatsDb): Promise<number> {
     const rows = await db
         .collection(PAGE_VIEWS_COLLECTION)
-        .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }])
-    const total = rows[0]?.total
-    return typeof total === 'number' && Number.isFinite(total) ? total : 0
+        .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }]);
+    const total = rows[0]?.total;
+    return typeof total === 'number' && Number.isFinite(total) ? total : 0;
 }
 
 /** The five figures, each with the filter that makes it mean what its label says. */
 export async function readStats(db: StatsDb): Promise<{
-    launches: number
-    sites: number
-    votes: number
-    claims: number
-    views: number
+    launches: number;
+    sites: number;
+    votes: number;
+    claims: number;
+    views: number;
 }> {
     // One round trip each, in parallel: the page is a snapshot, so a partly-read set is worse
     // than a slightly older one.
@@ -88,31 +88,31 @@ export async function readStats(db: StatsDb): Promise<{
         db.collection(LAUNCH_VOTES_COLLECTION).countDocuments({}),
         db.collection(CLAIMS_COLLECTION).countDocuments({ status: 'approved' }),
         readViewTotal(db),
-    ])
-    return { launches, sites, votes, claims, views }
+    ]);
+    return { launches, sites, votes, claims, views };
 }
 
 export function createStatsRouter(deps: StatsDeps = defaultDeps): Hono {
-    const router = new Hono()
+    const router = new Hono();
 
     router.get('/stats', async (c) => {
         try {
-            const db = await deps.db()
-            const stats = await readStats(db)
+            const db = await deps.db();
+            const stats = await readStats(db);
 
             // `readAt` lets the page show when it was counted, so a stale build is visible
             // rather than passed off as current.
-            return c.json({ ok: true, readAt: new Date().toISOString(), stats })
+            return c.json({ ok: true, readAt: new Date().toISOString(), stats });
         } catch (err) {
             apiLogger.error('public stats read failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
-            })
-            return c.json({ ok: false }, 503)
+            });
+            return c.json({ ok: false }, 503);
         }
-    })
+    });
 
-    return router
+    return router;
 }
 
 // The wired instance: production resolves the store lazily, exactly as `routes/views.ts` does.
-export default createStatsRouter(defaultDeps)
+export default createStatsRouter(defaultDeps);

@@ -81,7 +81,7 @@ export function claimedMaker(claim: ApprovedClaim): DerivedMaker {
  */
 export function makersFromClaims<M extends { slug: string }>(
     makers: readonly M[],
-    claims: readonly unknown[] | null | undefined
+    claims: readonly unknown[] | null | undefined,
 ): (M | DerivedMaker)[] {
     const byHandle = newestPerHandle(claims);
     if (byHandle.size === 0) return [...makers];
@@ -101,10 +101,7 @@ export function makersFromClaims<M extends { slug: string }>(
  * The listings a maker owns: the merged site rows whose host is the maker's verified domain. A
  * maker with no recorded domain owns nothing this function can prove, so it returns an empty list.
  */
-export function sitesForMaker<S extends { url: string }>(
-    domain: string | undefined,
-    sites: readonly S[]
-): S[] {
+export function sitesForMaker<S extends { url: string }>(domain: string | undefined, sites: readonly S[]): S[] {
     const wanted = domain ? bareDomain(domain) : '';
     if (!wanted || !wanted.includes('.')) return [];
     return sites.filter((site) => bareHost(site.url) === wanted);

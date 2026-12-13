@@ -15,16 +15,19 @@ const subject = name ? ` for ${name}` : '';
 ---
 
 <div class="watch-wrap" data-watch-wrap data-slug={slug}>
-    <button
-        type="button"
-        class="watch-btn"
-        data-watch-btn
-        aria-pressed="false"
-        aria-label={`Watch updates${subject}`}
-    >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-            <circle cx="12" cy="12" r="3"/>
+    <button type="button" class="watch-btn" data-watch-btn aria-pressed="false" aria-label={`Watch updates${subject}`}>
+        <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            class="watch-icon"
+            aria-hidden="true"
+        >
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
         </svg>
         <span class="watch-label">Watch</span>
         <span class="watch-count" data-watch-count hidden></span>
@@ -99,9 +102,7 @@ const subject = name ? ` for ${name}` : '';
     function currentAlerts(slug: string): WatchAlerts {
         // The prefs card owns the alert switches; the button only needs to send something valid.
         // The server replaces the whole set, so it must never be an empty object.
-        const card = document.querySelector<HTMLElement>(
-            `[data-alert-prefs][data-slug="${CSS.escape(slug)}"]`
-        );
+        const card = document.querySelector<HTMLElement>(`[data-alert-prefs][data-slug="${CSS.escape(slug)}"]`);
         if (!card) return { ...DEFAULT_ALERTS };
         const alerts: WatchAlerts = { ...DEFAULT_ALERTS };
         for (const toggle of Array.from(card.querySelectorAll<HTMLElement>('[data-switch][data-pref-id]'))) {
@@ -135,7 +136,7 @@ const subject = name ? ` for ${name}` : '';
                 parts,
                 read.kind === 'unavailable'
                     ? 'Watchers could not be loaded just now. Reload the page to try again.'
-                    : 'Watchers could not be loaded.'
+                    : 'Watchers could not be loaded.',
             );
             return;
         }
@@ -146,7 +147,7 @@ const subject = name ? ` for ${name}` : '';
             new CustomEvent('wk-watch-state', {
                 bubbles: true,
                 detail: { slug, state: read.state },
-            })
+            }),
         );
 
         parts.button.addEventListener('click', async () => {
@@ -172,8 +173,8 @@ const subject = name ? ` for ${name}` : '';
                     result.kind === 'unavailable'
                         ? 'The watchlist is unavailable just now. Try again in a moment.'
                         : result.kind === 'invalid'
-                            ? result.reason
-                            : 'That watch could not be saved.'
+                          ? result.reason
+                          : 'That watch could not be saved.',
                 );
                 return;
             }
@@ -183,7 +184,7 @@ const subject = name ? ` for ${name}` : '';
                 new CustomEvent('wk-watch-state', {
                     bubbles: true,
                     detail: { slug, state: result.state },
-                })
+                }),
             );
             say(parts, result.state.watching ? 'Saved to your watchlist.' : 'Removed from your watchlist.');
         });

@@ -29,7 +29,11 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
 ---
 
 <li class="launch-row spot-card" data-rank={rank}>
-    {hasRank && <span class="launch-rank" aria-label={`Rank ${rank}`}>{rank}</span>}
+    {hasRank && (
+        <span class="launch-rank" aria-label={`Rank ${rank}`}>
+            {rank}
+        </span>
+    )}
     <div class="launch-row-main">
         <div class="card-meta-row">
             {scheduled ? (
@@ -41,10 +45,18 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
             ) : (
                 <span class="badge">{shownBadge}</span>
             )}
-            <span class="launch-maker">by <strong>{launch.maker}</strong></span>
-            {scheduled && <span class="launch-maker">opens <TimeStamp date={opensAt} /></span>}
+            <span class="launch-maker">
+                by <strong>{launch.maker}</strong>
+            </span>
+            {scheduled && (
+                <span class="launch-maker">
+                    opens <TimeStamp date={opensAt} />
+                </span>
+            )}
         </div>
-        <h3><a href={`/launches/${launch.slug}`}>{launch.name}</a></h3>
+        <h3>
+            <a href={`/launches/${launch.slug}`}>{launch.name}</a>
+        </h3>
         <p class="card-tagline">{launch.tagline}</p>
     </div>
     <div class="launch-row-stats">

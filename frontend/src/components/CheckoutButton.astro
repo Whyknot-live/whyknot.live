@@ -20,48 +20,65 @@ const modalId = `rzp-modal-${plan}-${uniqueId}`;
 const emailInputId = `rzp-email-${plan}-${uniqueId}`;
 ---
 
-<button class="btn" id={btnId} data-plan={plan} type="button">{label}</button>
+<button class="btn" id={btnId} data-plan={plan} type="button">
+    {label}
+</button>
 
 <div class="wk-modal-root" data-modal-root hidden>
     <div class="wk-modal-overlay" data-modal-overlay aria-hidden="true"></div>
-    <div class="wk-modal" role="dialog" aria-modal="true" aria-labelledby={`${modalId}-title`} id={modalId} data-modal tabindex="-1">
-    <div class="modal-head">
-        <h3 id={`${modalId}-title`}>
-            {plan === 'verified' ? 'Verify Domain Ownership' : `Subscribe to ${plan.toUpperCase()}`}
-        </h3>
-        <button type="button" class="modal-x" data-modal-close aria-label="Close dialog"><Icon name="close" size="sm" /></button>
-    </div>
-    <div class="modal-body">
-        <p class="field-hint" style="margin-bottom: var(--space-4)">
-            Enter your official receipt email to initialize Razorpay checkout.
-        </p>
-        <form id={`${modalId}-form`} class="stack" style="gap: var(--space-3)">
-            <div class="field" data-field>
-                <label class="field-label" for={emailInputId}>
-                    Receipt Email Address
-                    <span class="field-required" aria-hidden="true"> *</span>
-                </label>
-                <input
-                    type="email"
-                    id={emailInputId}
-                    name="email"
-                    required
-                    class="form-input"
-                    value={email}
-                    placeholder="architect@domain.com"
-                    autocomplete="email"
-                    data-modal-autofocus
-                />
-            </div>
-            <div id={`${modalId}-error`} class="field-error" role="alert" style="display: none;"></div>
-            <div class="cluster" style="justify-content: flex-end; margin-top: var(--space-2)">
-                <button type="button" class="btn btn-ghost" data-dialog-cancel>Cancel</button>
-                <button type="submit" class="btn btn-primary" id={`${modalId}-submit`}>
-                    Proceed to Payment <Icon name="arrow-right" size="sm" />
-                </button>
-            </div>
-        </form>
-    </div>
+    <div
+        class="wk-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${modalId}-title`}
+        id={modalId}
+        data-modal
+        tabindex="-1"
+    >
+        <div class="modal-head">
+            <h3 id={`${modalId}-title`}>
+                {plan === 'verified' ? 'Verify Domain Ownership' : `Subscribe to ${plan.toUpperCase()}`}
+            </h3>
+            <button type="button" class="modal-x" data-modal-close aria-label="Close dialog">
+                <Icon name="close" size="sm" />
+            </button>
+        </div>
+        <div class="modal-body">
+            <p class="field-hint" style="margin-bottom: var(--space-4)">
+                Enter your official receipt email to initialize Razorpay checkout.
+            </p>
+            <form id={`${modalId}-form`} class="stack" style="gap: var(--space-3)">
+                <div class="field" data-field>
+                    <label class="field-label" for={emailInputId}>
+                        Receipt Email Address
+                        <span class="field-required" aria-hidden="true">
+                            {' '}
+                            *
+                        </span>
+                    </label>
+                    <input
+                        type="email"
+                        id={emailInputId}
+                        name="email"
+                        required
+                        class="form-input"
+                        value={email}
+                        placeholder="architect@domain.com"
+                        autocomplete="email"
+                        data-modal-autofocus
+                    />
+                </div>
+                <div id={`${modalId}-error`} class="field-error" role="alert" style="display: none;"></div>
+                <div class="cluster" style="justify-content: flex-end; margin-top: var(--space-2)">
+                    <button type="button" class="btn btn-ghost" data-dialog-cancel>
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary" id={`${modalId}-submit`}>
+                        Proceed to Payment <Icon name="arrow-right" size="sm" />
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
@@ -134,7 +151,9 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
         const modalId = btn.id.replace('rzp-btn-', 'rzp-modal-');
         const dialog = document.getElementById(modalId) as HTMLElement | null;
         const form = document.getElementById(`${modalId}-form`) as HTMLFormElement | null;
-        const emailInput = document.getElementById(modalId.replace('rzp-modal-', 'rzp-email-')) as HTMLInputElement | null;
+        const emailInput = document.getElementById(
+            modalId.replace('rzp-modal-', 'rzp-email-'),
+        ) as HTMLInputElement | null;
         const errorDiv = document.getElementById(`${modalId}-error`);
         const root = dialog?.closest('[data-modal-root]') as HTMLElement | null;
 
@@ -193,8 +212,8 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                 if (event.key !== 'Tab' || !dialog) return;
                 const items = Array.from(
                     dialog.querySelectorAll(
-                        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-                    )
+                        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                    ),
                 ).filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0);
                 if (items.length === 0) {
                     event.preventDefault();
@@ -226,7 +245,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                     const res = await fetch(`${apiBase}/api/payments/create-order`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetEmail, plan: 'verified' })
+                        body: JSON.stringify({ email: targetEmail, plan: 'verified' }),
                     });
                     const data = await res.json();
                     if (!res.ok) throw new Error(data.error ?? 'Order initiation failed');
@@ -250,8 +269,8 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                                     plan: 'verified',
                                     razorpay_order_id: resp.razorpay_order_id,
                                     razorpay_payment_id: resp.razorpay_payment_id,
-                                    razorpay_signature: resp.razorpay_signature
-                                })
+                                    razorpay_signature: resp.razorpay_signature,
+                                }),
                             });
                             if (v.ok) window.location.href = '/payment/success?plan=verified';
                             else window.location.href = '/payment/failure?reason=verify';
@@ -260,8 +279,8 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                             ondismiss: () => {
                                 btn.disabled = false;
                                 btn.textContent = orig;
-                            }
-                        }
+                            },
+                        },
                     });
                     closeCheckoutModal();
                     rzp.open();
@@ -269,7 +288,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                     const res = await fetch(`${apiBase}/api/payments/create-subscription`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetEmail, plan })
+                        body: JSON.stringify({ email: targetEmail, plan }),
                     });
                     const data = await res.json();
                     if (!res.ok) {
@@ -294,8 +313,8 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                             ondismiss: () => {
                                 btn.disabled = false;
                                 btn.textContent = orig;
-                            }
-                        }
+                            },
+                        },
                     });
                     closeCheckoutModal();
                     rzp.open();

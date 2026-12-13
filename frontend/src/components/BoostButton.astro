@@ -29,7 +29,9 @@ const { boosts, slug, boosted = false } = Astro.props;
             <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
             <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
         </svg>
-        <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
+        <span class="boost-count" data-boost-count>
+            {boosts.toLocaleString('en-US')}
+        </span>
         <span>Boost</span>
     </button>
     <p class="boost-note" data-boost-note role="status" aria-live="polite" hidden></p>
@@ -39,7 +41,9 @@ const { boosts, slug, boosted = false } = Astro.props;
     import { boostLaunch } from '../lib/boost';
     import { clearMakerSession, readAnyMakerSession } from '../lib/maker-session';
 
-    const apiBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
+    const apiBase = (
+        (import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? ''
+    ).trim();
 
     function noteFor(button: HTMLElement): HTMLElement | null {
         const wrap = button.closest('[data-boost-wrap]');
@@ -105,7 +109,10 @@ const { boosts, slug, boosted = false } = Astro.props;
 
             const session = readAnyMakerSession(undefined, slug);
             if (!session) {
-                say(button, 'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.');
+                say(
+                    button,
+                    'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.',
+                );
                 return;
             }
 
@@ -120,7 +127,10 @@ const { boosts, slug, boosted = false } = Astro.props;
 
             if (result.kind === 'ok') {
                 paint(button, result.votes, true);
-                say(button, result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.');
+                say(
+                    button,
+                    result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.',
+                );
                 return;
             }
             if (result.kind === 'unauthorized') {
@@ -138,7 +148,12 @@ const { boosts, slug, boosted = false } = Astro.props;
                 say(button, 'Backing is not connected on this build.');
                 return;
             }
-            say(button, result.kind === 'unavailable' ? 'Backing is unavailable right now. Nothing was counted.' : 'That did not go through. Nothing was counted.');
+            say(
+                button,
+                result.kind === 'unavailable'
+                    ? 'Backing is unavailable right now. Nothing was counted.'
+                    : 'That did not go through. Nothing was counted.',
+            );
         });
     }
 </script>

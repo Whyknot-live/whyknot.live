@@ -17,7 +17,9 @@ export async function getStaticPaths() {
 
 <Layout title={title} description={description}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
+        <Breadcrumbs
+            trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]}
+        />
 
         <section class="report-shell" id="report-root" aria-labelledby="report-title">
             <div class="report-loading" id="report-loading">
@@ -26,11 +28,15 @@ export async function getStaticPaths() {
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-title" class="report-empty-title">This report has expired</h1>
+                <h1 id="report-title" class="report-empty-title">
+                    This report has expired
+                </h1>
                 <p class="report-empty-desc">
                     Reports are kept for a short window after a scan. Run the audit again to see fresh results.
                 </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <a href="/screener" class="btn btn-primary">
+                    Run a new scan
+                </a>
             </div>
 
             <div class="report-body" id="report-body" hidden>
@@ -55,33 +61,47 @@ export async function getStaticPaths() {
                 </header>
 
                 <section class="report-scores" aria-labelledby="report-scores-heading">
-                    <h2 id="report-scores-heading" class="report-section-title">Scores</h2>
+                    <h2 id="report-scores-heading" class="report-section-title">
+                        Scores
+                    </h2>
                     <div class="report-bars" id="report-bars"></div>
                 </section>
 
                 <section class="report-meta-grid" aria-labelledby="report-meta-heading">
-                    <h2 id="report-meta-heading" class="report-section-title">Measurements</h2>
+                    <h2 id="report-meta-heading" class="report-section-title">
+                        Measurements
+                    </h2>
                     <dl class="report-meta" id="report-meta"></dl>
                 </section>
 
                 <section class="report-security" aria-labelledby="report-security-heading">
-                    <h2 id="report-security-heading" class="report-section-title">Security Headers</h2>
+                    <h2 id="report-security-heading" class="report-section-title">
+                        Security Headers
+                    </h2>
                     <ul class="report-headers" id="report-headers"></ul>
                 </section>
 
                 <section class="report-tech" aria-labelledby="report-tech-heading">
-                    <h2 id="report-tech-heading" class="report-section-title">Detected Stack</h2>
+                    <h2 id="report-tech-heading" class="report-section-title">
+                        Detected Stack
+                    </h2>
                     <div class="report-tech-list" id="report-tech"></div>
                 </section>
 
                 <section class="report-findings" aria-labelledby="report-findings-heading">
-                    <h2 id="report-findings-heading" class="report-section-title">Findings</h2>
+                    <h2 id="report-findings-heading" class="report-section-title">
+                        Findings
+                    </h2>
                     <ul class="report-findings-list" id="report-findings"></ul>
                 </section>
 
                 <div class="report-cta">
-                    <a href="/screener" class="btn btn-secondary">Scan another site</a>
-                    <a href="/submit" class="btn btn-primary">Submit a launch</a>
+                    <a href="/screener" class="btn btn-secondary">
+                        Scan another site
+                    </a>
+                    <a href="/submit" class="btn btn-primary">
+                        Submit a launch
+                    </a>
                 </div>
             </div>
         </section>
@@ -114,10 +134,36 @@ export async function getStaticPaths() {
         timestamp: string;
         durationMs: number;
         scores: { overall: number; performance: number; accessibility: number; bestPractices: number; seo: number };
-        metrics: { ttfbMs: number; contentLengthBytes: number; domNodesEstimated: number; scriptsCount: number; stylesheetsCount: number; imagesCount: number; imagesMissingAltCount: number; linksCount: number };
-        security: { isHttps: boolean; score: number; headers: Array<{ name: string; present: boolean; value: string | null; status: 'pass' | 'warning' | 'fail'; description: string }> };
+        metrics: {
+            ttfbMs: number;
+            contentLengthBytes: number;
+            domNodesEstimated: number;
+            scriptsCount: number;
+            stylesheetsCount: number;
+            imagesCount: number;
+            imagesMissingAltCount: number;
+            linksCount: number;
+        };
+        security: {
+            isHttps: boolean;
+            score: number;
+            headers: Array<{
+                name: string;
+                present: boolean;
+                value: string | null;
+                status: 'pass' | 'warning' | 'fail';
+                description: string;
+            }>;
+        };
         techStack: Array<{ name: string; category: string; confidence: number }>;
-        findings: Array<{ id: string; category: string; severity: 'high' | 'medium' | 'low' | 'pass'; title: string; description: string; recommendation?: string }>;
+        findings: Array<{
+            id: string;
+            category: string;
+            severity: 'high' | 'medium' | 'low' | 'pass';
+            title: string;
+            description: string;
+            recommendation?: string;
+        }>;
     };
 
     function el(tag: string, className?: string, text?: string): HTMLElement {

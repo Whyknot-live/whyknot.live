@@ -20,37 +20,37 @@
  * thousand. It is not an HTML sanitiser and must never be used as one.
  */
 
-export const COMMENTS_COLLECTION = 'comments'
+export const COMMENTS_COLLECTION = 'comments';
 
 /** A submission the public board can show; the same string `routes/votes.ts` filters on. */
-export const PUBLIC_LAUNCH_STATUS = 'approved'
+export const PUBLIC_LAUNCH_STATUS = 'approved';
 
 /** How many rows one page load reads. Replies ride with their root, so this covers a thread. */
-export const COMMENT_PAGE_SIZE = 200
+export const COMMENT_PAGE_SIZE = 200;
 
 /** The form's own `minlength`/`maxlength` must agree with these two numbers. */
-export const MIN_COMMENT_BODY = 2
-export const MAX_COMMENT_BODY = 2000
+export const MIN_COMMENT_BODY = 2;
+export const MAX_COMMENT_BODY = 2000;
 
 export type CommentDocument = {
-    commentId: string
-    slug: string
-    authorHandle: string
-    authorName: string
-    body: string
-    parentId: string | null
-    createdAt: Date
-}
+    commentId: string;
+    slug: string;
+    authorHandle: string;
+    authorName: string;
+    body: string;
+    parentId: string | null;
+    createdAt: Date;
+};
 
 /** The shape the page renders, and the only shape `readThread` will hand back. */
 export type ThreadComment = {
-    id: string
-    author: string
-    handle?: string
-    time: string
-    body: string
-    replies?: ThreadComment[]
-}
+    id: string;
+    author: string;
+    handle?: string;
+    time: string;
+    body: string;
+    replies?: ThreadComment[];
+};
 
 /**
  * What a human typed, made storable - or null when it cannot be a comment at all.
@@ -66,57 +66,60 @@ export type ThreadComment = {
  * project's lint rule against control-character regexes has nothing to refuse.
  */
 function stripControlCharacters(text: string): string {
-    let out = ''
+    let out = '';
     for (const char of text) {
-        const code = char.codePointAt(0) ?? 0
+        const code = char.codePointAt(0) ?? 0;
         if (code === 0x0a || code === 0x09) {
-            out += char
-            continue
+            out += char;
+            continue;
         }
-        if (code < 0x20 || code === 0x7f) continue
-        out += char
+        if (code < 0x20 || code === 0x7f) continue;
+        out += char;
     }
-    return out
+    return out;
 }
 
 export function cleanBody(raw: unknown): string | null {
-    if (typeof raw !== 'string') return null
+    if (typeof raw !== 'string') return null;
     const collapsed = stripControlCharacters(raw)
         .replace(/[ \t]+/g, ' ')
         .replace(/\n{3,}/g, '\n\n')
-        .trim()
-    const length = collapsed.length
-    if (length < MIN_COMMENT_BODY || length > MAX_COMMENT_BODY) return null
-    return collapsed
+        .trim();
+    const length = collapsed.length;
+    if (length < MIN_COMMENT_BODY || length > MAX_COMMENT_BODY) return null;
+    return collapsed;
 }
 
 /** A stable, sortable id: time first, so a listing needs no second index. */
 export function commentId(now: Date, suffix: string): string {
-    const stamp = now.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
-    return `${stamp}${suffix.toLowerCase()}`
+    const stamp = now
+        .toISOString()
+        .replace(/[-:.TZ]/g, '')
+        .slice(0, 14);
+    return `${stamp}${suffix.toLowerCase()}`;
 }
 
 export type BuildCommentInput = {
-    slug: string
-    authorHandle: string
-    authorName?: string
-    body: unknown
-    parentId?: string | null
-    now: Date
-    suffix?: string
-}
+    slug: string;
+    authorHandle: string;
+    authorName?: string;
+    body: unknown;
+    parentId?: string | null;
+    now: Date;
+    suffix?: string;
+};
 
 /** The row to insert, or null when the input is not a comment. */
 export function buildCommentDocument(input: BuildCommentInput): CommentDocument | null {
-    const slug = input.slug.trim()
-    const handle = input.authorHandle.trim().toLowerCase()
-    if (!slug || !handle) return null
+    const slug = input.slug.trim();
+    const handle = input.authorHandle.trim().toLowerCase();
+    if (!slug || !handle) return null;
 
-    const body = cleanBody(input.body)
-    if (!body) return null
+    const body = cleanBody(input.body);
+    if (!body) return null;
 
-    const parentId = typeof input.parentId === 'string' && input.parentId.trim() ? input.parentId.trim() : null
-    const name = (input.authorName ?? '').trim() || input.authorHandle.trim()
+    const parentId = typeof input.parentId === 'string' && input.parentId.trim() ? input.parentId.trim() : null;
+    const name = (input.authorName ?? '').trim() || input.authorHandle.trim();
 
     return {
         commentId: commentId(input.now, input.suffix ?? handle.slice(0, 6)),
@@ -126,7 +129,7 @@ export function buildCommentDocument(input: BuildCommentInput): CommentDocument 
         body,
         parentId,
         createdAt: input.now,
-    }
+    };
 }
 
 /**
@@ -137,46 +140,46 @@ export function buildCommentDocument(input: BuildCommentInput): CommentDocument 
  * a root: promoting it would put words the reader never wrote in a place they chose differently.
  */
 export function readThread(rows: Array<Record<string, unknown>>): ThreadComment[] {
-    const roots: ThreadComment[] = []
-    const byId = new Map<string, ThreadComment>()
-    const repliesOf = new Map<string, ThreadComment[]>()
+    const roots: ThreadComment[] = [];
+    const byId = new Map<string, ThreadComment>();
+    const repliesOf = new Map<string, ThreadComment[]>();
 
     const asComment = (row: Record<string, unknown>): ThreadComment | null => {
-        const id = typeof row.commentId === 'string' ? row.commentId : null
-        const body = typeof row.body === 'string' ? row.body : null
-        const author = typeof row.authorName === 'string' ? row.authorName : null
-        if (!id || !body || !author) return null
-        const created = row.createdAt instanceof Date ? row.createdAt : null
+        const id = typeof row.commentId === 'string' ? row.commentId : null;
+        const body = typeof row.body === 'string' ? row.body : null;
+        const author = typeof row.authorName === 'string' ? row.authorName : null;
+        if (!id || !body || !author) return null;
+        const created = row.createdAt instanceof Date ? row.createdAt : null;
         return {
             id,
             author,
             handle: typeof row.authorHandle === 'string' ? row.authorHandle : undefined,
             time: created ? created.toISOString() : new Date(0).toISOString(),
             body,
-        }
-    }
+        };
+    };
 
     for (const row of rows) {
-        const comment = asComment(row)
-        if (!comment) continue
-        const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null
+        const comment = asComment(row);
+        if (!comment) continue;
+        const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null;
         if (parentId) {
-            const list = repliesOf.get(parentId) ?? []
-            list.push(comment)
-            repliesOf.set(parentId, list)
-            continue
+            const list = repliesOf.get(parentId) ?? [];
+            list.push(comment);
+            repliesOf.set(parentId, list);
+            continue;
         }
-        byId.set(comment.id, comment)
-        roots.push(comment)
+        byId.set(comment.id, comment);
+        roots.push(comment);
     }
 
     for (const [parentId, replies] of repliesOf) {
-        const root = byId.get(parentId)
-        if (!root) continue
-        replies.sort((a, b) => a.time.localeCompare(b.time))
-        root.replies = replies
+        const root = byId.get(parentId);
+        if (!root) continue;
+        replies.sort((a, b) => a.time.localeCompare(b.time));
+        root.replies = replies;
     }
 
-    roots.sort((a, b) => b.time.localeCompare(a.time))
-    return roots
+    roots.sort((a, b) => b.time.localeCompare(a.time));
+    return roots;
 }

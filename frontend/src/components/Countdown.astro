@@ -19,22 +19,36 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 <div class="countdown-timer" data-countdown={iso} role="timer" aria-label={`${label} ${iso}`}>
     <div class="timer-unit">
-        <div class="timer-number" data-part="days">{pad(initial.days)}</div>
+        <div class="timer-number" data-part="days">
+            {pad(initial.days)}
+        </div>
         <p class="timer-label">Days</p>
     </div>
-    <span class="timer-separator" aria-hidden="true">:</span>
+    <span class="timer-separator" aria-hidden="true">
+        :
+    </span>
     <div class="timer-unit">
-        <div class="timer-number" data-part="hours">{pad(initial.hours)}</div>
+        <div class="timer-number" data-part="hours">
+            {pad(initial.hours)}
+        </div>
         <p class="timer-label">Hrs</p>
     </div>
-    <span class="timer-separator" aria-hidden="true">:</span>
+    <span class="timer-separator" aria-hidden="true">
+        :
+    </span>
     <div class="timer-unit">
-        <div class="timer-number" data-part="mins">{pad(initial.mins)}</div>
+        <div class="timer-number" data-part="mins">
+            {pad(initial.mins)}
+        </div>
         <p class="timer-label">Min</p>
     </div>
-    <span class="timer-separator" aria-hidden="true">:</span>
+    <span class="timer-separator" aria-hidden="true">
+        :
+    </span>
     <div class="timer-unit">
-        <div class="timer-number" data-part="secs">{pad(initial.secs)}</div>
+        <div class="timer-number" data-part="secs">
+            {pad(initial.secs)}
+        </div>
         <p class="timer-label">Sec</p>
     </div>
 </div>

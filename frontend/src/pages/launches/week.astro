@@ -16,9 +16,7 @@ const description = 'Every launch from the last seven days, newest first.';
 // beside the tab equals the rows below it. Scheduled entries are filtered there;
 // the newest-first sort stays here, where the date-order guard reads it.
 const launches = await getFlatLaunches();
-const board = boardRows('week', launches).sort(
-    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
-);
+const board = boardRows('week', launches).sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 const counts = boardCounts(launches);
 const { today, weekAgo } = weekBounds(launches);
 

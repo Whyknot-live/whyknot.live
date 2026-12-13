@@ -31,11 +31,7 @@ function browserStorage(): SessionStorage | null {
     return localStorage;
 }
 
-export function saveMakerSession(
-    slug: string,
-    token: string,
-    storage: SessionStorage | null = browserStorage()
-): void {
+export function saveMakerSession(slug: string, token: string, storage: SessionStorage | null = browserStorage()): void {
     if (!storage) return;
     try {
         storage.setItem(makerSessionKey(slug), token);
@@ -44,10 +40,7 @@ export function saveMakerSession(
     }
 }
 
-export function readMakerSession(
-    slug: string,
-    storage: SessionStorage | null = browserStorage()
-): string | null {
+export function readMakerSession(slug: string, storage: SessionStorage | null = browserStorage()): string | null {
     if (!storage) return null;
     try {
         return storage.getItem(makerSessionKey(slug));
@@ -67,7 +60,7 @@ export function readMakerSession(
  */
 export function readAnyMakerSession(
     storage: SessionStorage | null = browserStorage(),
-    preferSlug?: string
+    preferSlug?: string,
 ): { slug: string; token: string } | null {
     if (!storage) return null;
 
@@ -93,10 +86,7 @@ export function readAnyMakerSession(
 }
 
 /** Forget one listing's token. Nothing else is touched. */
-export function clearMakerSession(
-    slug: string,
-    storage: SessionStorage | null = browserStorage()
-): void {
+export function clearMakerSession(slug: string, storage: SessionStorage | null = browserStorage()): void {
     if (!storage?.removeItem) return;
     try {
         storage.removeItem(makerSessionKey(slug));

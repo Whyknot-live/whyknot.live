@@ -4,7 +4,9 @@
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-4) clamp(1rem, 4vw, 2rem);
 }
-.cookie-consent[hidden] { display: none; }
+.cookie-consent[hidden] {
+    display: none;
+}
 .cookie-consent-container {
     display: flex;
     align-items: center;
@@ -14,9 +16,18 @@
     max-width: var(--page-max-width);
     margin-inline: auto;
 }
-.cookie-consent-title { margin: 0; font-size: var(--text-title); }
-.cookie-consent p { margin: var(--space-1) 0 0; color: var(--color-text-muted); max-width: 60ch; }
-.cookie-consent .btn { min-height: var(--space-8); }
+.cookie-consent-title {
+    margin: 0;
+    font-size: var(--text-title);
+}
+.cookie-consent p {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-muted);
+    max-width: 60ch;
+}
+.cookie-consent .btn {
+    min-height: var(--space-8);
+}
 .empty-standard {
     display: flex;
     flex-wrap: wrap;
@@ -30,52 +41,60 @@
     font-size: var(--text-sm);
 }
 @media (max-width: 480px) {
-    .cookie-consent .cluster { width: 100%; }
-    .cookie-consent .btn { flex: 1; }
-    .empty-standard { flex-direction: column; text-align: left; gap: var(--space-2); }
+    .cookie-consent .cluster {
+        width: 100%;
+    }
+    .cookie-consent .btn {
+        flex: 1;
+    }
+    .empty-standard {
+        flex-direction: column;
+        text-align: left;
+        gap: var(--space-2);
+    }
 }
-  .cookie-table-wrapper {
+.cookie-table-wrapper {
     overflow-x: auto;
     margin: 1.5rem 0;
-  }
-  
-  .cookie-table {
+}
+
+.cookie-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9rem;
-  }
-  
-  .cookie-table th,
-  .cookie-table td {
+}
+
+.cookie-table th,
+.cookie-table td {
     padding: 0.75rem 1rem;
     text-align: left;
     border: 1px solid var(--color-outline-variant);
-  }
-  
-  .cookie-table th {
+}
+
+.cookie-table th {
     background: var(--color-surface-container-low);
     font-weight: 600;
     color: var(--color-on-surface);
-  }
-  
-  .cookie-table td {
+}
+
+.cookie-table td {
     background: var(--color-surface);
     color: var(--color-text-muted);
-  }
-  
-  .cookie-table code {
+}
+
+.cookie-table code {
     background: var(--color-surface-container);
     padding: 0.15rem 0.4rem;
     border-radius: 0.25rem;
     font-size: 0.85em;
-  }
-  
-  .cookie-status {
+}
+
+.cookie-status {
     margin-top: 0.75rem;
     font-size: 0.9rem;
     color: var(--color-accent-300);
-  }
-  
-  .policy-section .btn {
+}
+
+.policy-section .btn {
     margin: 1rem 0 1.5rem;
-  }
+}

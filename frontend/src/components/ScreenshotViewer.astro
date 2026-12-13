@@ -16,8 +16,12 @@ const viewerId = `shots-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 <div class="shot-viewer" data-frame="desktop" data-shot-viewer>
     <div class="seg-group" role="group" aria-label={`Preview size for ${name}`}>
-        <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">Desktop</button>
-        <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">Mobile</button>
+        <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">
+            Desktop
+        </button>
+        <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">
+            Mobile
+        </button>
     </div>
     <div class="site-shot" data-accent={accent} role="img" aria-label={`Preview of ${name}`}>
         {desktopSrc || mobileSrc ? (
@@ -27,7 +31,9 @@ const viewerId = `shots-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
                 {!desktopSrc && mobileSrc && <img src={mobileSrc} alt={`${name}`} data-frame-img="desktop" />}
             </>
         ) : (
-            <span class="shot-mono" aria-hidden="true">{mono}</span>
+            <span class="shot-mono" aria-hidden="true">
+                {mono}
+            </span>
         )}
     </div>
 </div>

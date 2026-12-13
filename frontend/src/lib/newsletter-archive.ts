@@ -20,80 +20,80 @@
 
 /** One archive entry, exactly the fields the issue page renders. */
 export interface ArchiveEntry {
-    name: string
-    tagline: string
-    url: string
-    slug?: string
-    score?: number
-    votes?: number
-    sponsored?: boolean
-    blurb?: string
+    name: string;
+    tagline: string;
+    url: string;
+    slug?: string;
+    score?: number;
+    votes?: number;
+    sponsored?: boolean;
+    blurb?: string;
 }
 
 export interface ArchiveIssue {
-    number: number
-    slug: string
-    subject: string
-    date: string
-    intro?: string
-    rising: ArchiveEntry[]
-    deals: ArchiveEntry[]
-    underdog: ArchiveEntry
-    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean }
+    number: number;
+    slug: string;
+    subject: string;
+    date: string;
+    intro?: string;
+    rising: ArchiveEntry[];
+    deals: ArchiveEntry[];
+    underdog: ArchiveEntry;
+    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean };
 }
 
 function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
 function isoDay(value: unknown): string | null {
-    const asText = text(value)
-    if (!asText) return null
+    const asText = text(value);
+    if (!asText) return null;
     // Slot days are YYYY-MM-DD; anything else is refused rather than guessed into a timezone.
-    return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null
+    return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null;
 }
 
 function positiveInt(value: unknown): number | null {
-    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function parseEntry(raw: unknown): ArchiveEntry | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as Record<string, unknown>
-    const name = text(row.name)
-    const tagline = text(row.tagline)
-    const url = text(row.url)
-    if (!name || !tagline || !url) return null
-    const entry: ArchiveEntry = { name, tagline, url }
-    const slug = text(row.slug)
-    if (slug) entry.slug = slug
-    if (typeof row.score === 'number' && Number.isFinite(row.score)) entry.score = row.score
-    if (typeof row.votes === 'number' && Number.isFinite(row.votes)) entry.votes = row.votes
-    if (row.sponsored === true) entry.sponsored = true
-    const blurb = text(row.blurb)
-    if (blurb) entry.blurb = blurb
-    return entry
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const name = text(row.name);
+    const tagline = text(row.tagline);
+    const url = text(row.url);
+    if (!name || !tagline || !url) return null;
+    const entry: ArchiveEntry = { name, tagline, url };
+    const slug = text(row.slug);
+    if (slug) entry.slug = slug;
+    if (typeof row.score === 'number' && Number.isFinite(row.score)) entry.score = row.score;
+    if (typeof row.votes === 'number' && Number.isFinite(row.votes)) entry.votes = row.votes;
+    if (row.sponsored === true) entry.sponsored = true;
+    const blurb = text(row.blurb);
+    if (blurb) entry.blurb = blurb;
+    return entry;
 }
 
 function parseEntries(raw: unknown, expected: number): ArchiveEntry[] | null {
-    if (!Array.isArray(raw) || raw.length !== expected) return null
-    const entries: ArchiveEntry[] = []
+    if (!Array.isArray(raw) || raw.length !== expected) return null;
+    const entries: ArchiveEntry[] = [];
     for (const row of raw) {
-        const entry = parseEntry(row)
-        if (!entry) return null
-        entries.push(entry)
+        const entry = parseEntry(row);
+        if (!entry) return null;
+        entries.push(entry);
     }
-    return entries
+    return entries;
 }
 
 function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] {
-    if (!raw || typeof raw !== 'object') return undefined
-    const row = raw as Record<string, unknown>
-    const name = text(row.name)
-    const tagline = text(row.tagline)
-    const url = text(row.url)
-    if (!name || !tagline || !url) return undefined
-    return { name, tagline, url, sponsored: row.sponsored === true }
+    if (!raw || typeof raw !== 'object') return undefined;
+    const row = raw as Record<string, unknown>;
+    const name = text(row.name);
+    const tagline = text(row.tagline);
+    const url = text(row.url);
+    if (!name || !tagline || !url) return undefined;
+    return { name, tagline, url, sponsored: row.sponsored === true };
 }
 
 /**
@@ -104,18 +104,18 @@ function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] {
  * a manual write, and the archive is the last place that could publish it.
  */
 export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as Record<string, unknown>
-    const number = positiveInt(row.number)
-    const slug = text(row.slug)
-    const subject = text(row.subject)
-    const date = isoDay(row.date)
-    const rising = parseEntries(row.rising, 5)
-    const deals = parseEntries(row.deals, 3)
-    const underdog = parseEntry(row.underdog)
-    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog) return null
-    const intro = text(row.intro)
-    const sponsor = parseSponsor(row.sponsor)
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const number = positiveInt(row.number);
+    const slug = text(row.slug);
+    const subject = text(row.subject);
+    const date = isoDay(row.date);
+    const rising = parseEntries(row.rising, 5);
+    const deals = parseEntries(row.deals, 3);
+    const underdog = parseEntry(row.underdog);
+    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog) return null;
+    const intro = text(row.intro);
+    const sponsor = parseSponsor(row.sponsor);
     return {
         number,
         slug,
@@ -126,7 +126,7 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
         deals,
         underdog,
         ...(sponsor ? { sponsor } : {}),
-    }
+    };
 }
 
 /**
@@ -135,15 +135,15 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
  * that arrives twice produces one card.
  */
 export function parseArchiveIssues(rows: unknown[]): ArchiveIssue[] {
-    const seen = new Set<string>()
-    const issues: ArchiveIssue[] = []
+    const seen = new Set<string>();
+    const issues: ArchiveIssue[] = [];
     for (const raw of rows) {
-        const issue = parseArchiveIssue(raw)
-        if (!issue || seen.has(issue.slug)) continue
-        seen.add(issue.slug)
-        issues.push(issue)
+        const issue = parseArchiveIssue(raw);
+        if (!issue || seen.has(issue.slug)) continue;
+        seen.add(issue.slug);
+        issues.push(issue);
     }
-    return issues
+    return issues;
 }
 
 /**
@@ -153,33 +153,33 @@ export function parseArchiveIssues(rows: unknown[]): ArchiveIssue[] {
  * newer truth); an API-only issue is appended. The result sorts newest first, matching the page.
  */
 export function mergeIssues(seed: ArchiveIssue[], rows: unknown[]): ArchiveIssue[] {
-    const incoming: ArchiveIssue[] = []
-    const seen = new Set<string>()
+    const incoming: ArchiveIssue[] = [];
+    const seen = new Set<string>();
     for (const raw of rows) {
-        const issue = parseArchiveIssue(raw)
-        if (!issue || seen.has(issue.slug)) continue
-        seen.add(issue.slug)
-        incoming.push(issue)
+        const issue = parseArchiveIssue(raw);
+        if (!issue || seen.has(issue.slug)) continue;
+        seen.add(issue.slug);
+        incoming.push(issue);
     }
 
-    const bySlug = new Map(incoming.map((issue) => [issue.slug, issue]))
+    const bySlug = new Map(incoming.map((issue) => [issue.slug, issue]));
     const merged = seed.map((issue) => {
-        const replacement = bySlug.get(issue.slug)
-        if (!replacement) return issue
-        bySlug.delete(issue.slug)
-        return replacement
-    })
+        const replacement = bySlug.get(issue.slug);
+        if (!replacement) return issue;
+        bySlug.delete(issue.slug);
+        return replacement;
+    });
     for (const issue of incoming) {
-        if (bySlug.has(issue.slug)) merged.push(issue)
+        if (bySlug.has(issue.slug)) merged.push(issue);
     }
-    return merged.slice().sort((a, b) => b.number - a.number)
+    return merged.slice().sort((a, b) => b.number - a.number);
 }
 
 /** A page size the route accepts; one page covers the archive for years. */
-export const ARCHIVE_PAGE_SIZE = 50
+export const ARCHIVE_PAGE_SIZE = 50;
 
 /** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
+const FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * One endpoint, one request per build. Several pages render the archive and the global rate limit
@@ -187,17 +187,17 @@ const FETCH_TIMEOUT_MS = 5_000
  * The cache lives for one process: a production build starts clean, and a dev server is restarted
  * after the store returns, so a failed read is never served to a later build.
  */
-const issueRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
+const issueRequests = new Map<string, Promise<unknown[] | null>>();
+const implIds = new WeakMap<typeof fetch, number>();
+let nextImplId = 1;
 
 function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
+    const existing = implIds.get(fetchImpl);
+    if (existing !== undefined) return existing;
+    const id = nextImplId;
+    nextImplId += 1;
+    implIds.set(fetchImpl, id);
+    return id;
 }
 
 /**
@@ -208,47 +208,47 @@ function implId(fetchImpl: typeof fetch): number {
 export function fetchIssueRows(
     apiBase: string,
     fetchImpl: typeof fetch = fetch,
-    log: (line: string) => void = (line) => console.warn(line)
+    log: (line: string) => void = (line) => console.warn(line),
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = issueRequests.get(key)
+    const base = apiBase.trim().replace(/\/+$/, '');
+    if (!base) return Promise.resolve(null);
+    const key = `${base}#${implId(fetchImpl)}`;
+    let pending = issueRequests.get(key);
     if (!pending) {
-        pending = loadIssueRows(base, fetchImpl, log)
-        issueRequests.set(key, pending)
+        pending = loadIssueRows(base, fetchImpl, log);
+        issueRequests.set(key, pending);
     }
-    return pending
+    return pending;
 }
 
 async function loadIssueRows(
     base: string,
     fetchImpl: typeof fetch,
-    log: (line: string) => void
+    log: (line: string) => void,
 ): Promise<unknown[] | null> {
     try {
         const response = await fetchImpl(`${base}/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`, {
             headers: { accept: 'application/json' },
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
+        });
         if (!response.ok) {
-            log(`newsletter archive read answered ${response.status}; falling back to the seed`)
-            return null
+            log(`newsletter archive read answered ${response.status}; falling back to the seed`);
+            return null;
         }
-        const body = (await response.json()) as { issues?: unknown }
+        const body = (await response.json()) as { issues?: unknown };
         if (!Array.isArray(body?.issues)) {
-            log('newsletter archive read did not answer an issue list; falling back to the seed')
-            return null
+            log('newsletter archive read did not answer an issue list; falling back to the seed');
+            return null;
         }
         // No paging scheme yet: a full page may have cut off an issue that was already sent, which
         // would take it off the archive. Say so instead of shipping it quietly.
         if (body.issues.length >= ARCHIVE_PAGE_SIZE) {
-            log(`newsletter archive page is full (${ARCHIVE_PAGE_SIZE}); an older issue may be missing`)
+            log(`newsletter archive page is full (${ARCHIVE_PAGE_SIZE}); an older issue may be missing`);
         }
-        return body.issues
+        return body.issues;
     } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`newsletter archive read failed (${reason}); falling back to the seed`)
-        return null
+        const reason = err instanceof Error ? err.message : 'unknown error';
+        log(`newsletter archive read failed (${reason}); falling back to the seed`);
+        return null;
     }
 }

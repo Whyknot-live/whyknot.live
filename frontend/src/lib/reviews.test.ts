@@ -1,31 +1,23 @@
-import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import {
-    MAX_BODY,
-    MIN_BODY,
-    averageLabel,
-    readReviews,
-    reviewFormProblem,
-    reviewsUrl,
-    writeReview,
-} from './reviews'
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import { MAX_BODY, MIN_BODY, averageLabel, readReviews, reviewFormProblem, reviewsUrl, writeReview } from './reviews';
 
-type Call = { url: string; init?: RequestInit }
+type Call = { url: string; init?: RequestInit };
 
 function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
         status,
         headers: { 'content-type': 'application/json' },
-    })
+    });
 }
 
 function recorder(response: () => Response): { fetchImpl: typeof fetch; calls: Call[] } {
-    const calls: Call[] = []
+    const calls: Call[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        calls.push({ url: String(input), init })
-        return response()
-    }) as unknown as typeof fetch
-    return { fetchImpl, calls }
+        calls.push({ url: String(input), init });
+        return response();
+    }) as unknown as typeof fetch;
+    return { fetchImpl, calls };
 }
 
 const REVIEW = {
@@ -34,25 +26,25 @@ const REVIEW = {
     rating: 4,
     date: '2026-12-04T12:00:00.000Z',
     body: 'A careful audit with a report I could act on.',
-}
+};
 
-const ANSWER = { ok: true, average: 4, count: 1, reviews: [REVIEW] }
+const ANSWER = { ok: true, average: 4, count: 1, reviews: [REVIEW] };
 
 describe('reviews url', () => {
     it('trims trailing slashes and keeps the api prefix', () => {
         assert.strictEqual(
             reviewsUrl('https://api.example.com//', 'acme.test'),
-            'https://api.example.com/api/sites/acme.test/reviews'
-        )
-    })
+            'https://api.example.com/api/sites/acme.test/reviews',
+        );
+    });
 
     it('encodes the slug so a crafted one cannot add a path segment', () => {
         assert.strictEqual(
             reviewsUrl('https://api.example.com', 'a/b?c'),
-            'https://api.example.com/api/sites/a%2Fb%3Fc/reviews'
-        )
-    })
-})
+            'https://api.example.com/api/sites/a%2Fb%3Fc/reviews',
+        );
+    });
+});
 
 describe('reading an answer', () => {
     it('keeps an honest empty site: no average, a zero count', () => {
@@ -60,13 +52,13 @@ describe('reading an answer', () => {
             average: null,
             count: 0,
             reviews: [],
-        })
-    })
+        });
+    });
 
     it('keeps the served numbers and the served reviews', () => {
-        const summary = readReviews(ANSWER)
-        assert.deepStrictEqual(summary, { average: 4, count: 1, reviews: [REVIEW] })
-    })
+        const summary = readReviews(ANSWER);
+        assert.deepStrictEqual(summary, { average: 4, count: 1, reviews: [REVIEW] });
+    });
 
     it('refuses a broken answer rather than printing a placeholder', () => {
         const broken = [
@@ -77,117 +69,125 @@ describe('reading an answer', () => {
             { ok: true, average: 5.5, count: 1, reviews: [REVIEW] },
             { ok: true, average: 4, count: 1, reviews: 'none' },
             { ok: true, average: 4, count: 1, reviews: [{ ...REVIEW, rating: 9 }] },
-        ]
+        ];
         for (const payload of broken) {
-            assert.strictEqual(readReviews(payload), null, JSON.stringify(payload))
+            assert.strictEqual(readReviews(payload), null, JSON.stringify(payload));
         }
-    })
-})
+    });
+});
 
 describe('the form rule', () => {
     it('wants a whole star', () => {
         for (const rating of [0, 6, 4.5, null]) {
-            assert.match(String(reviewFormProblem(rating, 'x'.repeat(40))), /1 to 5 stars/)
+            assert.match(String(reviewFormProblem(rating, 'x'.repeat(40))), /1 to 5 stars/);
         }
-    })
+    });
 
     it('measures at the server limits', () => {
-        assert.ok(reviewFormProblem(4, 'x'.repeat(MIN_BODY - 1)))
-        assert.strictEqual(reviewFormProblem(4, 'x'.repeat(MIN_BODY)), null)
-        assert.strictEqual(reviewFormProblem(4, 'x'.repeat(MAX_BODY)), null)
-        assert.ok(reviewFormProblem(4, 'x'.repeat(MAX_BODY + 1)))
-    })
+        assert.ok(reviewFormProblem(4, 'x'.repeat(MIN_BODY - 1)));
+        assert.strictEqual(reviewFormProblem(4, 'x'.repeat(MIN_BODY)), null);
+        assert.strictEqual(reviewFormProblem(4, 'x'.repeat(MAX_BODY)), null);
+        assert.ok(reviewFormProblem(4, 'x'.repeat(MAX_BODY + 1)));
+    });
 
     it('labels a summary without inventing a number', () => {
-        assert.strictEqual(averageLabel(null, 0), 'No reviews yet')
-        assert.strictEqual(averageLabel(5, 1), '5.0 from 1 review')
-        assert.strictEqual(averageLabel(4.5, 3), '4.5 from 3 reviews')
-    })
-})
+        assert.strictEqual(averageLabel(null, 0), 'No reviews yet');
+        assert.strictEqual(averageLabel(5, 1), '5.0 from 1 review');
+        assert.strictEqual(averageLabel(4.5, 3), '4.5 from 3 reviews');
+    });
+});
 
 describe('writing a review', () => {
-    const base = { apiBase: 'https://api.example.com', slug: 'acme.test', rating: 4, body: 'x'.repeat(40) }
+    const base = { apiBase: 'https://api.example.com', slug: 'acme.test', rating: 4, body: 'x'.repeat(40) };
 
     it('posts with the token in the header and returns the server summary', async () => {
-        const { fetchImpl, calls } = recorder(() => jsonResponse({ ...ANSWER, created: true }))
-        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-        assert.strictEqual(result.kind, 'ok')
-        if (result.kind !== 'ok') return
-        assert.strictEqual(result.created, true)
-        assert.strictEqual(result.summary.count, 1)
-        assert.strictEqual(calls.length, 1)
-        assert.strictEqual(calls[0].init?.method, 'POST')
-        const headers = calls[0].init?.headers as Record<string, string>
-        assert.strictEqual(headers.Authorization, 'Bearer tok')
-        assert.ok(!String(calls[0].url).includes('tok'), 'the token must not travel in the URL')
-        assert.strictEqual(JSON.parse(String(calls[0].init?.body)).rating, 4)
-    })
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ...ANSWER, created: true }));
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+        assert.strictEqual(result.kind, 'ok');
+        if (result.kind !== 'ok') return;
+        assert.strictEqual(result.created, true);
+        assert.strictEqual(result.summary.count, 1);
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(calls[0].init?.method, 'POST');
+        const headers = calls[0].init?.headers as Record<string, string>;
+        assert.strictEqual(headers.Authorization, 'Bearer tok');
+        assert.ok(!String(calls[0].url).includes('tok'), 'the token must not travel in the URL');
+        assert.strictEqual(JSON.parse(String(calls[0].init?.body)).rating, 4);
+    });
 
     it('does not send a review the form already refuses', async () => {
-        const { fetchImpl, calls } = recorder(() => jsonResponse(ANSWER))
-        const result = await writeReview({ ...base, body: 'too short', token: 'tok', fetchImpl })
-        assert.strictEqual(result.kind, 'invalid')
-        assert.strictEqual(calls.length, 0)
-    })
+        const { fetchImpl, calls } = recorder(() => jsonResponse(ANSWER));
+        const result = await writeReview({ ...base, body: 'too short', token: 'tok', fetchImpl });
+        assert.strictEqual(result.kind, 'invalid');
+        assert.strictEqual(calls.length, 0);
+    });
 
     it('needs a token before it sends anything', async () => {
-        const { fetchImpl, calls } = recorder(() => jsonResponse(ANSWER))
-        const result = await writeReview({ ...base, token: '', fetchImpl })
-        assert.strictEqual(result.kind, 'unauthorized')
-        assert.strictEqual(calls.length, 0)
-    })
+        const { fetchImpl, calls } = recorder(() => jsonResponse(ANSWER));
+        const result = await writeReview({ ...base, token: '', fetchImpl });
+        assert.strictEqual(result.kind, 'unauthorized');
+        assert.strictEqual(calls.length, 0);
+    });
 
     it('maps every refusal to its own result', async () => {
         const cases: [number, string][] = [
             [401, 'unauthorized'],
             [404, 'not_found'],
             [503, 'unavailable'],
-        ]
+        ];
         for (const [status, kind] of cases) {
-            const { fetchImpl } = recorder(() => jsonResponse({ ok: false }, status))
-            const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-            assert.strictEqual(result.kind, kind, `status ${status}`)
+            const { fetchImpl } = recorder(() => jsonResponse({ ok: false }, status));
+            const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+            assert.strictEqual(result.kind, kind, `status ${status}`);
         }
-    })
+    });
 
     it('carries the server’s own sentence for a refusal', async () => {
         const { fetchImpl } = recorder(() =>
-            jsonResponse({ ok: false, reason: 'A review needs between 20 and 600 characters.' }, 400)
-        )
-        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-        assert.strictEqual(result.kind, 'invalid')
+            jsonResponse({ ok: false, reason: 'A review needs between 20 and 600 characters.' }, 400),
+        );
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+        assert.strictEqual(result.kind, 'invalid');
         if (result.kind === 'invalid') {
-            assert.match(result.reason, /20 and 600/)
+            assert.match(result.reason, /20 and 600/);
         }
-    })
+    });
 
     it('reads a queued review as pending, and shows no card for it', async () => {
         // Jay's pick, 5 Dec 2026: an editor approves before it shows. The answer carries `pending`
         // and no card, so the page must not print one the profile does not have.
         const { fetchImpl } = recorder(() =>
-            jsonResponse({ ok: true, created: true, status: 'pending', review: null, average: null, count: 0, reviews: [] })
-        )
-        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-        assert.strictEqual(result.kind, 'ok')
-        if (result.kind !== 'ok') return
-        assert.strictEqual(result.state, 'pending')
-        assert.strictEqual(result.review, null)
-        assert.strictEqual(result.summary.count, 0)
-    })
+            jsonResponse({
+                ok: true,
+                created: true,
+                status: 'pending',
+                review: null,
+                average: null,
+                count: 0,
+                reviews: [],
+            }),
+        );
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+        assert.strictEqual(result.kind, 'ok');
+        if (result.kind !== 'ok') return;
+        assert.strictEqual(result.state, 'pending');
+        assert.strictEqual(result.review, null);
+        assert.strictEqual(result.summary.count, 0);
+    });
 
     it('treats a missing status as a published review, which is what an older server did', async () => {
-        const { fetchImpl } = recorder(() => jsonResponse(ANSWER))
-        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-        assert.strictEqual(result.kind, 'ok')
-        if (result.kind !== 'ok') return
-        assert.strictEqual(result.state, 'approved')
-    })
+        const { fetchImpl } = recorder(() => jsonResponse(ANSWER));
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+        assert.strictEqual(result.kind, 'ok');
+        if (result.kind !== 'ok') return;
+        assert.strictEqual(result.state, 'approved');
+    });
 
     it('answers a network throw without a status code', async () => {
         const fetchImpl = (async () => {
-            throw new Error('offline')
-        }) as unknown as typeof fetch
-        const result = await writeReview({ ...base, token: 'tok', fetchImpl })
-        assert.deepStrictEqual(result, { kind: 'failed', status: 0 })
-    })
-})
+            throw new Error('offline');
+        }) as unknown as typeof fetch;
+        const result = await writeReview({ ...base, token: 'tok', fetchImpl });
+        assert.deepStrictEqual(result, { kind: 'failed', status: 0 });
+    });
+});

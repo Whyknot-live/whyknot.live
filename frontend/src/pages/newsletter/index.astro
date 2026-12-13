@@ -11,14 +11,16 @@ import { getNewsletterIssues } from '../../lib/content';
 
 const issues = await getNewsletterIssues();
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
-const description = 'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
+const description =
+    'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
 const canonical = 'https://www.whyknot.live/newsletter';
 ---
 
 <Layout title={title} description={description} canonical={canonical} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Newsletter' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"
             description="5 fastest-rising · 3 editor deals · 1 underdog. Written from our data, every Sunday."
@@ -43,7 +45,9 @@ const canonical = 'https://www.whyknot.live/newsletter';
                         <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
                             <div class="card-meta-row">
                                 <span class="eyebrow">Issue #{issue.number}</span>
-                                <span class="meta-sep" aria-hidden="true">·</span>
+                                <span class="meta-sep" aria-hidden="true">
+                                    ·
+                                </span>
                                 <time datetime={issue.date}>{issue.date}</time>
                             </div>
                             <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
@@ -51,7 +55,9 @@ const canonical = 'https://www.whyknot.live/newsletter';
                                 {issue.rising.length} rising · {issue.deals.length} deals · 1 underdog
                             </p>
                             {issue.intro && <p class="card-tagline">{issue.intro}</p>}
-                            <span class="btn btn-ghost" style="margin-top: var(--space-3)">Read issue →</span>
+                            <span class="btn btn-ghost" style="margin-top: var(--space-3)">
+                                Read issue →
+                            </span>
                         </a>
                     ))}
                 </div>

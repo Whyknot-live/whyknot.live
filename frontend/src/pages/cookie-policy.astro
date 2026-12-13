@@ -1,116 +1,122 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 5, 2026";
+const lastUpdated = 'December 5, 2026';
 const schema = {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "Cookie Policy - WhyKnot",
-  "description": "WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table.",
-  "url": "https://www.whyknot.live/cookie-policy"
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Cookie Policy - WhyKnot',
+    description: 'WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table.',
+    url: 'https://www.whyknot.live/cookie-policy',
 };
 
 const rows = [
-  {
-    name: "Essential",
-    what: "Sign-in, basket, security and load-balancing cookies",
-    status: "Not used. There is no account to sign in to and nothing to put in a basket.",
-  },
-  {
-    name: "Analytics",
-    what: "Third-party measurement of who visits and what they read",
-    status: "Not used. A page's views are added up on our own server as one number, with no cookie, no visitor key and nothing sent to anyone else.",
-  },
-  {
-    name: "Preference storage",
-    what: "Your light or dark choice, the dismissed notice, and one random device key for a profile you watch",
-    status: "Local storage, never sent — except that device key, which this browser sends so a watch is counted and its alert choices are remembered. It holds no name or address, and clearing this site's data removes it.",
-  },
+    {
+        name: 'Essential',
+        what: 'Sign-in, basket, security and load-balancing cookies',
+        status: 'Not used. There is no account to sign in to and nothing to put in a basket.',
+    },
+    {
+        name: 'Analytics',
+        what: 'Third-party measurement of who visits and what they read',
+        status: "Not used. A page's views are added up on our own server as one number, with no cookie, no visitor key and nothing sent to anyone else.",
+    },
+    {
+        name: 'Preference storage',
+        what: 'Your light or dark choice, the dismissed notice, and one random device key for a profile you watch',
+        status: "Local storage, never sent — except that device key, which this browser sends so a watch is counted and its alert choices are remembered. It holds no name or address, and clearing this site's data removes it.",
+    },
 ];
 ---
 
 <Layout
-  title="Cookie Policy - WhyKnot"
-  description="WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table."
-  keywords="cookie policy, local storage, tracking, privacy, WhyKnot"
-  schema={schema}
+    title="Cookie Policy - WhyKnot"
+    description="WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table."
+    keywords="cookie policy, local storage, tracking, privacy, WhyKnot"
+    schema={schema}
 >
-  <article class="privacy-page cookie-page">
-    <section class="privacy-header">
-      <div class="section-container">
-        <div class="header-content">
-          <h1 class="page-title">Cookie Policy</h1>
-          <p class="last-updated">Last updated: {lastUpdated}</p>
-          <p class="intro-text">
-            This site sets no tracking cookies. There are three things a browser can hold for
-            WhyKnot, and they are all in the table below.
-          </p>
-        </div>
-      </div>
-    </section>
+    <article class="privacy-page cookie-page">
+        <section class="privacy-header">
+            <div class="section-container">
+                <div class="header-content">
+                    <h1 class="page-title">Cookie Policy</h1>
+                    <p class="last-updated">Last updated: {lastUpdated}</p>
+                    <p class="intro-text">
+                        This site sets no tracking cookies. There are three things a browser can hold for WhyKnot, and
+                        they are all in the table below.
+                    </p>
+                </div>
+            </div>
+        </section>
 
-    <section class="privacy-content">
-      <div class="section-container">
-        <div class="content-wrapper">
-          <nav class="toc" aria-label="Table of contents">
-            <h2 class="toc-title">On this page</h2>
-            <ul class="toc-list">
-              <li><a href="#what-we-keep">What we keep</a></li>
-              <li><a href="#removing-it">Removing it</a></li>
-              <li><a href="#the-policy">The full policy</a></li>
-            </ul>
-          </nav>
+        <section class="privacy-content">
+            <div class="section-container">
+                <div class="content-wrapper">
+                    <nav class="toc" aria-label="Table of contents">
+                        <h2 class="toc-title">On this page</h2>
+                        <ul class="toc-list">
+                            <li>
+                                <a href="#what-we-keep">What we keep</a>
+                            </li>
+                            <li>
+                                <a href="#removing-it">Removing it</a>
+                            </li>
+                            <li>
+                                <a href="#the-policy">The full policy</a>
+                            </li>
+                        </ul>
+                    </nav>
 
-          <div class="policy-content">
-            <section id="what-we-keep" class="policy-section">
-              <h2>What we keep</h2>
-              <div class="cookie-table-wrapper">
-                <table class="cookie-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Category</th>
-                      <th scope="col">What it would be for</th>
-                      <th scope="col">On this site</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr>
-                        <th scope="row">{row.name}</th>
-                        <td>{row.what}</td>
-                        <td>{row.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>
-                No cookie on this site identifies a person. There is nothing to opt in to or out of,
-                which is why no banner asks.
-              </p>
-            </section>
+                    <div class="policy-content">
+                        <section id="what-we-keep" class="policy-section">
+                            <h2>What we keep</h2>
+                            <div class="cookie-table-wrapper">
+                                <table class="cookie-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Category</th>
+                                            <th scope="col">What it would be for</th>
+                                            <th scope="col">On this site</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {rows.map((row) => (
+                                            <tr>
+                                                <th scope="row">{row.name}</th>
+                                                <td>{row.what}</td>
+                                                <td>{row.status}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p>
+                                No cookie on this site identifies a person. There is nothing to opt in to or out of,
+                                which is why no banner asks.
+                            </p>
+                        </section>
 
-            <section id="removing-it" class="policy-section">
-              <h2>Removing it</h2>
-              <p>
-                Clearing this site's data in your browser removes the light or dark choice, the
-                dismissed notice and the device key in one step. Nothing on our side needs telling;
-                a page's view total is a number with no one attached to it, so there is nothing to
-                undo there.
-              </p>
-            </section>
+                        <section id="removing-it" class="policy-section">
+                            <h2>Removing it</h2>
+                            <p>
+                                Clearing this site's data in your browser removes the light or dark choice, the
+                                dismissed notice and the device key in one step. Nothing on our side needs telling; a
+                                page's view total is a number with no one attached to it, so there is nothing to undo
+                                there.
+                            </p>
+                        </section>
 
-            <section id="the-policy" class="policy-section">
-              <h2>The full policy</h2>
-              <p>
-                What we collect, how long we keep it and how to have it removed is in the
-                <a href="/privacy-policy#cookies">privacy policy</a>, in one section, rather than
-                written twice.
-              </p>
-            </section>
-          </div>
-        </div>
-      </div>
-    </section>
-  </article>
+                        <section id="the-policy" class="policy-section">
+                            <h2>The full policy</h2>
+                            <p>
+                                What we collect, how long we keep it and how to have it removed is in the
+                                <a href="/privacy-policy#cookies">privacy policy</a>, in one section, rather than
+                                written twice.
+                            </p>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </article>
 </Layout>

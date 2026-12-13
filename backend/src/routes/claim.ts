@@ -1,67 +1,67 @@
-import { Hono, type Context } from 'hono'
-import { z } from 'zod'
-import { bodyLimit } from 'hono/body-limit'
-import crypto from 'node:crypto'
-import { connectMongo, getDb } from '../utils/mongo'
-import { validateEnv } from '../utils/env'
-import { connectRedis, rateLimitCheck } from '../utils/redis'
-import { getClientAddress } from '../utils/request'
-import { apiLogger } from '../utils/logger'
-import { sendClaimVerificationEmail } from '../utils/email'
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { bodyLimit } from 'hono/body-limit';
+import crypto from 'node:crypto';
+import { connectMongo, getDb } from '../utils/mongo';
+import { validateEnv } from '../utils/env';
+import { connectRedis, rateLimitCheck } from '../utils/redis';
+import { getClientAddress } from '../utils/request';
+import { apiLogger } from '../utils/logger';
+import { sendClaimVerificationEmail } from '../utils/email';
 import {
-  CLAIM_METHODS,
-  DOMAIN_RE,
-  buildExpectedValue,
-  isBlockedHostname,
-  normalizeDomain,
-  runCheck,
-  verificationFilePath,
-  type ClaimMethod,
-} from '../utils/verify-checks'
+    CLAIM_METHODS,
+    DOMAIN_RE,
+    buildExpectedValue,
+    isBlockedHostname,
+    normalizeDomain,
+    runCheck,
+    verificationFilePath,
+    type ClaimMethod,
+} from '../utils/verify-checks';
 
-export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'rejected'
+export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'rejected';
 
 export type ClaimDoc = {
-  claimId: string
-  makerHandle: string
-  domain: string
-  method: ClaimMethod
-  ownerEmail: string
-  token: string
-  status: ClaimStatus
-  checkLog: Array<{ at: Date; ok: boolean; detail: string }>
-  createdAt: Date
-  updatedAt: Date
-  reviewedAt?: Date
-}
+    claimId: string;
+    makerHandle: string;
+    domain: string;
+    method: ClaimMethod;
+    ownerEmail: string;
+    token: string;
+    status: ClaimStatus;
+    checkLog: Array<{ at: Date; ok: boolean; detail: string }>;
+    createdAt: Date;
+    updatedAt: Date;
+    reviewedAt?: Date;
+};
 
 /** The slice of the driver these routes need, so a test can hand over a fake. */
 export interface ClaimDb {
-  collection(name: string): any
+    collection(name: string): any;
 }
 
 export interface ClaimDeps {
-  /** Resolve the database per request; production connects lazily. */
-  db?: () => Promise<ClaimDb>
-  /** Injected so a test can watch the order of the store write and the provider call. */
-  sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
+    /** Resolve the database per request; production connects lazily. */
+    db?: () => Promise<ClaimDb>;
+    /** Injected so a test can watch the order of the store write and the provider call. */
+    sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>;
 }
 
 async function defaultClaimDb(): Promise<ClaimDb> {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  return getDb() as unknown as ClaimDb
+    const env = validateEnv();
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+    return getDb() as unknown as ClaimDb;
 }
 
 /** Approved claims, newest first, capped: the archive is a list of hosts, not a table dump. */
-export const VERIFIED_CLAIMS_MAX = 500
-export const VERIFIED_CLAIMS_DEFAULT = 200
+export const VERIFIED_CLAIMS_MAX = 500;
+export const VERIFIED_CLAIMS_DEFAULT = 200;
 
 /** One query value to a page size the read accepts; a missing or silly limit never widens it. */
 export function clampVerifiedClaimsLimit(raw: string | undefined): number {
-  const parsed = Number.parseInt(raw ?? '', 10)
-  if (Number.isNaN(parsed)) return VERIFIED_CLAIMS_DEFAULT
-  return Math.max(1, Math.min(parsed, VERIFIED_CLAIMS_MAX))
+    const parsed = Number.parseInt(raw ?? '', 10);
+    if (Number.isNaN(parsed)) return VERIFIED_CLAIMS_DEFAULT;
+    return Math.max(1, Math.min(parsed, VERIFIED_CLAIMS_MAX));
 }
 
 /**
@@ -70,9 +70,7 @@ export function clampVerifiedClaimsLimit(raw: string | undefined): number {
  * shipping the loss quietly. Null means the page was not full and nothing can have been dropped.
  */
 export function verifiedClaimsTruncationWarning(rowCount: number, limit: number): string | null {
-  return rowCount >= limit
-    ? `verified claims page is full (${limit}); an older approved claim may be missing`
-    : null
+    return rowCount >= limit ? `verified claims page is full (${limit}); an older approved claim may be missing` : null;
 }
 
 /**
@@ -83,306 +81,300 @@ export function verifiedClaimsTruncationWarning(rowCount: number, limit: number)
  * field added to `ClaimDoc` later cannot leak by default.
  */
 export type VerifiedClaimRow = {
-  makerHandle: string
-  domain: string
-  method: ClaimMethod
-  reviewedAt: Date
-}
+    makerHandle: string;
+    domain: string;
+    method: ClaimMethod;
+    reviewedAt: Date;
+};
 
 export function verifiedClaimRow(
-  claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt'>
+    claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt'>,
 ): VerifiedClaimRow | null {
-  if (!claim.reviewedAt) return null
-  return {
-    makerHandle: claim.makerHandle,
-    domain: claim.domain,
-    method: claim.method,
-    reviewedAt: claim.reviewedAt,
-  }
+    if (!claim.reviewedAt) return null;
+    return {
+        makerHandle: claim.makerHandle,
+        domain: claim.domain,
+        method: claim.method,
+        reviewedAt: claim.reviewedAt,
+    };
 }
 
 // One line per process: every build reads this endpoint, and a full page would otherwise print the
 // same warning on every request for as long as the store stays above the cap.
-let truncationAnnounced = false
+let truncationAnnounced = false;
 
 export function createClaimRouter(deps: ClaimDeps = {}): Hono {
-const router = new Hono()
-const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
-const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
+    const router = new Hono();
+    const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb;
+    const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc));
 
-const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
-const CLAIM_ID_RE = /^[0-9a-f]{24}$/
-const EMAIL_MAX_LENGTH = 254
+    const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/;
+    const CLAIM_ID_RE = /^[0-9a-f]{24}$/;
+    const EMAIL_MAX_LENGTH = 254;
 
-const startSchema = z.object({
-  makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
-  domain: z.string().trim().min(1).max(253),
-  method: z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]]),
-  ownerEmail: z.string().trim().email().max(EMAIL_MAX_LENGTH),
-})
+    const startSchema = z.object({
+        makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle'),
+        domain: z.string().trim().min(1).max(253),
+        method: z.enum(CLAIM_METHODS as unknown as [ClaimMethod, ...ClaimMethod[]]),
+        ownerEmail: z.string().trim().email().max(EMAIL_MAX_LENGTH),
+    });
 
-const checkSchema = z.object({
-  claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
-})
+    const checkSchema = z.object({
+        claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
+    });
 
-// Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
-type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
-const WINDOW = 60 * 1000 // 1 minute
-const MAX_PER_WINDOW = 10
-const MAX_TRACKED_IPS = 1000
+    // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
+    type LocalRateEntry = { count: number; expiresAt: number };
+    const recent = new Map<string, LocalRateEntry>();
+    const WINDOW = 60 * 1000; // 1 minute
+    const MAX_PER_WINDOW = 10;
+    const MAX_TRACKED_IPS = 1000;
 
-router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
+    router.use('*', bodyLimit({ maxSize: 16 * 1024 }));
 
-function pruneRecent(now: number) {
-  for (const [ip, entry] of recent) {
-    if (entry.expiresAt <= now) {
-      recent.delete(ip)
+    function pruneRecent(now: number) {
+        for (const [ip, entry] of recent) {
+            if (entry.expiresAt <= now) {
+                recent.delete(ip);
+            }
+        }
+        if (recent.size <= MAX_TRACKED_IPS) {
+            return;
+        }
+        const entries = Array.from(recent.entries());
+        entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt);
+        for (const [ip] of entries) {
+            recent.delete(ip);
+            if (recent.size <= MAX_TRACKED_IPS) {
+                break;
+            }
+        }
     }
-  }
-  if (recent.size <= MAX_TRACKED_IPS) {
-    return
-  }
-  const entries = Array.from(recent.entries())
-  entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-  for (const [ip] of entries) {
-    recent.delete(ip)
-    if (recent.size <= MAX_TRACKED_IPS) {
-      break
+
+    async function enforceRateLimit(c: Context): Promise<Response | null> {
+        const env = validateEnv();
+        const ip = getClientAddress(c);
+        const key = `claim:${ip}`;
+        const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL;
+
+        if (useRedis && env.REDIS_URL) {
+            try {
+                await connectRedis(env.REDIS_URL);
+                const rateLimit = await rateLimitCheck(key, MAX_PER_WINDOW, 60);
+                c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW));
+                c.header('X-RateLimit-Remaining', String(rateLimit.remaining));
+                c.header('X-RateLimit-Reset', String(rateLimit.resetAt));
+                if (!rateLimit.allowed) {
+                    apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'claim' });
+                    return c.json({ error: 'rate_limited' }, 429);
+                }
+                return null;
+            } catch (redisError) {
+                apiLogger.error('Redis rate limit error, falling back to in-memory', {
+                    error: redisError instanceof Error ? redisError.message : 'Unknown error',
+                });
+            }
+        }
+
+        const now = Date.now();
+        pruneRecent(now);
+        const entry = recent.get(key);
+        if (!entry || entry.expiresAt <= now) {
+            const resetAt = now + WINDOW;
+            recent.set(key, { count: 1, expiresAt: resetAt });
+            c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW));
+            c.header('X-RateLimit-Remaining', String(MAX_PER_WINDOW - 1));
+            c.header('X-RateLimit-Reset', String(resetAt));
+            return null;
+        }
+        entry.count += 1;
+        c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW));
+        c.header('X-RateLimit-Remaining', String(Math.max(0, MAX_PER_WINDOW - entry.count)));
+        c.header('X-RateLimit-Reset', String(entry.expiresAt));
+        if (entry.count > MAX_PER_WINDOW) {
+            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'claim' });
+            return c.json({ error: 'rate_limited' }, 429);
+        }
+        return null;
     }
-  }
+
+    // POST /api/claim/start — open a claim, mint a verification token.
+    router.post('/claim/start', async (c) => {
+        const limited = await enforceRateLimit(c);
+        if (limited) return limited;
+
+        const body = await c.req.json().catch(() => null);
+        const parsed = startSchema.safeParse(body);
+        if (!parsed.success) {
+            apiLogger.debug('Invalid claim start submission', { errors: parsed.error.format() });
+            return c.json({ error: 'invalid_request', details: parsed.error.flatten() }, 400);
+        }
+
+        const domain = normalizeDomain(parsed.data.domain);
+        if (!domain || !DOMAIN_RE.test(domain)) {
+            return c.json({ error: 'invalid_domain' }, 400);
+        }
+        if (isBlockedHostname(domain)) {
+            return c.json({ error: 'blocked_domain' }, 400);
+        }
+        const db = await resolveDb();
+
+        const claimId = crypto.randomBytes(12).toString('hex');
+        const token = crypto.randomBytes(16).toString('hex');
+        const now = new Date();
+        const doc: ClaimDoc = {
+            claimId,
+            makerHandle: parsed.data.makerHandle,
+            domain,
+            method: parsed.data.method,
+            ownerEmail: parsed.data.ownerEmail,
+            token,
+            status: 'pending',
+            checkLog: [],
+            createdAt: now,
+            updatedAt: now,
+        };
+
+        try {
+            await db.collection('claims').insertOne(doc);
+        } catch (err) {
+            apiLogger.error('Claim start insert error', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            });
+            return c.json({ error: 'server_error' }, 500);
+        }
+
+        apiLogger.info('Claim started', {
+            claimId,
+            makerHandle: doc.makerHandle,
+            domain,
+            method: doc.method,
+        });
+
+        const emailResult = await sendEmail(doc.ownerEmail, doc);
+
+        return c.json(
+            {
+                ok: true,
+                claimId,
+                token,
+                emailSent: emailResult.ok,
+                method: doc.method,
+                domain,
+                status: 'pending' as ClaimStatus,
+                expected: buildExpectedValue(token),
+                filePath: verificationFilePath(token),
+            },
+            201,
+        );
+    });
+
+    // POST /api/claim/check — run the live DNS/file/meta check for a pending claim.
+    router.post('/claim/check', async (c) => {
+        const limited = await enforceRateLimit(c);
+        if (limited) return limited;
+
+        const body = await c.req.json().catch(() => null);
+        const parsed = checkSchema.safeParse(body);
+        if (!parsed.success) {
+            return c.json({ error: 'invalid_request' }, 400);
+        }
+
+        const db = await resolveDb();
+
+        const claim = await db.collection('claims').findOne({ claimId: parsed.data.claimId });
+        if (!claim) {
+            return c.json({ error: 'claim_not_found' }, 404);
+        }
+        if (claim.status === 'approved' || claim.status === 'rejected') {
+            return c.json({ ok: true, verified: claim.status === 'approved', status: claim.status });
+        }
+
+        const result = await runCheck(claim.method, claim.domain, claim.token);
+        const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed';
+        const now = new Date();
+
+        await db.collection('claims').updateOne(
+            { claimId: claim.claimId },
+            {
+                $set: { status: nextStatus, updatedAt: now },
+                $push: { checkLog: { at: now, ok: result.ok, detail: result.detail } },
+            },
+        );
+
+        apiLogger.info('Claim check completed', {
+            claimId: claim.claimId,
+            ok: result.ok,
+            detail: result.detail,
+        });
+
+        return c.json({ ok: true, verified: result.ok, status: nextStatus, detail: result.detail });
+    });
+
+    // GET /api/claim/status?makerHandle= — latest claim status for a profile.
+    // Never exposes the token or owner email (public endpoint).
+    router.get('/claim/status', async (c) => {
+        const makerHandle = (c.req.query('makerHandle') ?? '').trim();
+        if (!makerHandle || !MAKER_HANDLE_RE.test(makerHandle)) {
+            return c.json({ error: 'invalid_handle' }, 400);
+        }
+
+        const db = await resolveDb();
+
+        const latest = await db.collection('claims').find({ makerHandle }).sort({ createdAt: -1 }).limit(1).toArray();
+
+        const claim = latest[0];
+        if (!claim) {
+            return c.json({ ok: true, claim: null });
+        }
+
+        return c.json({
+            ok: true,
+            claim: {
+                claimId: claim.claimId,
+                makerHandle: claim.makerHandle,
+                domain: claim.domain,
+                method: claim.method,
+                status: claim.status,
+                updatedAt: claim.updatedAt,
+                checks: claim.checkLog.length,
+            },
+        });
+    });
+
+    // GET /api/claims/verified - every approved claim, for the badge merge at build time.
+    // Public on purpose: a verified badge is a public fact, and the site cannot read Mongo.
+    router.get('/claims/verified', async (c) => {
+        const limit = clampVerifiedClaimsLimit(c.req.query('limit'));
+        try {
+            const db = await resolveDb();
+            // The projection is a whitelist passed to the driver, so the cursor keeps `ClaimDoc` typing and
+            // the private fields (`ownerEmail`, `token`, `checkLog`) are never read off the server at all.
+            const approved = await db
+                .collection('claims')
+                .find({ status: 'approved' }, { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1 } })
+                .sort({ reviewedAt: -1 })
+                .limit(limit)
+                .toArray();
+            const truncation = verifiedClaimsTruncationWarning(approved.length, limit);
+            if (truncation && !truncationAnnounced) {
+                truncationAnnounced = true;
+                apiLogger.warn(truncation, { limit, rows: approved.length });
+            }
+            const claims = approved
+                .map((claim: ClaimDoc) => verifiedClaimRow(claim))
+                .filter((claim: VerifiedClaimRow | null): claim is VerifiedClaimRow => claim !== null);
+            return c.json({ ok: true, claims });
+        } catch (err) {
+            // A build must never fail because the store is down; the caller falls back to content.
+            apiLogger.error('Verified claims read error', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            });
+            return c.json({ ok: false, claims: [] as VerifiedClaimRow[] }, 200);
+        }
+    });
+
+    return router;
 }
 
-async function enforceRateLimit(c: Context): Promise<Response | null> {
-  const env = validateEnv()
-  const ip = getClientAddress(c)
-  const key = `claim:${ip}`
-  const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL
-
-  if (useRedis && env.REDIS_URL) {
-    try {
-      await connectRedis(env.REDIS_URL)
-      const rateLimit = await rateLimitCheck(key, MAX_PER_WINDOW, 60)
-      c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-      c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-      c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-      if (!rateLimit.allowed) {
-        apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'claim' })
-        return c.json({ error: 'rate_limited' }, 429)
-      }
-      return null
-    } catch (redisError) {
-      apiLogger.error('Redis rate limit error, falling back to in-memory', {
-        error: redisError instanceof Error ? redisError.message : 'Unknown error',
-      })
-    }
-  }
-
-  const now = Date.now()
-  pruneRecent(now)
-  const entry = recent.get(key)
-  if (!entry || entry.expiresAt <= now) {
-    const resetAt = now + WINDOW
-    recent.set(key, { count: 1, expiresAt: resetAt })
-    c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(MAX_PER_WINDOW - 1))
-    c.header('X-RateLimit-Reset', String(resetAt))
-    return null
-  }
-  entry.count += 1
-  c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-  c.header('X-RateLimit-Remaining', String(Math.max(0, MAX_PER_WINDOW - entry.count)))
-  c.header('X-RateLimit-Reset', String(entry.expiresAt))
-  if (entry.count > MAX_PER_WINDOW) {
-    apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'claim' })
-    return c.json({ error: 'rate_limited' }, 429)
-  }
-  return null
-}
-
-// POST /api/claim/start — open a claim, mint a verification token.
-router.post('/claim/start', async (c) => {
-  const limited = await enforceRateLimit(c)
-  if (limited) return limited
-
-  const body = await c.req.json().catch(() => null)
-  const parsed = startSchema.safeParse(body)
-  if (!parsed.success) {
-    apiLogger.debug('Invalid claim start submission', { errors: parsed.error.format() })
-    return c.json({ error: 'invalid_request', details: parsed.error.flatten() }, 400)
-  }
-
-  const domain = normalizeDomain(parsed.data.domain)
-  if (!domain || !DOMAIN_RE.test(domain)) {
-    return c.json({ error: 'invalid_domain' }, 400)
-  }
-  if (isBlockedHostname(domain)) {
-    return c.json({ error: 'blocked_domain' }, 400)
-  }
-  const db = await resolveDb()
-
-  const claimId = crypto.randomBytes(12).toString('hex')
-  const token = crypto.randomBytes(16).toString('hex')
-  const now = new Date()
-  const doc: ClaimDoc = {
-    claimId,
-    makerHandle: parsed.data.makerHandle,
-    domain,
-    method: parsed.data.method,
-    ownerEmail: parsed.data.ownerEmail,
-    token,
-    status: 'pending',
-    checkLog: [],
-    createdAt: now,
-    updatedAt: now,
-  }
-
-  try {
-    await db.collection('claims').insertOne(doc)
-  } catch (err) {
-    apiLogger.error('Claim start insert error', {
-      error: err instanceof Error ? err.message : 'Unknown error',
-    })
-    return c.json({ error: 'server_error' }, 500)
-  }
-
-  apiLogger.info('Claim started', {
-    claimId,
-    makerHandle: doc.makerHandle,
-    domain,
-    method: doc.method,
-  })
-
-  const emailResult = await sendEmail(doc.ownerEmail, doc)
-
-  return c.json(
-    {
-      ok: true,
-      claimId,
-      token,
-      emailSent: emailResult.ok,
-      method: doc.method,
-      domain,
-      status: 'pending' as ClaimStatus,
-      expected: buildExpectedValue(token),
-      filePath: verificationFilePath(token),
-    },
-    201
-  )
-})
-
-// POST /api/claim/check — run the live DNS/file/meta check for a pending claim.
-router.post('/claim/check', async (c) => {
-  const limited = await enforceRateLimit(c)
-  if (limited) return limited
-
-  const body = await c.req.json().catch(() => null)
-  const parsed = checkSchema.safeParse(body)
-  if (!parsed.success) {
-    return c.json({ error: 'invalid_request' }, 400)
-  }
-
-  const db = await resolveDb()
-
-  const claim = await db.collection('claims').findOne({ claimId: parsed.data.claimId })
-  if (!claim) {
-    return c.json({ error: 'claim_not_found' }, 404)
-  }
-  if (claim.status === 'approved' || claim.status === 'rejected') {
-    return c.json({ ok: true, verified: claim.status === 'approved', status: claim.status })
-  }
-
-  const result = await runCheck(claim.method, claim.domain, claim.token)
-  const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
-  const now = new Date()
-
-  await db.collection('claims').updateOne(
-    { claimId: claim.claimId },
-    {
-      $set: { status: nextStatus, updatedAt: now },
-      $push: { checkLog: { at: now, ok: result.ok, detail: result.detail } },
-    }
-  )
-
-  apiLogger.info('Claim check completed', {
-    claimId: claim.claimId,
-    ok: result.ok,
-    detail: result.detail,
-  })
-
-  return c.json({ ok: true, verified: result.ok, status: nextStatus, detail: result.detail })
-})
-
-// GET /api/claim/status?makerHandle= — latest claim status for a profile.
-// Never exposes the token or owner email (public endpoint).
-router.get('/claim/status', async (c) => {
-  const makerHandle = (c.req.query('makerHandle') ?? '').trim()
-  if (!makerHandle || !MAKER_HANDLE_RE.test(makerHandle)) {
-    return c.json({ error: 'invalid_handle' }, 400)
-  }
-
-  const db = await resolveDb()
-
-  const latest = await db
-    .collection('claims')
-    .find({ makerHandle })
-    .sort({ createdAt: -1 })
-    .limit(1)
-    .toArray()
-
-  const claim = latest[0]
-  if (!claim) {
-    return c.json({ ok: true, claim: null })
-  }
-
-  return c.json({
-    ok: true,
-    claim: {
-      claimId: claim.claimId,
-      makerHandle: claim.makerHandle,
-      domain: claim.domain,
-      method: claim.method,
-      status: claim.status,
-      updatedAt: claim.updatedAt,
-      checks: claim.checkLog.length,
-    },
-  })
-})
-
-// GET /api/claims/verified - every approved claim, for the badge merge at build time.
-// Public on purpose: a verified badge is a public fact, and the site cannot read Mongo.
-router.get('/claims/verified', async (c) => {
-  const limit = clampVerifiedClaimsLimit(c.req.query('limit'))
-  try {
-    const db = await resolveDb()
-    // The projection is a whitelist passed to the driver, so the cursor keeps `ClaimDoc` typing and
-    // the private fields (`ownerEmail`, `token`, `checkLog`) are never read off the server at all.
-    const approved = await db
-      .collection('claims')
-      .find(
-        { status: 'approved' },
-        { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1 } }
-      )
-      .sort({ reviewedAt: -1 })
-      .limit(limit)
-      .toArray()
-    const truncation = verifiedClaimsTruncationWarning(approved.length, limit)
-    if (truncation && !truncationAnnounced) {
-      truncationAnnounced = true
-      apiLogger.warn(truncation, { limit, rows: approved.length })
-    }
-    const claims = approved
-      .map((claim: ClaimDoc) => verifiedClaimRow(claim))
-      .filter((claim: VerifiedClaimRow | null): claim is VerifiedClaimRow => claim !== null)
-    return c.json({ ok: true, claims })
-  } catch (err) {
-    // A build must never fail because the store is down; the caller falls back to content.
-    apiLogger.error('Verified claims read error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ ok: false, claims: [] as VerifiedClaimRow[] }, 200)
-  }
-})
-
-  return router
-}
-
-export default createClaimRouter()
+export default createClaimRouter();

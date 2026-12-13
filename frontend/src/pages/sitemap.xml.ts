@@ -3,7 +3,16 @@
 //
 // The page list itself lives in `frontend/src/lib/sitemap-pages.ts`, so it can be tested without
 // Astro and always reads the same accessors the pages build from.
-import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
+import {
+    getFlatSites,
+    getFlatCollections,
+    getFlatTopics,
+    getFlatLaunches,
+    getFlatMakers,
+    getNewsletterIssues,
+    facetTerms,
+    stackTerms,
+} from '../lib/content';
 import { buildSitemapPages } from '../lib/sitemap-pages';
 
 const today = new Date().toISOString().slice(0, 10);

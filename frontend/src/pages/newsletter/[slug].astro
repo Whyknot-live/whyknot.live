@@ -18,7 +18,8 @@ const { issue } = Astro.props as { issue: ArchiveIssue };
 const allIssues = await getNewsletterIssues();
 const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}`;
 const title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
-const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
+const description =
+    issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
 const sponsor = issue.sponsor ?? {
     name: 'Your product in front of makers',
     tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
@@ -71,9 +72,13 @@ const schema = {
         <article>
             <div class="card-meta-row">
                 <span class="eyebrow">Issue #{issue.number}</span>
-                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="meta-sep" aria-hidden="true">
+                    ·
+                </span>
                 <TimeStamp date={new Date(issue.date)} />
-                <a class="btn btn-ghost" href="/newsletter">Archive</a>
+                <a class="btn btn-ghost" href="/newsletter">
+                    Archive
+                </a>
             </div>
             <h1 style="margin: var(--space-3) 0 0">{issue.subject}</h1>
             {issue.intro && <p class="profile-tagline">{issue.intro}</p>}
@@ -88,7 +93,9 @@ const schema = {
                     {issue.rising.map((entry, i) => (
                         <a class="leaderboard-row" href={entry.url}>
                             <span class="leaderboard-main">
-                                <strong>{i + 1}. {entry.name}</strong>
+                                <strong>
+                                    {i + 1}. {entry.name}
+                                </strong>
                                 <span>{entry.tagline}</span>
                                 {entry.blurb && <span class="card-tagline">{entry.blurb}</span>}
                             </span>
@@ -109,8 +116,12 @@ const schema = {
                     </h3>
                     <p class="card-tagline">{sponsor.tagline}</p>
                     <div class="cluster" style="margin-top: var(--space-3)">
-                        <a class="btn" href={sponsor.url}>Learn more</a>
-                        <a class="btn btn-ghost" href="/pricing">Sponsor a slot</a>
+                        <a class="btn" href={sponsor.url}>
+                            Learn more
+                        </a>
+                        <a class="btn btn-ghost" href="/pricing">
+                            Sponsor a slot
+                        </a>
                     </div>
                 </div>
             </section>
@@ -123,7 +134,9 @@ const schema = {
                         <a class="card spot-card" href={entry.url}>
                             <div class="card-meta-row">
                                 {entry.sponsored && <span class="sponsored-tag">Sponsored</span>}
-                                {typeof entry.score === 'number' && <span class="card-tagline">Score {entry.score}</span>}
+                                {typeof entry.score === 'number' && (
+                                    <span class="card-tagline">Score {entry.score}</span>
+                                )}
                             </div>
                             <h3 style="margin: var(--space-2) 0 0">{entry.name}</h3>
                             <p class="card-tagline">{entry.tagline}</p>
@@ -158,7 +171,9 @@ const schema = {
                             <a class="card" href={`/newsletter/${entry.slug}`}>
                                 <div class="card-meta-row">
                                     <span class="eyebrow">Issue #{entry.number}</span>
-                                    <span class="meta-sep" aria-hidden="true">·</span>
+                                    <span class="meta-sep" aria-hidden="true">
+                                        ·
+                                    </span>
                                     <time datetime={entry.date}>{entry.date}</time>
                                 </div>
                                 <h3 style="margin: var(--space-2) 0 0">{entry.subject}</h3>

@@ -13,8 +13,7 @@ function astroFiles(directory: string): string[] {
 function hasClosedScripts(source: string): boolean {
     const template = source.replace(/^---[\s\S]*?^---/m, '').replace(/<!--[\s\S]*?-->/g, '');
     const openings = (template.match(/<script\b[^>]*>/g) ?? []).filter((tag) => !tag.endsWith('/>'));
-    return openings.length
-        === (template.match(/<\/script\s*>/g) ?? []).length;
+    return openings.length === (template.match(/<\/script\s*>/g) ?? []).length;
 }
 
 describe('Astro client-script boundaries', () => {

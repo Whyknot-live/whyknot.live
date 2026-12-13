@@ -5,39 +5,39 @@
  */
 
 export interface NewsletterEntry {
-    name: string
-    tagline: string
-    url: string
-    slug?: string
-    score?: number
-    votes?: number
-    sponsored?: boolean
-    blurb?: string
+    name: string;
+    tagline: string;
+    url: string;
+    slug?: string;
+    score?: number;
+    votes?: number;
+    sponsored?: boolean;
+    blurb?: string;
 }
 
 export interface NewsletterSponsorSlot {
-    name: string
-    tagline: string
-    url: string
+    name: string;
+    tagline: string;
+    url: string;
     /** true = paid buyer, false = house fallback (still labeled Sponsored). */
-    sponsored: boolean
+    sponsored: boolean;
 }
 
 export interface NewsletterIssue {
-    number: number
-    slug: string
-    subject: string
-    date: string
-    intro?: string
-    rising: NewsletterEntry[]
-    deals: NewsletterEntry[]
-    underdog: NewsletterEntry
-    sponsor?: NewsletterSponsorSlot
+    number: number;
+    slug: string;
+    subject: string;
+    date: string;
+    intro?: string;
+    rising: NewsletterEntry[];
+    deals: NewsletterEntry[];
+    underdog: NewsletterEntry;
+    sponsor?: NewsletterSponsorSlot;
 }
 
 export interface NewsletterRenderOptions {
-    unsubscribeUrl?: string
-    browserUrl?: string
+    unsubscribeUrl?: string;
+    browserUrl?: string;
 }
 
 export function escapeHtml(str: string): string {
@@ -46,7 +46,7 @@ export function escapeHtml(str: string): string {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#x27;')
+        .replace(/'/g, '&#x27;');
 }
 
 const HOUSE_SPONSOR: NewsletterSponsorSlot = {
@@ -54,20 +54,25 @@ const HOUSE_SPONSOR: NewsletterSponsorSlot = {
     tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
     url: 'https://www.whyknot.live/pricing?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531',
     sponsored: false,
-}
+};
 
 function entryBlock(entry: NewsletterEntry, index: string): string {
-    const name = escapeHtml(entry.name)
-    const tagline = escapeHtml(entry.tagline)
-    const url = escapeHtml(entry.url)
-    const blurb = entry.blurb ? `<p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: #486664;">${escapeHtml(entry.blurb)}</p>` : ''
-    const meta: string[] = []
-    if (typeof entry.score === 'number') meta.push(`Score ${entry.score}`)
-    if (typeof entry.votes === 'number') meta.push(`${entry.votes} votes`)
-    const metaLine = meta.length > 0 ? `<p style="margin: 8px 0 0; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #486664;">${escapeHtml(meta.join(' · '))}</p>` : ''
+    const name = escapeHtml(entry.name);
+    const tagline = escapeHtml(entry.tagline);
+    const url = escapeHtml(entry.url);
+    const blurb = entry.blurb
+        ? `<p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: #486664;">${escapeHtml(entry.blurb)}</p>`
+        : '';
+    const meta: string[] = [];
+    if (typeof entry.score === 'number') meta.push(`Score ${entry.score}`);
+    if (typeof entry.votes === 'number') meta.push(`${entry.votes} votes`);
+    const metaLine =
+        meta.length > 0
+            ? `<p style="margin: 8px 0 0; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #486664;">${escapeHtml(meta.join(' · '))}</p>`
+            : '';
     const badge = entry.sponsored
         ? `<span style="display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #042726; background-color: #fff3bf; border: 1px solid #ead27a; border-radius: 999px; vertical-align: middle;">Sponsored</span>`
-        : ''
+        : '';
     return `
         <tr>
             <td style="padding: 16px 0; border-bottom: 1px solid rgba(78,104,102,0.16);">
@@ -81,13 +86,13 @@ function entryBlock(entry: NewsletterEntry, index: string): string {
                 <p style="margin: 10px 0 0;"><a href="${url}" style="font-size: 14px; color: #0aa895; text-decoration: none;">Visit site →</a></p>
             </td>
         </tr>
-    `
+    `;
 }
 
 function sponsorBlock(sponsor: NewsletterSponsorSlot): string {
-    const name = escapeHtml(sponsor.name)
-    const tagline = escapeHtml(sponsor.tagline)
-    const url = escapeHtml(sponsor.url)
+    const name = escapeHtml(sponsor.name);
+    const tagline = escapeHtml(sponsor.tagline);
+    const url = escapeHtml(sponsor.url);
     return `
         <tr>
             <td style="padding: 20px; background-color: #fffdf0; border: 1px dashed #d9c25a; border-radius: 12px;">
@@ -101,7 +106,7 @@ function sponsorBlock(sponsor: NewsletterSponsorSlot): string {
                 <a href="${url}" style="display: inline-block; padding: 10px 20px; font-size: 14px; font-weight: 700; color: #042726; background-color: #20c5b5; text-decoration: none; border-radius: 8px;">Learn more</a>
             </td>
         </tr>
-    `
+    `;
 }
 
 export function buildNewsletterHtml(issue: NewsletterIssue, opts: NewsletterRenderOptions = {}): string {
@@ -112,15 +117,23 @@ export function buildNewsletterHtml(issue: NewsletterIssue, opts: NewsletterRend
         onSurface: '#092a28',
         onSurfaceVariant: '#486664',
         outline: 'rgba(78,104,102,0.28)',
-    }
-    const sponsor = issue.sponsor ?? HOUSE_SPONSOR
-    const browserUrl = escapeHtml(opts.browserUrl ?? `https://www.whyknot.live/newsletter/${issue.slug}?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531`)
-    const unsubscribeUrl = escapeHtml(opts.unsubscribeUrl ?? 'https://www.whyknot.live/newsletter?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531#unsubscribe')
-    const subject = escapeHtml(issue.subject)
-    const intro = issue.intro ? escapeHtml(issue.intro) : 'Five fastest-rising, three editor deals, one underdog. The Sunday roundup that writes itself from our data.'
-    const risingRows = issue.rising.map((entry, i) => entryBlock(entry, `Rising ${i + 1}`)).join('')
-    const dealRows = issue.deals.map((entry, i) => entryBlock(entry, `Deal ${i + 1}`)).join('')
-    const underdogRow = entryBlock(issue.underdog, 'Underdog')
+    };
+    const sponsor = issue.sponsor ?? HOUSE_SPONSOR;
+    const browserUrl = escapeHtml(
+        opts.browserUrl ??
+            `https://www.whyknot.live/newsletter/${issue.slug}?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531`,
+    );
+    const unsubscribeUrl = escapeHtml(
+        opts.unsubscribeUrl ??
+            'https://www.whyknot.live/newsletter?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531#unsubscribe',
+    );
+    const subject = escapeHtml(issue.subject);
+    const intro = issue.intro
+        ? escapeHtml(issue.intro)
+        : 'Five fastest-rising, three editor deals, one underdog. The Sunday roundup that writes itself from our data.';
+    const risingRows = issue.rising.map((entry, i) => entryBlock(entry, `Rising ${i + 1}`)).join('');
+    const dealRows = issue.deals.map((entry, i) => entryBlock(entry, `Deal ${i + 1}`)).join('');
+    const underdogRow = entryBlock(issue.underdog, 'Underdog');
 
     return `
 <!DOCTYPE html>
@@ -190,21 +203,23 @@ export function buildNewsletterHtml(issue: NewsletterIssue, opts: NewsletterRend
     </div>
 </body>
 </html>
-    `.trim()
+    `.trim();
 }
 
 export function buildNewsletterText(issue: NewsletterIssue, opts: NewsletterRenderOptions = {}): string {
-    const sponsor = issue.sponsor ?? HOUSE_SPONSOR
-    const browserUrl = opts.browserUrl ?? `https://www.whyknot.live/newsletter/${issue.slug}?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531`
-    const unsubscribeUrl = opts.unsubscribeUrl ?? 'https://www.whyknot.live/newsletter#unsubscribe'
+    const sponsor = issue.sponsor ?? HOUSE_SPONSOR;
+    const browserUrl =
+        opts.browserUrl ??
+        `https://www.whyknot.live/newsletter/${issue.slug}?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter-531`;
+    const unsubscribeUrl = opts.unsubscribeUrl ?? 'https://www.whyknot.live/newsletter#unsubscribe';
     const line = (entry: NewsletterEntry, label: string): string => {
-        const flag = entry.sponsored ? ' [Sponsored]' : ''
-        const meta: string[] = []
-        if (typeof entry.score === 'number') meta.push(`score ${entry.score}`)
-        if (typeof entry.votes === 'number') meta.push(`${entry.votes} votes`)
-        const metaStr = meta.length > 0 ? ` (${meta.join(', ')})` : ''
-        return `${label}: ${entry.name}${flag}${metaStr}\n${entry.tagline}\n${entry.url}${entry.blurb ? `\n${entry.blurb}` : ''}`
-    }
+        const flag = entry.sponsored ? ' [Sponsored]' : '';
+        const meta: string[] = [];
+        if (typeof entry.score === 'number') meta.push(`score ${entry.score}`);
+        if (typeof entry.votes === 'number') meta.push(`${entry.votes} votes`);
+        const metaStr = meta.length > 0 ? ` (${meta.join(', ')})` : '';
+        return `${label}: ${entry.name}${flag}${metaStr}\n${entry.tagline}\n${entry.url}${entry.blurb ? `\n${entry.blurb}` : ''}`;
+    };
     return `
 WhyKnot 5-3-1 | Issue #${issue.number} (${issue.date})
 ${issue.subject}
@@ -230,5 +245,5 @@ ${line(issue.underdog, 'Underdog')}
 You're receiving the WhyKnot Sunday roundup. Unsubscribe in one click (no login): ${unsubscribeUrl}
 WhyKnot Live · hello@whyknot.live · How we score: https://www.whyknot.live/legal/methodology
 © ${new Date().getFullYear()} whyknot.live
-    `.trim()
+    `.trim();
 }

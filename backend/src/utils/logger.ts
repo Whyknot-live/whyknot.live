@@ -1,61 +1,54 @@
 /**
  * Logger Utility
- * 
+ *
  * Environment-aware structured logging with support for:
  * - Debug logs (only in development or when LOG_LEVEL=debug)
  * - Info logs (always in development, in production when LOG_LEVEL >= info)
  * - Warn logs (always enabled)
  * - Error logs (always enabled)
- * 
+ *
  * Log levels: debug < info < warn < error
  */
 
-type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 interface LogContext {
-    [key: string]: unknown
+    [key: string]: unknown;
 }
 
 interface LoggerOptions {
-    service?: string
-    context?: LogContext
+    service?: string;
+    context?: LogContext;
 }
 
 const LOG_LEVELS: Record<LogLevel, number> = {
     debug: 0,
     info: 1,
     warn: 2,
-    error: 3
-}
+    error: 3,
+};
 
 function getLogLevel(): LogLevel {
-    const envLevel = process.env.LOG_LEVEL?.toLowerCase() as LogLevel
+    const envLevel = process.env.LOG_LEVEL?.toLowerCase() as LogLevel;
     if (envLevel && LOG_LEVELS[envLevel] !== undefined) {
-        return envLevel
+        return envLevel;
     }
     // Default: debug in development, info in production
-    return process.env.NODE_ENV === 'production' ? 'info' : 'debug'
+    return process.env.NODE_ENV === 'production' ? 'info' : 'debug';
 }
 
 function shouldLog(level: LogLevel): boolean {
-    const currentLevel = getLogLevel()
-    return LOG_LEVELS[level] >= LOG_LEVELS[currentLevel]
+    const currentLevel = getLogLevel();
+    return LOG_LEVELS[level] >= LOG_LEVELS[currentLevel];
 }
 
 function formatTimestamp(): string {
-    return new Date().toISOString()
+    return new Date().toISOString();
 }
 
-function formatMessage(
-    level: LogLevel,
-    service: string,
-    message: string,
-    context?: LogContext
-): string {
-    const timestamp = formatTimestamp()
-    const contextStr = context && Object.keys(context).length > 0
-        ? ` ${JSON.stringify(context)}`
-        : ''
+function formatMessage(level: LogLevel, service: string, message: string, context?: LogContext): string {
+    const timestamp = formatTimestamp();
+    const contextStr = context && Object.keys(context).length > 0 ? ` ${JSON.stringify(context)}` : '';
 
     // In production, use JSON format for easier parsing
     if (process.env.NODE_ENV === 'production') {
@@ -64,51 +57,51 @@ function formatMessage(
             level,
             service,
             message,
-            ...context
-        })
+            ...context,
+        });
     }
 
     // In development, use human-readable format with colors
     const levelColors: Record<LogLevel, string> = {
         debug: '\x1b[36m', // Cyan
-        info: '\x1b[32m',  // Green
-        warn: '\x1b[33m',  // Yellow
-        error: '\x1b[31m'  // Red
-    }
-    const reset = '\x1b[0m'
-    const dim = '\x1b[2m'
+        info: '\x1b[32m', // Green
+        warn: '\x1b[33m', // Yellow
+        error: '\x1b[31m', // Red
+    };
+    const reset = '\x1b[0m';
+    const dim = '\x1b[2m';
 
-    return `${dim}${timestamp}${reset} ${levelColors[level]}[${level.toUpperCase()}]${reset} ${dim}[${service}]${reset} ${message}${contextStr}`
+    return `${dim}${timestamp}${reset} ${levelColors[level]}[${level.toUpperCase()}]${reset} ${dim}[${service}]${reset} ${message}${contextStr}`;
 }
 
 class Logger {
-    private service: string
-    private defaultContext: LogContext
+    private service: string;
+    private defaultContext: LogContext;
 
     constructor(options: LoggerOptions = {}) {
-        this.service = options.service || 'backend'
-        this.defaultContext = options.context || {}
+        this.service = options.service || 'backend';
+        this.defaultContext = options.context || {};
     }
 
     private log(level: LogLevel, message: string, context?: LogContext): void {
         if (!shouldLog(level)) {
-            return
+            return;
         }
 
-        const mergedContext = { ...this.defaultContext, ...context }
-        const formattedMessage = formatMessage(level, this.service, message, mergedContext)
+        const mergedContext = { ...this.defaultContext, ...context };
+        const formattedMessage = formatMessage(level, this.service, message, mergedContext);
 
         switch (level) {
             case 'debug':
             case 'info':
-                console.log(formattedMessage)
-                break
+                console.log(formattedMessage);
+                break;
             case 'warn':
-                console.warn(formattedMessage)
-                break
+                console.warn(formattedMessage);
+                break;
             case 'error':
-                console.error(formattedMessage)
-                break
+                console.error(formattedMessage);
+                break;
         }
     }
 
@@ -117,7 +110,7 @@ class Logger {
      * Use for detailed debugging information
      */
     debug(message: string, context?: LogContext): void {
-        this.log('debug', message, context)
+        this.log('debug', message, context);
     }
 
     /**
@@ -125,7 +118,7 @@ class Logger {
      * Use for general operational messages
      */
     info(message: string, context?: LogContext): void {
-        this.log('info', message, context)
+        this.log('info', message, context);
     }
 
     /**
@@ -133,7 +126,7 @@ class Logger {
      * Use for potentially harmful situations
      */
     warn(message: string, context?: LogContext): void {
-        this.log('warn', message, context)
+        this.log('warn', message, context);
     }
 
     /**
@@ -141,7 +134,7 @@ class Logger {
      * Use for error events that might still allow the app to continue
      */
     error(message: string, context?: LogContext): void {
-        this.log('error', message, context)
+        this.log('error', message, context);
     }
 
     /**
@@ -150,29 +143,29 @@ class Logger {
     child(options: LoggerOptions): Logger {
         return new Logger({
             service: options.service || this.service,
-            context: { ...this.defaultContext, ...options.context }
-        })
+            context: { ...this.defaultContext, ...options.context },
+        });
     }
 }
 
 // Default logger instance
-const defaultLogger = new Logger({ service: 'backend' })
+const defaultLogger = new Logger({ service: 'backend' });
 
 // Create service-specific loggers
-export const logger = defaultLogger
-export const dbLogger = new Logger({ service: 'mongodb' })
-export const redisLogger = new Logger({ service: 'redis' })
-export const emailLogger = new Logger({ service: 'email' })
-export const authLogger = new Logger({ service: 'auth' })
-export const apiLogger = new Logger({ service: 'api' })
-export const securityLogger = new Logger({ service: 'security' })
-export const healthLogger = new Logger({ service: 'health' })
+export const logger = defaultLogger;
+export const dbLogger = new Logger({ service: 'mongodb' });
+export const redisLogger = new Logger({ service: 'redis' });
+export const emailLogger = new Logger({ service: 'email' });
+export const authLogger = new Logger({ service: 'auth' });
+export const apiLogger = new Logger({ service: 'api' });
+export const securityLogger = new Logger({ service: 'security' });
+export const healthLogger = new Logger({ service: 'health' });
 
 /**
  * Create a custom logger for a specific service
  */
 export function createLogger(service: string, context?: LogContext): Logger {
-    return new Logger({ service, context })
+    return new Logger({ service, context });
 }
 
 /**
@@ -180,10 +173,10 @@ export function createLogger(service: string, context?: LogContext): Logger {
  * Returns timing information for request logging
  */
 export function createRequestTimer(): { getDuration: () => number } {
-    const start = Date.now()
+    const start = Date.now();
     return {
-        getDuration: () => Date.now() - start
-    }
+        getDuration: () => Date.now() - start,
+    };
 }
 
-export default logger
+export default logger;

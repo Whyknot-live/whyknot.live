@@ -11,15 +11,15 @@
  * count, it only reads one.
  */
 
-export const DEVICE_KEY_STORAGE = 'whyknot_device_key'
-export const WATCH_HEADER = 'X-Watch-Key'
+export const DEVICE_KEY_STORAGE = 'whyknot_device_key';
+export const WATCH_HEADER = 'X-Watch-Key';
 
 /** The same bounds the server enforces (`backend/src/utils/watches.ts`). */
-const DEVICE_KEY_MIN = 16
-const DEVICE_KEY_MAX = 64
+const DEVICE_KEY_MIN = 16;
+const DEVICE_KEY_MAX = 64;
 
-export type WatchAlertKey = 'reviews' | 'score' | 'verification' | 'digest'
-export type WatchAlerts = Record<WatchAlertKey, boolean>
+export type WatchAlertKey = 'reviews' | 'score' | 'verification' | 'digest';
+export type WatchAlerts = Record<WatchAlertKey, boolean>;
 
 /** The server's defaults for a new watch (`backend/src/utils/watches.ts`). */
 export const DEFAULT_ALERTS: WatchAlerts = {
@@ -27,41 +27,39 @@ export const DEFAULT_ALERTS: WatchAlerts = {
     score: true,
     verification: true,
     digest: false,
-}
+};
 
 export type WatchState = {
-    count: number
-    watching: boolean
-    alerts: WatchAlerts
-}
+    count: number;
+    watching: boolean;
+    alerts: WatchAlerts;
+};
 
 export type WatchRead =
-    | { kind: 'ok'; state: WatchState }
-    | { kind: 'unavailable' }
-    | { kind: 'failed'; status: number }
+    { kind: 'ok'; state: WatchState } | { kind: 'unavailable' } | { kind: 'failed'; status: number };
 
 export type WatchWrite =
     | { kind: 'ok'; state: WatchState }
     | { kind: 'unavailable' }
     | { kind: 'invalid'; reason: string }
-    | { kind: 'failed'; status: number }
+    | { kind: 'failed'; status: number };
 
 /** The slice of Web Storage this module needs; a test passes a plain object. */
 export type WatchStorage = {
-    getItem(key: string): string | null
-    setItem(key: string, value: string): void
-}
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+};
 
 function browserStorage(): WatchStorage | null {
-    if (typeof localStorage === 'undefined') return null
-    return localStorage
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage;
 }
 
 /** What the server would accept as a key. Exported because the components gate on it. */
 export function isValidDeviceKey(value: unknown): value is string {
-    if (typeof value !== 'string') return false
-    const key = value.trim()
-    return key.length >= DEVICE_KEY_MIN && key.length <= DEVICE_KEY_MAX && /^[A-Za-z0-9_-]+$/.test(key)
+    if (typeof value !== 'string') return false;
+    const key = value.trim();
+    return key.length >= DEVICE_KEY_MIN && key.length <= DEVICE_KEY_MAX && /^[A-Za-z0-9_-]+$/.test(key);
 }
 
 /**
@@ -70,20 +68,20 @@ export function isValidDeviceKey(value: unknown): value is string {
  * `null`, and the page tells the visitor it cannot save a watch there rather than inventing a key.
  */
 export function newDeviceKey(source: Crypto | null = globalThis.crypto): string | null {
-    if (!source || typeof source.getRandomValues !== 'function') return null
-    const bytes = new Uint8Array(16)
-    source.getRandomValues(bytes)
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    if (!source || typeof source.getRandomValues !== 'function') return null;
+    const bytes = new Uint8Array(16);
+    source.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** The key this browser already has, or null. A stored value that is not valid is ignored. */
 export function readDeviceKey(storage: WatchStorage | null = browserStorage()): string | null {
-    if (!storage) return null
+    if (!storage) return null;
     try {
-        const stored = storage.getItem(DEVICE_KEY_STORAGE)
-        return isValidDeviceKey(stored) ? stored.trim() : null
+        const stored = storage.getItem(DEVICE_KEY_STORAGE);
+        return isValidDeviceKey(stored) ? stored.trim() : null;
     } catch {
-        return null
+        return null;
     }
 }
 
@@ -93,32 +91,30 @@ export function readDeviceKey(storage: WatchStorage | null = browserStorage()): 
  * when the browser cannot make one at all.
  */
 export function ensureDeviceKey(storage: WatchStorage | null = browserStorage()): string | null {
-    const existing = readDeviceKey(storage)
-    if (existing) return existing
-    const minted = newDeviceKey()
-    if (!minted) return null
+    const existing = readDeviceKey(storage);
+    if (existing) return existing;
+    const minted = newDeviceKey();
+    if (!minted) return null;
     if (storage) {
         try {
-            storage.setItem(DEVICE_KEY_STORAGE, minted)
+            storage.setItem(DEVICE_KEY_STORAGE, minted);
         } catch {
             // Private mode or a full quota: the watch works this visit, and the page says so when
             // the state does not come back.
         }
     }
-    return minted
+    return minted;
 }
 
 export function watchesUrl(apiBase: string, slug: string): string {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    return `${base}/api/sites/${encodeURIComponent(slug)}/watches`
+    const base = apiBase.trim().replace(/\/+$/, '');
+    return `${base}/api/sites/${encodeURIComponent(slug)}/watches`;
 }
 
 function isAlerts(value: unknown): value is WatchAlerts {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-    const raw = value as Record<string, unknown>
-    return (['reviews', 'score', 'verification', 'digest'] as const).every(
-        (key) => typeof raw[key] === 'boolean'
-    )
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const raw = value as Record<string, unknown>;
+    return (['reviews', 'score', 'verification', 'digest'] as const).every((key) => typeof raw[key] === 'boolean');
 }
 
 /**
@@ -126,35 +122,35 @@ function isAlerts(value: unknown): value is WatchAlerts {
  * honestly. A fractional or negative count is a broken server, not "nobody watches this".
  */
 export function readWatchState(payload: unknown): WatchState | null {
-    if (!payload || typeof payload !== 'object') return null
-    const body = payload as Record<string, unknown>
-    if (body.ok !== true) return null
-    const count = body.count
-    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return null
-    if (typeof body.watching !== 'boolean') return null
-    if (!isAlerts(body.alerts)) return null
-    return { count, watching: body.watching, alerts: body.alerts }
+    if (!payload || typeof payload !== 'object') return null;
+    const body = payload as Record<string, unknown>;
+    if (body.ok !== true) return null;
+    const count = body.count;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return null;
+    if (typeof body.watching !== 'boolean') return null;
+    if (!isAlerts(body.alerts)) return null;
+    return { count, watching: body.watching, alerts: body.alerts };
 }
 
 /** The keyless answer: a count and nothing else. */
 export function readWatchCount(payload: unknown): number | null {
-    if (!payload || typeof payload !== 'object') return null
-    const body = payload as Record<string, unknown>
-    if (body.ok !== true) return null
-    const count = body.count
-    return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : null
+    if (!payload || typeof payload !== 'object') return null;
+    const body = payload as Record<string, unknown>;
+    if (body.ok !== true) return null;
+    const count = body.count;
+    return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : null;
 }
 
 /** The heading for a count. Zero is not printed: "0 watching" is a reason not to click. */
 export function watchCountLabel(count: number): string | null {
-    if (!Number.isInteger(count) || count <= 0) return null
-    return count === 1 ? '1 watching' : `${count} watching`
+    if (!Number.isInteger(count) || count <= 0) return null;
+    return count === 1 ? '1 watching' : `${count} watching`;
 }
 
 export interface AlertOption {
-    key: WatchAlertKey
-    title: string
-    description: string
+    key: WatchAlertKey;
+    title: string;
+    description: string;
 }
 
 /**
@@ -182,56 +178,56 @@ export const ALERT_OPTIONS: readonly AlertOption[] = [
         title: 'Weekly digest',
         description: 'One weekly summary with this site and the week in launches.',
     },
-]
+];
 
 /** The titles that are on, for a one-line summary. Empty when nothing is chosen. */
 export function enabledAlerts(alerts: WatchAlerts): string[] {
-    return ALERT_OPTIONS.filter((option) => alerts[option.key]).map((option) => option.title)
+    return ALERT_OPTIONS.filter((option) => alerts[option.key]).map((option) => option.title);
 }
 
 export interface ReadInput {
-    apiBase: string
-    slug: string
-    deviceKey: string
-    fetchImpl?: typeof fetch
+    apiBase: string;
+    slug: string;
+    deviceKey: string;
+    fetchImpl?: typeof fetch;
 }
 
 /** This device's watch state and the public count. */
 export async function readWatch(input: ReadInput): Promise<WatchRead> {
-    const base = input.apiBase.trim()
-    if (!base) return { kind: 'failed', status: 0 }
-    const doFetch = input.fetchImpl ?? fetch
-    let response: Response
+    const base = input.apiBase.trim();
+    if (!base) return { kind: 'failed', status: 0 };
+    const doFetch = input.fetchImpl ?? fetch;
+    let response: Response;
     try {
         response = await doFetch(watchesUrl(base, input.slug), {
             headers: { Accept: 'application/json', [WATCH_HEADER]: input.deviceKey },
-        })
+        });
     } catch {
-        return { kind: 'failed', status: 0 }
+        return { kind: 'failed', status: 0 };
     }
-    if (response.status === 503) return { kind: 'unavailable' }
-    if (!response.ok) return { kind: 'failed', status: response.status }
-    let payload: unknown
+    if (response.status === 503) return { kind: 'unavailable' };
+    if (!response.ok) return { kind: 'failed', status: response.status };
+    let payload: unknown;
     try {
-        payload = await response.json()
+        payload = await response.json();
     } catch {
-        return { kind: 'failed', status: response.status }
+        return { kind: 'failed', status: response.status };
     }
-    const state = readWatchState(payload)
-    return state === null ? { kind: 'failed', status: response.status } : { kind: 'ok', state }
+    const state = readWatchState(payload);
+    return state === null ? { kind: 'failed', status: response.status } : { kind: 'ok', state };
 }
 
 export interface WriteInput extends ReadInput {
-    watching: boolean
-    alerts: WatchAlerts
+    watching: boolean;
+    alerts: WatchAlerts;
 }
 
 /** Save or remove this device's watch. The answer's state is the server's, never a local guess. */
 export async function writeWatch(input: WriteInput): Promise<WatchWrite> {
-    const base = input.apiBase.trim()
-    if (!base) return { kind: 'failed', status: 0 }
-    const doFetch = input.fetchImpl ?? fetch
-    let response: Response
+    const base = input.apiBase.trim();
+    if (!base) return { kind: 'failed', status: 0 };
+    const doFetch = input.fetchImpl ?? fetch;
+    let response: Response;
     try {
         response = await doFetch(watchesUrl(base, input.slug), {
             method: 'PUT',
@@ -241,26 +237,26 @@ export async function writeWatch(input: WriteInput): Promise<WatchWrite> {
                 [WATCH_HEADER]: input.deviceKey,
             },
             body: JSON.stringify({ watching: input.watching, alerts: input.alerts }),
-        })
+        });
     } catch {
-        return { kind: 'failed', status: 0 }
+        return { kind: 'failed', status: 0 };
     }
-    if (response.status === 503) return { kind: 'unavailable' }
+    if (response.status === 503) return { kind: 'unavailable' };
     if (response.status === 400) {
-        const payload = (await response.json().catch(() => null)) as { reason?: unknown } | null
+        const payload = (await response.json().catch(() => null)) as { reason?: unknown } | null;
         const reason =
             payload && typeof payload.reason === 'string' && payload.reason.trim()
                 ? payload.reason
-                : 'That watch could not be saved.'
-        return { kind: 'invalid', reason }
+                : 'That watch could not be saved.';
+        return { kind: 'invalid', reason };
     }
-    if (!response.ok) return { kind: 'failed', status: response.status }
-    let payload: unknown
+    if (!response.ok) return { kind: 'failed', status: response.status };
+    let payload: unknown;
     try {
-        payload = await response.json()
+        payload = await response.json();
     } catch {
-        return { kind: 'failed', status: response.status }
+        return { kind: 'failed', status: response.status };
     }
-    const state = readWatchState(payload)
-    return state === null ? { kind: 'failed', status: response.status } : { kind: 'ok', state }
+    const state = readWatchState(payload);
+    return state === null ? { kind: 'failed', status: response.status } : { kind: 'ok', state };
 }

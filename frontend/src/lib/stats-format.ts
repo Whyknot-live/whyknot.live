@@ -14,8 +14,8 @@
  * different numbers.
  */
 export function formatCount(value: number): string {
-    if (!Number.isFinite(value) || value < 0) return '—'
-    return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.floor(value))
+    if (!Number.isFinite(value) || value < 0) return '—';
+    return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.floor(value));
 }
 
 /**
@@ -27,7 +27,7 @@ export function formatCount(value: number): string {
  * Zero is a real reading, so it passes.
  */
 export function isReadableCount(value: unknown): value is number {
-    return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 /**
@@ -35,16 +35,16 @@ export function isReadableCount(value: unknown): value is number {
  * visible as stale rather than passed off as current.
  */
 export function readAtLabel(readAt: string | undefined, now: Date = new Date()): string {
-    if (!readAt) return 'Counted just now.'
-    const when = new Date(readAt)
-    if (Number.isNaN(when.valueOf())) return 'Counted just now.'
+    if (!readAt) return 'Counted just now.';
+    const when = new Date(readAt);
+    if (Number.isNaN(when.valueOf())) return 'Counted just now.';
 
     const sameDay =
         when.getUTCFullYear() === now.getUTCFullYear() &&
         when.getUTCMonth() === now.getUTCMonth() &&
-        when.getUTCDate() === now.getUTCDate()
+        when.getUTCDate() === now.getUTCDate();
 
     // A full timestamp only when it is not today: "counted at 14:03" on a three-day-old build
     // would read as today's number.
-    return sameDay ? 'Counted today.' : `Counted on ${when.toISOString().slice(0, 10)}.`
+    return sameDay ? 'Counted today.' : `Counted on ${when.toISOString().slice(0, 10)}.`;
 }

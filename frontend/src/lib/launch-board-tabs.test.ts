@@ -24,21 +24,21 @@
  * way the template would, so an equivalent rewrite of the marker still passes
  * and only the emitted markers are judged (review fix 4, N-0402).
  */
-import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readdirSync, readFileSync } from 'node:fs'
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import { readdirSync, readFileSync } from 'node:fs';
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 /** The source minus its comments, so explanatory prose can never satisfy a markup check. */
 const withoutComments = (source: string) =>
     source
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<!--[\s\S]*?-->/g, '');
 
-const COMPONENT = '../components/LaunchBoardTabs.astro'
-const componentSource = () => withoutComments(read(COMPONENT))
+const COMPONENT = '../components/LaunchBoardTabs.astro';
+const componentSource = () => withoutComments(read(COMPONENT));
 
 /** The boards, in the order the bar shows them: key, label and destination. */
 const CANONICAL: Array<{ key: string; label: string; href: string }> = [
@@ -48,7 +48,7 @@ const CANONICAL: Array<{ key: string; label: string; href: string }> = [
     { key: 'rising', label: 'Rising', href: '/launches/rising' },
     { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming' },
     { key: 'winners', label: 'Winners', href: '/launches/winners' },
-]
+];
 
 /** Every board page, and the key it must mark as the current tab. */
 const BOARDS: Array<[file: string, current: string]> = [
@@ -58,47 +58,42 @@ const BOARDS: Array<[file: string, current: string]> = [
     ['rising', 'rising'],
     ['upcoming', 'upcoming'],
     ['winners/index', 'winners'],
-]
+];
 
 /** A board key's own destination, from the canonical table (the truth, not the component's copy). */
 function destination(key: string): string {
-    const board = CANONICAL.find((row) => row.key === key)
-    assert.ok(board, `"${key}" is one of the six board keys`)
-    return board.href
+    const board = CANONICAL.find((row) => row.key === key);
+    assert.ok(board, `"${key}" is one of the six board keys`);
+    return board.href;
 }
 
 /** The board rows the component declares, read from its own table. */
-function componentRows(
-    source: string = componentSource(),
-): Array<{ key: string; label: string; href: string }> {
-    const table = source.match(/const boards[\s\S]*?=\s*\[([\s\S]*?)\];/)
-    assert.ok(table, 'LaunchBoardTabs declares one boards table')
+function componentRows(source: string = componentSource()): Array<{ key: string; label: string; href: string }> {
+    const table = source.match(/const boards[\s\S]*?=\s*\[([\s\S]*?)\];/);
+    assert.ok(table, 'LaunchBoardTabs declares one boards table');
     const rows = [...table[1].matchAll(/\{([^{}]*)\}/g)].map((row) => {
-        const field = (name: string) => row[1].match(new RegExp(`${name}:\\s*'([^']+)'`))?.[1]
-        return { key: field('key'), label: field('label'), href: field('href') }
-    })
-    assert.ok(rows.length > 0, 'LaunchBoardTabs declares at least one board')
+        const field = (name: string) => row[1].match(new RegExp(`${name}:\\s*'([^']+)'`))?.[1];
+        return { key: field('key'), label: field('label'), href: field('href') };
+    });
+    assert.ok(rows.length > 0, 'LaunchBoardTabs declares at least one board');
     for (const row of rows) {
-        assert.ok(
-            row.key && row.label && row.href,
-            `board row is missing key, label or href: ${JSON.stringify(row)}`,
-        )
+        assert.ok(row.key && row.label && row.href, `board row is missing key, label or href: ${JSON.stringify(row)}`);
     }
-    return rows as Array<{ key: string; label: string; href: string }>
+    return rows as Array<{ key: string; label: string; href: string }>;
 }
 
 /** The tab list the shared component declares, in source order. */
 const componentTabs = (source = componentSource()): Array<[string, string]> =>
-    componentRows(source).map((row) => [row.label, row.href])
+    componentRows(source).map((row) => [row.label, row.href]);
 
 /** The tab list a page prints itself, in source order (empty once it uses the component). */
 function inlineTabs(src: string): Array<[string, string]> {
-    const bar = src.match(/<(?:nav|div)\b[^>]*aria-label="Launch boards"[^>]*>([\s\S]*?)<\/(?:nav|div)>/)
-    if (!bar) return []
+    const bar = src.match(/<(?:nav|div)\b[^>]*aria-label="Launch boards"[^>]*>([\s\S]*?)<\/(?:nav|div)>/);
+    if (!bar) return [];
     return [...bar[1].matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map((row) => [
         row[2].trim(),
         row[1].match(/href="([^"]+)"/)?.[1] ?? '',
-    ])
+    ]);
 }
 
 /**
@@ -107,18 +102,18 @@ function inlineTabs(src: string): Array<[string, string]> {
  * as `board.votes > 0` in an attribute cannot cut the tag short.
  */
 function tabTemplate(source: string): string {
-    const map = source.indexOf('boards.map(')
-    assert.ok(map >= 0, 'LaunchBoardTabs renders the bar from one boards.map() block')
-    const start = source.indexOf('<a', map)
-    assert.ok(start >= 0, 'the boards.map() block renders one anchor per board')
-    let depth = 0
+    const map = source.indexOf('boards.map(');
+    assert.ok(map >= 0, 'LaunchBoardTabs renders the bar from one boards.map() block');
+    const start = source.indexOf('<a', map);
+    assert.ok(start >= 0, 'the boards.map() block renders one anchor per board');
+    let depth = 0;
     for (let i = start; i < source.length; i += 1) {
-        const char = source[i]
-        if (char === '{') depth += 1
-        else if (char === '}') depth -= 1
-        else if (char === '>' && depth === 0) return source.slice(start, i + 1)
+        const char = source[i];
+        if (char === '{') depth += 1;
+        else if (char === '}') depth -= 1;
+        else if (char === '>' && depth === 0) return source.slice(start, i + 1);
     }
-    assert.fail('the tab anchor is not closed')
+    assert.fail('the tab anchor is not closed');
 }
 
 /** One anchor's attributes for one board row, its expressions evaluated the way the template runs them. */
@@ -128,48 +123,48 @@ function renderAttributes(
     current: string,
     counts: Record<string, number> = {},
 ): Record<string, string> {
-    const out: Record<string, string> = {}
-    const body = template.slice(template.indexOf('<a') + 2, -1)
+    const out: Record<string, string> = {};
+    const body = template.slice(template.indexOf('<a') + 2, -1);
     for (const [, name, double, single, expression] of body.matchAll(
         /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([\s\S]*?)\}))?/g,
     )) {
-        if (!name) continue
-        let value: unknown = double ?? single ?? true
+        if (!name) continue;
+        let value: unknown = double ?? single ?? true;
         if (expression !== undefined) {
             // The component's own expression, run as written: an equivalent rewrite evaluates too.
-            value = new Function('board', 'current', 'counts', `return (${expression})`)(board, current, counts)
+            value = new Function('board', 'current', 'counts', `return (${expression})`)(board, current, counts);
         }
         // Astro drops an attribute whose value is undefined, null or false.
-        if (value === undefined || value === null || value === false) continue
-        out[name] = value === true ? '' : String(value)
+        if (value === undefined || value === null || value === false) continue;
+        out[name] = value === true ? '' : String(value);
     }
-    return out
+    return out;
 }
 
 /** A count per board, in the order the bar shows them, so a count can be traced to its label. */
 function countFixture(source: string = componentSource()): Record<string, number> {
-    return Object.fromEntries(componentRows(source).map((row, index) => [row.key, index + 1]))
+    return Object.fromEntries(componentRows(source).map((row, index) => [row.key, index + 1]));
 }
 
 /** What the component emits for each board when a page passes `current`. */
 function renderTabs(current: string, source: string = componentSource()): Array<{ href: string; isCurrent: boolean }> {
-    const template = tabTemplate(source)
-    const counts = countFixture(source)
+    const template = tabTemplate(source);
+    const counts = countFixture(source);
     return componentRows(source).map((board) => {
-        const attributes = renderAttributes(template, board, current, counts)
-        return { href: attributes.href ?? '', isCurrent: attributes['aria-current'] === 'page' }
-    })
+        const attributes = renderAttributes(template, board, current, counts);
+        return { href: attributes.href ?? '', isCurrent: attributes['aria-current'] === 'page' };
+    });
 }
 
 /** Exactly one tab is the current page, and it points at this page's own destination. */
 function assertOneCurrent(tabs: Array<{ href: string; isCurrent: boolean }>, ownHref: string, where: string): void {
-    const current = tabs.filter((tab) => tab.isCurrent)
+    const current = tabs.filter((tab) => tab.isCurrent);
     assert.strictEqual(
         current.length,
         1,
         `${where}: exactly one tab carries aria-current="page" (found ${current.length})`,
-    )
-    assert.strictEqual(current[0].href, ownHref, `${where}: the current tab points at its own page`)
+    );
+    assert.strictEqual(current[0].href, ownHref, `${where}: the current tab points at its own page`);
 }
 
 /** No launch page may print the bar itself: the bar's accessible name, whatever the tag or attribute order. */
@@ -179,7 +174,7 @@ function assertNoHandwrittenBar(pages: Array<[file: string, source: string]>): v
             source,
             /aria-label\s*=\s*["']Launch boards["']/,
             `${file} renders its own tab bar instead of LaunchBoardTabs`,
-        )
+        );
     }
 }
 
@@ -189,31 +184,31 @@ function assertNoHandwrittenBar(pages: Array<[file: string, source: string]>): v
  * `astro sync && tsc --noEmit` and tsc does not read .astro files.
  */
 function assertBoardCurrents(pages: Array<[file: string, source: string]>): void {
-    const keys = componentRows().map((row) => row.key)
-    let seen = 0
+    const keys = componentRows().map((row) => row.key);
+    let seen = 0;
     for (const [file, source] of pages) {
         for (const [, value] of source.matchAll(/<LaunchBoardTabs\b[^>]*\bcurrent="([^"]*)"/g)) {
-            seen += 1
+            seen += 1;
             assert.ok(
                 keys.includes(value),
                 `${file} passes current="${value}", which is not one of the six board keys (${keys.join(', ')})`,
-            )
+            );
         }
     }
-    assert.ok(seen >= 6, `found ${seen} launch pages rendering the shared bar`)
+    assert.ok(seen >= 6, `found ${seen} launch pages rendering the shared bar`);
 }
 
-const page = (file: string) => withoutComments(read(`../pages/launches/${file}.astro`))
+const page = (file: string) => withoutComments(read(`../pages/launches/${file}.astro`));
 
 /** Every .astro file under a directory, walked by hand so no runtime flag is needed. */
 function astroFiles(dir: URL): URL[] {
-    const out: URL[] = []
+    const out: URL[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const child = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir)
-        if (entry.isDirectory()) out.push(...astroFiles(child))
-        else if (entry.name.endsWith('.astro')) out.push(child)
+        const child = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir);
+        if (entry.isDirectory()) out.push(...astroFiles(child));
+        else if (entry.name.endsWith('.astro')) out.push(child);
     }
-    return out
+    return out;
 }
 
 /** Every launch page with its source minus comments, for the bar-level checks. */
@@ -221,14 +216,18 @@ const launchPages = (): Array<[file: string, source: string]> =>
     astroFiles(new URL('../pages/launches/', import.meta.url)).map((file) => [
         file.pathname,
         withoutComments(readFileSync(file, 'utf8')),
-    ])
+    ]);
 
 /** What a reader on this board actually sees: the page's own bar, else the shared one. */
 function renderedTabs(file: string): Array<[string, string]> {
-    const own = inlineTabs(page(file))
-    if (own.length > 0) return own
-    assert.match(page(file), /<LaunchBoardTabs current="(?:today|week|month|rising|upcoming|winners)" counts=\{counts\} \/>/, `${file} renders the shared bar with its counts`)
-    return componentTabs()
+    const own = inlineTabs(page(file));
+    if (own.length > 0) return own;
+    assert.match(
+        page(file),
+        /<LaunchBoardTabs current="(?:today|week|month|rising|upcoming|winners)" counts=\{counts\} \/>/,
+        `${file} renders the shared bar with its counts`,
+    );
+    return componentTabs();
 }
 
 describe('the launch-board tab bar', () => {
@@ -236,75 +235,75 @@ describe('the launch-board tab bar', () => {
         assert.deepStrictEqual(
             componentTabs(),
             CANONICAL.map((board) => [board.label, board.href]),
-        )
-    })
+        );
+    });
 
     it('names the six real board keys, and no other', () => {
         assert.deepStrictEqual(
             componentRows().map((row) => row.key),
             CANONICAL.map((row) => row.key),
-        )
-    })
+        );
+    });
 
     it('carries each board count in its accessible name, exactly once', () => {
-        const source = componentSource()
-        const template = tabTemplate(source)
-        const counts = countFixture(source)
+        const source = componentSource();
+        const template = tabTemplate(source);
+        const counts = countFixture(source);
         for (const board of componentRows(source)) {
-            const attributes = renderAttributes(template, board, board.key, counts)
+            const attributes = renderAttributes(template, board, board.key, counts);
             assert.strictEqual(
                 attributes['aria-label'],
                 `${board.label}, ${counts[board.key]} launches`,
                 `${board.label} reads as a label and a count together`,
-            )
+            );
         }
         // The visible number is hidden from assistive tech: the link's name already carries it.
-        assert.match(source, /<span class="tab-count" aria-hidden="true">\s*\{counts\[board\.key\]\}\s*<\/span>/)
-        assert.match(source, /<span class="tab-label">\{board\.label\}<\/span>/)
-    })
+        assert.match(source, /<span class="tab-count" aria-hidden="true">\s*\{counts\[board\.key\]\}\s*<\/span>/);
+        assert.match(source, /<span class="tab-label">\{board\.label\}<\/span>/);
+    });
 
     it('styles the count as mono secondary ink, in its own scoped block', () => {
-        const source = componentSource()
-        assert.match(source, /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/)
-        assert.match(source, /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/)
-        assert.match(source, /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/)
-        assert.match(source, /\.tab\s*\{[^}]*white-space:\s*nowrap/, 'label and count never split across lines')
-    })
+        const source = componentSource();
+        assert.match(source, /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/);
+        assert.match(source, /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
+        assert.match(source, /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/);
+        assert.match(source, /\.tab\s*\{[^}]*white-space:\s*nowrap/, 'label and count never split across lines');
+    });
 
     for (const [file, current] of BOARDS) {
         it(`${file} shows the same six destinations in the same order`, () => {
             assert.deepStrictEqual(
                 renderedTabs(file),
                 CANONICAL.map((board) => [board.label, board.href]),
-            )
-        })
+            );
+        });
 
         it(`${file} marks only its own tab as current`, () => {
-            const src = page(file)
-            assert.match(src, new RegExp(`<LaunchBoardTabs current="${current}" counts=\\{counts\\} />`))
+            const src = page(file);
+            assert.match(src, new RegExp(`<LaunchBoardTabs current="${current}" counts=\\{counts\\} />`));
             // One key per board, and the marker is an equality: exactly one tab is current.
-            const keys = componentRows().map((row) => row.key)
-            assert.strictEqual(new Set(keys).size, keys.length, 'every board key is distinct')
-            assertOneCurrent(renderTabs(current), destination(current), file)
-        })
+            const keys = componentRows().map((row) => row.key);
+            assert.strictEqual(new Set(keys).size, keys.length, 'every board key is distinct');
+            assertOneCurrent(renderTabs(current), destination(current), file);
+        });
     }
 
     it('sends a month reader to Upcoming and Winners (review F9)', () => {
-        const destinations = renderedTabs('month').map(([, href]) => href)
-        assert.ok(destinations.includes('/launches/upcoming'), 'month reaches Upcoming')
-        assert.ok(destinations.includes('/launches/winners'), 'month reaches Winners')
-    })
+        const destinations = renderedTabs('month').map(([, href]) => href);
+        assert.ok(destinations.includes('/launches/upcoming'), 'month reaches Upcoming');
+        assert.ok(destinations.includes('/launches/winners'), 'month reaches Winners');
+    });
 
     it('leaves no board page with a handwritten copy of the bar', () => {
-        const pages = launchPages()
-        assert.ok(pages.length >= 6, `found ${pages.length} launch pages`)
-        assertNoHandwrittenBar(pages)
-    })
+        const pages = launchPages();
+        assert.ok(pages.length >= 6, `found ${pages.length} launch pages`);
+        assertNoHandwrittenBar(pages);
+    });
 
     it('names a real board on every page that renders the bar', () => {
-        assertBoardCurrents(launchPages())
-    })
-})
+        assertBoardCurrents(launchPages());
+    });
+});
 
 describe('the tab guards bite', () => {
     it('goes red when a page asks for a board that does not exist', () => {
@@ -312,38 +311,38 @@ describe('the tab guards bite', () => {
         assert.throws(
             () => assertOneCurrent(renderTabs('monht'), destination('month'), 'typo'),
             /exactly one tab carries aria-current="page" \(found 0\)/,
-        )
+        );
         assert.throws(
             () => assertBoardCurrents([['fixture.astro', '<LaunchBoardTabs current="monht" />']]),
             /fixture\.astro passes current="monht", which is not one of the six board keys/,
-        )
-    })
+        );
+    });
 
     it('goes red when the component marks every tab but the current one', () => {
-        const inverted = componentSource().replace('board.key === current', 'board.key !== current')
-        assert.notStrictEqual(inverted, componentSource(), 'the fixture changed the comparison')
+        const inverted = componentSource().replace('board.key === current', 'board.key !== current');
+        assert.notStrictEqual(inverted, componentSource(), 'the fixture changed the comparison');
         assert.throws(
             () => assertOneCurrent(renderTabs('month', inverted), destination('month'), 'inverted'),
             /exactly one tab carries aria-current="page" \(found 5\)/,
-        )
-    })
+        );
+    });
 
     it('passes when the marker expression is rewritten equivalently', () => {
         // The guard judges the emitted attribute, not the literal source that produces it.
         const rewritten = componentSource().replace(
             "board.key === current ? 'page' : undefined",
             "board.key === current && 'page'",
-        )
-        assert.notStrictEqual(rewritten, componentSource(), 'the fixture rewrote the marker')
-        assert.doesNotThrow(() => assertOneCurrent(renderTabs('month', rewritten), destination('month'), 'rewrite'))
-    })
+        );
+        assert.notStrictEqual(rewritten, componentSource(), 'the fixture rewrote the marker');
+        assert.doesNotThrow(() => assertOneCurrent(renderTabs('month', rewritten), destination('month'), 'rewrite'));
+    });
 
     it('catches a handwritten bar whatever its tag or attribute order', () => {
         for (const copy of [
             '<nav class="tabs" aria-label="Launch boards"><a class="tab" href="/launches">Today</a></nav>',
             '<div role="navigation" aria-label="Launch boards"><a class="tab" href="/launches">Today</a></div>',
         ]) {
-            assert.throws(() => assertNoHandwrittenBar([['fixture.astro', copy]]), /renders its own tab bar/)
+            assert.throws(() => assertNoHandwrittenBar([['fixture.astro', copy]]), /renders its own tab bar/);
         }
-    })
-})
+    });
+});

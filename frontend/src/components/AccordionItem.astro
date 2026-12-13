@@ -16,11 +16,15 @@ export interface Props {
 }
 
 const { title, open = false, group, id: idProp, className = '' } = Astro.props;
-const legacyClass = (Astro.props as Record<string, unknown>)['class'] as string | undefined ?? '';
+const legacyClass = ((Astro.props as Record<string, unknown>)['class'] as string | undefined) ?? '';
 const wrapperClass = ['wk-acc', legacyClass, className].filter(Boolean).join(' ');
 
 function slugify(value: string): string {
-    const slug = value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const slug = value
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
     return slug || 'accordion';
 }
 
@@ -61,15 +65,13 @@ const isOpen = open === true;
             const isOpen = () => btn.getAttribute('aria-expanded') === 'true';
 
             const CLOSE_MS = 220;
-            const reduceMotion = () =>
-                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
             const scheduleHide = (targetItem) => {
                 const targetPanel = targetItem.querySelector('[data-acc-panel]');
                 const targetBtn = targetItem.querySelector('[data-acc-btn]');
                 if (!(targetPanel instanceof HTMLElement)) return;
-                const stillClosed = () =>
-                    targetBtn?.getAttribute('aria-expanded') !== 'true';
+                const stillClosed = () => targetBtn?.getAttribute('aria-expanded') !== 'true';
                 if (reduceMotion()) {
                     if (stillClosed()) targetPanel.hidden = true;
                 } else {

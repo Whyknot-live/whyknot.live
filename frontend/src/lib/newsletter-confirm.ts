@@ -8,24 +8,18 @@
  * the page cannot tell a reader they are subscribed when the server did not say so.
  */
 
-export type ConfirmState =
-    | 'confirmed'
-    | 'already'
-    | 'invalid'
-    | 'missing'
-    | 'server_error'
-    | 'network_error'
+export type ConfirmState = 'confirmed' | 'already' | 'invalid' | 'missing' | 'server_error' | 'network_error';
 
 export interface ConfirmCopy {
-    title: string
-    body: string
-    actionHref: string
-    actionLabel: string
+    title: string;
+    body: string;
+    actionHref: string;
+    actionLabel: string;
 }
 
 export interface ConfirmOutcome {
-    state: ConfirmState
-    copy: ConfirmCopy
+    state: ConfirmState;
+    copy: ConfirmCopy;
 }
 
 const COPY: Record<ConfirmState, ConfirmCopy> = {
@@ -65,30 +59,30 @@ const COPY: Record<ConfirmState, ConfirmCopy> = {
         actionHref: '',
         actionLabel: '',
     },
-}
+};
 
 export function readConfirmToken(search: string): string | null {
-    const token = new URLSearchParams(search).get('token')
-    if (!token) return null
-    const trimmed = token.trim()
-    return trimmed.length > 0 ? trimmed : null
+    const token = new URLSearchParams(search).get('token');
+    if (!token) return null;
+    const trimmed = token.trim();
+    return trimmed.length > 0 ? trimmed : null;
 }
 
 /** Map one API answer to the page state. `body` is whatever JSON the route returned, if any. */
 export function describeConfirmResponse(status: number, body: unknown): ConfirmOutcome {
-    const data = (body ?? {}) as { ok?: unknown; already?: unknown; error?: unknown }
+    const data = (body ?? {}) as { ok?: unknown; already?: unknown; error?: unknown };
     if (status >= 200 && status < 300 && data.ok === true) {
-        const state: ConfirmState = data.already === true ? 'already' : 'confirmed'
-        return { state, copy: COPY[state] }
+        const state: ConfirmState = data.already === true ? 'already' : 'confirmed';
+        return { state, copy: COPY[state] };
     }
-    if (status === 404) return { state: 'invalid', copy: COPY.invalid }
-    if (status === 400) return { state: 'missing', copy: COPY.missing }
-    return { state: 'server_error', copy: COPY.server_error }
+    if (status === 404) return { state: 'invalid', copy: COPY.invalid };
+    if (status === 400) return { state: 'missing', copy: COPY.missing };
+    return { state: 'server_error', copy: COPY.server_error };
 }
 
 export interface ConfirmDeps {
-    apiBase: string
-    fetchImpl?: typeof fetch
+    apiBase: string;
+    fetchImpl?: typeof fetch;
 }
 
 /**
@@ -97,19 +91,19 @@ export interface ConfirmDeps {
  * network was.
  */
 export async function confirmNewsletter(token: string | null, deps: ConfirmDeps): Promise<ConfirmOutcome> {
-    if (!token) return { state: 'missing', copy: COPY.missing }
-    const doFetch = deps.fetchImpl ?? fetch
-    const url = `${deps.apiBase.replace(/\/+$/, '')}/api/newsletter/confirm?token=${encodeURIComponent(token)}`
+    if (!token) return { state: 'missing', copy: COPY.missing };
+    const doFetch = deps.fetchImpl ?? fetch;
+    const url = `${deps.apiBase.replace(/\/+$/, '')}/api/newsletter/confirm?token=${encodeURIComponent(token)}`;
     try {
-        const res = await doFetch(url, { headers: { accept: 'application/json' } })
-        let body: unknown = null
+        const res = await doFetch(url, { headers: { accept: 'application/json' } });
+        let body: unknown = null;
         try {
-            body = await res.json()
+            body = await res.json();
         } catch {
-            body = null
+            body = null;
         }
-        return describeConfirmResponse(res.status, body)
+        return describeConfirmResponse(res.status, body);
     } catch {
-        return { state: 'network_error', copy: COPY.network_error }
+        return { state: 'network_error', copy: COPY.network_error };
     }
 }

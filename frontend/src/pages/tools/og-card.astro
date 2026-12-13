@@ -16,24 +16,29 @@ const description =
 <Layout title={title} description={description} constrainContent>
     <div class="section">
         <Breadcrumbs trail={[{ label: 'OG card maker' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Tools"
             title="Make a card worth the click"
             aside="Your title, your name, no upload."
         />
 
         <p class="tool-lead">
-            This tool cannot read your site. The browser will not fetch your page unless it opts in, and
-            nothing here has a server to try from — so you type the title yourself. Everything below is drawn
-            on a canvas in this tab: no request, no upload, no account, and the PNG is made on your machine.
+            This tool cannot read your site. The browser will not fetch your page unless it opts in, and nothing here
+            has a server to try from — so you type the title yourself. Everything below is drawn on a canvas in this
+            tab: no request, no upload, no account, and the PNG is made on your machine.
         </p>
 
         <div class="tools-grid">
             <section class="tool-panel tool-stack" aria-labelledby="card-controls">
-                <h2 id="card-controls" class="tool-panel-title">The card</h2>
+                <h2 id="card-controls" class="tool-panel-title">
+                    The card
+                </h2>
 
                 <div class="tool-field">
-                    <label class="tool-label" for="card-site">Site name</label>
+                    <label class="tool-label" for="card-site">
+                        Site name
+                    </label>
                     <input
                         class="form-input"
                         id="card-site"
@@ -44,17 +49,29 @@ const description =
                         autocomplete="off"
                         spellcheck="false"
                     />
-                    <p class="tool-hint">Drawn small, at the top. Text only — there is no logo upload in this version.</p>
+                    <p class="tool-hint">
+                        Drawn small, at the top. Text only — there is no logo upload in this version.
+                    </p>
                 </div>
 
                 <div class="tool-field">
-                    <label class="tool-label" for="card-title">Card title</label>
-                    <textarea class="form-textarea tool-title-input" id="card-title" data-card-title rows="2" maxlength="140">Ship a page worth the click</textarea>
+                    <label class="tool-label" for="card-title">
+                        Card title
+                    </label>
+                    <textarea
+                        class="form-textarea tool-title-input"
+                        id="card-title"
+                        data-card-title
+                        rows="2"
+                        maxlength="140"
+                    >Ship a page worth the click</textarea>
                     <p class="tool-hint">Shrinks to fit the width. Three lines at most, then it stops.</p>
                 </div>
 
                 <div class="tool-field">
-                    <label class="tool-label" for="card-subtitle">Subtitle</label>
+                    <label class="tool-label" for="card-subtitle">
+                        Subtitle
+                    </label>
                     <input
                         class="form-input"
                         id="card-subtitle"
@@ -68,28 +85,41 @@ const description =
                 </div>
 
                 <div class="tool-field">
-                    <span class="tool-label" id="card-theme-label">Card theme</span>
+                    <span class="tool-label" id="card-theme-label">
+                        Card theme
+                    </span>
                     <div class="tool-seg" role="group" aria-labelledby="card-theme-label">
-                        <button type="button" data-card-theme="light" aria-pressed="true">Light</button>
-                        <button type="button" data-card-theme="dark" aria-pressed="false">Dark</button>
+                        <button type="button" data-card-theme="light" aria-pressed="true">
+                            Light
+                        </button>
+                        <button type="button" data-card-theme="dark" aria-pressed="false">
+                            Dark
+                        </button>
                     </div>
                     <p class="tool-hint">The card's own theme. It does not follow the page theme.</p>
                 </div>
 
                 <div class="tool-actions">
-                    <button type="button" class="btn btn-primary" data-card-download>Download PNG</button>
+                    <button type="button" class="btn btn-primary" data-card-download>
+                        Download PNG
+                    </button>
                     <p class="tool-status" data-card-status role="status" aria-live="polite">
                         1200 × 630. Nothing has been uploaded.
                     </p>
                 </div>
 
                 <noscript>
-                    <p class="tool-hint">The card is drawn with JavaScript. Without it the preview stays blank; nothing else here needs it.</p>
+                    <p class="tool-hint">
+                        The card is drawn with JavaScript. Without it the preview stays blank; nothing else here needs
+                        it.
+                    </p>
                 </noscript>
             </section>
 
             <section class="tool-panel" aria-labelledby="card-preview">
-                <h2 id="card-preview" class="tool-panel-title">Preview</h2>
+                <h2 id="card-preview" class="tool-panel-title">
+                    Preview
+                </h2>
                 <canvas
                     class="tool-canvas"
                     data-card-canvas
@@ -99,8 +129,8 @@ const description =
                     aria-label="Preview of the social card you are building"
                 ></canvas>
                 <p class="tool-hint">
-                    An approximation, not a renderer. X, LinkedIn and Slack each crop a card their own way; this is
-                    our 1200 × 630 frame, and their crop is theirs to decide.
+                    An approximation, not a renderer. X, LinkedIn and Slack each crop a card their own way; this is our
+                    1200 × 630 frame, and their crop is theirs to decide.
                 </p>
             </section>
         </div>
@@ -108,10 +138,18 @@ const description =
         <section class="tool-limits" aria-labelledby="card-limits">
             <h2 id="card-limits">What this cannot do</h2>
             <ul>
-                <li>It cannot read your site. There is no “paste a URL and we fill it in”, because the browser blocks it.</li>
+                <li>
+                    It cannot read your site. There is no “paste a URL and we fill it in”, because the browser blocks
+                    it.
+                </li>
                 <li>No logo or font upload in this version: the card uses our typeface and your site name as text.</li>
-                <li>It cannot show you the real card. Platform previews are shaped by their own crawlers and caches.</li>
-                <li>It does not host the image or keep a project. The PNG lands in your downloads folder and nowhere else.</li>
+                <li>
+                    It cannot show you the real card. Platform previews are shaped by their own crawlers and caches.
+                </li>
+                <li>
+                    It does not host the image or keep a project. The PNG lands in your downloads folder and nowhere
+                    else.
+                </li>
             </ul>
         </section>
 
@@ -120,12 +158,25 @@ const description =
         </p>
 
         <div class="tool-cta">
-            <p>Built something with actual craft? <a href="/submit" class="btn btn-primary">Submit your site</a></p>
+            <p>
+                Built something with actual craft?{' '}
+                <a href="/submit" class="btn btn-primary">
+                    Submit your site
+                </a>
+            </p>
         </div>
     </div>
 
     <script>
-        import { CARD_FILENAME, CARD_PALETTES, drawCard, isPng, layoutCard, type CardThemeName, type Measure } from '../../lib/og-card';
+        import {
+            CARD_FILENAME,
+            CARD_PALETTES,
+            drawCard,
+            isPng,
+            layoutCard,
+            type CardThemeName,
+            type Measure,
+        } from '../../lib/og-card';
 
         const SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
         const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace';

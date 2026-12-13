@@ -3,7 +3,7 @@
    next step. The knot carries the visual (a loose end, honestly labeled);
    `note` adds a handwritten human aside. `glyph` remains as a legacy
    override for one-off cases. */
-import HeroKnot from "./HeroKnot.astro";
+import HeroKnot from './HeroKnot.astro';
 
 export interface Props {
     title: string;
@@ -17,12 +17,24 @@ export interface Props {
     standard?: boolean;
 }
 
-const { title, body, actionHref, actionLabel, glyph, knot = true, note, punSeed = title, standard = false } = Astro.props;
+const {
+    title,
+    body,
+    actionHref,
+    actionLabel,
+    glyph,
+    knot = true,
+    note,
+    punSeed = title,
+    standard = false,
+} = Astro.props;
 ---
 
 <div class="empty-state state-card" role="status">
     {glyph ? (
-        <span class="state-glyph" aria-hidden="true">{glyph}</span>
+        <span class="state-glyph" aria-hidden="true">
+            {glyph}
+        </span>
     ) : knot ? (
         <HeroKnot size="sm" static tone="ghost" caption={null} punSeed={punSeed} />
     ) : null}
@@ -37,7 +49,15 @@ const { title, body, actionHref, actionLabel, glyph, knot = true, note, punSeed 
     )}
     {note && <p class="hand-note">{note}</p>}
     <div class="cluster">
-        {actionHref && actionLabel && <a class="btn" href={actionHref}>{actionLabel}</a>}
-        {standard && <a class="btn btn-ghost" href="/newsletter#subscribe">Follow the newsletter</a>}
+        {actionHref && actionLabel && (
+            <a class="btn" href={actionHref}>
+                {actionLabel}
+            </a>
+        )}
+        {standard && (
+            <a class="btn btn-ghost" href="/newsletter#subscribe">
+                Follow the newsletter
+            </a>
+        )}
     </div>
 </div>

@@ -55,10 +55,10 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
     });
 
     test('two approvals for one handle produce one maker, and the newest day wins', () => {
-        const makers = makersFromClaims<Curated>([], [
-            claim({ reviewedAt: DAY, domain: 'ada.builds' }),
-            claim({ reviewedAt: LATER, domain: 'ada.dev' }),
-        ]);
+        const makers = makersFromClaims<Curated>(
+            [],
+            [claim({ reviewedAt: DAY, domain: 'ada.builds' }), claim({ reviewedAt: LATER, domain: 'ada.dev' })],
+        );
         assert.equal(makers.length, 1);
         const maker = makers[0] as ReturnType<typeof claimedMaker>;
         assert.equal(maker.domain, 'ada.dev');
@@ -66,14 +66,17 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
     });
 
     test('a malformed claim invents nothing', () => {
-        const makers = makersFromClaims<Curated>([], [
-            claim({ makerHandle: 'not a handle' }),
-            claim({ domain: 'nodot' }),
-            claim({ method: 'carrier-pigeon' }),
-            claim({ reviewedAt: 'not-a-date' }),
-            null,
-            42,
-        ]);
+        const makers = makersFromClaims<Curated>(
+            [],
+            [
+                claim({ makerHandle: 'not a handle' }),
+                claim({ domain: 'nodot' }),
+                claim({ method: 'carrier-pigeon' }),
+                claim({ reviewedAt: 'not-a-date' }),
+                null,
+                42,
+            ],
+        );
         assert.deepEqual(makers, []);
     });
 
@@ -84,13 +87,13 @@ describe('maker pages from the store: an approved claim is proof of a maker', ()
     });
 
     test('derived makers sort by name so a build is stable', () => {
-        const makers = makersFromClaims<Curated>([], [
-            claim({ makerHandle: 'zoe', domain: 'zoe.dev' }),
-            claim({ makerHandle: 'ada', domain: 'ada.builds' }),
-        ]);
+        const makers = makersFromClaims<Curated>(
+            [],
+            [claim({ makerHandle: 'zoe', domain: 'zoe.dev' }), claim({ makerHandle: 'ada', domain: 'ada.builds' })],
+        );
         assert.deepEqual(
             makers.map((maker) => maker.name),
-            ['ada', 'zoe']
+            ['ada', 'zoe'],
         );
     });
 });
@@ -105,7 +108,7 @@ describe('a maker owns the merged store rows whose host is their verified domain
         const mine = sitesForMaker('ada.builds', sites);
         assert.deepEqual(
             mine.map((site) => site.slug),
-            ['ada-site', 'www-ada']
+            ['ada-site', 'www-ada'],
         );
     });
 
@@ -119,7 +122,7 @@ describe('a maker owns the merged store rows whose host is their verified domain
         assert.deepEqual(
             sitesForMaker('Ada.Builds', sites).map((site) => site.slug),
             ['ada-site'],
-            'case and a trailing path must not hide the listing'
+            'case and a trailing path must not hide the listing',
         );
         assert.deepEqual(sitesForMaker('nodot', sites), []);
     });

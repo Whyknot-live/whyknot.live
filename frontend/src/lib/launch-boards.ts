@@ -23,20 +23,8 @@
  * page cannot import `astro:content` here.
  */
 
-import {
-    isIn30dWindow,
-    isUpcoming,
-    launchDayBounds,
-    liveOnly,
-    weeklyWinners,
-} from './launch-events';
-import {
-    backingVelocity,
-    decayedVelocity,
-    rankedBoard,
-    type RankedLaunch,
-    type VotesBySource,
-} from './ranking';
+import { isIn30dWindow, isUpcoming, launchDayBounds, liveOnly, weeklyWinners } from './launch-events';
+import { backingVelocity, decayedVelocity, rankedBoard, type RankedLaunch, type VotesBySource } from './ranking';
 
 /** The six boards, in the order the tab bar shows them. */
 export type LaunchBoardKey = 'today' | 'week' | 'month' | 'rising' | 'upcoming' | 'winners';
@@ -145,8 +133,7 @@ function monthRows<T extends BoardLaunch>(launches: T[]): T[] {
 /** Rising: every launch (scheduled included), ranked by decayed backing velocity. */
 function risingRows<T extends BoardLaunch>(launches: T[]): T[] {
     const now = CLOCKS.rising(launches);
-    const velocity = (launch: T) =>
-        decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
+    const velocity = (launch: T) => decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
     return [...launches].sort((a, b) => velocity(b) - velocity(a));
 }
 
@@ -176,10 +163,7 @@ function winnersRows<T extends BoardLaunch>(launches: T[]): WinnerWeek<T>[] {
  */
 export function boardRows<T extends BoardLaunch>(key: 'today', launches: T[]): RankedLaunch<T>[];
 export function boardRows<T extends BoardLaunch>(key: 'winners', launches: T[]): WinnerWeek<T>[];
-export function boardRows<T extends BoardLaunch>(
-    key: 'week' | 'month' | 'rising' | 'upcoming',
-    launches: T[],
-): T[];
+export function boardRows<T extends BoardLaunch>(key: 'week' | 'month' | 'rising' | 'upcoming', launches: T[]): T[];
 /** The union-key form, for a caller that walks all six keys (boardCounts, tests). */
 export function boardRows<T extends BoardLaunch>(
     key: LaunchBoardKey,

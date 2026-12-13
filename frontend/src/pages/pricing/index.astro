@@ -16,7 +16,8 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 const availability = checkoutNote(checkoutOpen);
 
 const title = 'Pricing | WhyKnot';
-const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
+const description =
+    'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
 
 const TIERS = [
     {
@@ -34,7 +35,12 @@ const TIERS = [
         price: '₹2,999',
         period: 'one-time',
         blurb: 'Prove ownership, own your profile.',
-        features: ['Domain verification badge', 'Claimed profile + corrections', 'Launch eligibility', 'Audit receipts history'],
+        features: [
+            'Domain verification badge',
+            'Claimed profile + corrections',
+            'Launch eligibility',
+            'Audit receipts history',
+        ],
         cta: 'Claim your site',
         plan: 'verified',
         featured: true,
@@ -44,7 +50,12 @@ const TIERS = [
         price: '₹1,499',
         period: 'per month',
         blurb: 'Measure everything you launch.',
-        features: ['Everything in Claim your site', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
+        features: [
+            'Everything in Claim your site',
+            'Maker analytics dashboard',
+            'Performance tracking + alerts',
+            'Priority review queue',
+        ],
         cta: 'Start Pro',
         plan: 'pro',
         featured: false,
@@ -54,7 +65,12 @@ const TIERS = [
         price: '₹3,999',
         period: 'per month',
         blurb: 'Ship the whole portfolio together.',
-        features: ['Everything in Pro', '5 seats, unlimited products', 'API access + webhooks', 'Priority review queue'],
+        features: [
+            'Everything in Pro',
+            '5 seats, unlimited products',
+            'API access + webhooks',
+            'Priority review queue',
+        ],
         cta: 'Start Team',
         plan: 'team',
         featured: false,
@@ -77,10 +93,19 @@ const ENTITLEMENTS = [
 ];
 
 const FAQS = [
-    ['Does paying improve my score?', 'No. Scores come from independent editorial curation. Paid placement is labeled Sponsored and cannot touch scores, ranks, or badges. The ranking inputs have no field for it.'],
-    ['What does Verified actually prove?', 'Domain ownership at a point in time, rechecked continuously. Not revenue, not quality, not endorsement.'],
+    [
+        'Does paying improve my score?',
+        'No. Scores come from independent editorial curation. Paid placement is labeled Sponsored and cannot touch scores, ranks, or badges. The ranking inputs have no field for it.',
+    ],
+    [
+        'What does Verified actually prove?',
+        'Domain ownership at a point in time, rechecked continuously. Not revenue, not quality, not endorsement.',
+    ],
     ['Can I cancel?', 'Monthly plans cancel anytime; one-time verification never expires while the token resolves.'],
-    ['Can I relaunch?', 'Yes: paid, major-version only (1.x → 2.0), once per major version. The original stays archived and the badge shows the relaunch count.'],
+    [
+        'Can I relaunch?',
+        'Yes: paid, major-version only (1.x → 2.0), once per major version. The original stays archived and the badge shows the relaunch count.',
+    ],
     ['What happens to my data?', 'Exports ship with every paid tier. Leaving takes your content with you.'],
 ];
 ---
@@ -88,12 +113,17 @@ const FAQS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Pricing' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."
             aside="Free discovery forever. Paid tiers for makers."
         />
-        {availability && <p class="method-note" id="checkout-availability">{availability}</p>}
+        {availability && (
+            <p class="method-note" id="checkout-availability">
+                {availability}
+            </p>
+        )}
         <div class="card-grid" data-cols="2">
             {CARDS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
@@ -101,20 +131,33 @@ const FAQS = [
                         <h3 style="margin: 0">{tier.name}</h3>
                         {tier.featured && <span class="badge">Ownership plan</span>}
                     </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
+                    <p>
+                        <strong style="font-size: var(--text-2xl)">{tier.price}</strong>{' '}
+                        <span class="card-tagline">{tier.period}</span>
+                    </p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
-                        {tier.features.map((feature) => <li>{feature}</li>)}
+                        {tier.features.map((feature) => (
+                            <li>{feature}</li>
+                        ))}
                     </ul>
                     <div class="card-foot">
                         {tier.paid ? (
                             tier.paid.kind === 'checkout' ? (
                                 <CheckoutButton plan={tier.paid.plan} label={tier.paid.label} />
                             ) : (
-                                <a class="btn btn-outline" href={tier.paid.href} aria-describedby="checkout-availability">{tier.paid.label}</a>
+                                <a
+                                    class="btn btn-outline"
+                                    href={tier.paid.href}
+                                    aria-describedby="checkout-availability"
+                                >
+                                    {tier.paid.label}
+                                </a>
                             )
                         ) : (
-                            <a class="btn" href={tier.href}>{tier.cta}</a>
+                            <a class="btn" href={tier.href}>
+                                {tier.cta}
+                            </a>
                         )}
                     </div>
                 </article>
@@ -131,7 +174,13 @@ const FAQS = [
         <div class="table-scroll">
             <table class="data-table">
                 <thead>
-                    <tr><th scope="col">Capability</th><th scope="col">Explorer</th><th scope="col">Claim your site</th><th scope="col">Pro</th><th scope="col">Team</th></tr>
+                    <tr>
+                        <th scope="col">Capability</th>
+                        <th scope="col">Explorer</th>
+                        <th scope="col">Claim your site</th>
+                        <th scope="col">Pro</th>
+                        <th scope="col">Team</th>
+                    </tr>
                 </thead>
                 <tbody>
                     {ENTITLEMENTS.map((row) => (
@@ -146,7 +195,9 @@ const FAQS = [
                 </tbody>
             </table>
         </div>
-        <p class="card-tagline">* Unlimited within fair-use screening quotas. API metering is per-call with monthly statements.</p>
+        <p class="card-tagline">
+            * Unlimited within fair-use screening quotas. API metering is per-call with monthly statements.
+        </p>
 
         <h2 style="margin-top: var(--space-8)">Questions</h2>
         {FAQS.map((faq, index) => (

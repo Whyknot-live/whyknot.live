@@ -69,12 +69,31 @@ const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 const BLUR_ALLOWED = new Set(['navigation.css', 'cookie-consent.css', 'dialog.css']);
 // Every family name (or generic/system keyword) that is allowed inside a font-family value.
 const FONT_ALLOWED = new Set([
-    'bebas neue', 'outfit', 'caveat',
+    'bebas neue',
+    'outfit',
+    'caveat',
     // system stack used by --font-sans / --font-hand / --font-mono
-    'system-ui', '-apple-system', 'segoe ui', 'roboto', 'helvetica neue', 'arial', 'noto sans', 'sans-serif',
-    'segoe print', 'bradley hand', 'cursive',
-    'ui-monospace', 'sfmono-regular', 'menlo', 'monaco', 'consolas', 'liberation mono', 'monospace',
-    'inherit', 'initial', 'unset',
+    'system-ui',
+    '-apple-system',
+    'segoe ui',
+    'roboto',
+    'helvetica neue',
+    'arial',
+    'noto sans',
+    'sans-serif',
+    'segoe print',
+    'bradley hand',
+    'cursive',
+    'ui-monospace',
+    'sfmono-regular',
+    'menlo',
+    'monaco',
+    'consolas',
+    'liberation mono',
+    'monospace',
+    'inherit',
+    'initial',
+    'unset',
 ]);
 
 function collectAll(dir, exts) {
@@ -124,7 +143,8 @@ for (const { file, text } of cssChunks()) {
     const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
     const base = file.split('/').pop();
     if (base !== OWNER) {
-        for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) hexHits.push({ file, value: m[0] });
+        for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g))
+            hexHits.push({ file, value: m[0] });
     }
     if (!BLUR_ALLOWED.has(base)) {
         for (const m of css.matchAll(/(?<![\w-])backdrop-filter\s*:/g)) blurHits.push({ file, value: m[0] });
@@ -132,7 +152,15 @@ for (const { file, text } of cssChunks()) {
     for (const m of css.matchAll(/(?<![\w-])font-family\s*:\s*([^;}]+)/g)) {
         // Strip var(--x, fallback) wrappers down to their fallback text so fallbacks are judged too.
         const value = m[1].replace(/var\(\s*--[\w-]+\s*,?/g, '').replace(/\)/g, '');
-        const names = value.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '').toLowerCase()).filter(Boolean);
+        const names = value
+            .split(',')
+            .map((n) =>
+                n
+                    .trim()
+                    .replace(/^["']|["']$/g, '')
+                    .toLowerCase(),
+            )
+            .filter(Boolean);
         const bad = names.filter((n) => !FONT_ALLOWED.has(n) && !n.startsWith('--'));
         if (bad.length > 0) fontHits.push({ file, value: bad.join(', ') });
     }

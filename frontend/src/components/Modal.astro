@@ -15,10 +15,20 @@ const { id, title } = Astro.props;
 
 <div class="wk-modal-root" data-modal-root hidden>
     <div class="wk-modal-overlay" data-modal-overlay aria-hidden="true"></div>
-    <div class="wk-modal" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} id={id} data-modal tabindex="-1">
+    <div
+        class="wk-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        id={id}
+        data-modal
+        tabindex="-1"
+    >
         <div class="modal-head">
             <h2 id={`${id}-title`}>{title}</h2>
-            <button type="button" class="modal-x" data-modal-close aria-label={`Close ${title}`}><Icon name="close" size="sm" /></button>
+            <button type="button" class="modal-x" data-modal-close aria-label={`Close ${title}`}>
+                <Icon name="close" size="sm" />
+            </button>
         </div>
         <div class="modal-body">
             <slot />
@@ -28,7 +38,8 @@ const { id, title } = Astro.props;
 
 <script>
     function initModals() {
-        const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const FOCUSABLE =
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
         const EXIT_MS = 180;
 
         function prefersReducedMotion() {
@@ -64,7 +75,8 @@ const { id, title } = Astro.props;
            background inert — hide main + footer while any modal holds focus. */
         function setBackgroundInert(on) {
             document.querySelectorAll('main, footer.site-footer, nav.main-nav').forEach((el) => {
-                if (on && !el.contains(document.querySelector('[data-modal-state="open"]'))) el.setAttribute('inert', '');
+                if (on && !el.contains(document.querySelector('[data-modal-state="open"]')))
+                    el.setAttribute('inert', '');
                 else if (!document.documentElement.hasAttribute('data-wk-locks')) el.removeAttribute('inert');
             });
         }
@@ -111,7 +123,7 @@ const { id, title } = Astro.props;
             const panel = root.querySelector('[data-modal]');
             if (!(panel instanceof HTMLElement)) return;
             const items = Array.from(panel.querySelectorAll(FOCUSABLE)).filter(
-                (el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0
+                (el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0,
             );
             if (items.length === 0) {
                 event.preventDefault();
@@ -139,7 +151,7 @@ const { id, title } = Astro.props;
             close: (panelId) => {
                 const root = rootForPanel(panelId);
                 if (root) closeRoot(root);
-            }
+            },
         };
 
         document.querySelectorAll('[data-modal-open]:not([data-wired])').forEach((trigger) => {
