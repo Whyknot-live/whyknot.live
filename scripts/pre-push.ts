@@ -189,6 +189,15 @@ class PrePushValidator {
  )
  );
 
+ // Tests
+ checks.push(
+ await this.runCommand(
+ 'bun test',
+ frontendDir,
+ 'Frontend: Tests'
+ )
+ );
+
  // Build
  checks.push(
  await this.runCommand(

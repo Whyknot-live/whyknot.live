@@ -143,6 +143,18 @@ jobs:
             cd frontend
             bun run typecheck
 
+  frontend-test:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Run frontend tests
+          command: |
+            cd frontend
+            bun test
+
   frontend-build:
     executor: bun-executor
     steps:
@@ -270,6 +282,10 @@ workflows:
           requires:
             - frontend-install
 
+      - frontend-test:
+          requires:
+            - frontend-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -281,6 +297,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
   # Workflow 2: Staging Deployment
   staging-deployment:
@@ -317,6 +334,10 @@ workflows:
           requires:
             - frontend-install
 
+      - frontend-test:
+          requires:
+            - frontend-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -328,6 +349,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
       # Deploy to staging (requires build)
       - deploy-staging:
@@ -373,6 +395,10 @@ workflows:
           requires:
             - frontend-install
 
+      - frontend-test:
+          requires:
+            - frontend-install
+
       # Build (requires all checks pass)
       - backend-build:
           requires:
@@ -384,6 +410,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
 
       # Security scan (requires build)
       - security-scan:
@@ -481,6 +508,15 @@ workflows:
             branches:
               ignore: /.*/
 
+      - frontend-test:
+          requires:
+            - frontend-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
       - backend-build:
           requires:
             - backend-lint
@@ -496,6 +532,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
           filters:
             tags:
               only: /^v.*/
