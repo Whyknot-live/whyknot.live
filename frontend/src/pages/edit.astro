@@ -194,3 +194,21 @@ const description = 'Correct your listing before it reaches review. Only the bro
         }
     });
 </script>
+
+<style>
+    /* SCR-36: the status reads as a standard body message on this page —
+       the shared .form-note pill (tiny mono, centred) stays for the
+       waitlist/submit notes that wear it on purpose. */
+    [data-edit-status] {
+        font-family: inherit;
+        font-size: var(--text-base);
+        color: var(--color-text);
+        text-align: left;
+        justify-content: flex-start;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 1rem 0 0;
+        opacity: 1;
+    }
+</style>
