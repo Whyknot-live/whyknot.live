@@ -32,7 +32,17 @@ const { handle, name, bio, products = 0, launches = 0, verification = 'unverifie
     </div>
     {bio && <p class="maker-bio">{bio}</p>}
     <div class="card-foot maker-stats">
-        <span><span class="stat-num">{products}</span> <span class="stat-label">products</span></span>
-        <span><span class="stat-num">{launches}</span> <span class="stat-label">launches</span></span>
+        <span class="stat-pair"><span class="stat-num">{products}</span> <span class="stat-label">products</span></span>
+        <span class="stat-pair"><span class="stat-num">{launches}</span> <span class="stat-label">launches</span></span>
     </div>
 </article>
+
+<style>
+    /* Each num+label pair is a flex row with a real gap (AUDIT-1213 M2): a bare
+       whitespace node between inline spans read as fused ("0PRODUCTS"). */
+    .stat-pair {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.45em;
+    }
+</style>
