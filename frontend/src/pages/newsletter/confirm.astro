@@ -13,7 +13,7 @@ const canonical = 'https://www.whyknot.live/newsletter/confirm';
 ---
 
 <Layout title={title} description={description} canonical={canonical} constrainContent>
-    <div class="container section">
+    <div class="container section stage-center">
         <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
@@ -41,6 +41,7 @@ import { getApiBaseUrl } from '../../lib/api-base';
 import { confirmNewsletter, readConfirmToken } from '../../lib/newsletter-confirm';
 
 const panel = document.querySelector<HTMLElement>('[data-confirm]');
+const headingEl = document.querySelector<HTMLElement>('h1');
 const titleEl = document.querySelector<HTMLElement>('[data-confirm-title]');
 const bodyEl = document.querySelector<HTMLElement>('[data-confirm-body]');
 const actionEl = document.querySelector<HTMLAnchorElement>('[data-confirm-action]');
@@ -51,6 +52,9 @@ async function run() {
     const outcome = await confirmNewsletter(token, { apiBase: getApiBaseUrl() });
     panel.dataset.state = outcome.state;
     titleEl.textContent = outcome.copy.title;
+    // SCR-43: the page heading follows the outcome, so an already-subscribed
+    // visit never sits under "Confirm your subscription".
+    if (headingEl) headingEl.textContent = outcome.copy.title;
     bodyEl.textContent = outcome.copy.body;
     if (outcome.copy.actionHref) {
         actionEl.href = outcome.copy.actionHref;

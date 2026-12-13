@@ -18,7 +18,8 @@ import EmptyState from "../components/EmptyState.astro";
 import EmptyLibrary from "../components/EmptyLibrary.astro";
 import { SpotlightCard } from "../components/react/SpotlightCard";
 import { CountUp } from "../components/react/CountUp";
-import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent } from "../lib/content";
+import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent, formatDate } from "../lib/content";
+import { rankByScoreTrustFirst } from "../lib/claim-merge";
 
 const title = "WhyKnot | Discover websites worth a click";
 const description =
@@ -46,9 +47,11 @@ const topics = await getFlatTopics();
 const launches = liveOnly(await getFlatLaunches());
 const recent = rankedRecent(launches, 7);
 const weekLaunches = recent.length > 0 ? recent.slice(0, 3) : launches.slice(0, 3);
-const picks = sites.filter((site) => site.score >= 90);
+// Lapsed verification (expired/stale/failed badge) never takes the feature slot
+// or a rail rank ahead of a current row, matching /trending and /discover.
+const picks = rankByScoreTrustFirst(sites.filter((site) => site.score >= 90));
 const [feature, ...pickRest] = picks;
-const rail = sites.slice(0, 6);
+const rail = rankByScoreTrustFirst(sites).slice(0, 6);
 const ticker = stackTerms(sites).slice(0, 14);
 const avg = sites.length > 0 ? sites.reduce((sum, site) => sum + site.score, 0) / sites.length : 0;
 const categoryCount = facetTerms(sites, "category").length;
@@ -102,7 +105,7 @@ const scannedCount = sites.length - reviewedCount;
     {hasLibrary && (
         <div class="container prism-proof-container">
             <div class="prism-proof" aria-label="Library coverage">
-                <div class="prism-proof-inner" data-reveal>
+                <div class="prism-proof-inner" data-reveal data-proof-cols={collections.length > 0 ? undefined : "3"}>
                     <div class="proof-cell">
                         <span class="proof-tag">01 // ARCHIVE</span>
                         <span class="proof-num">{sites.length}</span>
@@ -118,11 +121,13 @@ const scannedCount = sites.length - reviewedCount;
                         <span class="proof-num">{categoryCount}</span>
                         <span class="proof-label">categories</span>
                     </div>
+                    {collections.length > 0 && (
                     <div class="proof-cell">
                         <span class="proof-tag">04 // THREADS</span>
                         <span class="proof-num">{collections.length}</span>
                         <span class="proof-label">curated collections</span>
                     </div>
+                    )}
                 </div>
             </div>
             {scannedCount > 0 && (
@@ -154,12 +159,19 @@ const scannedCount = sites.length - reviewedCount;
                 <div class="feature-grid">
                     <article class="card spot-card feature-card" data-reveal>
                         <a class="site-card-link" href={`/sites/${feature.slug}`} aria-label={`${feature.name}: ${feature.tagline}`}>
-                            <div class="site-shot" data-accent={feature.accent} role="img" aria-label={`Preview placeholder for ${feature.name}`}>
-                                <span class="shot-mono" aria-hidden="true">{featureMono}</span>
-                            </div>
+                            {feature.screenshot ? (
+                                <div class="site-shot has-shot" data-accent={feature.accent} role="img" aria-label={`Screenshot of ${feature.name}`}>
+                                    <img src={feature.screenshot} alt="" loading="lazy" decoding="async" />
+                                </div>
+                            ) : (
+                                <div class="site-shot is-placeholder" data-accent={feature.accent} role="img" aria-label={`No screenshot yet: ${feature.name}`}>
+                                    <span class="shot-mono" aria-hidden="true">{featureMono}</span>
+                                    <span class="shot-domain">No screenshot yet</span>
+                                </div>
+                            )}
                             <div class="card-meta-row">
                                 <span class="badge badge-pick">Editor's Pick</span>
-                                <VerifyBadge state={feature.verified ? 'verified' : 'unverified'} />
+                                <VerifyBadge state={feature.verifyState ?? (feature.verified ? 'verified' : 'unverified')} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
                             </div>
                             <h3>{feature.name}</h3>
                             <p class="card-tagline">{feature.tagline}</p>

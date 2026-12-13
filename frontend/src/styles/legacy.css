@@ -22,6 +22,13 @@
     color: var(--color-accent-600);
 }
 
+/* M13: outline buttons on the featured card sat at accent-600 (4.53:1 on the
+   accent-100 gradient stop). The deeper solid step restores margin in light;
+   the dark rules below this block are untouched. */
+:root:not([data-theme=dark]) .card[data-tone=accent] .btn-outline {
+    color: var(--color-accent-700);
+}
+
 html,
 body {
     margin: 0;
@@ -292,7 +299,7 @@ textarea::placeholder {
 input:disabled,
 textarea:disabled,
 select:disabled {
-    opacity: 0.5;
+    opacity: 0.85;
     cursor: not-allowed;
     background: var(--color-surface-container-low);
     border-color: var(--color-outline-variant);
@@ -485,6 +492,9 @@ select {
 :root[data-theme="dark"] {
     --btn-primary-bg: var(--color-primary);
     --btn-primary-bg-hover: var(--color-accent-200);
+    /* Dark CTA (pill-disabled carry-out): white on accent-400 is 2.16:1 — the deep step
+       on the vibrant fill measures 5.52:1 rest / 7.64:1 hover, same pairing as light primary. */
+    --btn-primary-fg: var(--color-accent-800);
     --btn-primary-border: color-mix(in srgb, var(--color-primary) 65%, transparent);
 
     --btn-secondary-bg: var(--color-secondary);
@@ -492,7 +502,7 @@ select {
     --btn-secondary-border: color-mix(in srgb, var(--color-secondary) 65%, transparent);
 
     --btn-ghost-bg: color-mix(in srgb, var(--color-accent-300) 25%, transparent);
-    --btn-ghost-bg-hover: color-mix(in srgb, var(--color-accent-300) 40%, transparent);
+    --btn-ghost-bg-hover: color-mix(in srgb, var(--color-accent-300) 28%, transparent);
     --btn-ghost-border: color-mix(in srgb, var(--color-accent-300) 30%, transparent);
     --btn-ghost-fg: var(--color-accent-150);
 
@@ -1368,7 +1378,7 @@ select {
     align-items: center;
     gap: 1.5rem;
     margin-bottom: 3rem;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .timer-unit {
@@ -1390,8 +1400,9 @@ select {
 .timer-number {
     font-size: clamp(2.5rem, 6vw, 4rem);
     font-weight: 800;
-    /* Use semantic primary color for timer text (static, no gradient) */
-    color: var(--color-primary);
+    /* Strong accent step for timer text (static, no gradient): light
+       --color-primary resolves to pale accent-100, 1.29:1 on white. */
+    color: var(--color-accent-700);
     line-height: 1;
     margin-bottom: 0.75rem;
     font-variant-numeric: tabular-nums;
@@ -1409,23 +1420,57 @@ select {
 .timer-separator {
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 700;
-    /* Keep separators consistent with primary color */
-    color: var(--color-primary);
+    /* Keep separators consistent with the numerals */
+    color: var(--color-accent-700);
     margin: 0 0.5rem;
     animation: pulse 2s ease-in-out infinite;
 }
 
+/* Ensure timer text never uses gradient background-clip; enforce solid color.
+   Light: strong accent step (9.42:1 on white) — the dark override below keeps
+   --color-primary, which resolves bright on the dark surface. */
 .countdown-timer .timer-number,
 .countdown-timer .timer-separator {
     background: none !important;
     -webkit-background-clip: initial !important;
     background-clip: initial !important;
-    color: var(--color-primary) !important;
+    color: var(--color-accent-700) !important;
 }
 
 :root[data-theme=dark] .countdown-timer .timer-number,
 :root[data-theme=dark] .countdown-timer .timer-separator {
     color: var(--color-primary) !important;
+}
+
+/* Upcoming board cards (AUDIT-1213 B4): one readable line per launch inside
+   its half-width cell — compact flex units share the card width, so a timer
+   never wraps unit-by-unit or interleaves with the neighbouring launch. */
+.upcoming-countdown .countdown-timer {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.upcoming-countdown .timer-unit {
+    flex: 1 1 0;
+    min-width: 3.5rem;
+    padding: 0.75rem 0.5rem;
+}
+
+.upcoming-countdown .timer-number {
+    font-size: clamp(1.5rem, 4vw, 2.25rem);
+    margin-bottom: 0.35rem;
+}
+
+.upcoming-countdown .timer-label {
+    font-size: var(--text-xs);
+    letter-spacing: 0.06em;
+}
+
+.upcoming-countdown .timer-separator {
+    font-size: 1.5rem;
+    margin: 0;
+    opacity: 1;
 }
 
 @keyframes pulse {
@@ -1695,7 +1740,7 @@ select {
 
 :root:not([data-theme=dark]) .form-input::placeholder,
 :root:not([data-theme=dark]) .interactive-input::placeholder {
-    color: rgba(0, 0, 0, 0.45);
+    color: rgba(0, 0, 0, 0.62);
 }
 
 :root:not([data-theme=dark]) .form-success {
@@ -2394,7 +2439,7 @@ select {
     justify-content: center;
     gap: 2rem;
     margin: 3rem 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .timer-unit {
