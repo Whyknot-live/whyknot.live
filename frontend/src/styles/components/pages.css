@@ -408,6 +408,10 @@
   line-height: 1.1;
   margin: 0 0 1rem 0;
   color: var(--color-text);
+  /* M14: the gradient .page-title sets a transparent fill; removing the
+     background here left glyphs painted with that fill (invisible H1).
+     Reset the fill to the same solid text colour. */
+  -webkit-text-fill-color: var(--color-text);
   background: none;
 }
 

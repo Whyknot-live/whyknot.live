@@ -635,6 +635,12 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
 }
+/* Body-copy role (AUDIT-1213 M13): a tagline is plain text, never the inherited
+   link-blue of a whole-card anchor (dark link on surface measured 4.60:1).
+   Muted clears 4.5:1 on surface and bg in both themes. */
+.card-tagline {
+    color: var(--color-text-muted);
+}
 .site-card .card-tagline, .launch-card .card-tagline, .collection-card .card-tagline {
     margin: 0;
     color: var(--color-text-muted);
