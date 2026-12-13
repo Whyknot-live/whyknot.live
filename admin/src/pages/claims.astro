@@ -65,6 +65,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <div class="filter-field">
           <select id="statusFilter">
             <option value="">All statuses</option>
+            <option value="awaiting">Awaiting review</option>
             <option value="pending">Pending</option>
             <option value="verified">Verified (token OK)</option>
             <option value="failed">Failed</option>
@@ -123,7 +124,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let totalPages = 1;
     let currentSearch = '';
     let currentMethod = '';
-    let currentStatus = 'pending';
+    // Default = the awaiting scope the "All awaiting review" stat counts
+    // (pending + token-verified), so stat and visible total agree by construction.
+    let currentStatus = 'awaiting';
     let searchTimeout: number | undefined;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
@@ -309,7 +312,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
     methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
     statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
-    statusFilter.value = 'pending';
+    statusFilter.value = 'awaiting';
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {
       console.error('Claims initialization error:', error);
