@@ -34,7 +34,10 @@ export async function getStaticPaths() {
                 <p class="report-empty-desc">
                     There is no saved scan with this link. Run the audit again to see fresh results.
                 </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <div class="cluster" style="justify-content: center">
+                    <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                    <a href="/discover" class="btn btn-ghost">Browse the library instead</a>
+                </div>
             </div>
 
             <div class="report-empty" id="report-unavailable" hidden>
