@@ -16,8 +16,10 @@
  * that mimics the old textContent behaviour must fail the same assertions —
  * that is the negative control.
  *
- * Also pinned: the readable row structure (title / one-line excerpt / meta)
- * in the page's scoped styles, on existing tokens.
+ * Also pinned: the readable row structure (title / excerpt / meta)
+ * in the page's scoped styles, on existing tokens. (The excerpt clamp was
+ * one line at B1; SCR-37 R4 raised it to two lines — deliberate update
+ * below, rescore3-partB.)
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -132,15 +134,15 @@ describe('search page wiring pins (AUDIT-1213 B1)', () => {
         assert.match(source, /createElement\('mark'\)/, 'highlight segments are real <mark> elements')
     })
 
-    it('gives each row a title, one-line excerpt and meta line at readable sizes', () => {
+    it('gives each row a title, excerpt and meta line at readable sizes', () => {
         for (const cls of ['search-result-title', 'search-result-excerpt', 'search-result-meta']) {
             assert.match(source, new RegExp(`className = '${cls}'`), `row script must build .${cls}`)
         }
         assert.match(source, /\.search-result-title\s*\{[^}]*font-size:\s*var\(--text-lg\)/, 'title at --text-lg')
         assert.match(
             source,
-            /\.search-result-excerpt\s*\{[^}]*font-size:\s*var\(--text-base\)[^}]*-webkit-line-clamp:\s*1/,
-            'excerpt at --text-base, clamped to one line',
+            /\.search-result-excerpt\s*\{[^}]*font-size:\s*var\(--text-base\)[^}]*-webkit-line-clamp:\s*2/,
+            'excerpt at --text-base, clamped to two lines (SCR-37 R4 deliberate update: one line truncated the deciding text on every row)',
         )
         assert.match(source, /\.search-result-meta\s*\{[^}]*font-family:\s*var\(--font-mono\)/, 'meta line in mono')
     })
