@@ -20,17 +20,18 @@ export type RateLimitOptions = {
    maxLocalKeys?: number
    endpointName?: string
    buildErrorBody?: (resetAt: number) => Record<string, unknown>
+   nowFn?: () => number
    connectRedisFn?: typeof connectRedis
    rateLimitCheckFn?: typeof rateLimitCheck
 }
 
 const DEFAULT_MAX_LOCAL_RATE_KEYS = 2000
 
-function defaultBuildErrorBody(resetAt: number): Record<string, unknown> {
+function defaultBuildErrorBody(resetAt: number, nowFn: () => number = Date.now): Record<string, unknown> {
    return {
       error: 'rate_limited',
       message: 'Too many requests, please try again later',
-      retryAfter: Math.ceil((resetAt - Date.now()) / 1000)
+      retryAfter: Math.ceil((resetAt - nowFn()) / 1000)
    }
 }
 
@@ -68,7 +69,8 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       redisKeyPrefix,
       maxLocalKeys = DEFAULT_MAX_LOCAL_RATE_KEYS,
       endpointName,
-      buildErrorBody = defaultBuildErrorBody,
+      nowFn = Date.now,
+      buildErrorBody = (resetAt: number) => defaultBuildErrorBody(resetAt, nowFn),
       connectRedisFn = connectRedis,
       rateLimitCheckFn = rateLimitCheck
    } = options
@@ -97,7 +99,7 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
    }
 
    function applyLocalRateLimit(key: string) {
-      const now = Date.now()
+      const now = nowFn()
       pruneLocalRateLimiter(now)
       const entry = localRateLimitMap.get(key)
       const windowMs = windowSeconds * 1000

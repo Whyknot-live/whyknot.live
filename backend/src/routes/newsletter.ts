@@ -109,6 +109,26 @@ export async function resendPendingConfirmation(
     return { resent: true, emailSent: result.ok }
 }
 
+/**
+ * Which row a duplicate subscribe hit, for the 409 body (FSA-05c).
+ *
+ * Past the pending resend the row is left untouched either way, but the form
+ * must not tell an unsubscribed reader they are on the list. Only confirmed
+ * and unsubscribed are named: a pending row reaching the 409 (no confirm
+ * token to resend to) and a failed lookup stay unnamed, and the form falls
+ * back to neutral copy. An unsubscribed row is deliberately NOT flipped back
+ * to pending here — this POST is unauthenticated, so it must not undo an
+ * unsubscribe someone else requested; rejoining goes through hello@.
+ */
+export function duplicateSubscribeStatus(
+    existing: NewsletterSubscriberDoc | null,
+): 'confirmed' | 'unsubscribed' | null {
+    if (!existing) return null
+    if (existing.status === 'confirmed') return 'confirmed'
+    if (existing.status === 'unsubscribed') return 'unsubscribed'
+    return null
+}
+
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
 const newsletterRateLimit = rateLimitMiddleware({
@@ -189,7 +209,8 @@ router.post('/newsletter/subscribe', newsletterRateLimit, async (c) => {
             if (outcome.resent) {
                 return c.json({ ok: true, pending: true, resent: true, emailSent: outcome.emailSent })
             }
-            return c.json({ error: 'already_exists' }, 409)
+            const status = duplicateSubscribeStatus(existing)
+            return c.json({ error: 'already_exists', ...(status ? { status } : {}) }, 409)
         }
         apiLogger.error('Newsletter subscription error', {
             error: err instanceof Error ? err.message : 'Unknown error',

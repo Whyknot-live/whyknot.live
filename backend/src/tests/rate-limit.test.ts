@@ -8,7 +8,7 @@ import { createClaimRouter } from '../routes/claim'
 import sponsorRouter from '../routes/sponsor'
 import scrapeRouter from '../routes/scrape'
 import submitRouter from '../routes/submit'
-import screenerRouter from '../routes/screener'
+import { createScreenerRouter } from '../routes/screener'
 
 function withEnv(overrides: Record<string, string | undefined>, run: () => Promise<void>) {
     const saved = { ...process.env }
@@ -421,6 +421,20 @@ describe('route-level rate limiting across all seven migrated routes', () => {
     })
 
     it('POST /screener/scan enforces 10 req/5min with exact message while GET /screener/report/:id stays unthrottled', async () => {
+        const screenerRouter = createScreenerRouter({
+            runAudit: async () => {
+                throw new Error('unexpected audit call')
+            },
+            collections: async () => ({
+                siteScans: {
+                    updateOne: async () => ({ matchedCount: 0, upsertedCount: 1 }),
+                },
+                reports: {
+                    updateOne: async () => ({ matchedCount: 0, upsertedCount: 1 }),
+                    findOne: async () => null,
+                },
+            }),
+        })
         await withEnv({ TRUST_PROXY_FORWARDED: '1', USE_REDIS_RATE_LIMIT: '1', REDIS_URL: 'invalid://unused' }, async () => {
             const before = Date.now()
             for (let i = 0; i < 10; i++) {
