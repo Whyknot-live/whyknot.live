@@ -164,7 +164,12 @@ describe('other boolean-only verified claims found by the grep sweep', () => {
     it('/badges offers a Verified badge only for currently verified sites', () => {
         const page = read('pages/badges.astro')
         assert.doesNotMatch(page, /if \(site\.verified\)|if \(exampleSite\.verified\)/, 'lapsed sites must not be offered a Verified badge')
-        assert.match(page, /isCurrentlyVerified\(site\)/, 'badge offer must derive from effective state')
+        // F2F3-1 deliberate update: known-slug selection moved to the runtime
+        // script (static build), so the per-site effective state now derives
+        // into the shipped descriptor (currentlyVerified: isCurrentlyVerified(s))
+        // and gates the client-side Verified card on that derived field.
+        assert.match(page, /currentlyVerified: isCurrentlyVerified\(s\)/, 'descriptor badge offer must derive from effective state')
+        assert.match(page, /if \(site\.currentlyVerified\)/, 'client Verified card gates on the derived effective state, never the raw boolean')
         assert.match(page, /isCurrentlyVerified\(exampleSite\)/, 'example badge offer must derive from effective state')
     })
 
