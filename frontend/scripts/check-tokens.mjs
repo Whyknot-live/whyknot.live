@@ -8,10 +8,14 @@
 //   1. raw hex colors in stylesheets outside tokens.css
 //   2. backdrop-filter outside the overlay files (navigation, cookie banner, dialog)
 //   3. font-family values outside Bebas Neue / Outfit / Caveat / the system mono stack
+//   4. raw non-token border-radius literals outside tokens.css
+//   5. non-allowlisted var(--radius-full) / 999px pill usage outside tokens.css
+//   6. non-focus border widths above 1px outside tokens.css
 // Scope: every .css under src/ plus style blocks inside .astro files.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auditCssText } from './style-guards';
 
 const STYLES_DIR = fileURLToPath(new URL('../src/styles/', import.meta.url));
 const OWNER = 'tokens.css';
@@ -120,11 +124,19 @@ function reportSummary(title, hits) {
 const hexHits = [];
 const blurHits = [];
 const fontHits = [];
+const rawRadiusHits = [];
+const nonCtaPillHits = [];
+const thickBorderHits = [];
 for (const { file, text } of cssChunks()) {
     const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
     const base = file.split('/').pop();
     if (base !== OWNER) {
         for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) hexHits.push({ file, value: m[0] });
+        for (const v of auditCssText(file, text)) {
+            if (v.rule === 'raw-radius') rawRadiusHits.push(v);
+            else if (v.rule === 'non-cta-pill') nonCtaPillHits.push(v);
+            else if (v.rule === 'thick-border') thickBorderHits.push(v);
+        }
     }
     if (!BLUR_ALLOWED.has(base)) {
         for (const m of css.matchAll(/(?<![\w-])backdrop-filter\s*:/g)) blurHits.push({ file, value: m[0] });
@@ -140,7 +152,11 @@ for (const { file, text } of cssChunks()) {
 reportSummary('raw hex colors outside tokens.css', hexHits);
 reportSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
 reportSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
-failures += hexHits.length + blurHits.length + fontHits.length;
+reportSummary('raw border-radius literals outside tokens.css', rawRadiusHits);
+reportSummary('non-allowlisted --radius-full / pill usage outside tokens.css', nonCtaPillHits);
+reportSummary('non-focus borders thicker than 1px outside tokens.css', thickBorderHits);
+failures += hexHits.length + blurHits.length + fontHits.length
+    + rawRadiusHits.length + nonCtaPillHits.length + thickBorderHits.length;
 
 if (failures > 0) {
     console.error(`\ntoken-guard: ${failures} design-token violation(s). Move brand values into ${OWNER}.`);
