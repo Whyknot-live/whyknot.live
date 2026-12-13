@@ -83,10 +83,6 @@
         visibility 0s 0s;
 }
 
-.wk-acc-panel[hidden] {
-    display: none;
-}
-
 .wk-acc-panel-inner {
     overflow: hidden;
     min-height: 0;
