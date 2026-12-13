@@ -1,0 +1,138 @@
+---
+/* BoardRail — the right rail on Today/Week boards (decider #10 option B).
+   Composed only from blocks that already exist: last completed week's winner
+   (+2nd/3rd) from build-time weeklyWinners, and sponsor slot chips from the
+   same availability payload /sponsor reads. No new endpoints, no ranking
+   input: sponsored chips are neutral text (C3), and a failed availability
+   read says so instead of inventing availability. Renders after the rows in DOM
+   order, so under 1024px it simply stacks below them. */
+import { getApiBaseUrl } from '../lib/api-base';
+import { isCheckoutOpen } from '../lib/checkout';
+import {
+    sponsorSlotAvailabilityLabel,
+    summariseSponsorAvailability,
+    type SponsorSlotId,
+} from '../lib/sponsor-availability';
+
+export interface RailPlace {
+    name: string;
+    slug: string;
+    tagline?: string;
+}
+
+interface Props {
+    winner?: RailPlace | null;
+    winnerWeek?: string;
+    places?: RailPlace[];
+}
+
+const { winner = null, winnerWeek = '', places = [] } = Astro.props;
+const checkoutOpen = isCheckoutOpen(import.meta.env);
+---
+
+<aside class="board-rail" aria-label="Last week's winner and sponsor slots">
+    {winner && (
+        <section class="card board-rail-winner" aria-label={`Last week's winner, week ${winnerWeek}`}>
+            <p class="eyebrow">Last week · {winnerWeek}</p>
+            <h3>
+                <a href={`/launches/${winner.slug}`}>{winner.name}</a>
+            </h3>
+            {winner.tagline && <p class="card-tagline">{winner.tagline}</p>}
+            {places.length > 0 && (
+                <ul class="board-rail-places">
+                    {places.map((place) => (
+                        <li>
+                            <a href={`/launches/${place.slug}`}>{place.name}</a>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <p class="method-note">
+                <a href="/launches/winners">Hall of fame →</a>
+            </p>
+        </section>
+    )}
+
+    <section class="card board-rail-slots" aria-label="Sponsor slot availability">
+        <p class="eyebrow">Sponsor slots</p>
+        <p class="board-rail-chip" data-slot-chip="launch-boost">
+            Launch boost: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}
+        </p>
+        <p class="board-rail-chip" data-slot-chip="newsletter">
+            Newsletter: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}
+        </p>
+        <p class="method-note">
+            Sponsored — labelled, never affects ranking. <a href="/sponsor">Book a slot</a>
+        </p>
+    </section>
+</aside>
+
+<script>
+    import {
+        sponsorSlotAvailabilityLabel,
+        summariseSponsorAvailability,
+        type SponsorSlotId,
+    } from '../lib/sponsor-availability';
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { isCheckoutOpen } from '../lib/checkout';
+
+    const checkoutOpen = isCheckoutOpen((import.meta as unknown as { env?: Record<string, unknown> }).env);
+
+    // Each chip names its slot (M5/SCR-24/25): the availability sentence alone
+    // is identical for both slots, so it is never rendered unprefixed — in the
+    // SSR text above, in the paint below, or in the failure line.
+    const SLOT_PREFIX: Record<SponsorSlotId, string> = {
+        'launch-boost': 'Launch boost:',
+        newsletter: 'Newsletter:',
+    };
+
+    async function loadSlotChips(): Promise<void> {
+        const chips = [...document.querySelectorAll<HTMLElement>('[data-slot-chip]')];
+        if (chips.length === 0) return;
+        const paint = (summaryFor: (slot: SponsorSlotId) => ReturnType<typeof summariseSponsorAvailability>) => {
+            for (const chip of chips) {
+                const slot = chip.dataset.slotChip as SponsorSlotId;
+                chip.textContent = `${SLOT_PREFIX[slot]} ${sponsorSlotAvailabilityLabel({ checkoutOpen, summary: summaryFor(slot) })}`;
+            }
+        };
+        try {
+            const res = await fetch(`${getApiBaseUrl()}/api/sponsor/availability`, {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!res.ok) throw new Error('availability_failed');
+            const payload = await res.json();
+            paint((slot) => summariseSponsorAvailability(payload, slot));
+        } catch {
+            // Honest unavailable state: never claim availability without a payload.
+            for (const chip of chips) {
+                const slot = chip.dataset.slotChip as SponsorSlotId;
+                chip.textContent = `${SLOT_PREFIX[slot]} Availability unavailable.`;
+            }
+        }
+    }
+
+    void loadSlotChips();
+</script>
+
+<style>
+    /* Rail panels hug their content (SCR-24/25): the default card padding
+       left two short lines stranded in tall half-empty boxes. */
+    .board-rail-winner,
+    .board-rail-slots {
+        padding: var(--space-4) var(--space-5);
+    }
+
+    .board-rail-winner h3,
+    .board-rail-slots .eyebrow {
+        margin-top: 0;
+    }
+
+    .board-rail-slots .board-rail-chip {
+        margin: var(--space-1) 0;
+    }
+
+    .board-rail-slots .method-note {
+        margin-bottom: 0;
+    }
+</style>

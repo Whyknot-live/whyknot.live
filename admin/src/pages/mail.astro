@@ -12,14 +12,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 <AdminLayout title="Mail" description="WhyKnot mail panel">
     <style is:global>
         @import '../styles/mail.css';
+        .newsletter-preview-frame {
+            width: 100%;
+            height: 480px;
+            border: 1px solid var(--color-border);
+            border-radius: 0.75rem;
+            background: #fff;
+            margin-top: var(--space-3);
+        }
     </style>
     <div class="admin-container">
         <div class="mail-page">
-            <button id="logoutBtn" class="logout-btn">
-                Logout
-            </button>
-
-            <div class="mail-head">
+            <div class="admin-header">
                 <h1>Mail</h1>
                 <p>Every message the relay files, and replies sent from this page.</p>
             </div>
@@ -170,6 +174,59 @@ import AdminLayout from '../layouts/AdminLayout.astro';
                     </div>
                 </section>
             </div>
+
+            <section class="mail-panel newsletter-panel" aria-label="Newsletter roundup">
+                <h2>Newsletter roundup</h2>
+                <p class="mail-none">
+                    Assemble the Sunday 5-3-1 (one entry per line: Name | tagline | URL), preview it, then send when
+                    ready. Sending goes to every confirmed subscriber and cannot be undone. Nothing sends on its own —
+                    no schedule, no auto-send.
+                </p>
+
+                <div class="mail-field">
+                    <label for="newsletterRising">Rising — 5 lines</label>
+                    <textarea id="newsletterRising" rows="5" spellcheck="false"></textarea>
+                </div>
+                <div class="mail-field">
+                    <label for="newsletterDeals">Deals — 3 lines</label>
+                    <textarea id="newsletterDeals" rows="3" spellcheck="false"></textarea>
+                </div>
+                <div class="mail-field">
+                    <label for="newsletterUnderdog">Underdog — 1 line</label>
+                    <textarea id="newsletterUnderdog" rows="1" spellcheck="false"></textarea>
+                </div>
+
+                <div class="cluster">
+                    <button id="newsletterPreviewBtn" class="control-button" type="button">
+                        Preview
+                    </button>
+                    <button class="control-button" id="newsletterArmBtn" type="button" disabled>
+                        Send roundup…
+                    </button>
+                </div>
+
+                <div id="newsletterConfirmRow" hidden>
+                    <p class="mail-none">Send this issue to every confirmed subscriber now? This cannot be undone.</p>
+                    <div class="cluster">
+                        <button class="control-button" id="newsletterConfirmBtn" type="button">
+                            Confirm send
+                        </button>
+                        <button id="newsletterCancelBtn" class="control-button" type="button">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+
+                <p id="newsletterStatus" class="mail-reply-status" role="status" aria-live="polite"></p>
+
+                <iframe
+                    id="newsletterPreviewFrame"
+                    class="newsletter-preview-frame"
+                    sandbox
+                    title="Newsletter preview"
+                    hidden
+                ></iframe>
+            </section>
         </div>
     </div>
 
@@ -213,6 +270,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         let totalPages = 1;
         let query = '';
         let selectedId: string | null = null;
+
+        // F2F3-2: the reply status belongs to one message. Tracking its owner
+        // lets the post-send reload (loadList -> openMessage -> renderMessage)
+        // keep the status when it reopens the same message, while opening a
+        // different message still clears it.
+        let replyStatusMessageId: string | null = null;
+
+        /* replyStatusSurvives:start */
+        function replyStatusSurvives(statusMessageId, openedMessageId) {
+            return statusMessageId !== null && statusMessageId !== undefined && statusMessageId === openedMessageId;
+        }
+        /* replyStatusSurvives:end */
 
         const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
         const notice = document.getElementById('notice') as HTMLDivElement;
@@ -271,6 +340,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             notice.hidden = true;
             notice.textContent = '';
             delete notice.dataset.kind;
+        }
+
+        // Single tracked paint for the reply status line (F2F3-2): the DOM text
+        // and its owning message move together, on success and error alike, so
+        // the reader painter can tell a same-message reopen (keep) from moving
+        // to another message (clear).
+        function setReplyStatus(text: string, kind?: 'success' | 'error') {
+            replyStatus.textContent = text;
+            if (kind) replyStatus.dataset.kind = kind;
+            else delete replyStatus.dataset.kind;
+            replyStatusMessageId = text ? selectedId : null;
         }
 
         function displayAddress(address: MailAddress | undefined): string {
@@ -436,8 +516,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             const subject = message.subject || '';
             replySubject.value = /^re:/i.test(subject) ? subject : `Re: ${subject}`;
             replyBody.value = '';
-            replyStatus.textContent = '';
-            delete replyStatus.dataset.kind;
+            // F2F3-2: only a DIFFERENT message clears the status. Reopening the
+            // message the status belongs to (the post-send loadList reload) keeps
+            // the painted success/error line.
+            if (!replyStatusSurvives(replyStatusMessageId, message.id)) {
+                replyStatus.textContent = '';
+                delete replyStatus.dataset.kind;
+                replyStatusMessageId = null;
+            }
             replyForm.hidden = message.direction === 'out';
         }
 
@@ -586,14 +672,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             if (replyTo) body.replyTo = replyTo;
 
             if (!body.to || !body.subject || !body.text) {
-                replyStatus.textContent = 'A recipient, a subject and a message are needed.';
-                replyStatus.dataset.kind = 'error';
+                setReplyStatus('A recipient, a subject and a message are needed.', 'error');
                 return;
             }
 
             sendBtn.disabled = true;
-            replyStatus.textContent = 'Sending…';
-            delete replyStatus.dataset.kind;
+            setReplyStatus('Sending…');
 
             try {
                 const response = await window.adminAPI.fetch('/mail/send', {
@@ -608,22 +692,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
                         typeof data.detail === 'string' && data.detail
                             ? data.detail
                             : replyFailure(data.error, response.status);
-                    replyStatus.textContent = detail;
-                    replyStatus.dataset.kind = 'error';
+                    setReplyStatus(detail, 'error');
                     return;
                 }
 
-                replyStatus.textContent =
+                setReplyStatus(
                     data.recorded === false
                         ? 'Sent through Brevo. It could not be filed in the list, so it may not appear below.'
-                        : 'Sent. The reply is filed in the list.';
-                replyStatus.dataset.kind = 'success';
+                        : 'Sent. The reply is filed in the list.',
+                    'success',
+                );
                 replyBody.value = '';
                 showNotice('Reply sent.', 'success');
                 await loadList();
             } catch {
-                replyStatus.textContent = 'The send request did not reach the server. Try again.';
-                replyStatus.dataset.kind = 'error';
+                setReplyStatus('The send request did not reach the server. Try again.', 'error');
             } finally {
                 sendBtn.disabled = false;
             }
@@ -663,6 +746,165 @@ import AdminLayout from '../layouts/AdminLayout.astro';
                     return `The reply was not sent (status ${status}). Try again.`;
             }
         }
+
+        // Newsletter roundup (FSA-05d pick A): preview + two-step send on the existing
+        // admin endpoints. Nothing here runs on load, and nothing sends without the
+        // explicit confirm step. Preview HTML renders only in the sandboxed frame.
+        type NewsletterEntryInput = { name: string; tagline: string; url: string };
+        const newsletterStatus = document.getElementById('newsletterStatus');
+        const previewBtn = document.getElementById('newsletterPreviewBtn') as HTMLButtonElement | null;
+        const armBtn = document.getElementById('newsletterArmBtn') as HTMLButtonElement | null;
+        const confirmRow = document.getElementById('newsletterConfirmRow');
+        const confirmBtn = document.getElementById('newsletterConfirmBtn') as HTMLButtonElement | null;
+        const cancelBtn = document.getElementById('newsletterCancelBtn') as HTMLButtonElement | null;
+        const previewFrame = document.getElementById('newsletterPreviewFrame') as HTMLIFrameElement | null;
+
+        function newsletterSay(message: string): void {
+            if (newsletterStatus) newsletterStatus.textContent = message;
+        }
+
+        function parseEntries(id: string, label: string, expected: number): NewsletterEntryInput[] | null {
+            const el = document.getElementById(id) as HTMLTextAreaElement | null;
+            const lines = (el?.value ?? '')
+                .split('\n')
+                .map((l) => l.trim())
+                .filter(Boolean);
+            if (lines.length !== expected) {
+                newsletterSay(
+                    `${label} needs exactly ${expected} line${expected === 1 ? '' : 's'} (one entry per line: Name | tagline | URL).`,
+                );
+                return null;
+            }
+            const entries: NewsletterEntryInput[] = [];
+            for (const line of lines) {
+                const parts = line.split('|').map((p) => p.trim());
+                if (
+                    parts.length !== 3 ||
+                    !parts[0] ||
+                    !parts[1] ||
+                    !(parts[2].startsWith('http://') || parts[2].startsWith('https://'))
+                ) {
+                    newsletterSay(`${label}: each line must be "Name | tagline | URL" with an http(s) URL.`);
+                    return null;
+                }
+                entries.push({ name: parts[0], tagline: parts[1], url: parts[2] });
+            }
+            return entries;
+        }
+
+        function readIssue() {
+            const rising = parseEntries('newsletterRising', 'Rising', 5);
+            if (!rising) return null;
+            const deals = parseEntries('newsletterDeals', 'Deals', 3);
+            if (!deals) return null;
+            const underdog = parseEntries('newsletterUnderdog', 'Underdog', 1);
+            if (!underdog) return null;
+            return { rising, deals, underdog: underdog[0] };
+        }
+
+        // The exact payload the preview was built from. Arm/confirm are only valid
+        // for it: any edit disarms (below), and confirm re-checks identity — edited
+        // content can never send under an old preview (FSA-05d round 2).
+        let previewedPayload: string | null = null;
+
+        function disarmNewsletter(message: string): void {
+            if (confirmRow) confirmRow.hidden = true;
+            if (armBtn) armBtn.disabled = true;
+            previewedPayload = null;
+            newsletterSay(message);
+        }
+
+        for (const fieldId of ['newsletterRising', 'newsletterDeals', 'newsletterUnderdog']) {
+            document.getElementById(fieldId)?.addEventListener('input', () => {
+                if (previewedPayload !== null)
+                    disarmNewsletter('Content changed since the preview — preview again before sending.');
+            });
+        }
+
+        previewBtn?.addEventListener('click', async () => {
+            const issue = readIssue();
+            if (!issue) return;
+            previewBtn.disabled = true;
+            newsletterSay('Building preview…');
+            try {
+                const response = await window.adminAPI.fetch(`/admin/newsletter/preview`, {
+                    method: 'POST',
+                    body: JSON.stringify(issue),
+                });
+                const data = (await response.json().catch(() => ({}))) as {
+                    ok?: boolean;
+                    html?: string;
+                    error?: string;
+                };
+                if (!response.ok || !data.ok || typeof data.html !== 'string') {
+                    newsletterSay('Preview could not be built. Check the lines above and try again.');
+                    return;
+                }
+                const html = data.html;
+                if (previewFrame) {
+                    previewFrame.srcdoc = html;
+                    previewFrame.hidden = false;
+                }
+                previewedPayload = JSON.stringify(issue);
+                if (armBtn) armBtn.disabled = false;
+                newsletterSay('Preview ready. Read it over — sending is the next step, and it asks again first.');
+            } catch {
+                newsletterSay('Preview could not be built. Check your connection and try again.');
+            } finally {
+                previewBtn.disabled = false;
+            }
+        });
+
+        armBtn?.addEventListener('click', () => {
+            if (confirmRow) confirmRow.hidden = false;
+            if (armBtn) armBtn.disabled = true;
+            confirmBtn?.focus();
+        });
+
+        cancelBtn?.addEventListener('click', () => {
+            if (confirmRow) confirmRow.hidden = true;
+            if (armBtn) armBtn.disabled = false;
+            newsletterSay('Send cancelled. Nothing was sent.');
+        });
+
+        confirmBtn?.addEventListener('click', async () => {
+            const issue = readIssue();
+            if (!issue) return;
+            if (previewedPayload === null || JSON.stringify(issue) !== previewedPayload) {
+                disarmNewsletter('Content changed since the preview — preview again before sending.');
+                return;
+            }
+            if (confirmBtn) confirmBtn.disabled = true;
+            newsletterSay('Sending…');
+            try {
+                const response = await window.adminAPI.fetch(`/admin/newsletter/send`, {
+                    method: 'POST',
+                    body: JSON.stringify(issue),
+                });
+                const data = (await response.json().catch(() => ({}))) as {
+                    ok?: boolean;
+                    recipients?: number;
+                    sent?: number;
+                    failed?: number;
+                    skipped?: number;
+                };
+                if (!response.ok || !data.ok) {
+                    newsletterSay('The roundup was not sent. Check the lines above and try again.');
+                    if (confirmBtn) confirmBtn.disabled = false;
+                    return;
+                }
+                if (confirmRow) confirmRow.hidden = true;
+                previewedPayload = null;
+                newsletterSay(
+                    `Sent to ${data.recipients ?? 0} subscribers (${data.sent ?? 0} delivered, ${data.failed ?? 0} failed, ${data.skipped ?? 0} skipped).`,
+                );
+            } catch {
+                newsletterSay(
+                    'The roundup was not sent. Check your connection, then try again — if a mail may have left, check the archive first.',
+                );
+                if (confirmBtn) confirmBtn.disabled = false;
+            }
+        });
 
         window.adminAPI.isAuthenticated().then((isAuth) => {
             if (!isAuth) {

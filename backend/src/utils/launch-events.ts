@@ -21,6 +21,7 @@ export interface ScoredLaunchInput {
     votes: number;
     comments: number;
     votesBySource?: Partial<Record<keyof typeof VOTE_WEIGHTS, number>> | null;
+    status?: string | null;
 }
 
 export interface ReplyableComment {
@@ -52,6 +53,16 @@ export function toTime(value: DateLike): number {
 export function isUpcoming(launch: UpcomingInput, now: DateLike): boolean {
     const scheduled = launch.scheduledAt ?? launch.publishedAt;
     return toTime(scheduled) > toTime(now);
+}
+
+/** True when a launch has not opened yet (status 'scheduled'). */
+export function isScheduled(launch: { status?: string | null }): boolean {
+    return launch.status === 'scheduled';
+}
+
+/** Live-only view of a launch list: scheduled entries dropped, order kept. */
+export function liveOnly<T extends { status?: string | null }>(launches: T[]): T[] {
+    return launches.filter((launch) => !isScheduled(launch));
 }
 
 /** True when publishedAt is within the trailing 30-day rolling window
@@ -108,16 +119,17 @@ export function launchEventVelocity(
     return (votes + launch.comments * 3) / days;
 }
 
-/** Top-1 launch per ISO week by backing velocity. When `now` is omitted the
- *  newest publishedAt anchors the clock so results are deterministic in SSG
- *  and tests regardless of wall-clock time. Ties break by votes, then slug. */
+/** Top-1 LIVE launch per ISO week by backing velocity. When `now` is
+ *  omitted the newest LIVE publishedAt anchors the clock so results are
+ *  deterministic in SSG and tests regardless of wall-clock time. Ties break
+ *  by votes, then slug. Scheduled rows neither win nor anchor — the same
+ *  live-only semantics as the frontend original. */
 export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
+    const live = liveOnly(launches);
     const anchor: number =
-        now !== undefined
-            ? toTime(now)
-            : launches.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
+        now !== undefined ? toTime(now) : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
     const groups = new Map<string, T[]>();
-    for (const launch of launches) {
+    for (const launch of live) {
         const key = weekKey(launch.publishedAt);
         const group = groups.get(key);
         if (group) group.push(launch);

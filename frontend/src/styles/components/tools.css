@@ -39,10 +39,6 @@
     box-shadow: var(--shadow-sm);
 }
 
-.tool-panel[hidden] {
-    display: none;
-}
-
 .tool-panel-title {
     margin: 0;
     font-family: var(--font-display);
@@ -127,7 +123,7 @@
     outline-offset: 1px;
 }
 
-.tool-seg button[aria-pressed='true'] {
+.tool-seg button[aria-pressed="true"] {
     background: var(--color-surface);
     color: var(--color-text);
     font-weight: 600;
@@ -149,7 +145,7 @@
     overflow-wrap: anywhere;
 }
 
-.tool-status[data-state='error'] {
+.tool-status[data-state="error"] {
     color: var(--color-danger);
 }
 
@@ -190,7 +186,7 @@
 }
 
 .tool-count::before {
-    content: '';
+    content: "";
     display: inline-block;
     width: 8px;
     height: 8px;
@@ -200,15 +196,15 @@
     vertical-align: 1px;
 }
 
-.tool-count[data-state='pass'] {
+.tool-count[data-state="pass"] {
     color: var(--color-success);
 }
 
-.tool-count[data-state='warn'] {
+.tool-count[data-state="warn"] {
     color: var(--color-warning);
 }
 
-.tool-count[data-state='fail'] {
+.tool-count[data-state="fail"] {
     color: var(--color-danger);
 }
 
@@ -231,15 +227,15 @@
     background: var(--color-surface);
 }
 
-.tool-check[data-state='pass'] {
+.tool-check[data-state="pass"] {
     border-left-color: var(--color-success);
 }
 
-.tool-check[data-state='warn'] {
+.tool-check[data-state="warn"] {
     border-left-color: var(--color-warning);
 }
 
-.tool-check[data-state='fail'] {
+.tool-check[data-state="fail"] {
     border-left-color: var(--color-danger);
 }
 
@@ -283,19 +279,19 @@
     font-weight: 700;
 }
 
-.tool-state[data-state='pass'] {
+.tool-state[data-state="pass"] {
     border-color: var(--color-success-border);
     background: var(--color-success-bg);
     color: var(--color-success);
 }
 
-.tool-state[data-state='warn'] {
+.tool-state[data-state="warn"] {
     border-color: var(--color-warning-border);
     background: var(--color-warning-bg);
     color: var(--color-warning);
 }
 
-.tool-state[data-state='fail'] {
+.tool-state[data-state="fail"] {
     border-color: var(--color-danger-border);
     background: var(--color-danger-bg);
     color: var(--color-danger);

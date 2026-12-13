@@ -6,6 +6,9 @@ import { sign } from 'hono/jwt';
 import { verifyAdminToken } from '../routes/admin';
 import paymentsRouter, {
     createPaymentStatusHandler,
+    createOnceIdempotent,
+    ORDER_CREATE_LIMIT_PER_HOUR,
+    ORDER_DEDUPE_WINDOW_MS,
     processWebhook,
     verifyOrderSignature,
     verifyWebhookSignature,
@@ -1354,6 +1357,26 @@ describe('refund, cancellation and the grant that must not come back', () => {
         assert.strictEqual(revokes[0].razorpaySubscriptionId, 'sub_TEAM9');
     });
 
+    it('revokes the stored tier when a subscription expires (revoke-parity with cancelled)', async () => {
+        const { effects, revokes } = revokeEffects(null, {
+            findSubscription: async () => ({ subscriptionId: 'sub_TEAM9', email: 'team@example.com', plan: 'team' }),
+        });
+        const { raw, sig } = signedEvent('subscription.expired', {
+            subscription: { entity: { id: 'sub_TEAM9', status: 'expired' } },
+        });
+        const res = await processWebhook({
+            rawBody: raw,
+            signature: sig,
+            eventId: 'evt_sub_expired',
+            secret: WEBHOOK_SECRET,
+            effects,
+        });
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(revokes.length, 1);
+        assert.strictEqual(revokes[0].reason, 'cancelled');
+        assert.strictEqual(revokes[0].razorpaySubscriptionId, 'sub_TEAM9');
+    });
+
     it('leaves a paused subscription alone', async () => {
         const { effects, revokes } = revokeEffects(null, {
             findSubscription: async () => ({ subscriptionId: 'sub_TEAM9', email: 'team@example.com', plan: 'team' }),
@@ -1728,6 +1751,199 @@ describe('GET /api/payments/status admin authentication', () => {
             });
             assert.strictEqual(noneRes.status, 200);
             assert.deepStrictEqual(await noneRes.json(), { tier: null, status: 'none' });
+        });
+    });
+});
+
+// ---------- Gap 4: per-email recent-order dedupe + stricter limit (12 Dec 2026) ----------
+//
+// Before payments are ever configured, create-order/create-subscription must not insert a
+// fresh pending order per call: a same-email+plan create inside the dedupe window reuses
+// the recent order, and creates per email are capped per hour well under the global
+// 100/min/IP bound. The race is fenced by the dedupeKey unique index (mongo.ts, votes
+// fence pattern): the loser of two concurrent inserts re-reads and returns the winner.
+
+type FakeCreateRow = {
+    email: string;
+    plan: string;
+    status: string;
+    createdAt: Date;
+    orderId?: string;
+    subscriptionId?: string;
+    amount?: number;
+    currency?: string;
+    dedupeKey?: string;
+};
+
+function makeCreateOnce(seed: FakeCreateRow[] = [], opts: { delayInsert?: boolean; now?: Date } = {}) {
+    const rows = [...seed];
+    const calls = { external: 0, inserts: [] as FakeCreateRow[] };
+    let seq = 0;
+    const nowDate = opts.now ?? new Date('2026-12-12T12:00:00.000Z');
+    const effects = {
+        now: () => nowDate,
+        findRecent: async (email: string, plan: string, since: Date) =>
+            rows
+                .filter((r) => r.email === email && r.plan === plan && r.status === 'created' && r.createdAt >= since)
+                .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
+        countRecentHour: async (email: string, since: Date) => {
+            const inWindow = rows
+                .filter((r) => r.email === email && r.createdAt >= since)
+                .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+            return { count: inWindow.length, oldestCreatedAt: inWindow[0]?.createdAt ?? null };
+        },
+        createExternal: async () => {
+            calls.external += 1;
+            seq += 1;
+            return { id: `order_fake_${seq}`, amount: 299900, currency: 'INR', status: 'created' };
+        },
+        insertCreate: async (doc: FakeCreateRow) => {
+            if (opts.delayInsert) await new Promise((r) => setTimeout(r, 5));
+            if (doc.dedupeKey && rows.some((r) => r.dedupeKey === doc.dedupeKey)) {
+                throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+            }
+            rows.push(doc);
+            calls.inserts.push(doc);
+        },
+    };
+    const createOrder = () =>
+        createOnceIdempotent({
+            email: 'ada@example.com',
+            plan: 'verified',
+            buildDoc: (ext, dedupeKey, now) => ({
+                email: 'ada@example.com',
+                plan: 'verified',
+                status: 'created',
+                createdAt: now,
+                orderId: ext.id,
+                amount: ext.amount,
+                currency: ext.currency,
+                dedupeKey,
+            }),
+            externalBody: (ext) => ({ orderId: ext.id, amount: ext.amount, currency: ext.currency, keyId: 'rzp_test' }),
+            existingBody: (row) => ({
+                orderId: row.orderId,
+                amount: row.amount,
+                currency: row.currency,
+                keyId: 'rzp_test',
+            }),
+            effects,
+        });
+    return { rows, calls, effects, createOrder, nowDate };
+}
+
+describe('gap 4: per-email recent-order dedupe + stricter create limit', () => {
+    it('pins the named window and limit values (15m dedupe / 5 per hour, sponsor-hold precedent)', () => {
+        assert.strictEqual(ORDER_DEDUPE_WINDOW_MS, 15 * 60 * 1000);
+        assert.strictEqual(ORDER_CREATE_LIMIT_PER_HOUR, 5);
+    });
+
+    it('reuses the recent order for a second create inside the window: one external create, one insert', async () => {
+        const fx = makeCreateOnce();
+        const first = await fx.createOrder();
+        assert.strictEqual(first.status, 200);
+        assert.strictEqual(first.body.deduped, undefined);
+        const second = await fx.createOrder();
+        assert.strictEqual(second.status, 200);
+        assert.strictEqual(second.body.deduped, true);
+        assert.strictEqual(second.body.orderId, first.body.orderId);
+        assert.strictEqual(fx.calls.external, 1, 'no second Razorpay order is created');
+        assert.strictEqual(fx.calls.inserts.length, 1, 'no second pending order is stored');
+        assert.strictEqual(fx.rows.length, 1);
+    });
+
+    it('window boundary: a row exactly at the window edge is reused; 1ms older creates fresh', async () => {
+        const now = new Date('2026-12-12T12:00:00.000Z');
+        const atEdge = makeCreateOnce(
+            [
+                {
+                    email: 'ada@example.com',
+                    plan: 'verified',
+                    status: 'created',
+                    createdAt: new Date(now.getTime() - ORDER_DEDUPE_WINDOW_MS),
+                    orderId: 'order_edge',
+                    amount: 299900,
+                    currency: 'INR',
+                },
+            ],
+            { now },
+        );
+        const reused = await atEdge.createOrder();
+        assert.strictEqual(reused.body.deduped, true);
+        assert.strictEqual(reused.body.orderId, 'order_edge');
+        assert.strictEqual(atEdge.calls.external, 0);
+
+        const pastEdge = makeCreateOnce(
+            [
+                {
+                    email: 'ada@example.com',
+                    plan: 'verified',
+                    status: 'created',
+                    createdAt: new Date(now.getTime() - ORDER_DEDUPE_WINDOW_MS - 1),
+                    orderId: 'order_old',
+                    amount: 299900,
+                    currency: 'INR',
+                },
+            ],
+            { now },
+        );
+        const fresh = await pastEdge.createOrder();
+        assert.strictEqual(fresh.body.deduped, undefined);
+        assert.strictEqual(pastEdge.calls.external, 1);
+    });
+
+    it('limit boundary: the 5th create in the hour proceeds, the 6th is 429 with no external call', async () => {
+        const now = new Date('2026-12-12T12:00:00.000Z');
+        const seed = (n: number): FakeCreateRow[] =>
+            Array.from({ length: n }, (_, i) => ({
+                email: 'ada@example.com',
+                plan: 'pro',
+                status: 'created',
+                createdAt: new Date(now.getTime() - 30 * 60 * 1000 + i * 1000),
+                subscriptionId: `sub_seed_${i}`,
+            }));
+        const under = makeCreateOnce(seed(4), { now });
+        const fifth = await under.createOrder();
+        assert.strictEqual(fifth.status, 200, 'four prior creates in the hour: the fifth proceeds');
+
+        const at = makeCreateOnce(seed(5), { now });
+        const sixth = await at.createOrder();
+        assert.strictEqual(sixth.status, 429);
+        assert.strictEqual(sixth.body.error, 'rate_limited');
+        assert.strictEqual(at.calls.external, 0, 'a limited create never reaches Razorpay');
+        assert.strictEqual(at.calls.inserts.length, 0);
+    });
+
+    it('race: two concurrent same-email creates store one order and agree on its id', async () => {
+        const fx = makeCreateOnce([], { delayInsert: true });
+        const [a, b] = await Promise.all([fx.createOrder(), fx.createOrder()]);
+        assert.strictEqual(a.status, 200);
+        assert.strictEqual(b.status, 200);
+        assert.strictEqual(a.body.orderId, b.body.orderId);
+        assert.strictEqual(fx.rows.length, 1, 'the dedupeKey fence stores exactly one pending order');
+        assert.strictEqual(
+            [a, b].filter((r) => r.body.deduped === true).length,
+            1,
+            'exactly one caller is the deduped loser',
+        );
+    });
+
+    it('unconfigured payments still answer 503 before any dedupe or DB work (both create routes)', async () => {
+        await withPaymentsEnv({ RAZORPAY_KEY_ID: undefined, RAZORPAY_KEY_SECRET: undefined }, async () => {
+            const order = await paymentsRouter.request('/payments/create-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: 'ada@example.com', plan: 'verified' }),
+            });
+            assert.strictEqual(order.status, 503);
+            assert.deepStrictEqual(await order.json(), { error: 'payments_not_configured' });
+            const sub = await paymentsRouter.request('/payments/create-subscription', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: 'ada@example.com', plan: 'pro' }),
+            });
+            assert.strictEqual(sub.status, 503);
+            assert.deepStrictEqual(await sub.json(), { error: 'payments_not_configured' });
         });
     });
 });

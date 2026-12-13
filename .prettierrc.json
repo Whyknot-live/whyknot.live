@@ -12,6 +12,12 @@
                 "parser": "astro",
                 "plugins": ["prettier-plugin-astro"]
             }
+        },
+        {
+            "files": "*.css",
+            "options": {
+                "singleQuote": false
+            }
         }
     ]
 }

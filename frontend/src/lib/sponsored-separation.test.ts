@@ -135,10 +135,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'const counts = boardCounts(launches);',
     },
     {
-        label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-31)',
+        label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-35)',
         file: '../pages/launches/winners/[week].astro',
-        from: 'const weekBoard = allLaunches',
-        to: '.sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));',
+        from: 'const weekBoard = liveLaunches',
+        to: '.sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));',
     },
     {
         label: 'today filter (frontend/src/lib/launch-boards.ts:116-119)',
@@ -147,10 +147,10 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'return live.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);',
     },
     {
-        label: 'week board filter (frontend/src/lib/launch-boards.ts:134-136)',
+        label: 'week board filter (frontend/src/lib/launch-boards.ts:160-167)',
         file: './launch-boards.ts',
         from: 'function weekRows',
-        to: 'return liveOnly(launches).filter((launch) => launch.publishedAt.valueOf() >= weekAgo);',
+        to: 'return time >= start && time < end;',
     },
     {
         label: 'month board filter (frontend/src/lib/launch-boards.ts:140-142)',
@@ -162,7 +162,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'rising velocity order (frontend/src/lib/launch-boards.ts:146-150)',
         file: './launch-boards.ts',
         from: 'function risingRows',
-        to: 'return [...launches].sort((a, b) => velocity(b) - velocity(a));',
+        to: 'return [...liveOnly(launches)].sort((a, b) => velocity(b) - velocity(a));',
     },
     {
         label: 'upcoming soonest-first order (frontend/src/lib/launch-boards.ts:154-158)',
@@ -186,7 +186,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'trending score order (frontend/src/pages/trending/index.astro:12-14)',
         file: '../pages/trending/index.astro',
         from: 'const sites = await getFlatSites();',
-        to: 'const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));',
+        to: 'const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.name));',
     },
     {
         label: 'sites index order (frontend/src/pages/sites/index.astro:17-19)',
@@ -198,7 +198,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'discover board order (frontend/src/lib/discover.ts:25-28)',
         file: './discover.ts',
         from: 'export async function loadDiscoverBoard',
-        to: 'return [...sites].sort((a, b) => b.score - a.score).slice(0, DISCOVER_CARD_LIMIT);',
+        to: 'return rankByScoreTrustFirst(sites).slice(0, DISCOVER_CARD_LIMIT);',
     },
     {
         label: 'alternatives order (frontend/src/lib/alternatives.ts:80-85)',
@@ -252,11 +252,20 @@ const ORDERING_SPANS: OrderingSpan[] = [
 
 /** The span's own source text, from `from` through the end of `to`. */
 function sliceSpan(span: OrderingSpan, source = withoutComments(read(span.file))): string {
-    const start = source.indexOf(span.from);
+    const norm = (s: string) =>
+        s
+            .replace(/\s+/g, ' ')
+            .replace(/\(\s+/g, '(')
+            .replace(/,\s*\)/g, ')')
+            .replace(/\s+\)/g, ')');
+    const haystack = norm(source);
+    const fromNorm = norm(span.from);
+    const toNorm = norm(span.to);
+    const start = haystack.indexOf(fromNorm);
     assert.ok(start >= 0, `${span.label}: its start anchor is missing (${JSON.stringify(span.from)})`);
-    const end = source.indexOf(span.to, start);
+    const end = haystack.indexOf(toNorm, start);
     assert.ok(end >= 0, `${span.label}: its end anchor is missing (${JSON.stringify(span.to)})`);
-    return source.slice(start, end + span.to.length);
+    return haystack.slice(start, end + toNorm.length);
 }
 
 function assertNoSponsoredIn(span: string, label: string): void {

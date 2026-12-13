@@ -247,8 +247,8 @@
     transform: translateY(0) scale(0.98);
 }
 
-.interest-chip[aria-pressed='true'],
-.interest-chip[data-selected='true'] {
+.interest-chip[aria-pressed="true"],
+.interest-chip[data-selected="true"] {
     background: var(--chip-selected-bg);
     border-color: var(--chip-selected-border);
     color: var(--chip-selected-fg);

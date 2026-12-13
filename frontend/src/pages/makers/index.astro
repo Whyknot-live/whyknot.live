@@ -7,10 +7,11 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import MakerCard from '../../components/MakerCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, getFlatMakers, launchesForMaker } from '../../lib/content';
+import { formatDate, getFlatLaunches, getFlatMakers, launchesForMaker } from '../../lib/content';
 
 const title = 'Makers | WhyKnot';
-const description = 'The people and studios behind the sites in the library, with their domains verified.';
+const description =
+    'The people and studios behind the sites in the library. Each profile shows its current domain-verification state.';
 const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()]);
 ---
 
@@ -26,7 +27,8 @@ const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()
                         name={maker.name}
                         bio={maker.bio}
                         launches={launchesForMaker(launches, maker.slug).length}
-                        verification={maker.verified ? 'verified' : 'unverified'}
+                        verification={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                        verifiedDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
                     />
                 ))}
             </div>

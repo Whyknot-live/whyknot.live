@@ -99,6 +99,20 @@ describe('buildSitemapPages', () => {
         ]) {
             assert.ok(list.includes(expected), `${expected} must have a sitemap line`);
         }
+        // Facet instances built from site fields (industries/intent/styles) get a line each,
+        // exactly like categories; with no facet terms given, no facet URL is listed (above).
+        const facetPages = buildSitemapPages(
+            input({
+                industries: [{ slug: 'saas' }],
+                intents: [{ slug: 'portfolio' }],
+                styles: [{ slug: 'minimal' }],
+            }),
+        );
+        const facetUrls = urls(facetPages);
+        for (const expected of ['/industries/saas', '/intent/portfolio', '/styles/minimal']) {
+            assert.ok(facetUrls.includes(expected), `${expected} must have a sitemap line`);
+        }
+        assert.strictEqual(new Set(facetUrls).size, facetUrls.length, 'no URL is listed twice');
         for (const forbidden of [
             '/launches/never-published',
             '/maker/never-joined',

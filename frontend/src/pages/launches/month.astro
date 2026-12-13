@@ -1,26 +1,29 @@
 ---
 /* /launches/month — the last thirty days of launches, newest first.
-   Mirrors week.astro: same tabs + ranked rows (LaunchRow) + EmptyState,
-   window widened to the 30-day rolling board via isIn30dWindow(). */
+   The window is the wall clock's trailing thirty days (launch-boards owns it);
+   a quiet month shows the newest live launch under a dated fallback line. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches } from '../../lib/content';
-import { boardCounts, boardRows } from '../../lib/launch-boards';
+import { formatDate, getFlatLaunches } from '../../lib/content';
+import { boardCounts, boardRows, monthFallback } from '../../lib/launch-boards';
 
 const title = "This month's launches | WhyKnot";
 const description = 'Every launch from the last thirty days, newest first. The rolling board, not a 24-hour sprint.';
 
 // The board's rows and count come from one module (launch-boards), so the count
-// beside the tab equals the rows below it. Scheduled entries are filtered there:
-// they would both show as live and push the rolling window's anchor into the future.
-// The newest-first sort stays here, where the date-order guard reads it.
+// beside the tab equals the rows below it. Scheduled entries are filtered there,
+// so a future slot never shows as live. The newest-first sort stays here, where
+// the date-order guard reads it.
 const launches = await getFlatLaunches();
 const board = boardRows('month', launches).sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 const counts = boardCounts(launches);
+// Quiet month only: the newest live launch, shown under a dated line so the
+// board never claims old work is inside the last thirty days (F13).
+const fallback = board.length === 0 ? monthFallback(launches) : null;
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -35,6 +38,16 @@ const counts = boardCounts(launches);
                         <LaunchRow launch={launch} />
                     ))}
                 </ol>
+            ) : fallback ? (
+                <>
+                    <p class="method-note">
+                        Nothing in the last thirty days. Showing the most recent launch, from{' '}
+                        {formatDate(fallback.publishedAt)}.
+                    </p>
+                    <ol class="launch-rows">
+                        <LaunchRow launch={fallback} />
+                    </ol>
+                </>
             ) : (
                 <EmptyState
                     title="Quiet month"

@@ -49,7 +49,7 @@ describe('alternativeSites', () => {
         );
     });
 
-    it('prefers the higher score when overlap and category are equal', () => {
+    it('ignores score entirely: equal overlap and category fall straight to slug (FSA reciprocity ruling)', () => {
         const library = [
             subject,
             peer({ slug: 'lower', stack: ['Next.js'], score: 40 }),
@@ -57,6 +57,12 @@ describe('alternativeSites', () => {
         ];
         assert.deepStrictEqual(
             alternativeSites(library, subject, 2).map((r) => r.site.slug),
+            ['higher', 'lower'],
+        );
+        // Inverting every score changes nothing: the edge rule has no score input.
+        const inverted = library.map((s) => ({ ...s, score: 100 - s.score }));
+        assert.deepStrictEqual(
+            alternativeSites(inverted, inverted[0], 2).map((r) => r.site.slug),
             ['higher', 'lower'],
         );
     });
@@ -96,12 +102,34 @@ describe('alternativeSites', () => {
         assert.deepStrictEqual(alternativeSites([subject, peer({ slug: 'x' })], subject, 0), []);
     });
 
-    it('never returns more than the count asked for', () => {
+    it('the count seeds the union: reverse edges can grow the list past it, and only those', () => {
+        // Symmetric fixture: every peer's own top-3 is peer-0..2 by slug, and 'subject'
+        // sorts after every 'peer-*', so no reverse edge reaches the subject: exactly 3.
         const library = [
             subject,
             ...Array.from({ length: 9 }, (_, i) => peer({ slug: `peer-${i}`, stack: ['Next.js'] })),
         ];
-        assert.strictEqual(alternativeSites(library, subject, 3).length, 3);
+        assert.deepStrictEqual(
+            alternativeSites(library, subject, 3).map((r) => r.site.slug),
+            ['peer-0', 'peer-1', 'peer-2'],
+        );
+    });
+
+    it('unions reverse top-3 edges: a peer outside the subject top-3 still lists back (reciprocity)', () => {
+        // hub's top-3 by slug among equal peers is p1,p2,p3; p4 is outside it, but hub is
+        // inside p4's own top-3 (slug 'hub' sorts first), so p4 joins hub's displayed list.
+        const hub = peer({ slug: 'hub', score: 10, stack: ['X', 'Y', 'Z'] });
+        const library = [
+            hub,
+            peer({ slug: 'p1', score: 90, stack: ['X'] }),
+            peer({ slug: 'p2', score: 90, stack: ['X'] }),
+            peer({ slug: 'p3', score: 90, stack: ['X'] }),
+            peer({ slug: 'p4', score: 50, stack: ['X'] }),
+        ];
+        assert.deepStrictEqual(
+            alternativeSites(library, hub, 3).map((r) => r.site.slug),
+            ['p1', 'p2', 'p3', 'p4'],
+        );
     });
 
     it('matches tools case-insensitively, because detection output is not normalised', () => {
@@ -125,6 +153,47 @@ describe('alternativeSites', () => {
     it('treats a missing stack as an empty one', () => {
         const bare = { slug: 'bare', name: 'Bare', score: 10 } as AlternativeCandidate;
         assert.strictEqual(alternativeSites([bare, peer({ slug: 'other' })], bare, 1).length, 1);
+    });
+});
+
+describe('reciprocity: displayed alternatives link both ways (decider ruling A)', () => {
+    // Varied stacks/scores/categories where the old score-tiebreak top-3 was asymmetric:
+    // a high-score peer could crowd the subject out of another peer's top 3.
+    const library: AlternativeCandidate[] = [
+        peer({ slug: 'hub', score: 10, stack: ['X', 'Y', 'Z'] }),
+        peer({ slug: 'p1', score: 90, stack: ['X'] }),
+        peer({ slug: 'p2', score: 85, stack: ['X', 'Y'] }),
+        peer({ slug: 'p3', score: 95, stack: ['X'], category: 'Commerce' }),
+        peer({ slug: 'p4', score: 50, stack: ['X'] }),
+        peer({ slug: 'solo', score: 99, stack: ['Remix'] }),
+        peer({ slug: 'pair', score: 30, stack: ['Y'], category: 'Commerce' }),
+    ];
+    const displayed = (site: AlternativeCandidate) =>
+        new Set(alternativeSites(library, site, 3).map((r) => r.site.slug));
+
+    it('every displayed A→B edge has the B→A return edge, for every site', () => {
+        for (const a of library) {
+            for (const bSlug of displayed(a)) {
+                const b = library.find((s) => s.slug === bSlug)!;
+                assert.ok(
+                    displayed(b).has(a.slug),
+                    `${a.slug} displays ${bSlug}, but ${bSlug} does not display ${a.slug} back`,
+                );
+            }
+        }
+    });
+
+    it('score changes alone never change the displayed edge set', () => {
+        const rescaled = library.map((s, i) => ({ ...s, score: (i * 37) % 101 }));
+        for (const a of library) {
+            const before = alternativeSites(library, a, 3).map((r) => r.site.slug);
+            const after = alternativeSites(
+                rescaled,
+                rescaled.find((s) => s.slug === a.slug)!,
+                3,
+            ).map((r) => r.site.slug);
+            assert.deepStrictEqual(after, before, `${a.slug} edge set moved with scores`);
+        }
     });
 });
 

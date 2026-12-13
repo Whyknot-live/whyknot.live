@@ -26,8 +26,7 @@
     position: relative;
     transition:
         background-color 160ms ease,
-        border-color 160ms ease,
-        box-shadow 160ms ease;
+        border-color 160ms ease;
 }
 
 .wk-switch-thumb {
@@ -44,14 +43,13 @@
         background-color 160ms ease;
 }
 
-/* On state: accent track with glow */
-.wk-switch[aria-checked='true'] .wk-switch-track {
+/* On state: accent track, no halo (AUDIT-1213 M6-3) */
+.wk-switch[aria-checked="true"] .wk-switch-track {
     background: var(--color-accent);
     border-color: var(--color-accent);
-    box-shadow: 0 0 12px -2px var(--color-accent);
 }
 
-.wk-switch[aria-checked='true'] .wk-switch-thumb {
+.wk-switch[aria-checked="true"] .wk-switch-thumb {
     transform: translateX(18px);
 }
 
@@ -68,15 +66,14 @@
 }
 
 /* Dark-mode tweaks */
-:root[data-theme='dark'] .wk-switch-track {
+:root[data-theme="dark"] .wk-switch-track {
     background: var(--color-surface-container-high);
     border-color: var(--color-border);
 }
 
-:root[data-theme='dark'] .wk-switch[aria-checked='true'] .wk-switch-track {
+:root[data-theme="dark"] .wk-switch[aria-checked="true"] .wk-switch-track {
     background: var(--color-accent);
     border-color: var(--color-accent);
-    box-shadow: 0 0 16px -2px var(--color-accent);
 }
 
 /* Reduced motion */

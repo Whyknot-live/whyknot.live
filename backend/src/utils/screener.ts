@@ -9,6 +9,7 @@
  * Plus Technology Fingerprinting and Prioritized Actionable Findings.
  */
 
+import { randomBytes } from 'node:crypto';
 import { SsrfError, safeFetch, type SafeFetchResponse } from './ssrf';
 import { normalizeUrl, SCRAPE_TIMEOUT_MS, MAX_SCRAPE_BYTES } from './submit';
 
@@ -89,14 +90,17 @@ function extractAttr(tag: string, attrName: string): string | null {
     return (match[1] ?? match[2] ?? match[3] ?? '').trim();
 }
 
-/** Generate a unique scan ID */
+/**
+ * Generate a unique scan ID: `scan_` + 16 CSPRNG bytes as hex (128 bits).
+ *
+ * A report link is public-by-link and (T-080) permanent, and the scanId is
+ * printed on the shareable receipt PNG, so a new id must not be guessable:
+ * the previous 12-char `Math.random` suffix carried only ~59 bits. Ids minted
+ * before this change stay valid on the read path — nothing validates the id
+ * format when a report loads — they are simply weaker links that already exist.
+ */
 export function generateScanId(): string {
-    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-    let id = 'scan_';
-    for (let i = 0; i < 12; i++) {
-        id += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return id;
+    return `scan_${randomBytes(16).toString('hex')}`;
 }
 
 /**

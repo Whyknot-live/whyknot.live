@@ -32,6 +32,11 @@ export interface EmbedLaunchInput {
 export interface EmbedOptions {
     size?: EmbedSize;
     theme?: EmbedTheme;
+    /** Week scope for a week rank (M1): when set, the rank badge reads
+     *  "#N of M" / "Week YYYY-Www on WhyKnot" instead of the scope-less
+     *  global-looking "#N on WhyKnot". Omitted = the stored board-rank
+     *  shape the /badges route has always shipped. */
+    week?: { total: number; week: string };
 }
 
 const UTM = 'utm_source=embed&utm_medium=badge&utm_campaign=whyknot-badges';
@@ -54,9 +59,9 @@ const DARK = {
 } as const;
 
 const SIZES: Record<EmbedSize, { fontSize: string; padY: string; padX: string; gap: string }> = {
-    sm: { fontSize: '10px', padY: '3px', padX: '8px', gap: '4px' },
-    md: { fontSize: '12px', padY: '5px', padX: '12px', gap: '6px' },
-    lg: { fontSize: '14px', padY: '7px', padX: '16px', gap: '8px' },
+    sm: { fontSize: '10px', padY: '3px', padX: '8px', gap: '6px' },
+    md: { fontSize: '12px', padY: '5px', padX: '12px', gap: '8px' },
+    lg: { fontSize: '14px', padY: '7px', padX: '16px', gap: '10px' },
 };
 
 function escapeHtml(value: string): string {
@@ -109,7 +114,7 @@ export function buildScoreBadgeHtml(input: EmbedScoreInput, opts: EmbedOptions =
     const size = opts.size ?? 'md';
     const theme = opts.theme ?? 'auto';
     const cls = `wk-embed-score-${input.slug}`;
-    const inner = `<span class="wk-embed-accent">${input.score}</span><span class="wk-embed-muted">WhyKnot score</span>`;
+    const inner = `<span class="wk-embed-accent">${input.score}</span> <span class="wk-embed-muted">WhyKnot score</span>`;
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'sites', input.slug)}${inner}</a>`;
 }
 
@@ -119,7 +124,7 @@ export function buildVerifiedBadgeHtml(input: EmbedVerifiedInput, opts: EmbedOpt
     const theme = opts.theme ?? 'auto';
     const cls = `wk-embed-verified-${input.slug}`;
     const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex:none;"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
-    const inner = `<span class="wk-embed-accent">${check}</span><span class="wk-embed-muted">Verified on WhyKnot</span>`;
+    const inner = `<span class="wk-embed-accent">${check}</span> <span class="wk-embed-muted">Verified on WhyKnot</span>`;
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'sites', input.slug)}${inner}</a>`;
 }
 
@@ -130,15 +135,19 @@ export function buildEditorsPickBadgeHtml(input: EmbedLaunchInput, opts: EmbedOp
     const theme = opts.theme ?? 'auto';
     const cls = `wk-embed-pick-${input.slug}`;
     const star = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="flex:none;"><path d="M12 2l2.9 6.26L21.5 9.3l-4.75 4.87L17.8 21 12 17.77 6.2 21l1.05-6.83L2.5 9.3l6.6-1.04L12 2z"/></svg>`;
-    const inner = `<span class="wk-embed-accent">${star}</span><span>WhyKnot Editor's Pick</span>`;
+    const inner = `<span class="wk-embed-accent">${star}</span> <span>WhyKnot Editor's Pick</span>`;
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'launches', input.slug)}${inner}</a>`;
 }
 
-/** Rank badge — every launch has a board rank. */
+/** Rank badge — every launch has a board rank. With `opts.week` the rank is
+ *  scoped to its ISO week ("#N of M" / "Week YYYY-Www on WhyKnot"); without it
+ *  the text is the stored board rank, byte-identical to before. */
 export function buildRankBadgeHtml(input: EmbedLaunchInput, opts: EmbedOptions = {}): string {
     const size = opts.size ?? 'md';
     const theme = opts.theme ?? 'auto';
     const cls = `wk-embed-rank-${input.slug}`;
-    const inner = `<span class="wk-embed-accent">#${input.rank}</span><span class="wk-embed-muted">on WhyKnot</span>`;
+    const inner = opts.week
+        ? `<span class="wk-embed-accent">#${input.rank} of ${opts.week.total}</span> <span class="wk-embed-muted">Week ${opts.week.week} on WhyKnot</span>`
+        : `<span class="wk-embed-accent">#${input.rank}</span> <span class="wk-embed-muted">on WhyKnot</span>`;
     return `${badgeStyle(cls, size, theme)}\n${badgeLink(cls, 'launches', input.slug)}${inner}</a>`;
 }

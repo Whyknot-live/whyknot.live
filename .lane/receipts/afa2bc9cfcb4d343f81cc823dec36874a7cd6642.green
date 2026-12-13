@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=afa2bc9cfcb4d343f81cc823dec36874a7cd6642
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/afa2bc9cfc-20261213T004514Z.json (14 checks)
+note=first candidate e3c05146ff stopped red FE contrast pin (receipt 20261213T004043Z); superseded by pin-update 48d8ef5 contrast-over-solid-surface, re-grade met — stopped grade never repaired in place
+visual=passed-at-land (dashboard+reviews judge-opened: Logout in nav both themes, solid headings/cards, no particles/glass)
+pictures=~/work/to-mac/pictures/whyknot/b6chrome-light.png + b6chrome-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 2fa2ebb + pin 48d8ef5 APPROVE x2 (lane/research/fix-b6-chrome-review-2026-12-13.md in books, judge thread; deletions grep-proved, contrast recomputed, reruns 29/0 + 11/0; builder admin lint 58/0 FE 1230/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-afa2bc9cfcb4d343f81cc823dec36874a7cd6642.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - chrome captures passed audit at land (verdict lane/captures/fix-b6-chrome/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

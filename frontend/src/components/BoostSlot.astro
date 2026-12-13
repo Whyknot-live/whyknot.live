@@ -1,6 +1,6 @@
 ---
 /* BoostSlot — the ONLY paid launch-surface wrapper.
-   Distinct <aside data-ad-slot="launch-boost"> kept OUTSIDE the ranked grid:
+   Distinct <aside data-ad-slot="launch-boost"> kept ABOVE the board, never ranked:
    never sorted into rank, never fed to scoring. Always renders SponsoredTag.
    With no campaign it renders the honest open-slot state (links to /sponsor).
    Static-site safe: the board is built without campaign knowledge, so the slot
@@ -50,7 +50,7 @@ const showHeader = Boolean(heading ?? body);
         </div>
     )}
     <slot />
-    <p class="card-tagline">Paid placement. Outside the ranked grid: it cannot change scores, ranks, or badges.</p>
+    <p class="card-tagline">Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges.</p>
 </aside>
 
 <script>

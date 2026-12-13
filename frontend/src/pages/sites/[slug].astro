@@ -11,7 +11,6 @@ import SourceLine from '../../components/SourceLine.astro';
 import TechBadge from '../../components/TechBadge.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
-import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import AlternativesGraph from '../../components/AlternativesGraph.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
@@ -77,7 +76,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
         />
         <article data-pagefind-filter={`category:${site.category}`} data-pagefind-filter-type={site.type}>
             <div class="profile-hero">
-                <ScreenshotViewer name={site.name} accent={site.accent} />
+                <ScreenshotViewer name={site.name} accent={site.accent} desktopSrc={site.screenshot ?? undefined} />
                 <div class="profile-identity">
                     <div class="card-meta-row">
                         <span>{site.type}</span>
@@ -88,7 +87,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                         <span class="meta-sep" aria-hidden="true">
                             ·
                         </span>
-                        <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+                        <VerifyBadge
+                            state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+                            date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined}
+                        />
                     </div>
                     <h1>{site.name}</h1>
                     <p class="profile-tagline">{site.tagline}</p>
@@ -148,7 +150,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                             <tr>
                                 <td>Verification</td>
                                 <td>
-                                    <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
+                                    <VerifyBadge
+                                        state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+                                        date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined}
+                                    />
                                 </td>
                                 <td>
                                     <SourceLine source={site.verified ? 'owner' : 'detected'} timestamp={published} />
@@ -265,12 +270,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
 
             <section aria-labelledby="profile-history" style="margin-top: var(--space-8)">
                 <h2 id="profile-history">Audit history</h2>
-                <EmptyState
-                    title="Initial baseline verified"
-                    body="Historical performance snapshots and telemetry updates are published following quarterly reviews."
-                    note="Initial audit established library entry baseline."
-                    punSeed="scans-empty"
-                />
+                <p class="method-note" style="margin-top: var(--space-3)">
+                    Initial baseline verified — historical performance snapshots and telemetry updates are published
+                    following quarterly reviews.
+                </p>
             </section>
 
             {alternatives.length > 0 && (

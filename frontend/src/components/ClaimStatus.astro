@@ -1,27 +1,58 @@
 ---
 /* ClaimStatus — live claim state for a maker handle.
+   One-chip ruling (12 Dec 2026): this component owns the maker's ONE dated
+   verification chip. The page passes SSR initialState + initialDate (the
+   build-time statement) so first paint already shows the dated chip; the poll
+   then updates that same chip element only when state/date actually change.
    C4-safe: renders ONLY the existing 6 VerifyBadge states, never a new badge.
    Claim -> badge mapping: approved => verified, rejected => failed,
    pending/verified (auto-check passed, awaiting manual review) => pending,
    failed (token not resolving) => failed, no claim => unverified.
    Polls GET /api/claim/status?makerHandle= (PUBLIC_API_BASE_URL pattern). */
-import VerifyBadge from './VerifyBadge.astro';
+import VerifyBadge, { type VerifyState } from './VerifyBadge.astro';
 
 export interface Props {
     makerHandle: string;
     pollMs?: number;
+    /** SSR chip state (the build-time statement the live poll then owns). */
+    initialState?: VerifyState;
+    /** SSR chip date, already formatted (`Verified · <date>`). */
+    initialDate?: string;
+    /** Domain the approved sentence names; falls back to the live claim's domain. */
+    domain?: string;
 }
 
-const { makerHandle, pollMs = 15000 } = Astro.props;
+const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, domain } = Astro.props;
+
+const initialSentence =
+    initialState === 'verified'
+        ? domain && initialDate
+            ? `Maker-owned — domain ${domain} verified ${initialDate}.`
+            : 'Maker-owned: claim approved.'
+        : initialState === 'pending'
+          ? 'Claim pending: place the token, then verify.'
+          : initialState === 'failed'
+            ? 'Token not resolving: re-check after placing it.'
+            : 'Unclaimed: editor-maintained.';
 ---
 
-<div class="cluster" data-claim-status={makerHandle} data-poll-ms={pollMs}>
+<div
+    class="cluster"
+    data-claim-status={makerHandle}
+    data-poll-ms={pollMs}
+    data-initial-state={initialState}
+    data-initial-date={initialDate ?? ''}
+    data-domain={domain ?? ''}
+>
     <span data-claim-badge>
-        <VerifyBadge state="unverified" />
+        <VerifyBadge state={initialState} date={initialDate} />
     </span>
     <span class="method-note" data-claim-label>
-        Checking claim status…
+        {initialSentence}
     </span>
+    <a data-claim-link href={`/maker/claim?handle=${makerHandle}`} hidden={initialState !== 'unverified'}>
+        Claim this profile →
+    </a>
 </div>
 
 <script>
@@ -61,13 +92,23 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
         return 'unverified';
     }
 
-    function claimLabel(status: string | null): string {
-        if (status === 'approved') return 'Maker-owned: claim approved.';
+    function claimLabel(status: string | null, dateText?: string, dom?: string): string {
+        if (status === 'approved') {
+            return dom && dateText
+                ? `Maker-owned — domain ${dom} verified ${dateText}.`
+                : 'Maker-owned: claim approved.';
+        }
         if (status === 'rejected') return 'Claim not approved.';
         if (status === 'verified') return 'Token verified: in manual review (within 48 hours).';
         if (status === 'pending') return 'Claim pending: place the token, then verify.';
         if (status === 'failed') return 'Token not resolving: re-check after placing it.';
         return 'Unclaimed: editor-maintained.';
+    }
+
+    function fmtDate(value: unknown): string | undefined {
+        if (!value) return undefined;
+        const d = new Date(String(value));
+        return Number.isNaN(d.valueOf()) ? undefined : d.toISOString().slice(0, 10);
     }
 
     function isLocalhostOrigin(origin: string): boolean {
@@ -98,11 +139,29 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
             const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
             const badgeSlot = el.querySelector('[data-claim-badge]');
             const label = el.querySelector('[data-claim-label]');
+            const claimLink = el.querySelector('[data-claim-link]') as HTMLAnchorElement | null;
 
-            const render = (status: string | null) => {
-                const state = claimToBadge(status);
-                const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
-                if (badgeSlot) {
+            // Change-guard: initialise signatures from the SSR chip/sentence so a
+            // poll that confirms the same state repaints nothing (no DOM churn).
+            let lastGoodState = el.getAttribute('data-initial-state') ?? 'unverified';
+            let lastGoodDate: string | undefined = el.getAttribute('data-initial-date') || undefined;
+            let lastGoodDomain: string | undefined = el.getAttribute('data-domain') || undefined;
+            let lastChipSig = `${lastGoodState}|${lastGoodDate ?? ''}`;
+            let lastLabelSig = label?.textContent ?? '';
+            let lastLinkVisible = claimLink ? !claimLink.hidden : false;
+            let liveDate: string | undefined;
+            let liveDomain: string | undefined;
+
+            const render = (status: string | null, failed = false) => {
+                const state = failed ? lastGoodState : claimToBadge(status);
+                const dated = state === 'verified' || state === 'stale' || state === 'expired';
+                const dateText = dated ? (failed ? lastGoodDate : (liveDate ?? lastGoodDate)) : undefined;
+                const dom = failed ? lastGoodDomain : (liveDomain ?? lastGoodDomain);
+                const labelText = failed ? 'Claim status unavailable right now.' : claimLabel(status, dateText, dom);
+                const linkVisible = failed ? lastLinkVisible : status === null;
+                const chipSig = `${state}|${dateText ?? ''}`;
+                if (badgeSlot && chipSig !== lastChipSig) {
+                    const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                     badgeSlot.innerHTML = '';
                     const badge = document.createElement('span');
                     badge.className = 'verify-badge';
@@ -113,25 +172,44 @@ const { makerHandle, pollMs = 15000 } = Astro.props;
                     dot.setAttribute('aria-hidden', 'true');
                     dot.innerHTML = meta.svg;
                     badge.appendChild(dot);
-                    badge.appendChild(document.createTextNode(meta.label));
+                    badge.appendChild(document.createTextNode(dateText ? `${meta.label} · ${dateText}` : meta.label));
                     badgeSlot.appendChild(badge);
+                    lastChipSig = chipSig;
                 }
-                if (label) label.textContent = claimLabel(status);
+                if (label && labelText !== lastLabelSig) {
+                    label.textContent = labelText;
+                    lastLabelSig = labelText;
+                }
+                if (claimLink && claimLink.hidden === linkVisible) {
+                    claimLink.hidden = !linkVisible;
+                    lastLinkVisible = linkVisible;
+                }
+                if (!failed) {
+                    lastGoodState = state;
+                    lastGoodDate = dateText;
+                    lastGoodDomain = dom;
+                }
             };
 
             const load = async () => {
                 if (!apiBase || !handle) {
-                    render(null);
+                    render(null, true);
                     return;
                 }
                 try {
                     const response = await fetch(
                         `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
                     );
-                    const data = await response.json().catch(() => ({}));
-                    render(response.ok ? (data.claim?.status ?? null) : null);
+                    if (!response.ok) {
+                        render(null, true);
+                        return;
+                    }
+                    const data = await response.json();
+                    liveDate = fmtDate(data.claim?.updatedAt);
+                    liveDomain = typeof data.claim?.domain === 'string' ? data.claim.domain : undefined;
+                    render(data.claim?.status ?? null);
                 } catch {
-                    render(null);
+                    render(null, true);
                 }
             };
 

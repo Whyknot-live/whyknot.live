@@ -232,7 +232,7 @@
 }
 
 /* Dark theme adjustments */
-:root[data-theme='dark'] .theme-toggle:hover {
+:root[data-theme="dark"] .theme-toggle:hover {
     background: rgba(255, 255, 255, 0.15);
 }
 

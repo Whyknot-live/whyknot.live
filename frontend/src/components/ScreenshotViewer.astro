@@ -1,7 +1,10 @@
 ---
 /* ScreenshotViewer — desktop/mobile preview toggle for site profiles.
-   Renders real captures when provided, otherwise a labeled placeholder so a
-   missing screenshot never looks like a broken image. */
+   Renders real captures when provided. The toggle renders only when BOTH
+   captures exist: a Desktop/Mobile switch over one (or zero) captures
+   promises frames that are not there (SCR-04/33). With no capture at all
+   the viewer paints a compact, labelled empty state — a monogram over an
+   honest note in the quiet tile — never a tall slab under a fake toggle. */
 export interface Props {
     name: string;
     accent: 'coral' | 'blue' | 'green' | 'yellow';
@@ -12,28 +15,40 @@ export interface Props {
 const { name, accent, desktopSrc, mobileSrc } = Astro.props;
 const mono = name.trim().charAt(0).toUpperCase() || 'W';
 const viewerId = `shots-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+const hasCapture = Boolean(desktopSrc || mobileSrc);
+const hasBothFrames = Boolean(desktopSrc && mobileSrc);
 ---
 
-<div class="shot-viewer" data-frame="desktop" data-shot-viewer>
-    <div class="seg-group" role="group" aria-label={`Preview size for ${name}`}>
-        <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">
-            Desktop
-        </button>
-        <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">
-            Mobile
-        </button>
-    </div>
-    <div class="site-shot" data-accent={accent} role="img" aria-label={`Preview of ${name}`}>
-        {desktopSrc || mobileSrc ? (
+<div class={hasCapture ? 'shot-viewer' : 'shot-viewer shot-viewer-empty'} data-frame="desktop" data-shot-viewer>
+    {hasBothFrames && (
+        <div class="seg-group" role="group" aria-label={`Preview size for ${name}`}>
+            <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">
+                Desktop
+            </button>
+            <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">
+                Mobile
+            </button>
+        </div>
+    )}
+    <div
+        class={hasCapture ? 'site-shot' : 'site-shot is-placeholder'}
+        data-accent={accent}
+        role="img"
+        aria-label={hasCapture ? `Preview of ${name}` : `No screenshot captured yet for ${name}`}
+    >
+        {hasCapture ? (
             <>
                 {desktopSrc && <img src={desktopSrc} alt={`${name} on desktop`} data-frame-img="desktop" />}
                 {mobileSrc && <img src={mobileSrc} alt={`${name} on mobile`} data-frame-img="mobile" hidden />}
                 {!desktopSrc && mobileSrc && <img src={mobileSrc} alt={`${name}`} data-frame-img="desktop" />}
             </>
         ) : (
-            <span class="shot-mono" aria-hidden="true">
-                {mono}
-            </span>
+            <>
+                <span class="shot-mono" aria-hidden="true">
+                    {mono}
+                </span>
+                <span class="shot-empty-note">No screenshot captured yet</span>
+            </>
         )}
     </div>
 </div>

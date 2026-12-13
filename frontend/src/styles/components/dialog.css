@@ -16,10 +16,6 @@
     transition: visibility 0s 180ms;
 }
 
-.wk-modal-root[hidden] {
-    display: none;
-}
-
 .wk-modal-root.open {
     visibility: visible;
     transition-delay: 0s;
@@ -70,11 +66,11 @@
     outline-offset: 2px;
 }
 
-:root[data-theme='dark'] .wk-modal-overlay {
+:root[data-theme="dark"] .wk-modal-overlay {
     background: color-mix(in srgb, var(--color-bg) 65%, transparent);
 }
 
-:root[data-theme='dark'] .wk-modal {
+:root[data-theme="dark"] .wk-modal {
     border-color: var(--color-outline-variant);
 }
 

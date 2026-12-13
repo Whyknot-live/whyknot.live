@@ -85,6 +85,35 @@ describe('parseSiteRow', () => {
         assert.ok(site);
         assert.deepStrictEqual(site.stack, ['Astro', 'Vercel']);
     });
+
+    it('carries trimmed intent/industry/style facet values when a row states them', () => {
+        const site = parseSiteRow(row({ intent: '  portfolio ', industry: ' SaaS', style: 'Minimal ' }));
+        assert.ok(site);
+        assert.strictEqual(site.intent, 'portfolio');
+        assert.strictEqual(site.industry, 'SaaS');
+        assert.strictEqual(site.style, 'Minimal');
+    });
+
+    it('leaves facets null when a row states none, without dropping the row', () => {
+        const site = parseSiteRow(row());
+        assert.ok(site);
+        assert.strictEqual(site.intent, null);
+        assert.strictEqual(site.industry, null);
+        assert.strictEqual(site.style, null);
+    });
+
+    it('drops garbage facet values to null rather than rendering them', () => {
+        const site = parseSiteRow(row({ intent: 42, industry: { name: 'SaaS' }, style: ['Minimal'] }));
+        assert.ok(site);
+        assert.strictEqual(site.intent, null);
+        assert.strictEqual(site.industry, null);
+        assert.strictEqual(site.style, null);
+        const blank = parseSiteRow(row({ intent: '   ', industry: '', style: null }));
+        assert.ok(blank);
+        assert.strictEqual(blank.intent, null);
+        assert.strictEqual(blank.industry, null);
+        assert.strictEqual(blank.style, null);
+    });
 });
 
 describe('mergeSiteRows', () => {
@@ -322,6 +351,37 @@ describe('siteFromRow', () => {
     it('uses the stored category when an editor has set one', () => {
         const site = siteFromRow(parseSiteRow(row({ category: 'Project tools' }))!);
         assert.strictEqual(site.category, 'Project tools');
+    });
+
+    it('carries facet values onto the page shape of a store-only site', () => {
+        const site = siteFromRow(parseSiteRow(row({ intent: 'portfolio', industry: 'SaaS', style: 'Minimal' }))!);
+        assert.strictEqual(site.intent, 'portfolio');
+        assert.strictEqual(site.industry, 'SaaS');
+        assert.strictEqual(site.style, 'Minimal');
+    });
+
+    it('makes a store-only site with facets visible to facetTerms-style grouping', () => {
+        const [site] = mergeSiteRows([], [row({ intent: 'portfolio', industry: 'SaaS', style: 'Minimal' })]);
+        assert.strictEqual(site.intent, 'portfolio');
+        assert.strictEqual(site.industry, 'SaaS');
+        assert.strictEqual(site.style, 'Minimal');
+    });
+
+    it('keeps an editorial facet on a matched site and fills a missing one from the row', () => {
+        const [editorial] = mergeSiteRows(
+            [curated({ intent: 'docs', industry: undefined, style: undefined })],
+            [row({ intent: 'portfolio', industry: 'SaaS', style: 'Minimal' })],
+        );
+        assert.strictEqual(editorial.intent, 'docs', 'editorial intent wins');
+        assert.strictEqual(editorial.industry, 'SaaS', 'a missing editorial facet takes the row value');
+        assert.strictEqual(editorial.style, 'Minimal');
+    });
+
+    it('leaves a matched site facetless when neither side states one', () => {
+        const [site] = mergeSiteRows([curated()], [row()]);
+        assert.strictEqual(site.intent ?? null, null);
+        assert.strictEqual(site.industry ?? null, null);
+        assert.strictEqual(site.style ?? null, null);
     });
 });
 

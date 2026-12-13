@@ -1,0 +1,49 @@
+---
+/* KnotSkeleton — loading state for screens whose content arrives by a real
+   client fetch (REVERSE-ENGINEER §6.3/§8, step 5). The knot tightens and
+   loosens (1.3s), boxes pulse background colour between the sunk/line
+   skeleton tokens (1.4s, deliberately not a gradient sweep), rows/cells
+   fade 1 / 0.8 / 0.6 with per-box delays, and an indeterminate bar sweeps
+   (1.1s). Decorative only: aria-hidden, no focusable content, and no live
+   region of its own — the caller's status text is the sole announcer.
+   Rendered only inside a fetching host (BoardStatFrame, launch-status);
+   never on SSG content. Under reduced motion every family is killed and
+   the knot poster rests static (styles/components/primitives.css). */
+import HeroKnot from './HeroKnot.astro';
+
+export interface Props {
+    variant?: 'cells' | 'lines';
+    count?: number;
+    punSeed?: string;
+}
+
+const { variant = 'lines', count = 3, punSeed = 'knot-skeleton' } = Astro.props;
+const isCells = variant === 'cells';
+const cells = Array.from({ length: count }, (_, i) => i);
+const lineWidths = ['long', 'mid', 'short'] as const;
+---
+
+<div class="knot-skeleton" data-variant={variant} data-cells={isCells ? count : undefined} aria-hidden="true">
+    <span class="knot-skeleton-mark">
+        <HeroKnot size={isCells ? 'xs' : 'sm'} static tone="ghost" caption={null} punSeed={punSeed} />
+    </span>
+    <span class="knot-skeleton-bar-track">
+        <span class="knot-skeleton-bar"></span>
+    </span>
+    {isCells ? (
+        <span class="knot-skeleton-cells" style={`grid-template-columns: repeat(${count}, minmax(0, 1fr));`}>
+            {cells.map(() => (
+                <span class="knot-skeleton-cell">
+                    <span class="knot-skeleton-box knot-skeleton-box--value"></span>
+                    <span class="knot-skeleton-box knot-skeleton-box--label"></span>
+                </span>
+            ))}
+        </span>
+    ) : (
+        <span class="knot-skeleton-lines">
+            {lineWidths.map((w) => (
+                <span class={`knot-skeleton-box knot-skeleton-box--line knot-skeleton-box--${w}`}></span>
+            ))}
+        </span>
+    )}
+</div>

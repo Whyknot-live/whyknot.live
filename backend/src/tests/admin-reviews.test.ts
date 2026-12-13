@@ -35,16 +35,25 @@ async function adminCookie(): Promise<string> {
     return `adminToken=${token}`;
 }
 
-function fakeDb(rows: Row[], matchedCount?: number): AdminReviewsDb {
+interface FakeAdminDb extends AdminReviewsDb {
+    seen: Array<{ name: string; filter: unknown; update: unknown }>;
+}
+
+function fakeDb(rows: Row[], matchedCount?: number, replyRows: Row[] = []): FakeAdminDb {
+    const seen: FakeAdminDb['seen'] = [];
     return {
-        collection: () => ({
+        seen,
+        collection: (name: string) => ({
             find: () => ({
-                sort: () => ({ toArray: async () => rows.slice() }),
+                sort: () => ({ toArray: async () => (name === 'review_replies' ? replyRows.slice() : rows.slice()) }),
             }),
-            updateOne: async () => ({
-                matchedCount: matchedCount ?? rows.length,
-                modifiedCount: matchedCount ?? rows.length,
-            }),
+            updateOne: async (filter, update) => {
+                seen.push({ name, filter, update });
+                return {
+                    matchedCount: matchedCount ?? rows.length,
+                    modifiedCount: matchedCount ?? rows.length,
+                };
+            },
         }),
     };
 }
@@ -230,6 +239,98 @@ describe('POST /api/admin/reviews/:id/moderate', () => {
                 body: JSON.stringify({ status: 'approved' }),
             });
             assert.strictEqual(unauthorised.status, 401);
+        });
+    });
+});
+
+// Maker replies ride in the same editor queue (FSA-03 remainder): the pending
+// list carries them beside the reviews, and the same approve/reject act —
+// status + moderatedAt, words untouched — decides them.
+describe('maker replies in the admin reviews queue', () => {
+    const pendingReply = (over: Row = {}): Row => ({
+        _id: '507f1f77bcf86cd799439012',
+        reviewId: '507f1f77bcf86cd799439011',
+        slug: 'acme.test',
+        authorName: 'jay',
+        authorHandle: 'jay',
+        body: 'Thanks for the careful read — the redirect chain is fixed now.',
+        status: 'pending',
+        createdAt: NOW,
+        updatedAt: null,
+        ...over,
+    });
+
+    it('lists pending replies beside the pending reviews, with the review they answer', async () => {
+        await withFixtures(async () => {
+            const db = fakeDb([], undefined, [pendingReply(), pendingReply({ _id: 'x2', status: 'approved' })]);
+            const router = createAdminReviewsRouter({ db: async () => db });
+            const response = await router.request('/admin/reviews', {
+                headers: { cookie: await adminCookie() },
+            });
+            assert.strictEqual(response.status, 200);
+            const body = (await response.json()) as Row;
+            const replies = body.replies as Row[];
+            assert.strictEqual(replies.length, 1, 'only the pending reply is in the pending queue');
+            assert.strictEqual(replies[0].id, '507f1f77bcf86cd799439012');
+            assert.strictEqual(replies[0].reviewId, '507f1f77bcf86cd799439011');
+            assert.strictEqual(replies[0].slug, 'acme.test');
+            assert.strictEqual(replies[0].handle, 'jay');
+            assert.match(String(replies[0].body), /redirect chain is fixed/);
+        });
+    });
+
+    it('approves a pending reply touching status and moderatedAt only, on the replies collection', async () => {
+        await withFixtures(async () => {
+            const db = fakeDb([], 1, [pendingReply()]);
+            const router = createAdminReviewsRouter({ db: async () => db, now: () => NOW });
+            const response = await router.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                body: JSON.stringify({ status: 'approved' }),
+            });
+            assert.strictEqual(response.status, 200);
+            assert.deepStrictEqual(await response.json(), { ok: true, status: 'approved' });
+            assert.strictEqual(db.seen.length, 1);
+            assert.strictEqual(db.seen[0].name, 'review_replies');
+            const set = (db.seen[0].update as { $set: Record<string, unknown> }).$set;
+            assert.deepStrictEqual(Object.keys(set).sort(), ['moderatedAt', 'status']);
+            assert.strictEqual(set.status, 'approved');
+            assert.deepStrictEqual(set.moderatedAt, NOW);
+            const filter = db.seen[0].filter as Row;
+            assert.deepStrictEqual(filter.status, 'pending', 'only a still-pending reply can be decided');
+        });
+    });
+
+    it('404s an already-decided reply, and refuses bad id, bad status, and no admin cookie', async () => {
+        await withFixtures(async () => {
+            const decidedDb = fakeDb([], 0, [pendingReply({ status: 'approved' })]);
+            const decidedRouter = createAdminReviewsRouter({ db: async () => decidedDb });
+            const decided = await decidedRouter.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                body: JSON.stringify({ status: 'approved' }),
+            });
+            assert.strictEqual(decided.status, 404);
+
+            const router = createAdminReviewsRouter({ db: async () => fakeDb([], 1, [pendingReply()]) });
+            const badId = await router.request('/admin/review-replies/not-an-id/moderate', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                body: JSON.stringify({ status: 'approved' }),
+            });
+            assert.strictEqual(badId.status, 400);
+            const badStatus = await router.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                body: JSON.stringify({ status: 'pending' }),
+            });
+            assert.strictEqual(badStatus.status, 400);
+            const unauth = await router.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ status: 'approved' }),
+            });
+            assert.strictEqual(unauth.status, 401);
         });
     });
 });

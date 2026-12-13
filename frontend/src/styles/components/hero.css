@@ -49,7 +49,7 @@
     overflow: clip;
 }
 .prism-proof::before {
-    content: '';
+    content: "";
     position: absolute;
     top: 0;
     left: 10%;
@@ -85,7 +85,7 @@
     color: var(--color-accent-300);
 }
 .proof-num {
-    font-family: var(--font-display, 'Bebas Neue', sans-serif);
+    font-family: var(--font-display, "Bebas Neue", sans-serif);
     font-size: clamp(2.4rem, 5vw, 3.4rem);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
@@ -180,7 +180,7 @@
         var(--color-bg);
     transition: opacity 0.7s ease;
 }
-.cover-bg[data-cover='live'] .cover-poster {
+.cover-bg[data-cover="live"] .cover-poster {
     opacity: 0;
 }
 .hero-cover-scrim {
@@ -209,7 +209,7 @@
     width: 100%;
 }
 .hero-cover-content .gateway-title {
-    font-family: var(--font-display, 'Bebas Neue', sans-serif);
+    font-family: var(--font-display, "Bebas Neue", sans-serif);
     font-size: clamp(3.4rem, 9.2vw, 6.8rem);
     line-height: 0.94;
     letter-spacing: 0.02em;
@@ -235,8 +235,8 @@
     animation: gradientShift 6s ease-in-out infinite;
     filter: drop-shadow(0 2px 14px rgba(32, 197, 181, 0.28));
 }
-:root[data-theme='dark'] .hero-cover-content .gateway-title .gradient-text,
-:root[data-theme='dark'] .gateway-title .gradient-text {
+:root[data-theme="dark"] .hero-cover-content .gateway-title .gradient-text,
+:root[data-theme="dark"] .gateway-title .gradient-text {
     filter: drop-shadow(0 2px 18px rgba(32, 197, 181, 0.45));
 }
 .hero-cover-content .gateway-sub {
@@ -307,8 +307,35 @@
         auto,
         22px 22px;
 }
-.constellation-bg[data-constellation='live'] .constellation-poster {
+.constellation-bg[data-constellation="live"] .constellation-poster {
     opacity: 0;
+}
+/* Poster paint (SCR-01): the knot art sits where the live knot frames —
+   right of the type on wide screens, above it when narrow — and stays put
+   under reduced motion, where the canvas never mounts. */
+.constellation-poster-art {
+    position: absolute;
+    top: 16%;
+    right: 6%;
+    width: clamp(12rem, 30vw, 24rem);
+    height: auto;
+    overflow: visible;
+    opacity: 0.9;
+}
+@media (max-width: 959px) {
+    .constellation-poster-art {
+        top: 6%;
+        right: 50%;
+        transform: translateX(50%);
+        width: clamp(9rem, 44vw, 15rem);
+    }
+}
+/* Proof strip (SCR-01): with the collections cell hidden at zero, three
+   cells fill the desktop row instead of leaving an empty fourth column. */
+@media (min-width: 768px) {
+    .prism-proof-inner[data-proof-cols="3"] {
+        grid-template-columns: repeat(3, 1fr);
+    }
 }
 .constellation-hud {
     position: absolute;
@@ -333,13 +360,13 @@
     transform: rotate(2deg);
     position: relative;
 }
-:root[data-theme='dark'] .tape-note {
+:root[data-theme="dark"] .tape-note {
     background: color-mix(in srgb, var(--note-paper) 82%, var(--color-bg));
     color: var(--note-paper-ink-muted);
 }
 .tape-note::before,
 .tape-note::after {
-    content: '';
+    content: "";
     position: absolute;
     top: -0.6rem;
     width: 2.2rem;
@@ -463,7 +490,7 @@
 }
 
 .hero-prism-copy .gateway-title {
-    font-family: var(--font-display, 'Bebas Neue', sans-serif);
+    font-family: var(--font-display, "Bebas Neue", sans-serif);
     font-size: clamp(2.8rem, 6.4vw, 5.2rem);
     line-height: 0.98;
     letter-spacing: 0.02em;
@@ -488,7 +515,7 @@
     animation: gradientShift 6s ease-in-out infinite;
     filter: drop-shadow(0 2px 14px rgba(32, 197, 181, 0.28));
 }
-:root[data-theme='dark'] .hero-prism-copy .gateway-title .gradient-text {
+:root[data-theme="dark"] .hero-prism-copy .gateway-title .gradient-text {
     filter: drop-shadow(0 2px 18px rgba(32, 197, 181, 0.45));
 }
 .topics-strip {
@@ -515,7 +542,7 @@
     box-shadow: 0 12px 36px -12px rgba(5, 34, 34, 0.08);
     isolation: isolate;
 }
-:root[data-theme='dark'] .prism-stage {
+:root[data-theme="dark"] .prism-stage {
     box-shadow:
         0 16px 48px -12px rgba(0, 0, 0, 0.4),
         0 0 24px -4px rgba(32, 197, 181, 0.12);
@@ -545,7 +572,7 @@
     font-size: clamp(4rem, 12vw, 7rem);
     line-height: 1;
 }
-.prism-stage[data-prism='live'] .prism-poster {
+.prism-stage[data-prism="live"] .prism-poster {
     opacity: 0;
 }
 .prism-caption {

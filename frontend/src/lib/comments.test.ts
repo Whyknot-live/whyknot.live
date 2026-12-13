@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { listComments, postComment, commentsUrl } from './comments';
+import { listComments, postComment, reportComment, commentsUrl } from './comments';
 
 // GOAL row 05: comments are real, stored and shown, not a placeholder.
 // These tests are the contract the page depends on: a list that can be empty, a post that can be
@@ -196,5 +196,62 @@ describe('postComment', () => {
             fetchImpl: reply({ error: 'not_found' }, 404),
         });
         assert.strictEqual(result.kind, 'not_found');
+    });
+});
+
+describe('reportComment', () => {
+    const base = 'https://api.example.com';
+
+    it('posts to the comment report URL with the token in the Authorization header only', async () => {
+        let seen: { url: string; init: RequestInit } | null = null;
+        const result = await reportComment({
+            apiBase: base,
+            slug: 'quiet-mail',
+            commentId: 'c1',
+            token: 'session-token',
+            fetchImpl: (async (url: string, init: RequestInit) => {
+                seen = { url, init };
+                return json({ ok: true, reported: true, reportCount: 1 });
+            }) as unknown as typeof fetch,
+        });
+        assert.strictEqual(result.kind, 'ok');
+        assert.ok(seen);
+        const { url, init } = seen as { url: string; init: RequestInit };
+        assert.strictEqual(url, `${base}/api/launches/quiet-mail/comments/c1/report`);
+        assert.strictEqual(init.method, 'POST');
+        assert.strictEqual((init.headers as Record<string, string>).Authorization, 'Bearer session-token');
+        assert.strictEqual(url.includes('session-token'), false);
+    });
+
+    it('refuses an anonymous report and an unconfigured build without touching the network', async () => {
+        let called = false;
+        const fetchImpl = (async () => {
+            called = true;
+            return json({ ok: true });
+        }) as unknown as typeof fetch;
+        assert.strictEqual(
+            (await reportComment({ apiBase: base, slug: 's', commentId: 'c1', token: '', fetchImpl })).kind,
+            'unauthorized',
+        );
+        assert.strictEqual(
+            (await reportComment({ apiBase: '', slug: 's', commentId: 'c1', token: 't', fetchImpl })).kind,
+            'unconfigured',
+        );
+        assert.strictEqual(called, false);
+    });
+
+    it('maps 401, 404 and 503 to their honest kinds', async () => {
+        const attempt = (status: number) =>
+            reportComment({
+                apiBase: base,
+                slug: 's',
+                commentId: 'c1',
+                token: 't',
+                fetchImpl: reply({ error: 'x' }, status),
+            });
+        assert.strictEqual((await attempt(401)).kind, 'unauthorized');
+        assert.strictEqual((await attempt(404)).kind, 'not_found');
+        assert.strictEqual((await attempt(503)).kind, 'unavailable');
+        assert.deepStrictEqual(await attempt(500), { kind: 'failed', status: 500 });
     });
 });

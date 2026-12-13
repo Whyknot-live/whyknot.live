@@ -1,0 +1,22 @@
+{
+  "light": {
+    "totalCards": 1,
+    "scheduledCards": 1,
+    "scheduledBoostButtons": 0,
+    "scheduledCommentLinks": 0,
+    "scheduledFootText": [
+      null
+    ],
+    "pageerrors": []
+  },
+  "dark": {
+    "totalCards": 1,
+    "scheduledCards": 1,
+    "scheduledBoostButtons": 0,
+    "scheduledCommentLinks": 0,
+    "scheduledFootText": [
+      null
+    ],
+    "pageerrors": []
+  }
+}

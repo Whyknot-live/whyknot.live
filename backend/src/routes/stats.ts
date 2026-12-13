@@ -28,7 +28,7 @@ import { connectMongo, getDb } from '../utils/mongo';
 import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog';
 import { SITE_SCANS_COLLECTION } from '../utils/sites';
 import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes';
-import { PAGE_VIEWS_COLLECTION } from '../utils/page-views';
+import { PAGE_VIEWS_COLLECTION, viewsByDaySeries, viewsSeriesDays } from '../utils/page-views';
 import { apiLogger } from '../utils/logger';
 
 const SUBMISSIONS_COLLECTION = 'submissions';
@@ -36,8 +36,11 @@ const SUBMISSIONS_COLLECTION = 'submissions';
 /** The slice of the driver these reads need, so a test can pass a fake. */
 export interface StatsCollection {
     countDocuments(filter?: Record<string, unknown>): Promise<number>;
-    /** Only the page-view total uses this; a fake that counts rows is enough for the other four. */
-    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
+    /**
+     * Only the page-view reads use this. Driver-shaped (AUDIT-1213 B0): the real driver
+     * returns a Cursor synchronously, so rows arrive only through `toArray()`.
+     */
+    aggregate(pipeline: Record<string, unknown>[]): { toArray(): Promise<Array<Record<string, unknown>>> };
 }
 
 export interface StatsDb {
@@ -47,7 +50,12 @@ export interface StatsDb {
 export interface StatsDeps {
     /** Resolve the database per request; production connects lazily, a test hands over a fake. */
     db: () => Promise<StatsDb>;
+    /** The clock for the viewsByDay window; a test pins it so the 14 days are exact. */
+    now?: () => Date;
 }
+
+/** Days in the board-frame sparkline series (decider #10 pick A): daily, not hourly — no finer buckets exist. */
+export const VIEWS_SERIES_DAYS = 14;
 
 const defaultDeps: StatsDeps = {
     db: async () => {
@@ -67,29 +75,45 @@ const defaultDeps: StatsDeps = {
 async function readViewTotal(db: StatsDb): Promise<number> {
     const rows = await db
         .collection(PAGE_VIEWS_COLLECTION)
-        .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }]);
+        .aggregate([{ $group: { _id: null, total: { $sum: '$count' } } }])
+        .toArray();
     const total = rows[0]?.total;
     return typeof total === 'number' && Number.isFinite(total) ? total : 0;
 }
 
+/** Daily view totals for the last `VIEWS_SERIES_DAYS` UTC days ending today, zero-filled. */
+async function readViewsByDay(db: StatsDb, now: Date): Promise<number[]> {
+    const days = viewsSeriesDays(now, VIEWS_SERIES_DAYS);
+    const rows = await db
+        .collection(PAGE_VIEWS_COLLECTION)
+        .aggregate([{ $match: { day: { $gte: days[0] } } }, { $group: { _id: '$day', total: { $sum: '$count' } } }])
+        .toArray();
+    return viewsByDaySeries(rows, days);
+}
+
 /** The five figures, each with the filter that makes it mean what its label says. */
-export async function readStats(db: StatsDb): Promise<{
+export async function readStats(
+    db: StatsDb,
+    now: Date = new Date(),
+): Promise<{
     launches: number;
     sites: number;
     votes: number;
     claims: number;
     views: number;
+    viewsByDay: number[];
 }> {
     // One round trip each, in parallel: the page is a snapshot, so a partly-read set is worse
     // than a slightly older one.
-    const [launches, sites, votes, claims, views] = await Promise.all([
+    const [launches, sites, votes, claims, views, viewsByDay] = await Promise.all([
         db.collection(SUBMISSIONS_COLLECTION).countDocuments({ status: PUBLIC_SUBMISSION_STATUS }),
         db.collection(SITE_SCANS_COLLECTION).countDocuments({}),
         db.collection(LAUNCH_VOTES_COLLECTION).countDocuments({}),
         db.collection(CLAIMS_COLLECTION).countDocuments({ status: 'approved' }),
         readViewTotal(db),
+        readViewsByDay(db, now),
     ]);
-    return { launches, sites, votes, claims, views };
+    return { launches, sites, votes, claims, views, viewsByDay };
 }
 
 export function createStatsRouter(deps: StatsDeps = defaultDeps): Hono {
@@ -98,7 +122,7 @@ export function createStatsRouter(deps: StatsDeps = defaultDeps): Hono {
     router.get('/stats', async (c) => {
         try {
             const db = await deps.db();
-            const stats = await readStats(db);
+            const stats = await readStats(db, deps.now?.() ?? new Date());
 
             // `readAt` lets the page show when it was counted, so a stale build is visible
             // rather than passed off as current.

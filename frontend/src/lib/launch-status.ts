@@ -65,7 +65,7 @@ const NOT_FOUND: ListingCopy = {
     body: 'The link may be mistyped, or the listing may have been removed. You can still submit a launch.',
 };
 
-const ERROR: ListingCopy = {
+export const ERROR: ListingCopy = {
     eyebrow: 'Could not load',
     headline: 'This listing did not load',
     body: 'The launch service did not answer. The address is right; try again in a moment.',
@@ -153,7 +153,7 @@ export interface FetchDeps {
 /**
  * Read one submission's public view. The state comes from the API's answer alone:
  * a 404 is `not_found`, anything else that is not a usable 2xx body is `error`,
- * and a dropped connection is `error` (never `not_found`).
+ * and a dropped or timed-out (10s) connection is `error` (never `not_found`).
  */
 export async function fetchListing(slug: string, deps: FetchDeps): Promise<ListingOutcome> {
     const doFetch = deps.fetchImpl ?? fetch;
@@ -162,7 +162,7 @@ export async function fetchListing(slug: string, deps: FetchDeps): Promise<Listi
     if (deps.makerSession) headers.authorization = `Bearer ${deps.makerSession}`;
     let res: Response;
     try {
-        res = await doFetch(url, { headers });
+        res = await doFetch(url, { headers, signal: AbortSignal.timeout(10000) });
     } catch {
         return { state: 'error', copy: ERROR };
     }

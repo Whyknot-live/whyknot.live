@@ -21,9 +21,13 @@ import { extractBearerToken, makerSessionSecret } from './submit';
 import {
     COMMENT_PAGE_SIZE,
     COMMENTS_COLLECTION,
+    COMMENT_REPORTS_COLLECTION,
     PUBLIC_LAUNCH_STATUS,
     buildCommentDocument,
+    buildCommentReportDocument,
     cleanBody,
+    commentStatusOf,
+    isDuplicateCommentReportError,
     readThread,
 } from '../utils/comments';
 
@@ -97,6 +101,75 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
                 slug,
             });
             return c.json({ error: 'unavailable' }, 503);
+        }
+    });
+
+    router.post('/launches/:slug/comments/:id/report', async (c) => {
+        // Same gate as the write below: a maker session, checked before any database work.
+        const token = extractBearerToken(c.req.header('Authorization'));
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null;
+        if (!token || !session) {
+            apiLogger.warn('Comment report without a valid maker session', { slug: c.req.param('slug') });
+            return c.json({ error: 'unauthorized' }, 401);
+        }
+
+        const slug = (c.req.param('slug') ?? '').trim();
+        const id = (c.req.param('id') ?? '').trim();
+        if (!slug || !id) return c.json({ error: 'not_found' }, 404);
+
+        try {
+            const db = await resolveDb();
+            const comments = db.collection(COMMENTS_COLLECTION);
+            const target = await comments.findOne({ commentId: id, slug });
+            // A hidden comment is already off the public page: reporting it changes nothing.
+            if (!target || commentStatusOf(target) === 'hidden') {
+                return c.json({ error: 'not_found' }, 404);
+            }
+
+            const reportDoc = buildCommentReportDocument({
+                commentId: id,
+                slug,
+                reporterHandle: session.makerHandle,
+                now: now(),
+            });
+            if (!reportDoc) return c.json({ error: 'invalid_request' }, 400);
+
+            const reportCount = typeof target.reportCount === 'number' ? target.reportCount : 0;
+            const reports = db.collection(COMMENT_REPORTS_COLLECTION);
+            const existing = await reports.findOne({
+                commentId: id,
+                slug,
+                reporterHandle: reportDoc.reporterHandle,
+            });
+            if (existing) {
+                return c.json({ ok: true, reported: true, alreadyReported: true, reportCount });
+            }
+
+            try {
+                await reports.insertOne({ ...reportDoc });
+            } catch (err) {
+                // Two reports racing past the read above: the unique index picks one winner,
+                // and the loser is simply an already-reported comment, not an error.
+                if (!isDuplicateCommentReportError(err)) throw err;
+                return c.json({ ok: true, reported: true, alreadyReported: true, reportCount });
+            }
+
+            try {
+                await comments.updateOne({ commentId: id, slug }, { $inc: { reportCount: 1 } });
+            } catch (err) {
+                await reports
+                    .deleteOne({ commentId: id, reporterHandle: reportDoc.reporterHandle })
+                    .catch(() => undefined);
+                throw err;
+            }
+
+            return c.json({ ok: true, reported: true, reportCount: reportCount + 1 });
+        } catch (err) {
+            apiLogger.error('Reporting a comment failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+                slug,
+            });
+            return c.json({ error: 'server_error' }, 500);
         }
     });
 

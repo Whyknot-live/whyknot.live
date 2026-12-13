@@ -32,7 +32,7 @@ const description =
                 the score is their weighted composite. No editor assigns a number by opinion.
             </p>
             <p>
-                The audit runs on <code>backend/src/utils/screener.ts</code>. The composite is
+                The audit is automated screening code. The composite is
                 <code>performance&times;0.3 + accessibility&times;0.25 + bestPractices&times;0.2 + seo&times;0.25</code>
                 , rounded. Each input starts at 100 and loses points for measured deficits, then is clamped (performance
                 and best practices floor at 30, SEO at 35, accessibility at 30) so a single failure cannot zero a site.
@@ -117,8 +117,7 @@ const description =
             <p>
                 Backing a launch is one action and it is not worth the same from everyone. A vote is weighted by the
                 only identity we can actually prove: whether the voter's domain was verified. The numbers below are read
-                from the code that ranks the board (<code>frontend/src/lib/ranking.ts</code>), not typed on this page,
-                so the two cannot disagree.
+                from the ranking code itself, not typed on this page, so the two cannot disagree.
             </p>
             <div class="table-scroll">
                 <table class="data-table">
@@ -175,9 +174,8 @@ const description =
                 <p>
                     Every paid slot is labeled <span class="sponsored-tag">Sponsored</span> (label coverage 100%).
                     Ranking inputs contain zero sponsored fields, so sponsorship cannot move a score, rank, or badge.
-                    Live per-slot impressions, CTR, occupancy, and revenue are reported from{' '}
-                    <code>/api/sponsor/metrics</code>. Eligibility: listed + screened launches only.{' '}
-                    <a href="/sponsor">Rate card</a>
+                    Live per-slot impressions, CTR, occupancy, and revenue are reported in sponsor metrics. Eligibility:
+                    listed + screened launches only. <a href="/sponsor">Rate card</a>
                 </p>
             </section>
         </section>
@@ -201,3 +199,11 @@ const description =
         </section>
     </div>
 </Layout>
+
+<style>
+    /* SCR-58: inline code chips one token step up on this page only — the
+       global code rule (tokens.css, .9em) stays site-wide. */
+    code {
+        font-size: var(--text-md);
+    }
+</style>

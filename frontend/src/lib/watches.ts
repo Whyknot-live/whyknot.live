@@ -33,6 +33,9 @@ export type WatchState = {
     count: number;
     watching: boolean;
     alerts: WatchAlerts;
+    /** Present only when this watch carries an alert email (the address itself never comes back). */
+    alertEmailConfirmed?: boolean;
+    alertEmailState?: 'pending' | 'confirmed';
 };
 
 export type WatchRead =
@@ -129,7 +132,15 @@ export function readWatchState(payload: unknown): WatchState | null {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return null;
     if (typeof body.watching !== 'boolean') return null;
     if (!isAlerts(body.alerts)) return null;
-    return { count, watching: body.watching, alerts: body.alerts };
+    const state: WatchState = { count, watching: body.watching, alerts: body.alerts };
+    if (
+        typeof body.alertEmailConfirmed === 'boolean' &&
+        (body.alertEmailState === 'pending' || body.alertEmailState === 'confirmed')
+    ) {
+        state.alertEmailConfirmed = body.alertEmailConfirmed;
+        state.alertEmailState = body.alertEmailState;
+    }
+    return state;
 }
 
 /** The keyless answer: a count and nothing else. */
@@ -154,8 +165,9 @@ export interface AlertOption {
 }
 
 /**
- * The four choices, in the visitor's words. Each describes the event it covers, and none promises
- * a delivery channel this unit does not have.
+ * The four choices, in the visitor's words. Each describes the event it covers; reviews,
+ * score and verification deliver today (email to a confirmed address), digest is marked
+ * as coming later (no event/trigger yet).
  */
 export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
@@ -176,7 +188,7 @@ export const ALERT_OPTIONS: readonly AlertOption[] = [
     {
         key: 'digest',
         title: 'Weekly digest',
-        description: 'One weekly summary with this site and the week in launches.',
+        description: 'One weekly summary with this site and the week in launches (coming later).',
     },
 ];
 
@@ -220,6 +232,8 @@ export async function readWatch(input: ReadInput): Promise<WatchRead> {
 export interface WriteInput extends ReadInput {
     watching: boolean;
     alerts: WatchAlerts;
+    /** Alert email to store (pending until confirmed); null clears it; absent leaves it untouched. */
+    email?: string | null;
 }
 
 /** Save or remove this device's watch. The answer's state is the server's, never a local guess. */
@@ -236,7 +250,11 @@ export async function writeWatch(input: WriteInput): Promise<WatchWrite> {
                 'Content-Type': 'application/json',
                 [WATCH_HEADER]: input.deviceKey,
             },
-            body: JSON.stringify({ watching: input.watching, alerts: input.alerts }),
+            body: JSON.stringify({
+                watching: input.watching,
+                alerts: input.alerts,
+                ...(input.email !== undefined ? { email: input.email } : {}),
+            }),
         });
     } catch {
         return { kind: 'failed', status: 0 };

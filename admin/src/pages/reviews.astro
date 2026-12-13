@@ -10,15 +10,38 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Reviews queue" description="WhyKnot review moderation">
+    <style is:global>
+        /* M4 queue rows: equal-width actions, danger Reject (same treatment as claims). */
+        .queue-actions {
+            display: flex;
+            gap: 0.5rem;
+            min-width: 11rem;
+        }
+        .queue-actions .control-button {
+            flex: 1 1 0;
+            min-width: 0;
+            padding-left: 0.75rem;
+            padding-right: 0.75rem;
+        }
+        .control-button.is-danger {
+            color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text));
+            border-color: var(--color-danger);
+            background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+        }
+        .control-button.is-danger:hover:not(:disabled) {
+            background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+            border-color: var(--color-danger);
+        }
+        /* Section seam (SCR-69): .admin-header only carries margin-bottom, so without
+           this the Maker replies slab sat flush on the reviews table above it. The
+           2rem space token is the shared slab-to-slab rhythm elsewhere on the page. */
+        #replySection {
+            margin-top: var(--space-8);
+        }
+    </style>
     <div class="admin-container">
-        <button id="logoutBtn" class="logout-btn">
-            Logout
-        </button>
-
         <div class="admin-header">
-            <h1>
-                <span class="gradient-text">Reviews</span> queue
-            </h1>
+            <h1>Reviews queue</h1>
             <p>Written by signed-in makers, published only when an editor approves</p>
         </div>
 
@@ -69,6 +92,28 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             <h3>Nothing here</h3>
             <p id="emptyBody">No reviews are waiting for an editor.</p>
         </div>
+
+        <div id="replySection" style="display: none;">
+            <div class="admin-header">
+                <h2>Maker replies</h2>
+                <p>Answers from verified makers, published only when an editor approves</p>
+            </div>
+            <div class="data-table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Site</th>
+                            <th>Maker</th>
+                            <th>Reply</th>
+                            <th>Written</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="replyTableBody"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -84,6 +129,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
         const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
         const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+        const replySection = document.getElementById('replySection') as HTMLDivElement;
+        const replyTableBody = document.getElementById('replyTableBody') as HTMLTableSectionElement;
 
         (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
             void window.adminAPI.logout();
@@ -95,6 +142,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             author: string;
             handle: string;
             rating: number | null;
+            body: string;
+            status: string;
+            createdAt: string;
+            updatedAt: string | null;
+        };
+
+        type ReplyQueueRow = {
+            id: string;
+            reviewId: string;
+            slug: string;
+            author: string;
+            handle: string;
             body: string;
             status: string;
             createdAt: string;
@@ -122,11 +181,69 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
         function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
             const button = document.createElement('button');
+            button.className = 'control-button';
+            if (label === 'Reject') button.classList.add('is-danger');
             button.type = 'button';
             button.textContent = label;
             button.disabled = disabled;
             button.addEventListener('click', onClick);
             return button;
+        }
+
+        async function moderateReply(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
+            button.disabled = true;
+            try {
+                const response = await window.adminAPI.fetch(`/admin/review-replies/${id}/moderate`, {
+                    method: 'POST',
+                    body: JSON.stringify({ status }),
+                });
+                if (!response.ok) throw new Error(`status ${response.status}`);
+                await load();
+            } catch (error) {
+                console.error('Could not moderate the reply', error);
+                button.disabled = false;
+                window.alert('That reply was not saved. Nothing changed.');
+            }
+        }
+
+        function renderReplies(rows: ReplyQueueRow[]) {
+            replyTableBody.replaceChildren();
+            replySection.style.display = rows.length === 0 ? 'none' : 'block';
+            for (const row of rows) {
+                const tr = document.createElement('tr');
+
+                const site = document.createElement('td');
+                const link = document.createElement('a');
+                link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = row.slug;
+                site.append(link);
+                tr.append(site);
+
+                tr.append(cell(row.handle || row.author || '-'));
+                tr.append(cell(row.body));
+                tr.append(cell(formatDate(row.updatedAt ?? row.createdAt)));
+                tr.append(cell(row.status));
+
+                const actions = document.createElement('td');
+                const actionsWrap = document.createElement('div');
+                actionsWrap.className = 'queue-actions';
+                if (row.status !== 'approved') {
+                    const approve = actionButton('Approve', () => {});
+                    approve.addEventListener('click', () => void moderateReply(row.id, 'approved', approve));
+                    actionsWrap.append(approve);
+                }
+                if (row.status !== 'rejected') {
+                    const reject = actionButton('Reject', () => {});
+                    reject.addEventListener('click', () => void moderateReply(row.id, 'rejected', reject));
+                    actionsWrap.append(reject);
+                }
+                actions.append(actionsWrap);
+                tr.append(actions);
+
+                replyTableBody.append(tr);
+            }
         }
 
         async function moderate(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
@@ -166,16 +283,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
                 tr.append(cell(row.status));
 
                 const actions = document.createElement('td');
+                const actionsWrap = document.createElement('div');
+                actionsWrap.className = 'queue-actions';
                 if (row.status !== 'approved') {
                     const approve = actionButton('Approve', () => {});
                     approve.addEventListener('click', () => void moderate(row.id, 'approved', approve));
-                    actions.append(approve);
+                    actionsWrap.append(approve);
                 }
                 if (row.status !== 'rejected') {
                     const reject = actionButton('Reject', () => {});
                     reject.addEventListener('click', () => void moderate(row.id, 'rejected', reject));
-                    actions.append(reject);
+                    actionsWrap.append(reject);
                 }
+                actions.append(actionsWrap);
                 tr.append(actions);
 
                 tableBody.append(tr);
@@ -189,17 +309,25 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             emptyState.style.display = 'none';
             try {
                 const response = await window.adminAPI.fetch(`/admin/reviews?status=${encodeURIComponent(status)}`);
-                const data = (await response.json()) as { ok?: boolean; count?: number; reviews?: QueueRow[] };
+                const data = (await response.json()) as {
+                    ok?: boolean;
+                    count?: number;
+                    reviews?: QueueRow[];
+                    replies?: ReplyQueueRow[];
+                };
                 if (!data.ok || !Array.isArray(data.reviews)) throw new Error('bad answer');
                 const rows = data.reviews;
+                const replyRows = Array.isArray(data.replies) ? data.replies : [];
+                renderReplies(replyRows);
                 resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'review' : 'reviews'}`;
                 controlPanel.style.display = 'grid';
-                if (rows.length === 0) {
+                if (rows.length === 0 && replyRows.length === 0) {
                     emptyBody.textContent =
                         status === 'pending' ? 'No reviews are waiting for an editor.' : `No ${status} reviews.`;
                     emptyState.style.display = 'block';
                     return;
                 }
+                if (rows.length === 0) return;
                 render(rows);
                 tableContainer.style.display = 'block';
             } catch (error) {

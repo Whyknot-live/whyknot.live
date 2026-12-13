@@ -27,7 +27,7 @@ describe('the launch page', () => {
 
     it('shows the maker verification once, beside the title', () => {
         // The badge beside the name stays; the copy inside MakerCard is switched off.
-        assert.match(page, /VerifyBadge state=\{maker\.verified/);
+        assert.match(page, /VerifyBadge\s+state=\{maker\.verifyState/);
         assert.match(page, /showVerification=\{false\}/);
     });
 
@@ -51,15 +51,16 @@ describe('the launch page', () => {
         assert.ok(declared, 'launchFacts is not exported with a return type');
         // The names, not their comma count: a count is fooled both ways. A default value or a
         // nested generic adds a colon and false-reds, while a renamed third parameter still
-        // leaves three and lets the drift through. Pin the three names in the order the page
-        // passes them. A change to a parameter's *type* stays a tsc problem in launch-facts.ts
+        // leaves three and lets the drift through. Pin the names in the order the page
+        // passes them (the 4th, context, carries the week/maker facts the page derives).
+        // A change to a parameter's *type* stays a tsc problem in launch-facts.ts
         // itself (it calls formatDate and reads the picks), so it is not this guard's job.
         assert.match(
             declared[1],
-            /launch\s*[:=]\s*[\s\S]*?,\s*site\s*[:=?][\s\S]*?,\s*formatDate\s*[:=?]/,
-            `launchFacts must declare launch, site then formatDate; found "${declared[1].trim()}"`,
+            /launch\s*[:=]\s*[\s\S]*?,\s*site\s*[:=?][\s\S]*?,\s*formatDate\s*[:=?][\s\S]*?,\s*context\s*[:=?]/,
+            `launchFacts must declare launch, site, formatDate then context; found "${declared[1].trim()}"`,
         );
-        assert.match(page, /launchFacts\(launch, site, formatDate\)/);
+        assert.match(page, /launchFacts\(launch, site, formatDate, \{/);
         assert.doesNotMatch(page, /launchFacts\(\{/);
     });
 });

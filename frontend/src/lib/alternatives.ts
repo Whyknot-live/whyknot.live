@@ -51,15 +51,40 @@ function sharedTools(subject: AlternativeCandidate, other: AlternativeCandidate)
     return (subject.stack ?? []).filter((tech) => theirs.has(slugify(tech)));
 }
 
+/** Every peer of `subject`, best first, under the one ranking rule below. */
+function rankedPeers<T extends AlternativeCandidate>(sites: readonly T[], subject: T): Alternative<T>[] {
+    const rows: Alternative<T>[] = [];
+    for (const site of sites) {
+        if (site.slug === subject.slug) continue;
+        rows.push({
+            site,
+            shared: sharedTools(subject, site),
+            sameCategory: Boolean(subject.category) && site.category === subject.category,
+        });
+    }
+    rows.sort((a, b) => {
+        if (b.shared.length !== a.shared.length) return b.shared.length - a.shared.length;
+        if (a.sameCategory !== b.sameCategory) return a.sameCategory ? -1 : 1;
+        return a.site.slug.localeCompare(b.site.slug);
+    });
+    return rows;
+}
+
 /**
- * Peers worth comparing, best first.
+ * Peers worth comparing, best first — as a SYMMETRIC displayed graph (decider ruling A).
  *
- * Order: most shared tools, then same category, then higher score, then slug, so two renders of the
- * same library never disagree. `count` is a cap and never a promise: a library with one site
- * returns nothing rather than the site itself.
+ * Edge rule: shared tools only (most shared, then same category, then slug). Score was
+ * dropped from the rule entirely: popularity must not decide an edge, and symmetrising
+ * with a score tiebreak would still strand reverse edges (a high-score crowd could push
+ * the subject out of a peer's top 3 while the peer stayed in the subject's).
  *
- * Deliberately not a ranking input: nothing here touches a score, and a sponsored row can never
- * outrank a peer, because this function does not read sponsorship at all (constraint C3).
+ * Displayed set = the subject's own top `count` UNION every peer whose own top `count`
+ * contains the subject, in the subject-perspective ranking order above. So every rendered
+ * A→B edge has its B→A return edge by construction, and a guard asserts it over the
+ * displayed lists. `count` seeds the union; it is no longer a hard cap (3–6 rows typical).
+ * A library with one site returns nothing rather than the site itself.
+ *
+ * Deliberately not a ranking input: nothing here reads a score or sponsorship (constraint C3).
  */
 export function alternativeSites<T extends AlternativeCandidate>(
     sites: readonly T[],
@@ -67,21 +92,15 @@ export function alternativeSites<T extends AlternativeCandidate>(
     count = 3,
 ): Alternative<T>[] {
     if (count <= 0) return [];
-    const rows: Alternative<T>[] = [];
-    for (const site of sites) {
-        if (site.slug === subject.slug) continue;
-        const shared = sharedTools(subject, site);
-        rows.push({
-            site,
-            shared,
-            sameCategory: Boolean(subject.category) && site.category === subject.category,
-        });
+    const ranked = rankedPeers(sites, subject);
+    const chosen = new Map(ranked.slice(0, count).map((row) => [row.site.slug, row]));
+    for (const other of sites) {
+        if (other.slug === subject.slug || chosen.has(other.slug)) continue;
+        const ownTop = rankedPeers(sites, other).slice(0, count);
+        if (ownTop.some((row) => row.site.slug === subject.slug)) {
+            const mine = ranked.find((row) => row.site.slug === other.slug);
+            if (mine) chosen.set(other.slug, mine);
+        }
     }
-    rows.sort((a, b) => {
-        if (b.shared.length !== a.shared.length) return b.shared.length - a.shared.length;
-        if (a.sameCategory !== b.sameCategory) return a.sameCategory ? -1 : 1;
-        if (b.site.score !== a.site.score) return b.site.score - a.site.score;
-        return a.site.slug.localeCompare(b.site.slug);
-    });
-    return rows.slice(0, count);
+    return ranked.filter((row) => chosen.has(row.site.slug));
 }

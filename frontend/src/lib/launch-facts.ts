@@ -21,19 +21,54 @@ export function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
 }
 
+/** Week and maker facts, present only when the page derived them from real data. */
+export interface LaunchFactContext {
+    /** ISO week key, e.g. `2026-W48`. */
+    weekKey?: string;
+    /** The week's Monday–Sunday span in words, e.g. `23 Nov – 29 Nov`. */
+    weekRange?: string;
+    /** Velocity rank among the week's live launches. Absent until the week runs. */
+    weekRank?: number;
+    /** Live launches in that week; the denominator of `weekRank`. */
+    weekTotal?: number;
+    makerName?: string;
+    /** Set only when the maker's profile resolved, so the link target exists. */
+    makerHref?: string;
+}
+
 export function launchFacts(
     launch: Pick<FlatLaunch, 'votes' | 'comments' | 'publishedAt'>,
     site: Pick<FlatSite, 'slug' | 'category' | 'score'> | undefined,
     formatDate: (value: Date | string) => string,
+    context: LaunchFactContext = {},
 ): FactRow[] {
-    const rows: FactRow[] = [
-        { label: 'Launched', value: formatDate(launch.publishedAt) },
+    const rows: FactRow[] = [{ label: 'Launched', value: formatDate(launch.publishedAt) }];
+
+    if (context.weekKey) {
+        rows.push({
+            label: 'Week',
+            value: context.weekRange ? `${context.weekKey} · ${context.weekRange}` : context.weekKey,
+        });
+    }
+    if (context.weekRank !== undefined && context.weekTotal !== undefined && context.weekTotal > 0) {
+        rows.push({ label: 'Week rank', value: `#${context.weekRank} of ${context.weekTotal}` });
+    }
+
+    rows.push(
         { label: 'Backed', value: plural(launch.votes, 'time', 'times') },
         {
             label: 'Discussion',
             value: launch.comments === 0 ? 'No comments yet' : plural(launch.comments, 'comment', 'comments'),
         },
-    ];
+    );
+
+    if (context.makerName) {
+        rows.push({
+            label: 'Maker',
+            value: context.makerName,
+            ...(context.makerHref ? { href: context.makerHref } : {}),
+        });
+    }
 
     if (site) {
         rows.push({ label: 'Category', value: site.category, href: `/sites/${site.slug}` });

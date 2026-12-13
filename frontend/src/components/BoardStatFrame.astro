@@ -1,0 +1,272 @@
+---
+/* BoardStatFrame — first-party site totals on the launch boards (§10 step 3).
+   Reads the same GET /stats payload the /stats page renders. The labels say
+   site totals because the endpoint publishes lifetime counts only — there is
+   no window slice to label honestly. Honest states mirror /stats: the grid
+   stays hidden until every shown figure is a readable count; a failed read
+   shows the error sentence and no figure at all (never a fallback zero).
+   B8: both failure faces carry a working Try again (bundled listener refetches;
+   the inline reload guard only fires when this bundle never ran, i.e. the
+   BundleFallback tripwire path, where no listener could ever attach). A failed
+   refetch after a good read keeps the loaded figures, labelled stale with
+   their read timestamp — never old-as-fresh, never invented figures. */
+import KnotSkeleton from './KnotSkeleton.astro';
+import BundleFallback from './BundleFallback.astro';
+---
+
+<section class="board-stats" aria-label="Site totals">
+    <div class="board-stats-head">
+        <h2 class="board-stats-title">Site totals</h2>
+        <p id="board-stats-readat" class="method-note" role="status">
+            Reading the numbers…
+        </p>
+        <a class="board-stats-link" href="/stats">
+            All figures
+        </a>
+    </div>
+
+    <div id="board-stats-skeleton">
+        <KnotSkeleton variant="cells" count={3} punSeed="board-stats-loading" />
+    </div>
+
+    <div class="board-stats-grid" id="board-stats-grid" hidden>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="launches">
+                —
+            </span>
+            <span class="board-stat-label">Launches live</span>
+        </div>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="votes">
+                —
+            </span>
+            <span class="board-stat-label">Maker votes cast</span>
+        </div>
+        <div class="board-stat-cell">
+            <span class="board-stat-value" data-board-stat="views">
+                —
+            </span>
+            <span class="board-stat-label">Page views</span>
+        </div>
+    </div>
+
+    <div id="board-stats-spark" class="board-stats-spark-box" hidden>
+        <svg
+            id="board-stats-spark-svg"
+            class="spark"
+            viewBox="0 0 280 72"
+            role="img"
+            aria-label="Daily page views, last 14 days"
+        >
+            <polygon id="board-stats-spark-area" points=""></polygon>
+            <polyline id="board-stats-spark-line" fill="none" points=""></polyline>
+            <circle id="board-stats-spark-dot" r="3.5" cx="0" cy="0"></circle>
+        </svg>
+        <p class="method-note">Daily page views, last 14 days</p>
+    </div>
+
+    <div id="board-stats-error" class="board-stats-notice" role="status" hidden>
+        <p>The totals could not be read just now, so this frame shows no figure. Try again shortly.</p>
+        <button
+            type="button"
+            class="btn btn-secondary board-stats-retry"
+            onclick="if (!window.wkBoardStatsAlive) location.reload()"
+        >
+            Try again
+        </button>
+    </div>
+
+    <p id="board-stats-stale" class="board-stats-notice" role="status" hidden>
+        <span id="board-stats-stale-text">Showing the last totals we could read. They may no longer be current.</span>
+        <button
+            type="button"
+            class="btn btn-secondary board-stats-retry"
+            onclick="if (!window.wkBoardStatsAlive) location.reload()"
+        >
+            Try again
+        </button>
+    </p>
+
+    <noscript>
+        <p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p>
+        <style>
+            #board-stats-skeleton {
+                display: none;
+            }
+        </style>
+    </noscript>
+</section>
+
+<BundleFallback
+    flag="wkBoardStatsAlive"
+    hideIds={['board-stats-skeleton']}
+    clearIds={['board-stats-readat']}
+    showIds={['board-stats-error']}
+/>
+
+<script>
+    import { getApiBaseUrl } from '../lib/api-base';
+    import { dailyViewsSeries, formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
+
+    // Alive before anything else runs: if this bundle executes, the inline
+    // BundleFallback sees the flag at DOMContentLoaded+3000ms and stays silent.
+    (window as unknown as { wkBoardStatsAlive?: boolean }).wkBoardStatsAlive = true;
+
+    const skeleton = document.getElementById('board-stats-skeleton');
+    const grid = document.getElementById('board-stats-grid');
+    const readAt = document.getElementById('board-stats-readat');
+    const error = document.getElementById('board-stats-error');
+    const stale = document.getElementById('board-stats-stale');
+    const staleText = document.getElementById('board-stats-stale-text');
+
+    type Stats = {
+        launches: number;
+        sites: number;
+        votes: number;
+        claims: number;
+        views: number;
+        viewsByDay?: unknown;
+    };
+    type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
+
+    let hasLoaded = false;
+    let lastReadAtLabel = '';
+    let boardStatsLoading = false;
+
+    async function loadBoardStats() {
+        if (boardStatsLoading) return;
+        boardStatsLoading = true;
+        // Retry start (panels ship hidden, so a no-op on first load): failure
+        // faces leave before the fetch settles — the error never shows during
+        // pending (J-23). Loaded figures and their timestamp stay on screen
+        // during a refetch; only a never-loaded frame returns to pending.
+        if (error instanceof HTMLElement) error.hidden = true;
+        if (stale instanceof HTMLElement) stale.hidden = true;
+        if (!hasLoaded) {
+            if (skeleton instanceof HTMLElement) skeleton.hidden = false;
+            if (readAt) readAt.textContent = 'Reading the numbers…';
+        }
+        try {
+            const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(10000),
+            });
+            const body = (await response.json()) as Payload;
+            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+
+            const stats = body.stats;
+            const keys = ['launches', 'votes', 'views'] as const;
+            // Every shown figure is checked before any is drawn, so an unreadable
+            // count shows the error sentence instead of a partial frame (/stats rule).
+            if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
+            for (const key of keys) {
+                const cell = document.querySelector(`[data-board-stat="${key}"]`);
+                if (cell) cell.textContent = formatCount(stats[key]);
+            }
+
+            hasLoaded = true;
+            lastReadAtLabel = readAtLabel(body.readAt);
+            if (skeleton instanceof HTMLElement) skeleton.hidden = true;
+            if (grid instanceof HTMLElement) grid.hidden = false;
+            if (readAt) readAt.textContent = lastReadAtLabel;
+            if (error instanceof HTMLElement) error.hidden = true;
+            if (stale instanceof HTMLElement) stale.hidden = true;
+
+            // Daily-views sparkline (decider #10 pick A): only on the success path, only
+            // from the served series — never pending, never on error, never invented.
+            // Geometry (SCR-24/25): a 280x72 stage padded at every edge so the trend
+            // reads as a line with an area under it — the old 120x36 fragment put a
+            // flat series on the viewBox floor, merging with the tile border. A flat
+            // series now sits mid-stage (padY both extremes), which reads as flat,
+            // not clipped.
+            const sparkSeries = dailyViewsSeries(body.stats.viewsByDay);
+            const spark = document.getElementById('board-stats-spark');
+            if (spark && sparkSeries) {
+                const width = 280;
+                const height = 72;
+                const padX = 6;
+                const padY = 10;
+                const lo = Math.min(...sparkSeries);
+                const span = Math.max(...sparkSeries) - lo || 1;
+                const step = (width - padX * 2) / (sparkSeries.length - 1);
+                const coords = sparkSeries.map((value, i) => [
+                    padX + step * i,
+                    padY + (1 - (value - lo) / span) * (height - padY * 2),
+                ]);
+                const points = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+                const areaPoints = `${padX},${height - padY} ${points} ${width - padX},${height - padY}`;
+                const last = coords[coords.length - 1] ?? [0, 0];
+                const line = document.getElementById('board-stats-spark-line');
+                const area = document.getElementById('board-stats-spark-area');
+                const dot = document.getElementById('board-stats-spark-dot');
+                if (area) area.setAttribute('points', areaPoints);
+                if (line) line.setAttribute('points', points);
+                if (dot) {
+                    dot.setAttribute('cx', last[0].toFixed(1));
+                    dot.setAttribute('cy', last[1].toFixed(1));
+                }
+                spark.hidden = false;
+            }
+        } catch {
+            // Never fall back to zeros: zero is a real reading, not an error state.
+            if (hasLoaded) {
+                // Figures from the last good read stay, labelled stale with
+                // their timestamp — never silently old-as-fresh, and no new
+                // figure is drawn from the failed read.
+                if (staleText)
+                    staleText.textContent = `Showing the last totals we could read (${lastReadAtLabel.replace(/\.$/, '')}). They may no longer be current.`;
+                if (stale instanceof HTMLElement) stale.hidden = false;
+            } else {
+                if (skeleton instanceof HTMLElement) skeleton.hidden = true;
+                if (readAt) readAt.textContent = '';
+                if (error instanceof HTMLElement) error.hidden = false;
+            }
+        } finally {
+            boardStatsLoading = false;
+        }
+    }
+
+    for (const retry of document.querySelectorAll('.board-stats-retry')) {
+        retry.addEventListener('click', () => {
+            void loadBoardStats();
+        });
+    }
+
+    loadBoardStats();
+</script>
+
+<style>
+    /* Failure faces (B8): compact notices in the stat-cell language. Visibility
+       while hidden is owned by the global [hidden] !important rule (F15). */
+    .board-stats-notice {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-3);
+        margin-block: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+    }
+
+    .board-stats-notice p {
+        margin: 0;
+    }
+
+    /* Spark box (SCR-24/25): its own bordered surface below the tiles, so the
+       trend line can never merge with a tile's bottom border again. */
+    .board-stats-spark-box {
+        margin-top: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+    }
+
+    .board-stats-spark-box .method-note {
+        margin: var(--space-2) 0 0;
+    }
+</style>

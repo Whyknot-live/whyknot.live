@@ -27,21 +27,21 @@
     max-width: 34rem;
 }
 
-.confirm-panel[data-state='confirmed'] {
+.confirm-panel[data-state="confirmed"] {
     border-color: var(--color-success);
 }
 
-.confirm-panel[data-state='already'] {
+.confirm-panel[data-state="already"] {
     border-color: var(--color-success);
 }
 
-.confirm-panel[data-state='invalid'],
-.confirm-panel[data-state='missing'] {
+.confirm-panel[data-state="invalid"],
+.confirm-panel[data-state="missing"] {
     border-color: var(--color-warning);
 }
 
-.confirm-panel[data-state='server_error'],
-.confirm-panel[data-state='network_error'] {
+.confirm-panel[data-state="server_error"],
+.confirm-panel[data-state="network_error"] {
     border-color: var(--color-danger);
 }
 

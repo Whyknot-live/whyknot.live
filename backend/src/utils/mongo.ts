@@ -52,8 +52,23 @@ export async function connectMongo(uri: string, dbName: string) {
         await db.collection('waitlist').createIndex({ email: 1 }, { unique: true, background: true });
         await db.collection('entitlements').createIndex({ email: 1 }, { unique: true, background: true });
         await db.collection('payment_orders').createIndex({ orderId: 1 }, { unique: true, background: true });
+        // Gap-4 dedupe fence (votes/sponsor pattern): one pending order per
+        // email|plan|15-minute bucket. Partial so pre-dedupe rows (no dedupeKey) are untouched.
+        await db
+            .collection('payment_orders')
+            .createIndex(
+                { dedupeKey: 1 },
+                { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } },
+            );
         await db.collection('payment_events').createIndex({ key: 1 }, { unique: true, background: true });
         await db.collection('subscriptions').createIndex({ subscriptionId: 1 }, { unique: true, background: true });
+        // Same gap-4 dedupe fence for subscription creates (partial; legacy rows untouched).
+        await db
+            .collection('subscriptions')
+            .createIndex(
+                { dedupeKey: 1 },
+                { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } },
+            );
         await db.collection('submissions').createIndex({ urlNormalized: 1 }, { unique: true, background: true });
         await db.collection('submissions').createIndex({ slug: 1 }, { unique: true, background: true });
         await db.collection('submissions').createIndex({ status: 1, slotDate: 1 }, { background: true });
@@ -122,9 +137,24 @@ export async function connectMongo(uri: string, dbName: string) {
         // Scanned sites: one row per host (a rescan updates), newest first for the public list.
         await db.collection('site_scans').createIndex({ host: 1 }, { unique: true, background: true });
         await db.collection('site_scans').createIndex({ scannedAt: -1 }, { background: true });
+        // Screener reports: one full audit per scanId (utils/screener-reports.ts).
+        // Deliberately no TTL index: T-080 makes report links non-expiring, so
+        // nothing may delete a report by age.
+        await db.collection('screener_reports').createIndex({ scanId: 1 }, { unique: true, background: true });
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
         await db.collection('watches').createIndex({ slug: 1, deviceKey: 1 }, { unique: true, background: true });
+        // Watch alerts outbox: one send per (slug, alert type, event, address) — the
+        // insert-first claim that dedupes two devices with the same email (GOAL-10).
+        await db
+            .collection('watch_alert_sends')
+            .createIndex({ slug: 1, alertKey: 1, eventId: 1, email: 1 }, { unique: true, background: true });
+        await db.collection('watch_alert_sends').createIndex({ status: 1 }, { background: true });
+        // Comment reports: one row per (comment, reporter), the fence that stops a
+        // second report by the same person becoming a second vote (Q6 moderation).
+        await db
+            .collection('comment_reports')
+            .createIndex({ commentId: 1, reporterHandle: 1 }, { unique: true, background: true });
         dbLogger.info('MongoDB indexes created successfully');
     } catch (error) {
         dbLogger.warn('Index creation warning', {
@@ -159,19 +189,42 @@ export async function closeMongo() {
     }
 }
 
+/** Ping bound for /health: under the status page's 10s abort, so a hanging
+ *  ping reads unhealthy instead of being shadowed by the page timeout. */
+export const MONGO_HEALTH_TIMEOUT_MS = 5000;
+
+/** Race one ping against a bound; a hang or a rejection answers false. */
+export async function pingWithinTimeout(
+    ping: () => Promise<unknown>,
+    timeoutMs: number = MONGO_HEALTH_TIMEOUT_MS,
+): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+    });
+    const attempt = Promise.resolve()
+        .then(ping)
+        .then(
+            () => true,
+            () => false,
+        );
+    const ok = await Promise.race([attempt, bound]);
+    if (timer) clearTimeout(timer);
+    return ok;
+}
+
 export async function checkMongoHealth(): Promise<boolean> {
-    try {
-        if (!client || !db) {
-            dbLogger.debug('MongoDB health check: not connected');
-            return false;
-        }
-        await db.admin().ping();
-        dbLogger.debug('MongoDB health check: healthy');
-        return true;
-    } catch (error) {
-        dbLogger.warn('MongoDB health check failed', {
-            error: error instanceof Error ? error.message : 'Unknown error',
-        });
+    if (!client || !db) {
+        dbLogger.debug('MongoDB health check: not connected');
         return false;
     }
+    const healthy = await pingWithinTimeout(() => db!.admin().ping());
+    if (healthy) {
+        dbLogger.debug('MongoDB health check: healthy');
+    } else {
+        dbLogger.warn('MongoDB health check failed (ping rejected or timed out)', {
+            timeoutMs: MONGO_HEALTH_TIMEOUT_MS,
+        });
+    }
+    return healthy;
 }

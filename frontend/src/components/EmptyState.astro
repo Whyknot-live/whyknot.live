@@ -12,6 +12,7 @@ export interface Props {
     actionLabel?: string;
     glyph?: string;
     knot?: boolean;
+    knotSize?: 'xs' | 'sm' | 'md' | 'lg' | 'hero';
     note?: string;
     punSeed?: string;
     standard?: boolean;
@@ -24,6 +25,7 @@ const {
     actionLabel,
     glyph,
     knot = true,
+    knotSize = 'sm',
     note,
     punSeed = title,
     standard = false,
@@ -36,7 +38,7 @@ const {
             {glyph}
         </span>
     ) : knot ? (
-        <HeroKnot size="sm" static tone="ghost" caption={null} punSeed={punSeed} />
+        <HeroKnot size={knotSize} static tone="ghost" caption={null} punSeed={punSeed} />
     ) : null}
     <h3>{title}</h3>
     {body && <p>{body}</p>}
@@ -60,4 +62,5 @@ const {
             </a>
         )}
     </div>
+    <slot name="foot" />
 </div>

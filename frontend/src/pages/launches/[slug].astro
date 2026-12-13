@@ -15,8 +15,19 @@ import CommentThread from '../../components/CommentThread.astro';
 import CommentForm from '../../components/CommentForm.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
-import { getFlatLaunches, getFlatMakers, getFlatSites, launchesForMaker, formatDate } from '../../lib/content';
+import {
+    getFlatLaunches,
+    getFlatMakers,
+    getFlatSites,
+    launchesForMaker,
+    formatDate,
+    formatDayRange,
+} from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import { launchWeekContext } from '../../lib/launch-events';
+import { launchFaqPairs, launchSchemaGraph } from '../../lib/launch-schema';
+import { buildRankBadgeHtml } from '../../lib/embed-badges';
+import { isNewBadgeFresh } from '../../lib/launch-badge';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -27,21 +38,52 @@ const { launch } = Astro.props;
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
-const makerLaunches = launch.makerHandle
-    ? launchesForMaker(allLaunches, launch.makerHandle).filter((entry) => entry.slug !== launch.slug)
-    : [];
-const related = allLaunches
-    .filter((entry) => entry.slug !== launch.slug && entry.slug !== makerLaunches[0]?.slug)
-    .slice(0, 2);
+// Week facts from the real launch list: ISO week, dates, velocity rank among
+// that week's live launches, and the live siblings for the strip below.
+// A scheduled launch has no rank yet — the helpers omit it rather than guess.
+const week = launchWeekContext(allLaunches, launch);
+const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
+const schema = launchSchemaGraph(launch, origin, { week, category: site?.category });
+const faq = launchFaqPairs(launch, week);
+// The rank badge carries the same derived week rank the facts row shows,
+// scoped to its week so an embedded "#2 of 3" can never read as a global rank.
+const embedSnippet =
+    week.rank !== undefined
+        ? buildRankBadgeHtml(
+              { slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge },
+              { week: { total: week.total, week: week.key } },
+          )
+        : '';
+// AUDIT-1213 M3: a stored 'New' shows only inside its ISO week, same window as
+// the cards (launch-badge.ts); every other badge renders as stored.
+const shownBadge = launch.badge === 'New' && !isNewBadgeFresh(launch.publishedAt) ? null : launch.badge;
 
 const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
 
 const makerStory = launch.makerStory;
-const facts = launchFacts(launch, site, formatDate);
+const facts = launchFacts(launch, site, formatDate, {
+    weekKey: week.key,
+    weekRange: formatDayRange(week.monday, week.sunday),
+    weekRank: week.rank,
+    weekTotal: week.total,
+    makerName: launch.maker,
+    makerHref: maker ? `/maker/${maker.slug}` : undefined,
+});
+// The week rank is a decayed backing-velocity order (launch-events), while the
+// week board numeral is newest-first position — label the measure so the two
+// numbers never read as a contradiction (SCR-33).
+const honestFacts = facts.map((fact) => (fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact));
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout
+    title={title}
+    description={description}
+    type="product"
+    publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()}
+    schema={schema}
+    constrainContent
+>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: launch.name }]} />
         <article>
@@ -57,13 +99,13 @@ const facts = launchFacts(launch, site, formatDate);
                     <div class="card-meta-row">
                         {launch.status === 'scheduled' ? (
                             <span class="badge badge-info">Scheduled</span>
-                        ) : (
+                        ) : shownBadge ? (
                             <span
-                                class={`badge${launch.badge === "Editor's Pick" ? ' badge-pick' : launch.badge === 'Verified' ? ' badge-success' : launch.badge === 'Screened' ? ' badge-info' : ''}`}
+                                class={`badge${shownBadge === "Editor's Pick" ? ' badge-pick' : shownBadge === 'Verified' ? ' badge-success' : shownBadge === 'Screened' ? ' badge-info' : ''}`}
                             >
-                                {launch.badge}
+                                {shownBadge}
                             </span>
-                        )}
+                        ) : null}
                         {launch.sponsored && <SponsoredTag showWhy />}
                         <TimeStamp date={launch.publishedAt} />
                     </div>
@@ -91,12 +133,15 @@ const facts = launchFacts(launch, site, formatDate);
                             <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
                                 <strong>{maker.name}</strong>
-                                <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
+                                <VerifyBadge
+                                    state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                                    date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
+                                />
                             </a>
                         )}
                     </div>
                     <dl class="launch-facts">
-                        {facts.map((fact) => (
+                        {honestFacts.map((fact) => (
                             <div class="launch-fact">
                                 <dt>{fact.label}</dt>
                                 <dd>{fact.href ? <a href={fact.href}>{fact.value}</a> : fact.value}</dd>
@@ -137,19 +182,32 @@ const facts = launchFacts(launch, site, formatDate);
             {maker && (
                 <section aria-labelledby="launch-maker" style="margin-top: var(--space-8)">
                     <h2 id="launch-maker">Maker</h2>
-                    <div class="card-grid" data-cols="2">
+                    <div class="card-grid" data-cols="1">
                         <MakerCard
                             handle={maker.slug}
                             name={maker.name}
                             bio={maker.bio}
                             products={0}
                             launches={launchesForMaker(allLaunches, maker.slug).length}
-                            verification={maker.verified ? 'verified' : 'unverified'}
+                            verification={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                            verifiedDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
                             showVerification={false}
                         />
                     </div>
                 </section>
             )}
+
+            <section aria-labelledby="launch-questions" style="margin-top: var(--space-8)">
+                <h2 id="launch-questions">Questions</h2>
+                <div class="faq-list">
+                    {faq.map((pair) => (
+                        <details class="faq-item">
+                            <summary class="faq-question">{pair.question}</summary>
+                            <p class="faq-answer">{pair.answer}</p>
+                        </details>
+                    ))}
+                </div>
+            </section>
 
             <section
                 aria-labelledby="launch-discussion"
@@ -163,19 +221,20 @@ const facts = launchFacts(launch, site, formatDate);
                     GET /api/launches/:slug/comments by lib/comment-thread-client.ts. What is
                     rendered at build time is true: no comments exist in this HTML. */}
                 <CommentThread comments={[]} slug={launch.slug} />
+                <p class="card-tagline">
+                    Comments go live as posted. Use Report on any comment and a person will review it; a moderator can
+                    hide a comment that breaks the rules.
+                </p>
                 <div style="margin-top: var(--space-4)">
                     <CommentForm />
                 </div>
             </section>
 
-            {(makerLaunches.length > 0 || related.length > 0) && (
+            {week.siblings.length > 0 && (
                 <section aria-labelledby="launch-more" style="margin-top: var(--space-8)">
-                    <h2 id="launch-more">More launches</h2>
+                    <h2 id="launch-more">More from week {week.key}</h2>
                     <div class="card-grid" data-cols="2">
-                        {makerLaunches.map((entry) => (
-                            <LaunchCard launch={entry} />
-                        ))}
-                        {related.map((entry) => (
+                        {week.siblings.map((entry) => (
                             <LaunchCard launch={entry} />
                         ))}
                     </div>
@@ -184,12 +243,38 @@ const facts = launchFacts(launch, site, formatDate);
 
             <section aria-labelledby="launch-embed" style="margin-top: var(--space-8)">
                 <h2 id="launch-embed">Share your rank</h2>
-                <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
-                <div class="cluster">
-                    <a class="btn" href={`/badges?launch=${launch.slug}`}>
-                        Get embed badges
-                    </a>
-                </div>
+                {embedSnippet ? (
+                    <>
+                        <p>
+                            Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.
+                        </p>
+                        <div class="badge-preview" style="margin-bottom: var(--space-4)" set:html={embedSnippet} />
+                        <details class="embed-code-details">
+                            <summary class="faq-question">View snippet HTML</summary>
+                            <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
+                        </details>
+                        <div class="cluster" style="margin-top: var(--space-4)">
+                            <button type="button" class="btn badge-copy" data-launch-copy>
+                                Copy snippet
+                            </button>
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>
+                                Get embed badges
+                            </a>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <p>
+                            The rank badge appears here once this launch's week is live. Until then there is no rank to
+                            share.
+                        </p>
+                        <div class="cluster" style="margin-top: var(--space-4)">
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>
+                                Get embed badges
+                            </a>
+                        </div>
+                    </>
+                )}
             </section>
         </article>
     </div>
@@ -208,5 +293,30 @@ const facts = launchFacts(launch, site, formatDate);
         const slug = section.dataset.launch ?? '';
         if (!slug) continue;
         void mountCommentThread(section, { apiBase, slug });
+    }
+
+    // Copy button for the on-page embed snippet, same affordance as /badges:
+    // clipboard first, textarea fallback, label confirms then reverts.
+    const copyBtn = document.querySelector<HTMLElement>('[data-launch-copy]');
+    const codeEl = document.querySelector('[data-launch-embed-snippet]');
+    if (copyBtn && codeEl) {
+        copyBtn.addEventListener('click', async () => {
+            const snippet = codeEl.textContent ?? '';
+            try {
+                await navigator.clipboard.writeText(snippet);
+                copyBtn.textContent = 'Copied';
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = snippet;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                copyBtn.textContent = 'Copied';
+            }
+            setTimeout(() => {
+                copyBtn.textContent = 'Copy snippet';
+            }, 2000);
+        });
     }
 </script>

@@ -2,7 +2,13 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import { domainClaimState } from './domain-claim';
 import { fetchCatalogLaunches, mergeLaunches } from './catalog-merge';
 import { fetchIssueRows, mergeIssues, parseArchiveIssues, type ArchiveIssue } from './newsletter-archive';
-import { applyVerifiedClaims, fetchApprovedClaims } from './claim-merge';
+import {
+    applyVerifiedClaims,
+    fetchApprovedClaims,
+    parseApprovedClaim,
+    type ApprovedClaim,
+    type ClaimVerifyState,
+} from './claim-merge';
 import { makersFromClaims } from './maker-index';
 import { backingVelocity } from './ranking';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
@@ -22,6 +28,12 @@ export type FlatSite = SiteEntry['data'] & {
     // Derived from domainClaim, never stored by hand. See domainClaimState().
     verified: boolean;
     verifiedAt?: Date;
+    // GOAL-14: the badge state the pages render. Editorial rows derive
+    // `verified`/`unverified` from the boolean above (checked-in domainClaim
+    // has no recheck data and never expires); store-claim rows carry the
+    // recheck-derived `stale`/`expired` from claim-merge. Always set by the
+    // mapping below, so pages can pass it straight to VerifyBadge.
+    verifyState: ClaimVerifyState;
     // The scanned page's own og:image, when it published one. Store-backed sites only.
     screenshot?: string | null;
     // Where the entry came from: an editor's checked-in row, or an automated scan of the store.
@@ -50,6 +62,9 @@ export type FlatMaker = MakerEntry['data'] & {
     verified: boolean;
     // Set when an approved claim raised the badge; a hand-set claim keeps its own day.
     verifiedAt?: Date;
+    // GOAL-14 badge state, same rule as FlatSite above: editorial makers are
+    // `verified`/`unverified`; a store claim may carry `stale`/`expired`.
+    verifyState: ClaimVerifyState;
     // `claim` marks a profile that exists only because an approved claim created it.
     origin?: 'editor' | 'claim';
 };
@@ -85,7 +100,17 @@ export type SiteSourceDeps = {
 export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[]> {
     const entries = deps.entries ?? (await getCollection('sites'));
     const curated = entries
-        .map((entry) => ({ slug: entry.id, ...entry.data, ...domainClaimState(entry.data), origin: 'editor' as const }))
+        .map((entry) => {
+            const claimState = domainClaimState(entry.data);
+            return {
+                slug: entry.id,
+                ...entry.data,
+                ...claimState,
+                // Editorial boundary: a checked-in domainClaim never expires.
+                verifyState: (claimState.verified ? 'verified' : 'unverified') as ClaimVerifyState,
+                origin: 'editor' as const,
+            };
+        })
         .sort((a, b) => b.score - a.score);
 
     // A scanned site is a stored row (backend/src/utils/sites.ts); the checked-in collection is
@@ -93,7 +118,15 @@ export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[
     // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
     const apiBase = (deps.apiBase ?? import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
-    const merged: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
+    const mergedRaw: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
+    // Scanned rows arrive without a verifyState; editorial default from the boolean.
+    // A scanned row can also upgrade `verified` (site-merge) after the curated
+    // mapping set verifyState, so recompute whenever the pair would disagree.
+    const merged: FlatSite[] = mergedRaw.map((site) =>
+        site.verifyState && !(site.verified && site.verifyState === 'unverified')
+            ? site
+            : { ...site, verifyState: (site.verified ? 'verified' : 'unverified') as ClaimVerifyState },
+    );
 
     const claims = await approvedClaims();
     if (!claims) return merged.sort((a, b) => b.score - a.score);
@@ -158,18 +191,49 @@ export async function getFlatTopics(): Promise<FlatTopic[]> {
 export async function getFlatMakers(): Promise<FlatMaker[]> {
     const entries = await getCollection('makers');
     const curated = entries
-        .map((entry) => ({
-            slug: entry.id,
-            ...entry.data,
-            verified: entry.data.claimStatus === 'claimed' && Boolean(entry.data.domain),
-        }))
+        .map((entry) => {
+            const verified = entry.data.claimStatus === 'claimed' && Boolean(entry.data.domain);
+            return {
+                slug: entry.id,
+                ...entry.data,
+                verified,
+                // Editorial boundary: a checked-in maker claim never expires.
+                verifyState: (verified ? 'verified' : 'unverified') as ClaimVerifyState,
+            };
+        })
         .sort((a, b) => a.name.localeCompare(b.name));
     const claims = await approvedClaims();
     if (!claims) return curated;
     // Approval raises a badge on a profile the collection already has, and now also creates the
     // profile for a maker nobody curated: an approved claim is the only proof of a maker we hold.
     const raised = applyVerifiedClaims(curated, [], claims).makers;
-    return makersFromClaims(raised, claims).sort((a, b) => a.name.localeCompare(b.name));
+    const mergedMakers = makersFromClaims(raised, claims);
+    // Claim-derived profiles are built by maker-index from the claim's approval day alone;
+    // enrich them here with the claim's recheck state so a stale/expired claim-derived maker
+    // does not render as fresh `verified`.
+    const claimByHandle = new Map<string, ApprovedClaim>();
+    for (const raw of claims) {
+        const claim = parseApprovedClaim(raw);
+        if (!claim) continue;
+        const key = claim.makerHandle.toLowerCase();
+        const held = claimByHandle.get(key);
+        if (!held || claim.reviewedAt > held.reviewedAt) claimByHandle.set(key, claim);
+    }
+    return mergedMakers
+        .map((maker) => {
+            const row = maker as FlatMaker;
+            if (row.verifyState) return row;
+            const claim = row.origin === 'claim' ? claimByHandle.get(row.slug.toLowerCase()) : undefined;
+            if (claim) {
+                return {
+                    ...row,
+                    verifyState: claim.badgeState as ClaimVerifyState,
+                    verifiedAt: claim.lastPassAt ?? claim.reviewedAt,
+                };
+            }
+            return { ...row, verifyState: (row.verified ? 'verified' : 'unverified') as ClaimVerifyState };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLaunch[] {

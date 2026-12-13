@@ -10,6 +10,7 @@ import Select from '../../components/Select.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { loadDiscoverBoard, DISCOVER_CARD_LIMIT } from '../../lib/discover';
 import { getFlatSites } from '../../lib/content';
+import { isLapsedVerification } from '../../lib/claim-merge';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
@@ -85,6 +86,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     data-site-card
                     data-category={site.category}
                     data-score={site.score}
+                    data-lapsed={isLapsedVerification(site) ? '1' : '0'}
                     data-performance={site.performance}
                     data-published={
                         site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)
@@ -109,11 +111,13 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
             />
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Scores blend editorial judgment with automated screening. <a href="/legal/methodology">How ranking works</a>
+            Scores blend editorial judgment with automated screening. Sites whose verification has lapsed (expired,
+            stale or failed badge) follow current rows in every sort. <a href="/legal/methodology">How ranking works</a>
         </p>
         {cappedAt !== null && (
             <p class="method-note">
-                Showing the top {cappedAt} by score. <a href="/sites">See every site in the library</a>.
+                Showing the top {cappedAt} sites (current verification first, then by score).{' '}
+                <a href="/sites">See every site in the library</a>.
             </p>
         )}
     </div>
@@ -144,6 +148,11 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 return show;
             });
             visible.sort((a, b) => {
+                // Lapsed verification (expired/stale/failed badge) stays behind
+                // current rows in every sort, matching the server-rendered order.
+                const lapsed =
+                    Number(a.getAttribute('data-lapsed') === '1') - Number(b.getAttribute('data-lapsed') === '1');
+                if (lapsed !== 0) return lapsed;
                 if (sortKey === 'performance')
                     return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
                 if (sortKey === 'newest')

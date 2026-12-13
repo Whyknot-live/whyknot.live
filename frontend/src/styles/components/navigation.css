@@ -1,6 +1,13 @@
 /* Navigation Component Styles */
 /* Extracted from Navigation.astro and centralized */
 
+/* Anchored and scrolled-to headings must clear the fixed pill below
+   (measured pill bottom edge 76px; 5.5rem = 88px leaves breathing room).
+   J-13: one offset for every page, no per-page patches. */
+html {
+    scroll-padding-top: 5.5rem;
+}
+
 /* Navigation Base Styles */
 .main-nav {
     position: fixed;
@@ -114,6 +121,14 @@
     box-shadow: 0 0 0 1px rgba(32, 197, 181, 0.25) inset;
 }
 
+/* Light only (J-2): accent-300 text is 1.55:1 on the light pill wash; the 600 step clears 4.5:1.
+   Dark keeps the bright step (measured 8.38:1). Hover/focus share the same text colour fix. */
+:root:not([data-theme="dark"]) .nav-link--active,
+:root:not([data-theme="dark"]) .nav-link:hover,
+:root:not([data-theme="dark"]) .nav-link:focus-visible {
+    color: var(--color-accent-600);
+}
+
 .nav-cta {
     margin-left: 0.5rem;
 }
@@ -148,16 +163,16 @@
     transform-origin: center;
 }
 
-.mobile-menu-btn[aria-expanded='true'] .hamburger-line:nth-child(1) {
+.mobile-menu-btn[aria-expanded="true"] .hamburger-line:nth-child(1) {
     transform: translateY(6px) rotate(45deg);
 }
 
-.mobile-menu-btn[aria-expanded='true'] .hamburger-line:nth-child(2) {
+.mobile-menu-btn[aria-expanded="true"] .hamburger-line:nth-child(2) {
     opacity: 0;
     transform: scaleX(0);
 }
 
-.mobile-menu-btn[aria-expanded='true'] .hamburger-line:nth-child(3) {
+.mobile-menu-btn[aria-expanded="true"] .hamburger-line:nth-child(3) {
     transform: translateY(-6px) rotate(-45deg);
 }
 
@@ -181,7 +196,7 @@
     z-index: 101;
 }
 
-.mobile-nav[aria-hidden='false'] {
+.mobile-nav[aria-hidden="false"] {
     opacity: 1;
     visibility: visible;
     transform: translateY(0);

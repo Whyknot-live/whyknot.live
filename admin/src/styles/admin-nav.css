@@ -1,7 +1,7 @@
 /* Slim section nav shared by the admin pages (dashboard, claims, submissions).
    AdminLayout renders it hidden and un-hides it off the login route, so the
-   login screen never shows it. Glass treatment mirrors .dashboard-controls in
-   admin.css; spacing leaves room for the fixed Logout button on the right. */
+   login screen never shows it. Solid token surface in both themes; Logout is
+   the right-aligned flex item in this flow (margin-left:auto in admin.css). */
 
 .admin-nav {
     position: relative;
@@ -10,12 +10,9 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.5rem;
-    /* right padding keeps links clear of the fixed .logout-btn */
-    padding: 0.75rem 10rem 0.75rem 2rem;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(18px) saturate(180%);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 0.75rem 2rem;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
 }
 
 /* author display:flex outranks the UA [hidden] rule, so restate it here */
@@ -43,7 +40,7 @@
     border-color: rgba(32, 197, 181, 0.35);
 }
 
-.admin-nav a[aria-current='page'] {
+.admin-nav a[aria-current="page"] {
     color: var(--color-text);
     background: var(--color-accent-600);
     border-color: var(--color-accent-700);
@@ -51,7 +48,7 @@
 
 @media (max-width: 768px) {
     .admin-nav {
-        padding: 0.5rem 6.5rem 0.5rem 1rem;
+        padding: 0.5rem 1rem;
     }
 
     .admin-nav a {

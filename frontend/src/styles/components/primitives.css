@@ -21,6 +21,36 @@
     margin-bottom: var(--space-3);
 }
 
+/* Slot/Date pair (J-11/J-12/J-16): adjacent label+control pairs hug their
+   controls at desktop (one 24px column gap, no dead mid-row space), and the
+   pair stacks to one minmax(0,1fr) column under 640px so the wk-select
+   min-width can never blow the card past a 390px viewport. Inside the row
+   the button's min-width is released and its value cannot wrap. */
+.sponsor-slot-row {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: max-content max-content;
+    column-gap: var(--space-6);
+    justify-content: start;
+}
+.sponsor-slot-row > div {
+    min-width: 0;
+}
+.sponsor-slot-row .wk-select-btn {
+    min-width: 0;
+    max-width: 100%;
+}
+.sponsor-slot-row .wk-select-btn [data-select-value] {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+    .sponsor-slot-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* ---------- Score ring ---------- */
 .score-ring {
     --ring-size: 3.5rem;
@@ -30,16 +60,16 @@
     align-items: center;
     gap: var(--space-2);
 }
-.score-ring[data-band='good'] {
+.score-ring[data-band="good"] {
     --ring-fg: var(--score-good);
 }
-.score-ring[data-band='soso'] {
+.score-ring[data-band="soso"] {
     --ring-fg: var(--score-soso);
 }
-.score-ring[data-band='poor'] {
+.score-ring[data-band="poor"] {
     --ring-fg: var(--score-poor);
 }
-.score-ring[data-band='stale'] {
+.score-ring[data-band="stale"] {
     --ring-fg: var(--score-stale);
 }
 .score-ring svg {
@@ -63,16 +93,16 @@
     font-weight: 700;
     fill: var(--color-text);
 }
-.score-ring[data-size='sm'] {
+.score-ring[data-size="sm"] {
     --ring-size: 2.5rem;
 }
-.score-ring[data-size='sm'] .ring-num {
+.score-ring[data-size="sm"] .ring-num {
     font-size: var(--text-xs);
 }
-.score-ring[data-size='lg'] {
+.score-ring[data-size="lg"] {
     --ring-size: 4.75rem;
 }
-.score-ring[data-size='lg'] .ring-num {
+.score-ring[data-size="lg"] .ring-num {
     font-size: var(--text-xl);
 }
 .score-ring .ring-label {
@@ -118,13 +148,13 @@
     border-radius: inherit;
     background: var(--score-good);
 }
-.score-bar[data-band='good'] .score-bar-fill {
+.score-bar[data-band="good"] .score-bar-fill {
     background: var(--score-good);
 }
-.score-bar[data-band='soso'] .score-bar-fill {
+.score-bar[data-band="soso"] .score-bar-fill {
     background: var(--score-soso);
 }
-.score-bar[data-band='poor'] .score-bar-fill {
+.score-bar[data-band="poor"] .score-bar-fill {
     background: var(--score-poor);
 }
 
@@ -181,36 +211,36 @@
     width: 11px;
     height: 11px;
 }
-.verify-badge[data-state='verified'] {
+.verify-badge[data-state="verified"] {
     color: var(--verify-verified);
     background: var(--verify-verified-bg);
     border-color: var(--verify-verified-border);
 }
-.verify-badge[data-state='pending'] {
+.verify-badge[data-state="pending"] {
     color: var(--verify-pending);
     background: var(--verify-pending-bg);
     border-color: var(--verify-pending-border);
 }
-.verify-badge[data-state='pending'] .verify-dot {
+.verify-badge[data-state="pending"] .verify-dot {
     animation: verify-pulse 1.6s ease-in-out infinite;
 }
-.verify-badge[data-state='unverified'] {
+.verify-badge[data-state="unverified"] {
     color: var(--verify-unverified);
     background: var(--verify-unverified-bg);
     border-color: var(--verify-unverified-border);
 }
-.verify-badge[data-state='expired'] {
+.verify-badge[data-state="expired"] {
     color: var(--verify-expired);
     background: var(--verify-expired-bg);
     border-color: var(--verify-expired-border);
 }
-.verify-badge[data-state='stale'] {
+.verify-badge[data-state="stale"] {
     color: var(--verify-stale);
     background: var(--verify-stale-bg);
     border-color: var(--verify-stale-border);
     border-style: dashed;
 }
-.verify-badge[data-state='failed'] {
+.verify-badge[data-state="failed"] {
     color: var(--verify-failed);
     background: var(--verify-failed-bg);
     border-color: var(--verify-failed-border);
@@ -249,7 +279,7 @@
     background: transparent;
     border: 1px solid var(--color-border);
 }
-a[aria-disabled='true'] {
+a[aria-disabled="true"] {
     cursor: not-allowed;
 }
 
@@ -257,7 +287,7 @@ a[aria-disabled='true'] {
 .source-line {
     display: inline-flex;
     align-items: center;
-    gap: 0.45ch;
+    gap: var(--space-2);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
     line-height: 1.4;
@@ -269,16 +299,16 @@ a[aria-disabled='true'] {
     flex-shrink: 0;
     background: var(--source-editor);
 }
-.source-line[data-source='detected'] .source-dot {
+.source-line[data-source="detected"] .source-dot {
     background: var(--source-detected);
 }
-.source-line[data-source='owner'] .source-dot {
+.source-line[data-source="owner"] .source-dot {
     background: var(--source-owner);
 }
-.source-line[data-source='editor'] .source-dot {
+.source-line[data-source="editor"] .source-dot {
     background: var(--source-editor);
 }
-.source-line[data-source='community'] .source-dot {
+.source-line[data-source="community"] .source-dot {
     background: var(--source-community);
 }
 .source-line .source-confidence {
@@ -287,7 +317,7 @@ a[aria-disabled='true'] {
     letter-spacing: 0.04em;
     font-size: 0.9em;
 }
-.source-line[data-stale='true'] {
+.source-line[data-stale="true"] {
     font-style: italic;
 }
 
@@ -315,7 +345,7 @@ a[aria-disabled='true'] {
         transform var(--transition-fast);
 }
 .tech-badge::before {
-    content: '';
+    content: "";
     display: inline-block;
     width: 5px;
     height: 5px;
@@ -352,16 +382,20 @@ a[aria-disabled='true'] {
     line-height: 1.45;
     color: var(--color-text-muted);
 }
-.boost-note[hidden] {
-    display: none;
-}
-
+/* Horizontal anatomy (AUDIT-1213 M6-5, reversing the §6.2 vertical oval): arrow chip then
+   odometer count in one pill row, matching the other controls; pill radius kept only on
+   this CTA. 2.75rem tall at reference (chip 1.75rem + space-2 padding); colours stay the
+   accent system. Markup and handlers are unchanged — only the layout direction moved. */
 .boost-button {
+    position: relative;
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
-    gap: 0.5ch;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 3.5rem;
     min-height: 2.75rem;
-    padding: 0.5rem 0.9rem;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-full);
     border: 1px solid var(--color-accent-400);
     background: linear-gradient(180deg, var(--color-accent-50), transparent);
@@ -370,18 +404,34 @@ a[aria-disabled='true'] {
     font-size: var(--text-sm);
     cursor: pointer;
     transition:
-        transform var(--transition-base),
-        box-shadow var(--transition-base),
-        background var(--transition-base);
+        transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1),
+        background-color 0.22s,
+        border-color 0.22s,
+        color 0.22s,
+        box-shadow 0.26s,
+        filter 0.22s;
 }
-.boost-button:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
-    background: var(--color-accent-100);
+@media (hover: hover) {
+    .boost-button:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-sm);
+        background: var(--color-accent-100);
+    }
+    .boost-button:hover .boost-chip {
+        background: var(--color-accent-400);
+        color: var(--color-on-accent);
+        transform: scale(1.08);
+        box-shadow:
+            inset 0 1px rgba(255, 255, 255, 0.55),
+            var(--shadow-sm);
+    }
+    .boost-button:hover .boost-arrow {
+        transform: translateY(-1.5px);
+    }
 }
-/* Press down: the small squash. The settle after it is boost-settle below. */
+/* Press down: the squash. The settle after it is boost-settle below. */
 .boost-button:active {
-    transform: translateY(0) scale(0.95);
+    transform: scale(0.9);
 }
 
 /* One squash, one 5% overshoot, back to rest in 350 ms - Jay's motion law. */
@@ -390,7 +440,7 @@ a[aria-disabled='true'] {
 }
 @keyframes boost-settle {
     0% {
-        transform: scale(0.95);
+        transform: scale(0.9);
     }
     55% {
         transform: scale(1.05);
@@ -400,52 +450,292 @@ a[aria-disabled='true'] {
     }
 }
 
-/* The count rolls in from below when the server's new number lands, rather than a digit swap. */
-.boost-count.is-rolling {
-    animation: boost-count-roll 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+.boost-chip {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-accent-100);
+    color: var(--color-accent-700);
+    overflow: hidden;
+    transition:
+        transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1),
+        background-color 0.22s,
+        color 0.22s,
+        box-shadow 0.22s;
 }
-@keyframes boost-count-roll {
+.boost-arrow {
+    width: 0.95rem;
+    height: 0.95rem;
+    transition: transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+/* Idle shine: one sweep across the chip, then the pause the loop carries. */
+.boost-shine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.55) 50%, transparent 75%);
+    transform: translateX(-140%) skewX(-12deg);
+    animation: boost-shine 5.5s cubic-bezier(0.4, 0, 0.2, 1) 1.2s infinite;
+}
+@keyframes boost-shine {
     0% {
-        transform: translateY(0.55em);
-        opacity: 0;
+        transform: translateX(-140%) skewX(-12deg);
+    }
+    30% {
+        transform: translateX(260%) skewX(-12deg);
     }
     100% {
+        transform: translateX(260%) skewX(-12deg);
+    }
+}
+
+/* The count is an odometer: a 1.2em viewport, the served number rolls through it. */
+.boost-count {
+    display: block;
+    height: 1.2em;
+    line-height: 1.2em;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.boost-count-inner {
+    display: block;
+}
+.boost-count.is-rolling .boost-count-inner {
+    animation: boost-count-roll 280ms var(--ease-out-soft) both;
+}
+@keyframes boost-count-roll {
+    from {
+        transform: translateY(100%);
+    }
+    to {
         transform: translateY(0);
+    }
+}
+.boost-count.is-dropping .boost-count-inner {
+    animation: boost-count-drop 280ms var(--ease-out-soft) both;
+}
+@keyframes boost-count-drop {
+    from {
+        transform: translateY(-100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+
+/* Click rewards (.is-celebrating): arrow flick, chip wobble, "+1", sparks, burst ring.
+   All pointer-events:none layers — rewards never block a re-click. */
+.boost-button.is-celebrating .boost-arrow {
+    animation: boost-arrow-flick 460ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes boost-arrow-flick {
+    0% {
+        transform: translateY(0) scale(1);
+    }
+    45% {
+        transform: translateY(-7px) scale(1.15);
+    }
+    70% {
+        transform: translateY(1px) scale(1);
+    }
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+.boost-button.is-celebrating .boost-chip {
+    animation: boost-chip-wobble 460ms var(--ease-bounce) both;
+}
+@keyframes boost-chip-wobble {
+    0% {
+        transform: scale(0.7) rotate(-8deg);
+    }
+    55% {
+        transform: scale(1.18) rotate(4deg);
+    }
+    100% {
+        transform: scale(1) rotate(0deg);
+    }
+}
+/* Un-vote mirror: arrow drop + count drop. Fires only on a served decrease (see paint());
+   the vote route is add-only today, so no endpoint is faked. */
+.boost-button.is-unvoting .boost-arrow {
+    animation: boost-arrow-drop 320ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes boost-arrow-drop {
+    0% {
+        transform: translateY(0) scale(1);
+    }
+    45% {
+        transform: translateY(7px) scale(1.15);
+    }
+    70% {
+        transform: translateY(-1px) scale(1);
+    }
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+.boost-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    border: 2px solid var(--color-accent-400);
+    opacity: 0;
+    pointer-events: none;
+}
+.boost-button.is-celebrating .boost-ring {
+    animation: boost-ring 520ms var(--ease-out-soft) both;
+}
+@keyframes boost-ring {
+    from {
+        transform: scale(1);
+        opacity: 0.9;
+    }
+    to {
+        transform: scale(1.45);
+        opacity: 0;
+    }
+}
+.boost-plus {
+    position: absolute;
+    top: -0.35rem;
+    left: 62%;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+}
+.boost-button.is-celebrating .boost-plus {
+    animation: boost-vote-plus 780ms var(--ease-out-soft) both;
+}
+@keyframes boost-vote-plus {
+    0% {
+        transform: translateY(4px);
+        opacity: 0;
+    }
+    20% {
         opacity: 1;
+    }
+    60% {
+        transform: translateY(-8px);
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-26px);
+        opacity: 0;
+    }
+}
+.boost-sparks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.boost-sparks i {
+    position: absolute;
+    /* Chip centre in the row: padding-left space-3 plus half the 1.75rem chip. */
+    left: calc(var(--space-3) + 0.875rem - 2px);
+    top: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-700);
+    opacity: 0;
+}
+.boost-sparks i:nth-child(1) {
+    --a: 0deg;
+}
+.boost-sparks i:nth-child(2) {
+    --a: 45deg;
+}
+.boost-sparks i:nth-child(3) {
+    --a: 90deg;
+}
+.boost-sparks i:nth-child(4) {
+    --a: 135deg;
+}
+.boost-sparks i:nth-child(5) {
+    --a: 180deg;
+}
+.boost-sparks i:nth-child(6) {
+    --a: 225deg;
+}
+.boost-sparks i:nth-child(7) {
+    --a: 270deg;
+}
+.boost-sparks i:nth-child(8) {
+    --a: 315deg;
+}
+.boost-button.is-celebrating .boost-sparks i {
+    animation: boost-spark 620ms var(--ease-out-soft) both;
+}
+@keyframes boost-spark {
+    from {
+        transform: rotate(var(--a)) translateY(0) scale(1);
+        opacity: 1;
+    }
+    to {
+        transform: rotate(var(--a)) translateY(-34px) scale(0.3);
+        opacity: 0;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .boost-button.is-settling,
-    .boost-count.is-rolling {
+    .boost-count.is-rolling .boost-count-inner,
+    .boost-count.is-dropping .boost-count-inner,
+    .boost-button.is-celebrating .boost-arrow,
+    .boost-button.is-celebrating .boost-chip,
+    .boost-button.is-celebrating .boost-ring,
+    .boost-button.is-celebrating .boost-plus,
+    .boost-button.is-celebrating .boost-sparks i,
+    .boost-button.is-unvoting .boost-arrow,
+    .boost-shine,
+    .launch-rows > *,
+    .stagger > * {
         animation: none;
     }
+    .boost-button,
+    .boost-chip,
+    .boost-arrow {
+        transition: none;
+    }
+    .boost-button:hover,
+    .boost-button:hover .boost-chip,
+    .boost-button:hover .boost-arrow,
+    .boost-button:active {
+        transform: none;
+    }
 }
-:root[data-theme='dark'] .boost-button {
+:root[data-theme="dark"] .boost-button {
     background: linear-gradient(180deg, rgba(32, 197, 181, 0.16), transparent);
 }
-.boost-button svg {
-    width: 0.9em;
-    height: 0.9em;
-}
-.boost-button .boost-count {
-    font-variant-numeric: tabular-nums;
-}
-.boost-button[data-boosted='true'] {
+.boost-button[data-boosted="true"] {
     background: var(--color-accent-400);
     border-color: var(--color-accent-400);
     color: var(--color-text-inverse);
 }
-:root[data-theme='dark'] .boost-button {
+.boost-button[data-boosted="true"] .boost-chip {
+    background: var(--color-accent-50);
+    color: var(--color-accent-700);
+}
+:root[data-theme="dark"] .boost-button {
     color: var(--color-accent-150);
 }
-:root[data-theme='dark'] .boost-button[data-boosted='true'] {
+:root[data-theme="dark"] .boost-button[data-boosted="true"] {
     color: var(--color-accent-contrast);
+}
+:root[data-theme="dark"] .boost-sparks i {
+    background: var(--color-accent-300);
 }
 
 /* Disabled controls read as inactive everywhere. */
 .btn:disabled,
-.btn[aria-disabled='true'],
+.btn[aria-disabled="true"],
 .boost-button:disabled,
 .seg:disabled {
     opacity: 0.55;
@@ -461,18 +751,18 @@ a[aria-disabled='true'] {
     grid-template-columns: 1fr;
 }
 @media (min-width: 640px) {
-    .card-grid[data-cols='3'] {
+    .card-grid[data-cols="3"] {
         grid-template-columns: repeat(2, 1fr);
     }
-    .card-grid[data-cols='2'] {
+    .card-grid[data-cols="2"] {
         grid-template-columns: repeat(2, 1fr);
     }
 }
 @media (min-width: 1024px) {
-    .card-grid[data-cols='3'] {
+    .card-grid[data-cols="3"] {
         grid-template-columns: repeat(3, 1fr);
     }
-    .card-grid[data-cols='2'] {
+    .card-grid[data-cols="2"] {
         grid-template-columns: repeat(2, 1fr);
     }
 }
@@ -516,7 +806,7 @@ a[aria-disabled='true'] {
     position: relative;
 }
 .site-shot::before {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -524,24 +814,25 @@ a[aria-disabled='true'] {
         repeating-linear-gradient(0deg, var(--shot-rule) 0 1px, transparent 1px 24px),
         repeating-linear-gradient(90deg, var(--shot-rule) 0 1px, transparent 1px 24px);
 }
-.site-shot[data-accent='coral'] {
+.site-shot[data-accent="coral"] {
     --shot-a: var(--shot-coral-start);
     --shot-b: var(--shot-coral-end);
 }
-.site-shot[data-accent='blue'] {
+.site-shot[data-accent="blue"] {
     --shot-a: var(--color-blue-300);
     --shot-b: var(--shot-blue-end);
 }
-.site-shot[data-accent='green'] {
+.site-shot[data-accent="green"] {
     --shot-a: var(--color-accent);
     --shot-b: var(--shot-green-end);
 }
-.site-shot[data-accent='yellow'] {
+.site-shot[data-accent="yellow"] {
     --shot-a: var(--shot-yellow-start);
     --shot-b: var(--shot-yellow-end);
 }
-/* Only the captioned placeholder reserves a bottom band; real captures do not. */
-.site-shot:has(.shot-domain) {
+/* Only the captioned capture-tile placeholder reserves a bottom band; real
+   captures and the quiet variant (below) do not. */
+.site-shot:not(.is-placeholder):has(.shot-domain) {
     padding-bottom: var(--space-8);
 }
 .site-shot .shot-mono {
@@ -570,6 +861,40 @@ a[aria-disabled='true'] {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+/* Quiet no-capture variant (AUDIT-1213 M1): a shorter tile with the wireframe
+   grid off, a fainter wash, a smaller muted monogram and the domain as an
+   inline caption — absence stays calm in both themes and never shouts over
+   the card's own facts. Real captures keep the 16/9 tile above. */
+.site-shot.is-placeholder {
+    aspect-ratio: 16 / 6;
+    gap: var(--space-2);
+    background:
+        linear-gradient(
+            158deg,
+            color-mix(in srgb, var(--shot-a, var(--color-accent)) 10%, transparent),
+            color-mix(in srgb, var(--shot-b, var(--color-blue-600)) 6%, transparent)
+        ),
+        var(--color-surface);
+}
+.site-shot.is-placeholder::before {
+    display: none;
+}
+.site-shot.is-placeholder .shot-mono {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    padding: var(--space-1-5) var(--space-2);
+}
+.site-shot.is-placeholder .shot-domain {
+    position: static;
+    border-top: 0;
+    padding-top: 0;
+}
+.site-shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
 .site-card h3,
 .launch-card h3,
 .maker-card h3,
@@ -577,6 +902,12 @@ a[aria-disabled='true'] {
     margin: 0;
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
+}
+/* Body-copy role (AUDIT-1213 M13): a tagline is plain text, never the inherited
+   link-blue of a whole-card anchor (dark link on surface measured 4.60:1).
+   Muted clears 4.5:1 on surface and bg in both themes. */
+.card-tagline {
+    color: var(--color-text-muted);
 }
 .site-card .card-tagline,
 .launch-card .card-tagline,
@@ -640,7 +971,14 @@ a[aria-disabled='true'] {
     flex-wrap: wrap;
 }
 
+/* Dual counters (§10 step 3): the comments count is a fixed-width tabular column, so
+   the vote pill beside it aligns down the whole board instead of wandering with the
+   digit count. Text link, not a pill — pill radius stays on the boost CTA only. */
 .launch-comments {
+    min-width: 7rem;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
 }
@@ -653,6 +991,265 @@ a[aria-disabled='true'] {
     font-weight: 600;
 }
 
+/* Board stat frame (§10 step 3): first-party site totals above the ranked rows.
+   Same cell language as /stats (hairline, surface, mono value) at board density.
+   The grid's display comes from this class; visibility while hidden is owned by
+   the global [hidden] !important rule (F15). */
+.board-stats {
+    margin-block: var(--space-5);
+}
+.board-stats-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+.board-stats-title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+}
+.board-stats-head .method-note {
+    margin: 0;
+}
+.board-stats-link {
+    margin-left: auto;
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+.board-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+.board-stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.board-stat-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+.board-stat-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+}
+@media (max-width: 480px) {
+    .board-stat-cell {
+        padding: var(--space-3);
+    }
+    .board-stat-value {
+        font-size: var(--text-xl);
+    }
+}
+/* Honest week window (§10 step 3): states the anchor the eyebrow dates come from.
+   A chip, not a pill — pill radius stays on CTAs. No countdown wording: the window
+   is trailing-7-days anchored on the newest launch, so there is no close to count to. */
+.week-window-pill {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+/* Countdown value on its own line (SCR-25): label over a tabular figure,
+   never one crammed middot sentence. */
+.week-countdown-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+/* Archive pager (SCR-31): prev/next spaced apart, notes on their own line. */
+.week-archive-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    margin-top: var(--space-5);
+}
+
+/* Knot skeleton (§10 step 5): loading state for panels that genuinely fetch in
+   the browser. Ours per §8 — the HeroKnot poster tightens/loosens (1.3s), boxes
+   pulse background colour between the skeleton tokens (1.4s, deliberately not a
+   gradient sweep), rows fade 1/0.8/0.6 with per-box delays (cells 0-330ms,
+   lines 0-220ms), and an indeterminate bar sweeps (1.1s). Decorative
+   (aria-hidden in markup); the caller's status text announces. No hover
+   rules exist on these classes. */
+.knot-skeleton {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-3);
+}
+.knot-skeleton-mark {
+    display: flex;
+    justify-content: center;
+    animation: knot-skeleton-tighten 1.3s ease-in-out infinite;
+}
+@keyframes knot-skeleton-tighten {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    30% {
+        transform: scale(0.92);
+    }
+    55% {
+        transform: scale(1.03);
+    }
+}
+.knot-skeleton-bar-track {
+    display: block;
+    height: var(--space-1);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+}
+.knot-skeleton-bar {
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-400);
+    animation: knot-skeleton-bar 1.1s ease-in-out infinite;
+}
+@keyframes knot-skeleton-bar {
+    0% {
+        transform: translateX(-110%);
+    }
+    100% {
+        transform: translateX(260%);
+    }
+}
+.knot-skeleton-box {
+    display: block;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+    animation: knot-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes knot-skeleton-pulse {
+    0%,
+    100% {
+        background-color: var(--skeleton-base);
+    }
+    50% {
+        background-color: var(--skeleton-shine);
+    }
+}
+.knot-skeleton-lines {
+    display: grid;
+    gap: var(--space-2);
+}
+.knot-skeleton-box--line {
+    height: var(--space-4);
+}
+.knot-skeleton-box--long {
+    width: 70%;
+}
+.knot-skeleton-box--mid {
+    width: 55%;
+}
+.knot-skeleton-box--short {
+    width: 40%;
+}
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(1) {
+    animation-delay: 0ms;
+}
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(2) {
+    opacity: 0.8;
+    animation-delay: 110ms;
+}
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(3) {
+    opacity: 0.6;
+    animation-delay: 220ms;
+}
+/* Column count comes from the inline style (the count prop); repeat(3) is only the fallback. */
+.knot-skeleton-cells {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.knot-skeleton-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.knot-skeleton-box--value {
+    height: var(--text-2xl);
+    width: 55%;
+}
+.knot-skeleton-box--label {
+    height: var(--text-sm);
+    width: 75%;
+}
+.knot-skeleton-cell:nth-child(1) .knot-skeleton-box {
+    animation-delay: 0ms;
+}
+.knot-skeleton-cell:nth-child(2) {
+    opacity: 0.8;
+}
+.knot-skeleton-cell:nth-child(2) .knot-skeleton-box {
+    animation-delay: 110ms;
+}
+.knot-skeleton-cell:nth-child(3) {
+    opacity: 0.6;
+}
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box {
+    animation-delay: 220ms;
+}
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box--label {
+    animation-delay: 330ms;
+}
+@media (max-width: 480px) {
+    .knot-skeleton-cell {
+        padding: var(--space-3);
+    }
+    .knot-skeleton-box--value {
+        height: var(--text-xl);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .knot-skeleton-mark,
+    .knot-skeleton-box,
+    .knot-skeleton-bar {
+        animation: none !important;
+    }
+    .knot-skeleton-mark {
+        transform: none !important;
+    }
+    .knot-skeleton-bar {
+        opacity: 0.35;
+    }
+    .knot-skeleton-box {
+        background: var(--skeleton-base);
+    }
+}
+
 /* Ranked launch rows (Jay's pick, 5 Dec 2026): the order is the picture. The
    rank is the left anchor, the surface is one row at 8px — never the large card
    radius — and the hairline border carries separation without a shadow. */
@@ -663,6 +1260,80 @@ a[aria-disabled='true'] {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+/* Rows rise in sequence, 55ms apart (REVERSE-ENGINEER §6.1 stagger). Carried by CSS so
+   every .launch-rows board (and any .stagger list) inherits it without markup churn. */
+.launch-rows > *,
+.stagger > * {
+    animation: stagger-in 0.52s var(--ease-out-soft) backwards;
+    animation-delay: calc(var(--i, 0) * 55ms);
+}
+.launch-rows > :nth-child(2) {
+    --i: 1;
+}
+.launch-rows > :nth-child(3) {
+    --i: 2;
+}
+.launch-rows > :nth-child(4) {
+    --i: 3;
+}
+.launch-rows > :nth-child(5) {
+    --i: 4;
+}
+.launch-rows > :nth-child(6) {
+    --i: 5;
+}
+.launch-rows > :nth-child(7) {
+    --i: 6;
+}
+.launch-rows > :nth-child(8) {
+    --i: 7;
+}
+.launch-rows > :nth-child(9) {
+    --i: 8;
+}
+.launch-rows > :nth-child(10) {
+    --i: 9;
+}
+.launch-rows > :nth-child(11) {
+    --i: 10;
+}
+.launch-rows > :nth-child(12) {
+    --i: 11;
+}
+.launch-rows > :nth-child(13) {
+    --i: 12;
+}
+.launch-rows > :nth-child(14) {
+    --i: 13;
+}
+.launch-rows > :nth-child(15) {
+    --i: 14;
+}
+.launch-rows > :nth-child(16) {
+    --i: 15;
+}
+.launch-rows > :nth-child(17) {
+    --i: 16;
+}
+.launch-rows > :nth-child(18) {
+    --i: 17;
+}
+.launch-rows > :nth-child(19) {
+    --i: 18;
+}
+.launch-rows > :nth-child(20) {
+    --i: 19;
+}
+@keyframes stagger-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 .launch-row {
     display: grid;
@@ -686,9 +1357,11 @@ a[aria-disabled='true'] {
 .launch-row .badge {
     border-radius: var(--radius-sm);
 }
-/* Week and Month sort by date, so their rows carry no rank numeral; without one the grid must
-   not leave an empty first column behind. */
-.launch-row:not([data-rank]) {
+/* Week and Month sort by date, so their rows may carry no numeral at all; without
+   one the grid must not leave an empty first column behind. Position rows (week
+   boards, SCR-25 regression round 3) DO render a numeral, so they keep the
+   three-column contract — excluding only data-rank fragmented them. */
+.launch-row:not([data-rank]):not([data-position]) {
     grid-template-columns: minmax(0, 1fr) auto;
 }
 .launch-row-main {
@@ -745,6 +1418,45 @@ a[aria-disabled='true'] {
     gap: var(--space-3);
     align-items: center;
 }
+/* Maker page header (Jay audit, 11 Dec): name + its one badge on one row, one quiet
+   meta line under it, domain and claim each on their own line. One left edge. */
+.maker-id {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+}
+.maker-name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+.maker-name-row h1 {
+    margin: 0;
+}
+.maker-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+.maker-meta .meta-sep {
+    opacity: 0.5;
+}
+.maker-domain,
+.maker-claim-note {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+.maker-domain strong {
+    color: var(--color-text);
+}
+.maker-claim-note a {
+    font-weight: 600;
+}
 .maker-bio {
     margin: 0;
     color: var(--color-text-muted);
@@ -772,7 +1484,7 @@ a[aria-disabled='true'] {
     letter-spacing: 0.06em;
     color: var(--color-accent-600);
 }
-:root[data-theme='dark'] .collection-count {
+:root[data-theme="dark"] .collection-count {
     color: var(--color-accent-200);
 }
 
@@ -796,7 +1508,7 @@ a[aria-disabled='true'] {
     letter-spacing: 0.08em;
     color: var(--color-accent-600);
 }
-:root[data-theme='dark'] .section-header .eyebrow {
+:root[data-theme="dark"] .section-header .eyebrow {
     color: var(--color-accent-200);
 }
 .section-description {
@@ -821,86 +1533,86 @@ a[aria-disabled='true'] {
 }
 
 /* Dark theme heading contrast rules: ensures all headings and titles are crisp white */
-:root[data-theme='dark'] h1,
-:root[data-theme='dark'] h2,
-:root[data-theme='dark'] h3,
-:root[data-theme='dark'] h4,
-:root[data-theme='dark'] h5,
-:root[data-theme='dark'] h6,
-:root[data-theme='dark'] h1 a,
-:root[data-theme='dark'] h2 a,
-:root[data-theme='dark'] h3 a,
-:root[data-theme='dark'] h4 a,
-:root[data-theme='dark'] h5 a,
-:root[data-theme='dark'] h6 a,
-:root[data-theme='dark'] .gateway-title,
-:root[data-theme='dark'] .section-title,
-:root[data-theme='dark'] .page-title,
-:root[data-theme='dark'] .card h3,
-:root[data-theme='dark'] .card h3 a,
-:root[data-theme='dark'] .card-title,
-:root[data-theme='dark'] .spot-card h3,
-:root[data-theme='dark'] .spot-card h3 a,
-:root[data-theme='dark'] .feature-card h3,
-:root[data-theme='dark'] .feature-card h3 a,
-:root[data-theme='dark'] .launch-card h3,
-:root[data-theme='dark'] .launch-card h3 a,
-:root[data-theme='dark'] .collection-card h3,
-:root[data-theme='dark'] .collection-card h3 a,
-:root[data-theme='dark'] .site-card h3,
-:root[data-theme='dark'] .site-card h3 a,
-:root[data-theme='dark'] .scan-step h3,
-:root[data-theme='dark'] .proof-num,
-:root[data-theme='dark'] .leaderboard-main strong,
-:root[data-theme='dark'] .terms-section h2,
-:root[data-theme='dark'] .terms-section h3,
-:root[data-theme='dark'] .terms-section h4,
-:root[data-theme='dark'] .terms-section strong,
-:root[data-theme='dark'] .modal-title,
-:root[data-theme='dark'] .drawer-title,
-:root[data-theme='dark'] .toast-title,
-:root[data-theme='dark'] .faq-item summary,
-:root[data-theme='dark'] .stat-tile-value,
-:root:not([data-theme='light']) h1,
-:root:not([data-theme='light']) h2,
-:root:not([data-theme='light']) h3,
-:root:not([data-theme='light']) h4,
-:root:not([data-theme='light']) h5,
-:root:not([data-theme='light']) h6,
-:root:not([data-theme='light']) h1 a,
-:root:not([data-theme='light']) h2 a,
-:root:not([data-theme='light']) h3 a,
-:root:not([data-theme='light']) h4 a,
-:root:not([data-theme='light']) h5 a,
-:root:not([data-theme='light']) h6 a,
-:root:not([data-theme='light']) .gateway-title,
-:root:not([data-theme='light']) .section-title,
-:root:not([data-theme='light']) .page-title,
-:root:not([data-theme='light']) .card h3,
-:root:not([data-theme='light']) .card h3 a,
-:root:not([data-theme='light']) .card-title,
-:root:not([data-theme='light']) .spot-card h3,
-:root:not([data-theme='light']) .spot-card h3 a,
-:root:not([data-theme='light']) .feature-card h3,
-:root:not([data-theme='light']) .feature-card h3 a,
-:root:not([data-theme='light']) .launch-card h3,
-:root:not([data-theme='light']) .launch-card h3 a,
-:root:not([data-theme='light']) .collection-card h3,
-:root:not([data-theme='light']) .collection-card h3 a,
-:root:not([data-theme='light']) .site-card h3,
-:root:not([data-theme='light']) .site-card h3 a,
-:root:not([data-theme='light']) .scan-step h3,
-:root:not([data-theme='light']) .proof-num,
-:root:not([data-theme='light']) .leaderboard-main strong,
-:root:not([data-theme='light']) .terms-section h2,
-:root:not([data-theme='light']) .terms-section h3,
-:root:not([data-theme='light']) .terms-section h4,
-:root:not([data-theme='light']) .terms-section strong,
-:root:not([data-theme='light']) .modal-title,
-:root:not([data-theme='light']) .drawer-title,
-:root:not([data-theme='light']) .toast-title,
-:root:not([data-theme='light']) .faq-item summary,
-:root:not([data-theme='light']) .stat-tile-value {
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] h4,
+:root[data-theme="dark"] h5,
+:root[data-theme="dark"] h6,
+:root[data-theme="dark"] h1 a,
+:root[data-theme="dark"] h2 a,
+:root[data-theme="dark"] h3 a,
+:root[data-theme="dark"] h4 a,
+:root[data-theme="dark"] h5 a,
+:root[data-theme="dark"] h6 a,
+:root[data-theme="dark"] .gateway-title,
+:root[data-theme="dark"] .section-title,
+:root[data-theme="dark"] .page-title,
+:root[data-theme="dark"] .card h3,
+:root[data-theme="dark"] .card h3 a,
+:root[data-theme="dark"] .card-title,
+:root[data-theme="dark"] .spot-card h3,
+:root[data-theme="dark"] .spot-card h3 a,
+:root[data-theme="dark"] .feature-card h3,
+:root[data-theme="dark"] .feature-card h3 a,
+:root[data-theme="dark"] .launch-card h3,
+:root[data-theme="dark"] .launch-card h3 a,
+:root[data-theme="dark"] .collection-card h3,
+:root[data-theme="dark"] .collection-card h3 a,
+:root[data-theme="dark"] .site-card h3,
+:root[data-theme="dark"] .site-card h3 a,
+:root[data-theme="dark"] .scan-step h3,
+:root[data-theme="dark"] .proof-num,
+:root[data-theme="dark"] .leaderboard-main strong,
+:root[data-theme="dark"] .terms-section h2,
+:root[data-theme="dark"] .terms-section h3,
+:root[data-theme="dark"] .terms-section h4,
+:root[data-theme="dark"] .terms-section strong,
+:root[data-theme="dark"] .modal-title,
+:root[data-theme="dark"] .drawer-title,
+:root[data-theme="dark"] .toast-title,
+:root[data-theme="dark"] .faq-item summary,
+:root[data-theme="dark"] .stat-tile-value,
+:root:not([data-theme="light"]) h1,
+:root:not([data-theme="light"]) h2,
+:root:not([data-theme="light"]) h3,
+:root:not([data-theme="light"]) h4,
+:root:not([data-theme="light"]) h5,
+:root:not([data-theme="light"]) h6,
+:root:not([data-theme="light"]) h1 a,
+:root:not([data-theme="light"]) h2 a,
+:root:not([data-theme="light"]) h3 a,
+:root:not([data-theme="light"]) h4 a,
+:root:not([data-theme="light"]) h5 a,
+:root:not([data-theme="light"]) h6 a,
+:root:not([data-theme="light"]) .gateway-title,
+:root:not([data-theme="light"]) .section-title,
+:root:not([data-theme="light"]) .page-title,
+:root:not([data-theme="light"]) .card h3,
+:root:not([data-theme="light"]) .card h3 a,
+:root:not([data-theme="light"]) .card-title,
+:root:not([data-theme="light"]) .spot-card h3,
+:root:not([data-theme="light"]) .spot-card h3 a,
+:root:not([data-theme="light"]) .feature-card h3,
+:root:not([data-theme="light"]) .feature-card h3 a,
+:root:not([data-theme="light"]) .launch-card h3,
+:root:not([data-theme="light"]) .launch-card h3 a,
+:root:not([data-theme="light"]) .collection-card h3,
+:root:not([data-theme="light"]) .collection-card h3 a,
+:root:not([data-theme="light"]) .site-card h3,
+:root:not([data-theme="light"]) .site-card h3 a,
+:root:not([data-theme="light"]) .scan-step h3,
+:root:not([data-theme="light"]) .proof-num,
+:root:not([data-theme="light"]) .leaderboard-main strong,
+:root:not([data-theme="light"]) .terms-section h2,
+:root:not([data-theme="light"]) .terms-section h3,
+:root:not([data-theme="light"]) .terms-section h4,
+:root:not([data-theme="light"]) .terms-section strong,
+:root:not([data-theme="light"]) .modal-title,
+:root:not([data-theme="light"]) .drawer-title,
+:root:not([data-theme="light"]) .toast-title,
+:root:not([data-theme="light"]) .faq-item summary,
+:root:not([data-theme="light"]) .stat-tile-value {
     color: var(--color-on-surface-emphasis, var(--color-text-inverse));
 }
 
@@ -915,10 +1627,10 @@ a[aria-disabled='true'] {
     gap: var(--grid-gutter);
 }
 @media (min-width: 768px) {
-    .stat-grid[data-cols='4'] {
+    .stat-grid[data-cols="4"] {
         grid-template-columns: repeat(4, 1fr);
     }
-    .stat-grid[data-cols='3'] {
+    .stat-grid[data-cols="3"] {
         grid-template-columns: repeat(3, 1fr);
     }
 }
@@ -1006,9 +1718,13 @@ a[aria-disabled='true'] {
 .tab:hover {
     color: var(--color-text);
 }
-.tab[aria-selected='true'],
-.tab[aria-current='page'] {
+.tab[aria-selected="true"],
+.tab[aria-current="page"] {
     color: var(--color-text);
+    border-bottom-color: var(--color-accent-600);
+}
+:root[data-theme="dark"] .tab[aria-selected="true"],
+:root[data-theme="dark"] .tab[aria-current="page"] {
     border-bottom-color: var(--color-accent-400);
 }
 
@@ -1021,7 +1737,7 @@ a[aria-disabled='true'] {
     min-height: 1em;
 }
 .skeleton::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
@@ -1103,12 +1819,12 @@ a[aria-disabled='true'] {
 .pagination .page-link:hover {
     border-color: var(--color-accent-400);
 }
-.pagination .page-link[aria-current='page'] {
+.pagination .page-link[aria-current="page"] {
     background: var(--color-accent-100);
     border-color: var(--color-accent-400);
     color: var(--color-accent-800);
 }
-:root[data-theme='dark'] .pagination .page-link[aria-current='page'] {
+:root[data-theme="dark"] .pagination .page-link[aria-current="page"] {
     background: var(--color-accent-400);
     color: var(--color-accent-contrast);
 }
@@ -1134,14 +1850,14 @@ a[aria-disabled='true'] {
 .breadcrumbs a:hover {
     color: var(--color-accent-600);
 }
-:root[data-theme='dark'] .breadcrumbs a:hover {
+:root[data-theme="dark"] .breadcrumbs a:hover {
     color: var(--color-accent-200);
 }
 .breadcrumbs .crumb-sep {
     color: var(--color-text-muted);
     opacity: 0.45;
 }
-.breadcrumbs [aria-current='page'] {
+.breadcrumbs [aria-current="page"] {
     color: var(--color-text);
     font-weight: 700;
 }
@@ -1154,12 +1870,23 @@ a[aria-disabled='true'] {
 .breadcrumbs + .section-header {
     margin-top: var(--space-4);
 }
+/* Same step before a bare card (launch-status, edit): with no separator the
+   breadcrumb box ended flush on the card border and its glyphs clipped
+   against it (FSA-01b, walk frames 04/05/06). */
+.breadcrumbs + .card {
+    margin-top: var(--space-4);
+}
+/* Same step before a profile/launch article (SCR-04/33): the viewer's
+   Desktop/Mobile toggle sat flush on the breadcrumb line (0px measured). */
+.breadcrumbs + article {
+    margin-top: var(--space-4);
+}
 @media (max-width: 640px) {
     .breadcrumbs > :not(:nth-last-child(-n + 3)) {
         display: none;
     }
     .breadcrumbs::before {
-        content: '…';
+        content: "…";
         color: var(--color-text-muted);
     }
 }
@@ -1393,7 +2120,7 @@ a.leaderboard-row:hover {
 }
 
 /* ---------- Search ---------- */
-.filter-bar input[type='search'] {
+.filter-bar input[type="search"] {
     flex: 1 1 14rem;
 }
 .leaderboard-main span {
@@ -1463,16 +2190,19 @@ a.leaderboard-row:hover {
     align-items: center;
     justify-content: center;
     font-weight: 700;
-    color: var(--color-text-inverse);
-    background: linear-gradient(135deg, var(--color-accent-400), var(--color-blue-500));
+    /* J-6: white initials on the darkened token stops — ≥4.5:1 against BOTH
+       stops in both themes (measured; accent-400/blue-500 failed at 2.16
+       light / 4.20 dark). Existing tokens only; tokens.css untouched. */
+    color: white;
+    background: linear-gradient(135deg, var(--color-accent-600), var(--color-blue-600));
     flex-shrink: 0;
 }
-.avatar[data-size='sm'] {
+.avatar[data-size="sm"] {
     width: 2rem;
     height: 2rem;
     font-size: var(--text-sm);
 }
-.avatar[data-size='lg'] {
+.avatar[data-size="lg"] {
     width: 4rem;
     height: 4rem;
     font-size: var(--text-xl);
@@ -1504,9 +2234,9 @@ a.leaderboard-row:hover {
     font-weight: 500;
     margin: 0;
 }
-.field input[aria-invalid='true'],
-.field textarea[aria-invalid='true'],
-.field select[aria-invalid='true'] {
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"],
+.field select[aria-invalid="true"] {
     border-color: var(--color-danger);
     box-shadow: 0 0 0 1px var(--color-danger);
 }
@@ -1525,10 +2255,10 @@ a.leaderboard-row:hover {
     color: var(--color-accent-600);
     opacity: 0.28;
 }
-:root[data-theme='dark'] .stars .star-on {
+:root[data-theme="dark"] .stars .star-on {
     color: var(--color-accent-200);
 }
-:root[data-theme='dark'] .stars .star-off {
+:root[data-theme="dark"] .stars .star-off {
     color: var(--color-accent-200);
     opacity: 0.3;
 }
@@ -1539,7 +2269,7 @@ a.leaderboard-row:hover {
     gap: var(--space-2);
     align-items: center;
 }
-.search-input input[type='search'] {
+.search-input input[type="search"] {
     flex: 1 1 auto;
     min-width: 0;
 }
@@ -1701,7 +2431,7 @@ dialog.modal::backdrop {
     line-height: var(--leading-base);
     color: var(--color-text-muted);
 }
-.comment-status[data-tone='error'] {
+.comment-status[data-tone="error"] {
     color: var(--color-danger);
 }
 
@@ -1730,22 +2460,37 @@ dialog.modal::backdrop {
     border-radius: var(--radius-full);
     cursor: pointer;
 }
-.seg[aria-pressed='true'] {
+.seg[aria-pressed="true"] {
     background: var(--color-accent-100);
     color: var(--color-accent-800);
 }
-:root[data-theme='dark'] .seg[aria-pressed='true'] {
+:root[data-theme="dark"] .seg[aria-pressed="true"] {
     background: var(--color-accent-400);
     color: var(--color-accent-contrast);
 }
 .seg:hover {
     color: var(--color-text);
 }
-.shot-viewer[data-frame='mobile'] .site-shot {
+.shot-viewer[data-frame="mobile"] .site-shot {
     aspect-ratio: 9 / 16;
     max-width: 15rem;
     margin-inline: auto;
     font-size: 1.8rem;
+}
+/* The mobile frame keeps its phone shape even with no capture to show. */
+.shot-viewer[data-frame="mobile"] .site-shot.is-placeholder {
+    aspect-ratio: 9 / 16;
+}
+/* Honest empty viewer (SCR-04/33): no captures means no toggle promising
+   them, and the tile compacts to a labelled note instead of a tall slab. */
+.shot-viewer-empty .site-shot.is-placeholder {
+    aspect-ratio: 16 / 3;
+}
+.shot-empty-note {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
 }
 .shot-viewer img {
     width: 100%;
@@ -1756,11 +2501,17 @@ dialog.modal::backdrop {
 /* ---------- Sparkline ---------- */
 .spark {
     display: block;
+    width: 100%;
+    height: auto;
+}
+.spark polygon {
+    fill: color-mix(in srgb, var(--color-accent-400) 16%, transparent);
+    stroke: none;
 }
 .spark polyline {
     fill: none;
     stroke: var(--color-accent-500);
-    stroke-width: 2;
+    stroke-width: 2.5;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
@@ -1841,12 +2592,17 @@ dialog.modal::backdrop {
 }
 /* Rank rail: a numbered top-six. It says what it is — a ranking — instead of
    repeating the same card six times and calling that a feed. */
+/* The rank rail wraps (SCR-01): at rest every item is whole on screen —
+   a sideways scroll cut item 05 mid-card, which reads as a broken render. */
 .rail.rank-rail {
     display: flex;
     align-items: stretch;
+    overflow-x: visible;
 }
 .rank-list {
     display: flex;
+    flex-wrap: wrap;
+    flex: 1;
     gap: var(--grid-gutter);
     margin: 0;
     padding: 0;
@@ -1856,8 +2612,8 @@ dialog.modal::backdrop {
    without a positioned ancestor here it takes `body` as its containing block, escapes the rail's
    overflow-x: auto and widens the document to 1521 px at a 390 window (F12, 6 Dec 2026). */
 .rank-list > li {
-    flex: none;
-    width: min(72vw, 15rem);
+    flex: 1 1 15rem;
+    max-width: 22rem;
     scroll-snap-align: start;
     position: relative;
 }
@@ -1904,7 +2660,7 @@ dialog.modal::backdrop {
 }
 /* Bento spans */
 @media (min-width: 1024px) {
-    .card-grid[data-cols='3'] > .span-2 {
+    .card-grid[data-cols="3"] > .span-2 {
         grid-column: span 2;
     }
 }
@@ -1940,7 +2696,7 @@ dialog.modal::backdrop {
     text-transform: uppercase;
     letter-spacing: 0.1em;
 }
-:root[data-theme='dark'] .scan-step .step-index {
+:root[data-theme="dark"] .scan-step .step-index {
     color: var(--color-accent-200);
 }
 .scan-step h3 {
@@ -1965,6 +2721,9 @@ dialog.modal::backdrop {
 .feature-card .site-shot {
     aspect-ratio: 16 / 8;
     font-size: 3rem;
+}
+.feature-card .site-shot.is-placeholder {
+    aspect-ratio: 16 / 4;
 }
 .feature-rings {
     display: flex;
@@ -2045,14 +2804,14 @@ html.js [data-reveal] {
     opacity: 0;
     transform: translateY(18px);
     transition:
-        opacity 0.7s ease,
-        transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+        opacity 0.35s ease,
+        transform 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
     transition-delay: var(--reveal-delay, 0ms);
 }
-html.js [data-reveal='fade'] {
+html.js [data-reveal="fade"] {
     transform: none;
 }
-html.js [data-reveal='scale'] {
+html.js [data-reveal="scale"] {
     transform: scale(0.96);
 }
 html.js [data-reveal].is-visible {
@@ -2128,7 +2887,7 @@ html.js [data-split].is-visible .ch {
     color: transparent;
     animation: shine-sweep 5s linear infinite;
 }
-:root[data-theme='dark'] .shine-text {
+:root[data-theme="dark"] .shine-text {
     background: linear-gradient(
         110deg,
         var(--color-accent-200) 30%,
@@ -2151,7 +2910,7 @@ html.js [data-split].is-visible .ch {
     overflow: clip;
 }
 .grid-bg::before {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -2303,8 +3062,15 @@ html.js [data-split].is-visible .ch {
 .spot-card {
     position: relative;
 }
+
+/* Open sponsored slabs hug their content (SCR-21/24): the default card
+   padding made a label + two lines read as a tall empty panel. */
+.boost-slot,
+.sponsor-aside {
+    padding: var(--space-4) var(--space-5);
+}
 .spot-card::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
@@ -2324,7 +3090,7 @@ html.js [data-split].is-visible .ch {
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
     .skeleton::after,
-    .verify-badge[data-state='pending'] .verify-dot,
+    .verify-badge[data-state="pending"] .verify-dot,
     .score-ring .ring-value {
         animation: none !important;
         transition: none !important;
@@ -2343,6 +3109,10 @@ html.js [data-split].is-visible .ch {
     .terminal-scanbar,
     .terminal-caret::after {
         animation: none !important;
+    }
+    /* Static track: the loop copy would sit beside the first, repeating every term. */
+    .marquee-track > [aria-hidden="true"] {
+        display: none;
     }
     .knot-egg {
         animation: none !important;
@@ -2374,25 +3144,25 @@ html.js [data-split].is-visible .ch {
     justify-items: center;
     color: var(--knot-ink);
 }
-.knot[data-size='xs'] {
+.knot[data-size="xs"] {
     width: 1.75rem;
     display: inline-flex;
     vertical-align: -0.4em;
 }
-.knot[data-size='sm'] {
+.knot[data-size="sm"] {
     width: min(6.5rem, 38vw);
     margin-inline: auto;
 }
-.knot[data-size='md'] {
+.knot[data-size="md"] {
     width: min(11rem, 56vw);
     margin-inline: auto;
 }
-.knot[data-size='lg'] {
+.knot[data-size="lg"] {
     width: min(17rem, 78vw);
     margin-inline: auto;
 }
-.knot[data-size='xs'] .knot-meta,
-.knot[data-size='xs'] .knot-note {
+.knot[data-size="xs"] .knot-meta,
+.knot[data-size="xs"] .knot-note {
     display: none;
 }
 .knot-poster {
@@ -2415,32 +3185,32 @@ html.js [data-split].is-visible .ch {
 .knot-end {
     fill: var(--knot-ink-soft);
 }
-.knot[data-tone='ghost'] {
+.knot[data-tone="ghost"] {
     color: var(--color-text-muted);
 }
-.knot[data-tone='ghost'] .knot-thread {
+.knot[data-tone="ghost"] .knot-thread {
     stroke: currentColor;
     opacity: 0.7;
 }
-.knot[data-tone='ghost'] .knot-thread--shadow {
+.knot[data-tone="ghost"] .knot-thread--shadow {
     stroke: currentColor;
     opacity: 0.25;
 }
-.knot[data-tone='ghost'] .knot-end {
+.knot[data-tone="ghost"] .knot-end {
     fill: currentColor;
     opacity: 0.5;
 }
-.knot[data-tone='ink'] {
+.knot[data-tone="ink"] {
     color: var(--color-text);
 }
-.knot[data-tone='ink'] .knot-thread {
+.knot[data-tone="ink"] .knot-thread {
     stroke: currentColor;
 }
-.knot[data-tone='ink'] .knot-thread--shadow {
+.knot[data-tone="ink"] .knot-thread--shadow {
     stroke: currentColor;
     opacity: 0.2;
 }
-.knot[data-tone='ink'] .knot-end {
+.knot[data-tone="ink"] .knot-end {
     fill: currentColor;
 }
 .knot-meta {
@@ -2457,7 +3227,7 @@ html.js [data-split].is-visible .ch {
 .knot-egg {
     text-align: center;
 }
-.knot[data-untangled='true'] .knot-egg {
+.knot[data-untangled="true"] .knot-egg {
     animation: egg-pop 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 @keyframes egg-pop {
@@ -2475,20 +3245,20 @@ html.js [data-split].is-visible .ch {
 }
 
 /* Hero size keeps the living-knot stage; poster fades once WebGL is live. */
-.knot[data-size='hero'] {
+.knot[data-size="hero"] {
     display: block;
 }
-.knot[data-size='hero'] .knot-poster {
+.knot[data-size="hero"] .knot-poster {
     position: absolute;
     inset: 0;
     margin: auto;
     width: min(68%, 21rem);
     transition: opacity 0.8s ease;
 }
-.knot[data-size='hero'][data-knot='live'] .knot-poster {
+.knot[data-size="hero"][data-knot="live"] .knot-poster {
     opacity: 0;
 }
-.knot[data-size='hero'] .knot-meta {
+.knot[data-size="hero"] .knot-meta {
     position: absolute;
     left: 1rem;
     right: 1rem;
@@ -2497,30 +3267,30 @@ html.js [data-split].is-visible .ch {
     text-align: left;
 }
 /* Supersedes the legacy absolute caption — the meta block owns placement now. */
-.knot[data-size='hero'] .knot-caption {
+.knot[data-size="hero"] .knot-caption {
     position: static;
 }
-.knot[data-size='hero'] .knot-egg {
+.knot[data-size="hero"] .knot-egg {
     text-align: left;
     font-size: clamp(1.2rem, 1.1rem + 1.2vw, 1.5rem);
 }
-.knot[data-size='hero'] .knot-note {
+.knot[data-size="hero"] .knot-note {
     position: absolute;
     top: 1rem;
     right: 1.1rem;
     max-width: 14ch;
     text-align: right;
 }
-.knot[role='button'] {
+.knot[role="button"] {
     cursor: pointer;
 }
-.knot[role='button']:focus-visible {
+.knot[role="button"]:focus-visible {
     outline: 2px solid var(--color-outline-focus);
     outline-offset: 4px;
     border-radius: var(--radius-md);
 }
 @media (max-width: 560px) {
-    .knot[data-size='hero'] .knot-note {
+    .knot[data-size="hero"] .knot-note {
         display: none;
     }
 }
@@ -2614,7 +3384,7 @@ html.js [data-split].is-visible .ch {
     padding: 0.1em 0.45em;
     line-height: 1.5;
 }
-:root[data-theme='dark'] .section-index {
+:root[data-theme="dark"] .section-index {
     color: var(--color-accent-200);
 }
 .section-header-main {
@@ -2829,7 +3599,7 @@ html.js [data-split].is-visible .ch {
 }
 .pref-slider:before {
     position: absolute;
-    content: '';
+    content: "";
     height: 14px;
     width: 14px;
     left: 3px;
@@ -2938,15 +3708,21 @@ html.js [data-split].is-visible .ch {
     border-radius: var(--radius-md);
     background: var(--color-surface);
 }
+/* Wrap so the "Browse all sites" button drops to its own line instead of
+   truncating against the hint text at phone width (shared by profile,
+   alternatives and design-system callers; no-ops when wide enough). */
 .alt-graph-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 .alt-nodes-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: var(--space-3);
+    align-items: start;
 }
 .alt-node {
     display: flex;
@@ -2964,12 +3740,32 @@ html.js [data-split].is-visible .ch {
 }
 .alt-node-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
 }
 .alt-node-name {
+    flex: 1 1 100%;
     font-weight: 600;
     font-size: var(--text-sm);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.alt-node-header > :last-child {
+    flex: 0 0 auto;
+}
+.alt-node-chip {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+}
+.alt-page-next {
+    margin-top: var(--space-6);
 }
 .alt-node-features {
     display: flex;
@@ -3020,6 +3816,10 @@ html.js [data-split].is-visible .ch {
 }
 .launch-media .site-shot {
     aspect-ratio: 16 / 10;
+}
+/* No capture on a launch hero takes the compact panel (SCR-33 round 3), not the tall 16/10 slab. */
+.launch-media .site-shot.is-placeholder {
+    aspect-ratio: 16 / 3;
 }
 .launch-identity {
     display: grid;

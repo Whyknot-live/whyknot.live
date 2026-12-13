@@ -31,6 +31,17 @@ export function isReadableCount(value: unknown): value is number {
 }
 
 /**
+ * The board frame's daily-views series, or null when it cannot be drawn honestly:
+ * fewer than two points is a dot, not a trend, and any malformed point voids the
+ * series rather than plotting a guess. Counts floor like `formatCount` draws them.
+ */
+export function dailyViewsSeries(value: unknown): number[] | null {
+    if (!Array.isArray(value) || value.length < 2) return null;
+    if (!value.every(isReadableCount)) return null;
+    return value.map((n) => Math.floor(n));
+}
+
+/**
  * The sentence a page shows above its figures. `readAt` comes from the API so a stale build is
  * visible as stale rather than passed off as current.
  */

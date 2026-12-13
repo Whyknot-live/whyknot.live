@@ -23,10 +23,17 @@ const stored = {
     checkLog: [{ at: new Date('2026-11-30T00:00:00.000Z'), ok: true, detail: 'txt record matched' }],
 };
 
-test('verifiedClaimRow keeps the four public fields and nothing private', () => {
+test('verifiedClaimRow keeps the public fields (incl. recheck badge state) and nothing private', () => {
     const row = verifiedClaimRow(stored);
     assert.ok(row);
-    assert.deepEqual(Object.keys(row).sort(), ['domain', 'makerHandle', 'method', 'reviewedAt']);
+    assert.deepEqual(Object.keys(row).sort(), [
+        'badgeState',
+        'domain',
+        'lastPassAt',
+        'makerHandle',
+        'method',
+        'reviewedAt',
+    ]);
     const wire = JSON.stringify(row);
     assert.ok(!wire.includes('ada@example.com'));
     assert.ok(!wire.includes('secret-claim-token'));
@@ -35,6 +42,9 @@ test('verifiedClaimRow keeps the four public fields and nothing private', () => 
     assert.equal(row.domain, 'ada.builds');
     assert.equal(row.method, 'dns');
     assert.equal(row.reviewedAt.toISOString(), '2026-12-01T00:00:00.000Z');
+    // Pre-recheck row: lastPassAt falls back to the approval day, within the 90-day window.
+    assert.equal(row.badgeState, 'verified');
+    assert.equal(row.lastPassAt.toISOString(), '2026-12-01T00:00:00.000Z');
 });
 
 test('verifiedClaimRow refuses a row with no approval day rather than inventing one', () => {

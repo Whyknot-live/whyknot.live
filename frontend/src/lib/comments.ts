@@ -68,6 +68,14 @@ export type PostResult =
     | { kind: 'unconfigured' }
     | { kind: 'failed'; status: number };
 
+export type ReportResult =
+    | { kind: 'ok' }
+    | { kind: 'unauthorized' }
+    | { kind: 'not_found' }
+    | { kind: 'unavailable' }
+    | { kind: 'unconfigured' }
+    | { kind: 'failed'; status: number };
+
 export function commentsUrl(apiBase: string, slug: string): string {
     const base = apiBase.trim().replace(/\/+$/, '');
     return `${base}/api/launches/${encodeURIComponent(slug)}/comments`;
@@ -187,4 +195,45 @@ export async function postComment(input: {
     const comment = asComment(body.comment);
     if (!comment) return { kind: 'failed', status: response.status };
     return { kind: 'ok', comment };
+}
+
+/**
+ * Report one comment to a human moderator (Q6). Same discipline as `postComment`: the
+ * maker-session token travels in the `Authorization` header only, and a build with no
+ * API host or no session answers without touching the network. The report carries no
+ * words of its own - the server stores which reporter flagged which comment, once.
+ */
+export async function reportComment(input: {
+    apiBase: string;
+    slug: string;
+    commentId: string;
+    token: string;
+    fetchImpl?: typeof fetch;
+}): Promise<ReportResult> {
+    const base = input.apiBase.trim();
+    if (!base) return { kind: 'unconfigured' };
+    if (!input.token) return { kind: 'unauthorized' };
+
+    const doFetch = input.fetchImpl ?? fetch;
+    const url = `${commentsUrl(base, input.slug)}/${encodeURIComponent(input.commentId)}/report`;
+
+    let response: Response;
+    try {
+        response = await doFetch(url, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${input.token}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({}),
+        });
+    } catch {
+        return { kind: 'failed', status: 0 };
+    }
+
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 404) return { kind: 'not_found' };
+    if (response.status === 503) return { kind: 'unavailable' };
+    if (!response.ok) return { kind: 'failed', status: response.status };
+    return { kind: 'ok' };
 }

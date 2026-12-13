@@ -48,7 +48,7 @@
     outline-offset: 2px;
 }
 
-.wk-acc[data-open='true'] .wk-acc-head {
+.wk-acc[data-open="true"] .wk-acc-head {
     border-bottom: 1px solid var(--color-outline-variant);
 }
 
@@ -62,7 +62,7 @@
     transition: transform var(--transition-base);
 }
 
-.wk-acc-btn[aria-expanded='true'] .wk-icon--chevron-down {
+.wk-acc-btn[aria-expanded="true"] .wk-icon--chevron-down {
     transform: rotate(180deg);
 }
 
@@ -75,16 +75,12 @@
         visibility 0s var(--transition-base);
 }
 
-.wk-acc[data-open='true'] .wk-acc-panel {
+.wk-acc[data-open="true"] .wk-acc-panel {
     grid-template-rows: 1fr;
     visibility: visible;
     transition:
         grid-template-rows var(--transition-base),
         visibility 0s 0s;
-}
-
-.wk-acc-panel[hidden] {
-    display: none;
 }
 
 .wk-acc-panel-inner {
@@ -119,7 +115,7 @@
 
 /* Preserve the old `.faq-item[open]` accent edge for contact wrappers that
    keep the `faq-item` class: the new open marker is `data-open`. */
-.wk-acc.faq-item[data-open='true'] {
+.wk-acc.faq-item[data-open="true"] {
     border-color: var(--color-accent-300);
 }
 

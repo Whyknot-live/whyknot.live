@@ -4,11 +4,13 @@
  * the today board into the ranked list; these read the page sources so the other three cannot
  * lag behind and quietly go back to tiles.
  *
- * Only the boards that compute a real order print a numeral. Today ranks by backing velocity
- * and Rising by decayed velocity, so their number is a rank. Week and Month sort newest-first,
- * which is date order, so they pass no rank at all - the row's accessible name would otherwise
- * tell a screen-reader user that the newest launch is "Rank 1" of a ranking nobody computed
- * (review F1, 5 Dec 2026).
+ * Only the boards that compute a real order print a rank numeral. Today ranks by backing
+ * velocity and Rising by decayed velocity, so their number is a rank. Week and Month sort
+ * newest-first, which is date order, so they pass no rank at all - the row's accessible name
+ * would otherwise tell a screen-reader user that the newest launch is "Rank 1" of a ranking
+ * nobody computed (review F1, 5 Dec 2026). SCR-25 (re-score round 2) exception: the week
+ * board numbers its newest-first positions, labelled Position in the row — a true
+ * statement about a date-ordered list, with the board family's numeral restored.
  *
  * Every assertion runs over source with its comments stripped: the first version matched raw
  * text, so a comment could satisfy it and `rank={0}` passed `rank={` (review F3).
@@ -49,6 +51,12 @@ const boards = ['index', 'week', 'month', 'rising'] as const;
 const rankedBoards: Partial<Record<(typeof boards)[number], { call: RegExp; rank: RegExp }>> = {
     index: { call: /<LaunchRow launch=\{row\.launch\} /, rank: /rank=\{row\.rank\} \/>/ },
     rising: { call: /<LaunchRow launch=\{launch\} /, rank: /rank=\{index \+ 1\} \/>/ },
+    // SCR-25 (AUDIT-1213 re-score round 2, deliberate): the week board numbers
+    // its newest-first POSITIONS like the rest of the board family. Position
+    // is labelled as position in LaunchRow — never as a computed rank — so
+    // the F1 truthfulness concern (a date-order numeral read as "Rank 1")
+    // does not apply; the row's accessible name says Position.
+    week: { call: /<LaunchRow launch=\{launch\} /, rank: /position=\{index \+ 1\} \/>/ },
 };
 
 const datedBoards = ['week', 'month'] as const;
@@ -89,7 +97,20 @@ describe('the weekly header', () => {
         const src = markup('../pages/launches/week.astro');
         assert.match(src, /const week = weekKey\(today\)/);
         assert.match(src, /const range = formatDayRange\(weekAgo, today\)/);
-        assert.match(src, /eyebrow=\{`Launch board[^`]*\$\{week\}[^`]*\$\{range\}/);
+        assert.match(src, /board\.length > 0 \? `Launch board[^`]*\$\{week\}[^`]*\$\{range\}`/);
+        assert.match(src, /eyebrow=\{eyebrow\}/);
+    });
+
+    it('suppresses the epoch-derived eyebrow dates on an empty board', () => {
+        const src = markup('../pages/launches/week.astro');
+        // An empty library leaves weekBounds anchored on the epoch (1970), so the
+        // week key and the range must not render; the plain eyebrow stands instead.
+        assert.match(
+            src,
+            /board\.length > 0 \? `Launch board[^`]*\$\{week\}[^`]*\$\{range\}` : 'Launch board'/,
+            'empty board prints no week key or range',
+        );
+        assert.match(src, /eyebrow=\{eyebrow\}/, 'the header renders the guarded eyebrow');
     });
 
     it('no longer repeats the range in a sentence underneath', () => {

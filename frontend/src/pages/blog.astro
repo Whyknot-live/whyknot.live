@@ -21,10 +21,12 @@ import EmptyState from '../components/EmptyState.astro';
             body="Published writing will appear here. Until then, the methodology explains how the directory works."
             actionHref="/legal/methodology"
             actionLabel="Read the methodology"
-        />
-        <p>
-            <a href="/newsletter#subscribe">Subscribe to the newsletter</a> or{' '}
-            <a href="/rss.xml">follow the RSS feed</a>.
-        </p>
+            knotSize="md"
+        >
+            <p slot="foot">
+                <a href="/newsletter#subscribe">Subscribe to the newsletter</a> or{' '}
+                <a href="/rss.xml">follow the RSS feed</a>.
+            </p>
+        </EmptyState>
     </section>
 </Layout>

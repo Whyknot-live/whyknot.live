@@ -85,6 +85,33 @@ export interface PageViewDoc {
 }
 
 /**
+ * The last-14-days daily series the board stat frame sparkline draws (decider #10 pick A).
+ * Pure over grouped rows `{ _id: day, total }` plus the window's day strings (oldest first):
+ * every window day appears exactly once, missing days zero-filled so the line is continuous,
+ * malformed totals count zero like `sumViewCounts`. Lifetime totals stay the $group sum's job;
+ * this only shapes the recent window and cannot double-count it.
+ */
+export function viewsByDaySeries(rows: Array<{ _id?: unknown; total?: unknown }>, days: string[]): number[] {
+    const byDay = new Map<string, number>();
+    for (const row of rows) {
+        const day = typeof row?._id === 'string' ? row._id : '';
+        const total =
+            typeof row?.total === 'number' && Number.isFinite(row.total) && row.total > 0 ? Math.floor(row.total) : 0;
+        if (day) byDay.set(day, (byDay.get(day) ?? 0) + total);
+    }
+    return days.map((day) => byDay.get(day) ?? 0);
+}
+
+/** The window day strings, oldest first, ending at `now`'s UTC day inclusive. */
+export function viewsSeriesDays(now: Date, length: number): string[] {
+    const days: string[] = [];
+    for (let back = length - 1; back >= 0; back -= 1) {
+        days.push(viewDay(new Date(now.valueOf() - back * 86_400_000)));
+    }
+    return days;
+}
+
+/**
  * Sum the day rows the store returned. A missing or malformed `count` counts as zero rather
  * than throwing: a bad row must not blank a number or take a page down.
  */

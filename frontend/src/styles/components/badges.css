@@ -68,7 +68,7 @@
     color: var(--color-text);
 }
 
-.badge-variant-btn[aria-pressed='true'] {
+.badge-variant-btn[aria-pressed="true"] {
     border-color: var(--color-primary);
     background: var(--color-primary);
     color: var(--color-text-inverse);

@@ -108,7 +108,7 @@
     box-shadow: inset 0 0 0 1px var(--input-focus-border);
 }
 
-.wk-select-option[aria-selected='true'] {
+.wk-select-option[aria-selected="true"] {
     font-weight: 600;
     background: var(--chip-selected-bg);
     color: var(--chip-selected-fg);
@@ -119,7 +119,7 @@
     opacity: 0;
 }
 
-.wk-select-option[aria-selected='true'] .wk-select-option-check {
+.wk-select-option[aria-selected="true"] .wk-select-option-check {
     opacity: 1;
 }
 
@@ -129,7 +129,7 @@
     color: var(--color-text-muted);
 }
 
-:root[data-theme='dark'] .wk-select-list {
+:root[data-theme="dark"] .wk-select-list {
     border-color: var(--color-outline-variant);
     box-shadow: var(--shadow-lg);
 }
