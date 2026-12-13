@@ -16,6 +16,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     .queue-actions .control-button { flex: 1 1 0; min-width: 0; padding-left: 0.75rem; padding-right: 0.75rem; }
     .control-button.is-danger { color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text)); border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); }
     .control-button.is-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); border-color: var(--color-danger); }
+    /* Section seam (SCR-69): .admin-header only carries margin-bottom, so without
+       this the Maker replies slab sat flush on the reviews table above it. The
+       2rem space token is the shared slab-to-slab rhythm elsewhere on the page. */
+    #replySection { margin-top: var(--space-8); }
   </style>
   <div class="admin-container">
 
