@@ -126,7 +126,7 @@
     padding: 0 0.75rem;
 }
 .quick-chips-list .chip-all {
-    color: var(--color-accent-300);
+    color: var(--color-accent-text);
     border-color: color-mix(in srgb, var(--color-accent-400) 35%, transparent);
 }
 .quick-chips-list .chip-all:hover {
