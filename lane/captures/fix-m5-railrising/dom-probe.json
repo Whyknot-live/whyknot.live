@@ -1,0 +1,35 @@
+{
+  "pages": {
+    "launches-light": {
+      "theme_attr": "light",
+      "chips": [
+        "Launch boost: Booking opens at launch. Availability is not shown yet.",
+        "Newsletter: Booking opens at launch. Availability is not shown yet."
+      ]
+    },
+    "rising-light": {
+      "theme_attr": "light",
+      "rows": [
+        "1\nNEW\nby fixturemaker\nFixture Live Rising A\n\nLive fixture with strong backing\n\n+1\n40\n5 comments",
+        "2\nNEW\nby fixturemaker\nFixture Live Rising B\n\nLive fixture with steady backing\n\n+1\n30\n2 comments"
+      ],
+      "scheduled_present": false
+    },
+    "launches-dark": {
+      "theme_attr": "dark",
+      "chips": [
+        "Launch boost: Booking opens at launch. Availability is not shown yet.",
+        "Newsletter: Booking opens at launch. Availability is not shown yet."
+      ]
+    },
+    "rising-dark": {
+      "theme_attr": "dark",
+      "rows": [
+        "1\nNEW\nby fixturemaker\nFixture Live Rising A\n\nLive fixture with strong backing\n\n+1\n40\n5 comments",
+        "2\nNEW\nby fixturemaker\nFixture Live Rising B\n\nLive fixture with steady backing\n\n+1\n30\n2 comments"
+      ],
+      "scheduled_present": false
+    }
+  },
+  "errors": []
+}
