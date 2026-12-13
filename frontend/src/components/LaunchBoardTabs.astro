@@ -13,13 +13,19 @@ import type { LaunchBoardKey } from '../lib/launch-boards';
 export type { LaunchBoardKey };
 
 export interface Props {
-    /** The board this page is, marked aria-current="page". */
-    current: LaunchBoardKey;
+    /**
+     * The board this page is, marked aria-current="page". Null on an archived
+     * week's page (SCR-31): no live board is current there, and marking
+     * "This week" current contradicted the page's own heading.
+     */
+    current: LaunchBoardKey | null;
     /** Rows on each board, from boardCounts() — one count per key. */
     counts: Record<LaunchBoardKey, number>;
+    /** Archive state chip shown when current is null (e.g. "Archive · W49"). */
+    archiveLabel?: string;
 }
 
-const { current, counts } = Astro.props;
+const { current, counts, archiveLabel } = Astro.props;
 
 const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
     { key: 'today', label: 'Today', href: '/launches' },
@@ -43,6 +49,11 @@ const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
             <span class="tab-count" aria-hidden="true">{counts[board.key]}</span>
         </a>
     ))}
+    {current === null && archiveLabel && (
+        <span class="tab tab-archive" aria-current="page">
+            <span class="tab-label">{archiveLabel}</span>
+        </span>
+    )}
 </div>
 
 <style>

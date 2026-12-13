@@ -103,7 +103,7 @@ const scannedCount = sites.length - reviewedCount;
     {hasLibrary && (
         <div class="container prism-proof-container">
             <div class="prism-proof" aria-label="Library coverage">
-                <div class="prism-proof-inner" data-reveal>
+                <div class="prism-proof-inner" data-reveal data-proof-cols={collections.length > 0 ? undefined : "3"}>
                     <div class="proof-cell">
                         <span class="proof-tag">01 // ARCHIVE</span>
                         <span class="proof-num">{sites.length}</span>
@@ -119,11 +119,13 @@ const scannedCount = sites.length - reviewedCount;
                         <span class="proof-num">{categoryCount}</span>
                         <span class="proof-label">categories</span>
                     </div>
+                    {collections.length > 0 && (
                     <div class="proof-cell">
                         <span class="proof-tag">04 // THREADS</span>
                         <span class="proof-num">{collections.length}</span>
                         <span class="proof-label">curated collections</span>
                     </div>
+                    )}
                 </div>
             </div>
             {scannedCount > 0 && (
@@ -162,6 +164,7 @@ const scannedCount = sites.length - reviewedCount;
                             ) : (
                                 <div class="site-shot is-placeholder" data-accent={feature.accent} role="img" aria-label={`No screenshot yet: ${feature.name}`}>
                                     <span class="shot-mono" aria-hidden="true">{featureMono}</span>
+                                    <span class="shot-domain">No screenshot yet</span>
                                 </div>
                             )}
                             <div class="card-meta-row">

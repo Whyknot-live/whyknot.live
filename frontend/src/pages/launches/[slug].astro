@@ -217,15 +217,23 @@ const facts = launchFacts(launch, site, formatDate, {
                     <>
                         <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
                         <div class="badge-preview" style="margin-bottom: var(--space-4)" set:html={embedSnippet} />
-                        <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
-                        <button type="button" class="btn badge-copy" data-launch-copy>Copy snippet</button>
+                        <details class="embed-code-details">
+                            <summary class="faq-question">View snippet HTML</summary>
+                            <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
+                        </details>
+                        <div class="cluster" style="margin-top: var(--space-4)">
+                            <button type="button" class="btn badge-copy" data-launch-copy>Copy snippet</button>
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                        </div>
                     </>
                 ) : (
-                    <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
+                    <>
+                        <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
+                        <div class="cluster" style="margin-top: var(--space-4)">
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                        </div>
+                    </>
                 )}
-                <div class="cluster">
-                    <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
-                </div>
             </section>
         </article>
     </div>
