@@ -116,6 +116,11 @@ main.site-main:has(.stage-center) > .screener-wrap {
   flex-direction: column;
   justify-content: center;
 }
+/* A stage is a column: direct-child buttons would stretch full width.
+   Keep them at their natural pill width, left-aligned like the prose. */
+.stage-center > .btn {
+  align-self: flex-start;
+}
 
 /* Reading measure for prose-led article pages (about/careers/contact/
    feedback/status/stats): the element `section p` cap in tokens.css never

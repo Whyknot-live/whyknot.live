@@ -64,6 +64,7 @@ describe('M12: short pages centre their block (shared stage-center seam)', () =>
         assert.match(layoutCss, /main\.site-main:has\(\.stage-center\)\s*\{[^}]*display:\s*flex/, 'main must become a flex column when a stage is present')
         assert.match(layoutCss, /\.stage-center\s*\{[^}]*justify-content:\s*center/, 'stage-center must centre its block vertically')
         assert.match(layoutCss, /\.stage-center\s*\{[^}]*flex:\s*1/, 'stage-center must take the grown main height')
+        assert.match(layoutCss, /\.stage-center > \.btn\s*\{[^}]*align-self:\s*flex-start/, 'direct-child buttons must keep pill width, not stretch under the column')
     })
 
     it('each short page applies stage-center to its content block', () => {
