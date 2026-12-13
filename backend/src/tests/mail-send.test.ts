@@ -215,7 +215,8 @@ test('a sent message files as an out row beside inbound mail', () => {
 
 test('the send route is admin-only and refuses without a Brevo key', () => {
   const source = readFileSync(new URL('../routes/mail.ts', import.meta.url), 'utf8')
-  const start = source.indexOf("mailRouter.post(\n  '/mail/send'")
+  const match = source.match(/mailRouter\.post\(\s*['"]\/mail\/send['"]/)
+  const start = match?.index ?? -1
   assert.ok(start > -1, 'the send route must exist')
   const route = source.slice(start)
   assert.ok(route.includes('verifyAdminToken'))

@@ -22,6 +22,12 @@ jobs:
       - name: Install frozen dependencies
         run: bun install --frozen-lockfile
         working-directory: ${{ matrix.package }}
+      - name: Format check
+        run: bun run format:check
+        working-directory: ${{ matrix.package }}
+      - name: Format check (scripts)
+        if: matrix.package == 'backend'
+        run: ./backend/node_modules/.bin/prettier --check --ignore-path .prettierignore "scripts/**/*.{ts,js,mjs}"
       - name: Typecheck
         run: bun run typecheck
         working-directory: ${{ matrix.package }}

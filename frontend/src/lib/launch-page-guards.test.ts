@@ -67,7 +67,7 @@ describe('the launch page', () => {
 describe('the launch page CSS', () => {
     it('puts the facts beside the title on desktop', () => {
         assert.match(css, /\.launch-hero\s*\{[^}]*grid-template-columns:\s*1fr;/)
-        assert.match(css, /@media \(min-width: 768px\) \{\s*\.launch-hero \{ grid-template-columns: 1\.1fr 1fr; \}/)
+        assert.match(css, /@media \(min-width: 768px\) \{\s*\.launch-hero\s*\{\s*grid-template-columns:\s*1\.1fr 1fr;\s*\}/)
     })
 
     it('lays the facts out in two columns', () => {

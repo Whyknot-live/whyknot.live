@@ -32,7 +32,7 @@ function baseTabRule(css: string): string | null {
 /** Body of the active-tab rule (both the aria-selected and aria-current selector forms). */
 function activeTabRule(css: string): string | null {
     const match = css.match(
-        /\.tab\[aria-selected="true"\]\s*,\s*\.tab\[aria-current="page"\]\s*\{([^}]*)\}/,
+        /\.tab\[aria-selected=["']true["']\]\s*,\s*\.tab\[aria-current=["']page["']\]\s*\{([^}]*)\}/,
     )
     return match ? match[1] : null
 }

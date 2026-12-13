@@ -106,6 +106,15 @@ class PrePushValidator {
  return checks;
  }
 
+ // Formatting check
+ checks.push(
+ await this.runCommand(
+ 'bun run format:check',
+ backendDir,
+ 'Backend: Format check'
+ )
+ );
+
  // TypeScript type checking
  checks.push(
  await this.runCommand(
@@ -171,6 +180,15 @@ class PrePushValidator {
  return checks;
  }
 
+ // Formatting check
+ checks.push(
+ await this.runCommand(
+ 'bun run format:check',
+ frontendDir,
+ 'Frontend: Format check'
+ )
+ );
+
  // Astro type checking
  checks.push(
  await this.runCommand(
@@ -199,6 +217,60 @@ class PrePushValidator {
  );
 
  return checks;
+ }
+
+ private async checkAdmin(): Promise<CheckResult[]> {
+ this.logSection('Admin Checks');
+
+ const adminDir = path.join(this.rootDir, 'admin');
+
+ if (!existsSync(adminDir)) {
+ this.log('[warning] Admin directory not found, skipping', YELLOW);
+ return [];
+ }
+
+ const checks: CheckResult[] = [];
+
+ const installResult = await this.runCommand(
+ 'bun install --frozen-lockfile 2>/dev/null || bun install',
+ adminDir,
+ 'Admin: Install dependencies'
+ );
+ checks.push(installResult);
+
+ if (!installResult.success) {
+ this.log('[warning] Skipping admin checks due to install failure', YELLOW);
+ return checks;
+ }
+
+ checks.push(
+ await this.runCommand(
+ 'bun run format:check',
+ adminDir,
+ 'Admin: Format check'
+ )
+ );
+
+ return checks;
+ }
+
+ private async checkScripts(): Promise<CheckResult[]> {
+ this.logSection('Root Scripts Checks');
+
+ const scriptsDir = path.join(this.rootDir, 'scripts');
+
+ if (!existsSync(scriptsDir)) {
+ this.log('[warning] Scripts directory not found, skipping', YELLOW);
+ return [];
+ }
+
+ return [
+ await this.runCommand(
+ './backend/node_modules/.bin/prettier --check --ignore-path .prettierignore "scripts/**/*.{ts,js,mjs}"',
+ this.rootDir,
+ 'Scripts: Format check'
+ )
+ ];
  }
 
  private async securityAudit(): Promise<CheckResult[]> {
@@ -298,9 +370,11 @@ class PrePushValidator {
  // Run all checks
  const backendResults = await this.checkBackend();
  const frontendResults = await this.checkFrontend();
+ const adminResults = await this.checkAdmin();
+ const scriptsResults = await this.checkScripts();
  const securityResults = await this.securityAudit();
 
- this.results = [...backendResults,...frontendResults,...securityResults];
+ this.results = [...backendResults,...frontendResults,...adminResults,...scriptsResults,...securityResults];
 
  const totalTime = Date.now() - startTime;
 

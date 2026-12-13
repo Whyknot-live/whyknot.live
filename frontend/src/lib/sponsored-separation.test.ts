@@ -72,7 +72,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'velocity ranking input (frontend/src/lib/ranking.ts:116-125)',
         file: './ranking.ts',
         from: 'export function backingVelocity(',
-        to: 'return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)',
+        to: '(weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)',
     },
     {
         label: 'ranked board order (frontend/src/lib/ranking.ts:141-148)',
@@ -114,13 +114,13 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'week board newest-first sort (frontend/src/pages/launches/week.astro:19-21)',
         file: '../pages/launches/week.astro',
         from: "const board = boardRows('week', launches).sort(",
-        to: "(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()\n);",
+        to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {
         label: 'month board newest-first sort (frontend/src/pages/launches/month.astro:22-24)',
         file: '../pages/launches/month.astro',
         from: "const board = boardRows('month', launches).sort(",
-        to: "(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()\n);",
+        to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {
         label: 'upcoming board delegation (frontend/src/pages/launches/upcoming.astro:22-23)',
@@ -192,7 +192,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'sites index order (frontend/src/pages/sites/index.astro:17-19)',
         file: '../pages/sites/index.astro',
         from: 'const ordered = [...sites].sort(',
-        to: "new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),\n);",
+        to: 'new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()',
     },
     {
         label: 'discover board order (frontend/src/lib/discover.ts:25-28)',
@@ -221,7 +221,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
     {
         label: 'rss order (frontend/src/pages/rss.xml.ts:9)',
         file: '../pages/rss.xml.ts',
-        from: 'const sites = [...await getFlatSites()].sort',
+        from: 'const sites = [...(await getFlatSites())].sort',
         to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {

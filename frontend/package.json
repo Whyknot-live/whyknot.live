@@ -19,6 +19,8 @@
     "lint": "oxlint && bun scripts/check-tokens.mjs && bun test",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",
+    "format": "prettier --write --ignore-path ../.prettierignore \"src/**/*.{ts,tsx,js,mjs,astro,css}\" \"scripts/**/*.{ts,js,mjs}\" \"astro.config.mjs\"",
+    "format:check": "prettier --check --ignore-path ../.prettierignore \"src/**/*.{ts,tsx,js,mjs,astro,css}\" \"scripts/**/*.{ts,js,mjs}\" \"astro.config.mjs\"",
     "analyze": "bun --bun astro build --verbose"
   },
   "dependencies": {
@@ -37,7 +39,9 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "oxlint": "^1.93.0",
-    "oxlint-tsgolint": "^7.0.2006"
+    "oxlint-tsgolint": "^7.0.2006",
+    "prettier": "^3.10.2",
+    "prettier-plugin-astro": "^1.1.2"
   },
   "overrides": {
     "nanoid": "^5.1.16",

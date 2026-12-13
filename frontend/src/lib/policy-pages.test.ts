@@ -20,7 +20,7 @@ const sectionIds = (source: string) =>
     [...source.matchAll(/<section id="([a-z-]+)" class="policy-section">/g)].map((m) => m[1])
 
 const tocIds = (source: string) =>
-    [...source.matchAll(/<li><a href="#([a-z-]+)">/g)].map((m) => m[1])
+    [...source.matchAll(/<li>\s*<a href="#([a-z-]+)">/g)].map((m) => m[1])
 
 describe('privacy policy: five true facts, not twelve promises', () => {
     it('has exactly five sections', () => {
@@ -90,7 +90,7 @@ describe('privacy policy: five true facts, not twelve promises', () => {
 describe('cookie policy: three rows in a table, not four cards', () => {
     it('is a table with three rows', () => {
         assert.ok(cookies.includes('class="cookie-table"'), 'a real table, styled with the shared class')
-        const names = [...cookies.matchAll(/^\s{4}name: "([^"]+)",$/gm)].map((m) => m[1])
+        const names = [...cookies.matchAll(/^\s{8}name:\s*['"]([^'"]+)['"],$/gm)].map((m) => m[1])
         assert.deepStrictEqual(names, ['Essential', 'Analytics', 'Preference storage'])
     })
 

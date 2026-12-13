@@ -259,7 +259,7 @@ describe('the launch-board tab bar', () => {
             )
         }
         // The visible number is hidden from assistive tech: the link's name already carries it.
-        assert.match(source, /<span class="tab-count" aria-hidden="true">\{counts\[board\.key\]\}<\/span>/)
+        assert.match(source, /<span class="tab-count" aria-hidden="true">\s*\{counts\[board\.key\]\}\s*<\/span>/)
         assert.match(source, /<span class="tab-label">\{board\.label\}<\/span>/)
     })
 
