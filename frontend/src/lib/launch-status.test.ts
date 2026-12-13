@@ -178,16 +178,19 @@ describe('fetchListing', () => {
     // listing's key. Without it the API answers 404 for a queued listing.
     it('presents the maker session so the maker can read their own queued listing', async () => {
         let sentAuthorization: string | null = null
+        let sawSignal: unknown = undefined
         await fetchListing('acme-notes', {
             apiBase: 'https://api.example.test',
             makerSession: 'maker-key-123',
             fetchImpl: (async (_url: string, init?: RequestInit) => {
                 const headers = (init?.headers ?? {}) as Record<string, string>
                 sentAuthorization = headers.authorization ?? null
+                sawSignal = init?.signal
                 return jsonResponse({ slug: 'acme-notes', status: 'queued' })
             }) as unknown as typeof fetch,
         })
         assert.strictEqual(sentAuthorization, 'Bearer maker-key-123')
+        assert.ok(sawSignal instanceof AbortSignal, 'fetchListing passes an abort signal so a hung fetch cannot strand the loading shell')
     })
 
     it('sends no authorization header when the browser holds no key', async () => {

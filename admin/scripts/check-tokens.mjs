@@ -23,6 +23,9 @@ const GUARDED = new Set([
 const PILL_ALLOWLIST = new Set([
     // Admin CTA button
     '.logout-btn',
+    // Admin grouped count+Refresh pill unit guarded by admin/src/queue-r2.test.ts
+    '.queue-result-group',
+    '.queue-result-group .control-button',
     // Admin progress tracks
     '.interest-meter',
     '.interest-meter span',
