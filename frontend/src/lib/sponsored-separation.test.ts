@@ -162,7 +162,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'rising velocity order (frontend/src/lib/launch-boards.ts:146-150)',
         file: './launch-boards.ts',
         from: 'function risingRows',
-        to: 'return [...launches].sort((a, b) => velocity(b) - velocity(a));',
+        to: 'return [...liveOnly(launches)].sort((a, b) => velocity(b) - velocity(a));',
     },
     {
         label: 'upcoming soonest-first order (frontend/src/lib/launch-boards.ts:154-158)',

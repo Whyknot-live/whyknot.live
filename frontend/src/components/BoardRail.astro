@@ -45,8 +45,8 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
     <section class="card board-rail-slots" aria-label="Sponsor slot availability">
         <p class="eyebrow">Sponsor slots</p>
-        <p class="board-rail-chip" data-slot-chip="launch-boost">{sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
-        <p class="board-rail-chip" data-slot-chip="newsletter">{sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
+        <p class="board-rail-chip" data-slot-chip="launch-boost">Launch boost: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
+        <p class="board-rail-chip" data-slot-chip="newsletter">Newsletter: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
         <p class="method-note">Sponsored — labelled, never affects ranking. <a href="/sponsor">Book a slot</a></p>
     </section>
 </aside>
@@ -58,13 +58,21 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
     const checkoutOpen = isCheckoutOpen((import.meta as unknown as { env?: Record<string, unknown> }).env);
 
+    // Each chip names its slot (M5/SCR-24/25): the availability sentence alone
+    // is identical for both slots, so it is never rendered unprefixed — in the
+    // SSR text above, in the paint below, or in the failure line.
+    const SLOT_PREFIX: Record<SponsorSlotId, string> = {
+        'launch-boost': 'Launch boost:',
+        newsletter: 'Newsletter:',
+    };
+
     async function loadSlotChips(): Promise<void> {
         const chips = [...document.querySelectorAll<HTMLElement>('[data-slot-chip]')];
         if (chips.length === 0) return;
         const paint = (summaryFor: (slot: SponsorSlotId) => ReturnType<typeof summariseSponsorAvailability>) => {
             for (const chip of chips) {
                 const slot = chip.dataset.slotChip as SponsorSlotId;
-                chip.textContent = sponsorSlotAvailabilityLabel({ checkoutOpen, summary: summaryFor(slot) });
+                chip.textContent = `${SLOT_PREFIX[slot]} ${sponsorSlotAvailabilityLabel({ checkoutOpen, summary: summaryFor(slot) })}`;
             }
         };
         try {
@@ -77,7 +85,10 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             paint((slot) => summariseSponsorAvailability(payload, slot));
         } catch {
             // Honest unavailable state: never claim availability without a payload.
-            for (const chip of chips) chip.textContent = 'Availability unavailable.';
+            for (const chip of chips) {
+                const slot = chip.dataset.slotChip as SponsorSlotId;
+                chip.textContent = `${SLOT_PREFIX[slot]} Availability unavailable.`;
+            }
         }
     }
 
