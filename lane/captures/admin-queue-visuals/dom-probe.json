@@ -1,0 +1,151 @@
+{
+  "frames": [
+    {
+      "screen": "comments-reported-1140-light.png",
+      "theme": "light",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(255, 255, 255)",
+      "selectBorder": "rgb(207, 228, 226)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 1.921875,
+      "buttonText": "Hide",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00publishedHide"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-focus-select-1140-light.png",
+      "active": true,
+      "outline": "none",
+      "shadow": "rgba(32, 197, 181, 0.2) 0px 0px 0px 3px",
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-focus-hide-1140-light.png",
+      "active": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "shadow": "rgba(32, 197, 181, 0.2) 0px 0px 0px 3px",
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-hover-hide-1140-light.png",
+      "hovered": true,
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-hidden-1140-light.png",
+      "theme": "light",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(255, 255, 255)",
+      "selectBorder": "rgb(207, 228, 226)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 1.921875,
+      "buttonText": "Restore",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00hiddenRestore"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-reported-1140-dark.png",
+      "theme": "dark",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(22, 51, 48)",
+      "selectBorder": "rgb(26, 73, 70)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 1.921875,
+      "buttonText": "Hide",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00publishedHide"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-hidden-1140-dark.png",
+      "theme": "dark",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(22, 51, 48)",
+      "selectBorder": "rgb(26, 73, 70)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 1.921875,
+      "buttonText": "Restore",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00hiddenRestore"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-reported-390-light.png",
+      "theme": "light",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(255, 255, 255)",
+      "selectBorder": "rgb(207, 228, 226)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 66.078125,
+      "buttonText": "Hide",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00publishedHide"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "comments-hidden-390-light.png",
+      "theme": "light",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(255, 255, 255)",
+      "selectBorder": "rgb(207, 228, 226)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 66.078125,
+      "buttonText": "Restore",
+      "buttonHeight": 44,
+      "buttonClass": "control-button",
+      "buttonRadius": "12px",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00hiddenRestore"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "reviews-regression-1140-light.png",
+      "theme": "light",
+      "selectHeight": 48,
+      "selectTextFits": true,
+      "selectBg": "rgb(255, 255, 255)",
+      "selectBorder": "rgb(207, 228, 226)",
+      "selectLineHeight": "21.28px",
+      "centerDeltaPx": 1.921875,
+      "buttonText": "Approve",
+      "buttonHeight": 19,
+      "buttonClass": "",
+      "buttonRadius": "0px",
+      "rows": [
+        "quiet-mailAda Byron4 / 5A solid audit but the crawler skipped two redirects on the pricing page.5 Dec 2026, 12:00pendingApproveReject"
+      ],
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}

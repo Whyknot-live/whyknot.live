@@ -73,6 +73,44 @@ describe('the secondary button radius', () => {
     })
 })
 
+describe('the cookie settings buttons', () => {
+    const cookieConsent = readFileSync(new URL('../components/CookieConsent.astro', import.meta.url), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+
+    function buttonClassWith(markup: string, attr: string): string | null {
+        const tags = markup.match(/<button[^>]*>/g) ?? []
+        const tag = tags.find((t) => t.includes(attr))
+        if (!tag) return null
+        return tag.match(/class="([^"]*)"/)?.[1] ?? null
+    }
+
+    function hasBtnOutline(markup: string, attr: string): boolean {
+        const cls = buttonClassWith(markup, attr)
+        return cls !== null && cls.split(/\s+/).includes('btn-outline')
+    }
+
+    it('keeps Close settings on the 6px secondary variant, not the bare pill', () => {
+        assert.ok(
+            hasBtnOutline(cookieConsent, 'data-modal-close'),
+            'the data-modal-close button must carry btn-outline (dismiss = secondary, 6px)',
+        )
+    })
+
+    it('keeps Reset on the 6px secondary variant beside it', () => {
+        assert.ok(
+            hasBtnOutline(cookieConsent, 'data-cookie-reset'),
+            'the data-cookie-reset button must carry btn-outline',
+        )
+    })
+
+    it('negative control: a bare class="btn" close button fails the same extraction', () => {
+        const fixture = '<button type="button" class="btn" data-modal-close>Close settings</button>'
+        assert.equal(buttonClassWith(fixture, 'data-modal-close'), 'btn')
+        assert.equal(hasBtnOutline(fixture, 'data-modal-close'), false, 'bare btn must not count as secondary')
+    })
+})
+
 describe('the button size utilities', () => {
     it('never own a radius, so the variant decides the shape', () => {
         for (const size of ['.btn-sm', '.btn-lg', '.btn-xl']) {

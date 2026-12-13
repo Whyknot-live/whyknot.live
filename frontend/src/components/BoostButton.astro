@@ -22,15 +22,20 @@ const { boosts, slug, boosted = false } = Astro.props;
         data-launch={slug}
         data-boosted={String(boosted)}
         aria-pressed={boosted ? 'true' : 'false'}
-        aria-label={`Boost ${slug}`}
+        aria-label={`Boost ${slug}, ${boosts.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`}
         title="Back this launch"
     >
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
-            <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
-        </svg>
-        <span class="boost-count" data-boost-count>{boosts.toLocaleString('en-US')}</span>
-        <span>Boost</span>
+        <span class="boost-ring" aria-hidden="true"></span>
+        <span class="boost-plus" aria-hidden="true">+1</span>
+        <span class="boost-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="boost-chip">
+            <svg class="boost-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
+                <rect x="4.5" y="10.5" width="7" height="2.4" rx="1.2" fill="currentColor"></rect>
+            </svg>
+            <span class="boost-shine" aria-hidden="true"></span>
+        </span>
+        <span class="boost-count" data-boost-count-wrap><span class="boost-count-inner" data-boost-count>{boosts.toLocaleString('en-US')}</span></span>
     </button>
     <p class="boost-note" data-boost-note role="status" aria-live="polite" hidden></p>
 </div>
@@ -55,19 +60,48 @@ const { boosts, slug, boosted = false } = Astro.props;
 
     function paint(button: HTMLElement, votes: number, boosted: boolean): void {
         const count = button.querySelector('[data-boost-count]');
+        const viewport = button.querySelector('[data-boost-count-wrap]');
+        let direction = 0;
         if (count) {
-            const changed = count.textContent !== votes.toLocaleString('en-US');
+            const prev = Number((count.textContent ?? '').replace(/,/g, ''));
+            direction = Number.isFinite(prev) ? Math.sign(votes - prev) : 0;
             count.textContent = votes.toLocaleString('en-US');
-            // The number rolls in from below when it actually changed, so 30 -> 31 reads as a
-            // count being added rather than a digit being swapped.
-            if (changed) {
-                count.classList.remove('is-rolling');
-                void (count as HTMLElement).offsetWidth;
-                count.classList.add('is-rolling');
+            // The served number rolls in from below (up) or drops from above (down) inside its
+            // 1.2em viewport, so 30 -> 31 reads as a count being added, not a digit swapped.
+            // Direction comes only from numbers the server actually returned.
+            if (viewport && direction !== 0) {
+                viewport.classList.remove('is-rolling', 'is-dropping');
+                void (viewport as HTMLElement).offsetWidth;
+                viewport.classList.add(direction > 0 ? 'is-rolling' : 'is-dropping');
             }
         }
         button.setAttribute('data-boosted', String(boosted));
         button.setAttribute('aria-pressed', boosted ? 'true' : 'false');
+        button.setAttribute('aria-label', `Boost ${button.dataset.launch ?? ''}, ${votes.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`);
+        // Mirror beat, ready but honest: the arrow drops only when a served count went down.
+        // The vote route is add-only today, so this never fires until a toggle is ruled.
+        if (direction < 0) {
+            button.classList.remove('is-unvoting');
+            void button.offsetWidth;
+            button.classList.add('is-unvoting');
+            window.setTimeout(() => button.classList.remove('is-unvoting'), 340);
+        }
+    }
+
+    const celebrateTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+    /** Click rewards (arrow flick, chip wobble, "+1", sparks, ring). Restartable, never blocking:
+        the layers are pointer-events:none and nothing here awaits an animation. */
+    function celebrate(button: HTMLElement): void {
+        const pending = celebrateTimers.get(button);
+        if (pending) clearTimeout(pending);
+        button.classList.remove('is-celebrating');
+        void button.offsetWidth;
+        button.classList.add('is-celebrating');
+        celebrateTimers.set(button, setTimeout(() => {
+            button.classList.remove('is-celebrating');
+            celebrateTimers.delete(button);
+        }, 800));
     }
 
     /** The 5% overshoot after a press, restarted from scratch so a second press is not ignored. */
@@ -120,6 +154,7 @@ const { boosts, slug, boosted = false } = Astro.props;
 
             if (result.kind === 'ok') {
                 paint(button, result.votes, true);
+                if (result.created) celebrate(button);
                 say(button, result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.');
                 return;
             }
