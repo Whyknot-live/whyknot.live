@@ -1,0 +1,231 @@
+{
+ "login-1140-light": {
+  "theme": "light",
+  "card": {
+   "backgroundColor": "rgb(255, 255, 255)",
+   "backdropFilter": "none",
+   "border": "1px solid rgb(207, 228, 226)",
+   "borderRadius": "12px",
+   "rect": {
+    "top": 186,
+    "left": 350,
+    "width": 440,
+    "height": 428,
+    "bottom": 614
+   }
+  },
+  "heading": {
+   "text": "Admin Login",
+   "color": "rgb(9, 42, 40)",
+   "backgroundImage": "none",
+   "contrastOnCard": 15.29
+  },
+  "orbs": 0,
+  "knot": {
+   "src": "/images/logo-y-knot-transparent.png",
+   "complete": true,
+   "naturalWidth": 1024,
+   "rect": {
+    "top": 233,
+    "left": 546,
+    "width": 48,
+    "height": 48,
+    "bottom": 281
+   }
+  },
+  "form": {
+   "label": {
+    "top": 431,
+    "left": 397,
+    "width": 347,
+    "height": 17,
+    "bottom": 448
+   },
+   "input": {
+    "top": 456,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 500
+   },
+   "button": {
+    "top": 524,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 568
+   },
+   "labelAboveInput": true,
+   "sameLeft": true,
+   "inputWidthEqButton": true,
+   "inputHeightEqButton": true,
+   "inputBackdrop": "none",
+   "buttonBackdrop": "none",
+   "buttonBg": "rgb(165, 240, 233)",
+   "buttonColor": "rgb(10, 62, 57)"
+  },
+  "error": {
+   "display": "none",
+   "text": ""
+  },
+  "navHidden": true,
+  "scrollW": 1140,
+  "clientW": 1140,
+  "file": "login-1140-light.png",
+  "sha256_12": "ff363317be18",
+  "pageerrors": []
+ },
+ "login-1140-dark": {
+  "theme": "dark",
+  "card": {
+   "backgroundColor": "rgb(22, 51, 48)",
+   "backdropFilter": "none",
+   "border": "1px solid rgb(26, 73, 70)",
+   "borderRadius": "12px",
+   "rect": {
+    "top": 186,
+    "left": 350,
+    "width": 440,
+    "height": 428,
+    "bottom": 614
+   }
+  },
+  "heading": {
+   "text": "Admin Login",
+   "color": "rgb(197, 239, 233)",
+   "backgroundImage": "none",
+   "contrastOnCard": 10.9
+  },
+  "orbs": 0,
+  "knot": {
+   "src": "/images/logo-y-knot-transparent.png",
+   "complete": true,
+   "naturalWidth": 1024,
+   "rect": {
+    "top": 233,
+    "left": 546,
+    "width": 48,
+    "height": 48,
+    "bottom": 281
+   }
+  },
+  "form": {
+   "label": {
+    "top": 431,
+    "left": 397,
+    "width": 347,
+    "height": 17,
+    "bottom": 448
+   },
+   "input": {
+    "top": 456,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 500
+   },
+   "button": {
+    "top": 524,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 568
+   },
+   "labelAboveInput": true,
+   "sameLeft": true,
+   "inputWidthEqButton": true,
+   "inputHeightEqButton": true,
+   "inputBackdrop": "none",
+   "buttonBackdrop": "none",
+   "buttonBg": "rgb(32, 197, 181)",
+   "buttonColor": "rgb(10, 62, 57)"
+  },
+  "error": {
+   "display": "none",
+   "text": ""
+  },
+  "navHidden": true,
+  "scrollW": 1140,
+  "clientW": 1140,
+  "file": "login-1140-dark.png",
+  "sha256_12": "6a518e0c952c",
+  "pageerrors": []
+ },
+ "login-1140-light-error": {
+  "theme": "light",
+  "card": {
+   "backgroundColor": "rgb(255, 255, 255)",
+   "backdropFilter": "none",
+   "border": "1px solid rgb(207, 228, 226)",
+   "borderRadius": "12px",
+   "rect": {
+    "top": 150,
+    "left": 350,
+    "width": 440,
+    "height": 499,
+    "bottom": 650
+   }
+  },
+  "heading": {
+   "text": "Admin Login",
+   "color": "rgb(9, 42, 40)",
+   "backgroundImage": "none",
+   "contrastOnCard": 15.29
+  },
+  "orbs": 0,
+  "knot": {
+   "src": "/images/logo-y-knot-transparent.png",
+   "complete": true,
+   "naturalWidth": 1024,
+   "rect": {
+    "top": 197,
+    "left": 546,
+    "width": 48,
+    "height": 48,
+    "bottom": 245
+   }
+  },
+  "form": {
+   "label": {
+    "top": 466,
+    "left": 397,
+    "width": 347,
+    "height": 17,
+    "bottom": 483
+   },
+   "input": {
+    "top": 491,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 535
+   },
+   "button": {
+    "top": 559,
+    "left": 397,
+    "width": 347,
+    "height": 44,
+    "bottom": 603
+   },
+   "labelAboveInput": true,
+   "sameLeft": true,
+   "inputWidthEqButton": true,
+   "inputHeightEqButton": true,
+   "inputBackdrop": "none",
+   "buttonBackdrop": "none",
+   "buttonBg": "rgb(165, 240, 233)",
+   "buttonColor": "rgb(10, 62, 57)"
+  },
+  "error": {
+   "display": "block",
+   "text": "Invalid password. Please try again."
+  },
+  "navHidden": true,
+  "scrollW": 1140,
+  "clientW": 1140,
+  "file": "login-1140-light-error.png",
+  "sha256_12": "01f2f54cd022",
+  "harnessNote": "POST /admin/login answered by Playwright route stub 401 {error: invalid_credentials}; no real backend on this box.",
+  "pageerrors": []
+ }
+}

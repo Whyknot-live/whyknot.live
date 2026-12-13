@@ -33,3 +33,20 @@ const { signInHref = '/account/signin' } = Astro.props;
         <a class="btn btn-ghost" href={signInHref} data-comment-signin>Sign in to comment</a>
     </div>
 </form>
+
+<style>
+    /*
+     * Signed-out paint (AUDIT-1213 M6-4): the disabled Post must not read as the solid
+     * primary CTA beside Sign in. Muted surface tokens, defined in both themes; the
+     * client removes `disabled` once a session can post, and this paint goes with it.
+     * Scoped here rather than in the global .btn:disabled rules, whose opacity floor
+     * is pinned for live CTAs (pill-disabled J-14).
+     */
+    .comment-form .btn:disabled {
+        --btn-bg: var(--color-surface-container-highest);
+        --btn-bg-hover: var(--color-surface-container-highest);
+        --btn-fg: var(--color-text-muted);
+        --btn-border: var(--color-border);
+        opacity: 1;
+    }
+</style>

@@ -5,6 +5,7 @@
 // Astro and always reads the same accessors the pages build from.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
 import { buildSitemapPages, renderSitemapXml } from '../lib/sitemap-pages';
+import { alternativesPageSubjects } from '../lib/alternatives-page';
 
 export async function GET({ site }: { site?: URL }) {
     const origin = site?.origin || (import.meta.env.SITE as string) || 'https://www.whyknot.live';
@@ -21,7 +22,7 @@ export async function GET({ site }: { site?: URL }) {
         sites,
         categories: facetTerms(sites, 'category'),
         industries: facetTerms(sites, 'industry'),
-        intent: facetTerms(sites, 'intent'),
+        intents: facetTerms(sites, 'intent'),
         styles: facetTerms(sites, 'style'),
         stacks: stackTerms(sites),
         collections,
@@ -29,6 +30,7 @@ export async function GET({ site }: { site?: URL }) {
         launches,
         makers,
         issues,
+        alternatives: alternativesPageSubjects(sites),
     });
 
     const sitemapXml = renderSitemapXml(origin, pages);

@@ -3,19 +3,44 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 
-const reason = Astro.url.searchParams.get('reason') ?? 'cancelled';
-const copy =
-    reason === 'verify'
-        ? 'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.'
-        : 'Checkout was closed before completion. No charge was made.';
+// Static build: the page prerenders once, so a ?reason=verify redirect can
+// never be read here at build time (the old Astro.url read always fell
+// through to the cancelled copy). The cancelled copy renders server-side as
+// the no-JS default; the script below swaps in the verify copy at runtime,
+// the same pattern as payment/success.astro (?plan=sponsor).
+const copy = 'Checkout was closed before completion. No charge was made.';
 ---
 <Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete." noindex>
-    <div class="container section">
+    <div class="container section stage-center stage-center--bounded">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
         <SectionHeader level={1} eyebrow="Payment not completed" title="No charge made." description={copy} />
-        <div class="card-foot">
+        <div class="cluster">
             <a class="btn" href="/pricing">Back to pricing</a>
-            <a class="btn" href="/contact" style="margin-left: var(--space-3)">Contact support</a>
+            <a class="btn btn-ghost" href="/contact">Contact support</a>
+        </div>
+        <div class="method-note" style="margin-top: var(--space-5)">
+            <p style="margin: 0 0 var(--space-2)">What to do next:</p>
+            <ul style="margin: 0; padding-left: var(--space-5)">
+                <li>Try again from pricing when you are ready.</li>
+                <li data-failure-charge-bullet>If a charge still looks wrong, contact support with your payment ID.</li>
+            </ul>
         </div>
     </div>
 </Layout>
+
+<script>
+    // Runtime reason swap (SCR-50): the static page bakes the cancelled copy
+    // above, so a verification failure (redirected here with ?reason=verify
+    // by CheckoutButton) swaps the description client-side. Cancelled
+    // checkouts keep the server-rendered copy untouched.
+    const failureReason = new URLSearchParams(window.location.search).get('reason');
+    if (failureReason === 'verify') {
+        const copy = document.querySelector('.section-description');
+        if (copy) copy.textContent = 'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.';
+        // Variant-aware bullet (SCR-50 R3): the shared charge bullet would
+        // imply a charge may exist where this variant says none was
+        // granted. Swap it for the verify copy's own payment-ID sentence.
+        const bullet = document.querySelector('[data-failure-charge-bullet]');
+        if (bullet) bullet.textContent = 'Contact us with your payment ID.';
+    }
+</script>

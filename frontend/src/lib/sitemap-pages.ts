@@ -7,10 +7,12 @@
  *
  * - `/sites/<slug>` comes from `getFlatSites()`, which is the same list `getStaticPaths` builds
  *   the profile pages from (store-backed sites included);
- * - `/categories/<slug>` and `/stack/<slug>` come from the same sites list, grouped by the
- *   accessor and passed in;
+ * - `/categories/<slug>`, `/stack/<slug>` and the `/industries`, `/intent`, `/styles` facet
+ *   instances come from the same sites list, grouped by the accessor and passed in;
  * - topics, collections, launches, makers, weekly winners and newsletter issues each come from
- *   their own accessor.
+ *   their own accessor;
+ * - `/alternatives/<slug>` comes from `alternativesPageSubjects` over the same sites list, so a
+ *   subject is listed exactly when its page is built (indexable, with a derived alternative).
  *
  * Pure: the caller passes the lists, so a test can prove a store-backed site is listed and a
  * site the store did not return is not. Nothing here imports `astro:content`.
@@ -34,8 +36,9 @@ export interface SitemapInput {
         publishedAt?: DateLike | null
     }>
     categories: Array<{ slug: string }>
+    /** Built facet instances; optional so older callers list none (empty data lists none). */
     industries?: Array<{ slug: string }>
-    intent?: Array<{ slug: string }>
+    intents?: Array<{ slug: string }>
     styles?: Array<{ slug: string }>
     stacks: Array<{ slug: string }>
     collections: Array<{ slug: string }>
@@ -43,6 +46,8 @@ export interface SitemapInput {
     launches: Array<ScoredLaunchInput>
     makers: Array<{ slug: string; joinedAt?: DateLike | null }>
     issues: Array<{ slug: string; date?: DateLike | null }>
+    /** Built `/alternatives/<slug>` subjects; optional so older callers list none. */
+    alternatives?: Array<{ slug: string }>
 }
 
 export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
@@ -102,7 +107,7 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
         sites,
         categories,
         industries = [],
-        intent = [],
+        intents = [],
         styles = [],
         stacks,
         collections,
@@ -110,6 +115,7 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
         launches,
         makers,
         issues,
+        alternatives = [],
     } = input
     const pages: SitemapEntry[] = STATIC_PAGES.map((page) => ({ ...page }))
 
@@ -126,7 +132,7 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
     for (const term of industries) {
         pages.push({ url: `/industries/${term.slug}/`, changefreq: 'weekly', priority: '0.7' })
     }
-    for (const term of intent) {
+    for (const term of intents) {
         pages.push({ url: `/intent/${term.slug}/`, changefreq: 'weekly', priority: '0.6' })
     }
     for (const term of styles) {
@@ -172,6 +178,11 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
                 toLastmod(issue.date),
             ),
         )
+    }
+    // Subjects arrive pre-gated by alternativesPageSubjects (indexable, >=1 derived
+    // alternative), the same fn the pages build from, so no line points at a skipped page.
+    for (const subject of alternatives) {
+        pages.push({ url: `/alternatives/${subject.slug}/`, changefreq: 'weekly', priority: '0.6' })
     }
     return pages
 }

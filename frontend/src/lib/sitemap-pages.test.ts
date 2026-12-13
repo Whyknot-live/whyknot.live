@@ -8,7 +8,7 @@ function input(overrides: Partial<SitemapInput> = {}): SitemapInput {
         sites: [],
         categories: [],
         industries: [],
-        intent: [],
+        intents: [],
         styles: [],
         stacks: [],
         collections: [],
@@ -45,7 +45,7 @@ describe('buildSitemapPages', () => {
         const pages = buildSitemapPages(
             input({
                 industries: [{ slug: 'fintech' }, { slug: 'developer-tools' }],
-                intent: [{ slug: 'inspiration' }],
+                intents: [{ slug: 'inspiration' }],
                 styles: [{ slug: 'minimal' }],
             }),
         )
@@ -101,7 +101,7 @@ describe('buildSitemapPages', () => {
                 sites: [{ slug: 'linear' }],
                 categories: [{ slug: 'tools' }],
                 industries: [{ slug: 'saas' }],
-                intent: [{ slug: 'learn' }],
+                intents: [{ slug: 'learn' }],
                 styles: [{ slug: 'editorial' }],
                 stacks: [{ slug: 'astro' }],
                 collections: [{ slug: 'small-web' }],
@@ -109,6 +109,7 @@ describe('buildSitemapPages', () => {
                 launches: [{ slug: 'arcade-atlas', publishedAt: new Date('2026-11-30T00:00:00.000Z'), votes: 4, comments: 1 }],
                 makers: [{ slug: 'jo' }],
                 issues: [{ slug: 'issue-4' }],
+                alternatives: [{ slug: 'linear' }],
             }),
         )
         for (const page of pages) {
