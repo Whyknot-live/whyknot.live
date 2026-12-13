@@ -41,7 +41,10 @@ const range = formatDayRange(weekAgo, today);
 // kept); a fallback or empty week prints the plain eyebrow.
 const eyebrow =
     board.length > 0 ? `Launch board \u00b7 ${week} \u00b7 ${range}` : 'Launch board';
-const latestArchivedWeek = launchedWeeks(launches).at(-1);
+// The archive link points at the newest ARCHIVED week: when this week's own
+// launches make it the latest launched week, linking "Archived week {week}"
+// to the current week's archive page is a self-link (SCR-25).
+const latestArchivedWeek = launchedWeeks(launches).filter((w) => w !== week).at(-1);
 // Right rail (decider #10 option B): last COMPLETED week's winner + runners-up,
 // derived in launch-boards like every other board filter.
 const rail = railWinner(launches, week);
@@ -61,15 +64,16 @@ const upcomingWeek = nextWeekKey();
         <div class="board-layout">
           <div class="board-main">
         {board.length > 0 && (
-            <p class="week-window-pill" style="font-variant-numeric: tabular-nums">
-                Closes Monday · <span data-week-countdown data-target={closeTarget}>\u2014</span>
+            <p class="week-window-pill">
+                <span>Closes Monday</span>
+                <span class="week-countdown-value" style="font-variant-numeric: tabular-nums" data-week-countdown data-target={closeTarget}>\u2014</span>
             </p>
         )}
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <ol class="launch-rows">
-                    {board.map((launch) => (
-                        <LaunchRow launch={launch} />
+                    {board.map((launch, index) => (
+                        <LaunchRow launch={launch} position={index + 1} />
                     ))}
                 </ol>
             ) : fallback ? (
