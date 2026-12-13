@@ -66,6 +66,12 @@ const facts = launchFacts(launch, site, formatDate, {
     makerName: launch.maker,
     makerHref: maker ? `/maker/${maker.slug}` : undefined,
 });
+// The week rank is a decayed backing-velocity order (launch-events), while the
+// week board numeral is newest-first position — label the measure so the two
+// numbers never read as a contradiction (SCR-33).
+const honestFacts = facts.map((fact) =>
+    fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact,
+);
 ---
 
 <Layout title={title} description={description} type="product" publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()} schema={schema} constrainContent>
@@ -119,7 +125,7 @@ const facts = launchFacts(launch, site, formatDate, {
                         )}
                     </div>
                     <dl class="launch-facts">
-                        {facts.map((fact) => (
+                        {honestFacts.map((fact) => (
                             <div class="launch-fact">
                                 <dt>{fact.label}</dt>
                                 <dd>
@@ -157,7 +163,7 @@ const facts = launchFacts(launch, site, formatDate, {
             {maker && (
                 <section aria-labelledby="launch-maker" style="margin-top: var(--space-8)">
                     <h2 id="launch-maker">Maker</h2>
-                    <div class="card-grid" data-cols="2">
+                    <div class="card-grid" data-cols="1">
                         <MakerCard
                             handle={maker.slug}
                             name={maker.name}

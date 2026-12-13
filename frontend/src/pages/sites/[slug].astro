@@ -11,7 +11,6 @@ import SourceLine from '../../components/SourceLine.astro';
 import TechBadge from '../../components/TechBadge.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
-import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import AlternativesGraph from '../../components/AlternativesGraph.astro';
 import ScoreBars from '../../components/ScoreBars.astro';
@@ -207,12 +206,10 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
 
             <section aria-labelledby="profile-history" style="margin-top: var(--space-8)">
                 <h2 id="profile-history">Audit history</h2>
-                <EmptyState
-                    title="Initial baseline verified"
-                    body="Historical performance snapshots and telemetry updates are published following quarterly reviews."
-                    note="Initial audit established library entry baseline."
-                    punSeed="scans-empty"
-                />
+                <p class="method-note" style="margin-top: var(--space-3)">
+                    Initial baseline verified — historical performance snapshots and telemetry updates
+                    are published following quarterly reviews.
+                </p>
             </section>
 
             {alternatives.length > 0 && (
