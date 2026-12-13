@@ -22,7 +22,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"
-            description="5 fastest-rising · 3 editor deals · 1 underdog. Written from our data, every Sunday."
+            description="Written from our data, every Sunday."
         />
 
         {issues.length === 0 ? (
@@ -39,28 +39,33 @@ const canonical = 'https://www.whyknot.live/newsletter';
             </>
         ) : (
             <>
+                {/* Single-issue seam (SCR-41 R3): with one issue the column
+                    centres at its reading measure instead of capping left
+                    against a right-hand void; multi-issue keeps the grid. */}
                 <div
                     class="card-grid"
                     data-cols={issues.length === 1 ? '1' : '2'}
-                    style={issues.length === 1 ? 'max-width: 36rem' : undefined}
+                    style={issues.length === 1 ? 'max-width: 36rem; margin-inline: auto' : undefined}
                 >
                     {issues.map((issue) => (
-                        <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
+                        <a class="card spot-card newsletter-card" href={`/newsletter/${issue.slug}`}>
                             <div class="card-meta-row">
                                 <span class="eyebrow">Issue #{issue.number}</span>
                                 <span class="meta-sep" aria-hidden="true">·</span>
                                 <TimeStamp date={issue.date} />
                             </div>
                             <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
-                            <p class="card-tagline">
-                                {issue.rising.length} rising · {issue.deals.length} deals · 1 underdog
-                            </p>
                             {issue.intro && <p class="card-tagline">{issue.intro}</p>}
-                            <span class="btn btn-ghost" style="margin-top: var(--space-3)">Read issue →</span>
+                            <span class="card-read-link">Read issue →</span>
                         </a>
                     ))}
                 </div>
-                <div style="margin-top: var(--space-8); max-width: 440px" id="subscribe">
+                <div
+                    style={issues.length === 1
+                        ? 'margin-top: var(--space-8); max-width: 440px; margin-inline: auto'
+                        : 'margin-top: var(--space-8); max-width: 440px'}
+                    id="subscribe"
+                >
                     <NewsletterSubscribe
                         variant="footer"
                         description="One email a week. Unsubscribe in one click, no login."
@@ -70,3 +75,24 @@ const canonical = 'https://www.whyknot.live/newsletter';
         )}
     </div>
 </Layout>
+
+<style>
+    /* Archive card hugs its lines (SCR-41 R3): the default card pad + gap
+       floated three short lines in a tall box. */
+    .newsletter-card {
+        padding: var(--space-5) var(--space-6);
+        gap: var(--space-3);
+    }
+    .newsletter-card p {
+        margin: 0;
+    }
+    /* Read issue is a link, not a button slab (SCR-41 R3): accent text
+       with an underline offset, sized to its words. */
+    .card-read-link {
+        color: var(--color-accent-600, var(--color-accent-400));
+        font-weight: 600;
+        text-decoration-line: underline;
+        text-underline-offset: var(--space-1);
+        align-self: flex-start;
+    }
+</style>
