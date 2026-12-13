@@ -15,8 +15,6 @@
   border: 1px solid transparent;
   font-size: 0.9rem;
   font-weight: 600;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .review-notice--success {

@@ -81,10 +81,13 @@ describe('J-4: Hide/Restore are real shared admin buttons', () => {
     })
 })
 
-// FSA-04c carry-out (contrast review §6.1): the shared button's light text was
-// accent-200 (#56e4d5) on a pale teal gradient wash — computed 1.26–1.45:1.
-// The class now carries a light-only override to the 600 step (dark untouched,
-// measured 5.3–8.9:1). Token-pair calc mirroring frontend contrast-tokens.test.ts.
+// FSA-04c carry-out (contrast review §6.1), updated for AUDIT-1213 B6: the
+// shared button's light text was accent-200 (#56e4d5) on a pale teal gradient
+// wash — computed 1.26–1.45:1. B6 gives .control-button the same solid token
+// surface as every content card (var(--color-surface), hover --color-surface-alt,
+// text --color-text), so no light-only override remains and the text clears
+// 4.5:1 on the surface it actually sits on, both themes. Token-pair calc
+// mirroring frontend contrast-tokens.test.ts.
 type Rgb = { r: number; g: number; b: number }
 const hexRgb = (hex: string): Rgb => ({
     r: parseInt(hex.slice(1, 3), 16),
@@ -107,45 +110,44 @@ const ratio = (a: Rgb, b: Rgb): number => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
     return (hi + 0.05) / (lo + 0.05)
 }
-const over = (top: Rgb, alpha: number, bot: Rgb): Rgb => ({
-    r: top.r * alpha + bot.r * (1 - alpha),
-    g: top.g * alpha + bot.g * (1 - alpha),
-    b: top.b * alpha + bot.b * (1 - alpha),
-})
-const STOPS: [Rgb, number][] = [
-    [{ r: 32, g: 197, b: 181 }, 0.15],
-    [{ r: 47, g: 221, b: 204 }, 0.1],
-    [{ r: 32, g: 197, b: 181 }, 0.25], // hover stop
-    [{ r: 47, g: 221, b: 204 }, 0.2], // hover stop
-]
-const worstRatio = (text: Rgb, bg: Rgb): number =>
-    Math.min(...STOPS.map(([stop, alpha]) => ratio(text, over(stop, alpha, bg))))
+const DARK_FROM = tokens.indexOf('[data-theme=dark]')
+const tokenHexDark = (name: string): string => {
+    const m =
+        tokens.slice(DARK_FROM).match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`)) ??
+        tokens.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))
+    assert.ok(m, `${name} token exists (dark or root fallback)`)
+    return m![1]
+}
+// Solid surfaces the button actually sits on: base + hover, per theme.
+const SURFACES = ['--color-surface', '--color-surface-alt'] as const
+const worstSolidRatio = (text: Rgb, dark: boolean): number =>
+    Math.min(...SURFACES.map((s) => ratio(text, hexRgb(dark ? tokenHexDark(s) : tokenHex(s)))))
 
 describe('FSA-04c: .control-button text clears 4.5:1 in both themes', () => {
-    const lightBg = hexRgb(tokenHex('--color-bg'))
-    const darkBg = hexRgb(tokenHex('--color-bg', tokens.indexOf('[data-theme=dark]')))
-    const baseText = () => {
+    const baseToken = (): string => {
         const m = buttonBody().match(/color:\s*var\((--[\w-]+)\)/)
         assert.ok(m, '.control-button declares a token text colour')
-        return hexRgb(tokenHex(m![1]))
-    }
-    const lightOverrideText = (): Rgb | null => {
-        const m = css.match(/:root:not\(\[data-theme=dark\]\) \.control-button\s*\{[^}]*color:\s*var\((--[\w-]+)\)/)
-        return m ? hexRgb(tokenHex(m[1])) : null
+        return m![1]
     }
 
-    it('light text (override when present, else base) clears 4.5 over every gradient stop incl. hover', () => {
-        const text = lightOverrideText() ?? baseText()
-        assert.ok(worstRatio(text, lightBg) >= 4.5, `worst light ratio ${worstRatio(text, lightBg).toFixed(2)} >= 4.5`)
+    it('pins the solid surface treatment with no light-only text override', () => {
+        assert.match(buttonBody(), /background:\s*var\(--color-surface\)/)
+        assert.doesNotMatch(css, /:root:not\(\[data-theme=dark\]\) \.control-button/, 'one treatment both themes: no light-only override')
     })
 
-    it('dark keeps the base text and clears 4.5 over every gradient stop incl. hover', () => {
-        assert.ok(worstRatio(baseText(), darkBg) >= 4.5, `worst dark ratio ${worstRatio(baseText(), darkBg).toFixed(2)} >= 4.5`)
+    it('light text clears 4.5 on the solid surface incl. hover surface', () => {
+        const text = hexRgb(tokenHex(baseToken()))
+        assert.ok(worstSolidRatio(text, false) >= 4.5, `worst light ratio ${worstSolidRatio(text, false).toFixed(2)} >= 4.5`)
+    })
+
+    it('dark text clears 4.5 on the dark solid surface incl. hover surface', () => {
+        const text = hexRgb(tokenHexDark(baseToken()))
+        assert.ok(worstSolidRatio(text, true) >= 4.5, `worst dark ratio ${worstSolidRatio(text, true).toFixed(2)} >= 4.5`)
     })
 
     it('negative control: the pre-fix accent-200-on-light pair fails the same computation', () => {
         const pale = hexRgb(tokenHex('--color-accent-200'))
-        assert.ok(worstRatio(pale, lightBg) < 4.5, 'accent-200 on the light wash must not pass')
+        assert.ok(worstSolidRatio(pale, false) < 4.5, 'accent-200 on the light surface must not pass')
     })
 })
 
