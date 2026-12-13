@@ -39,10 +39,6 @@
     box-shadow: var(--shadow-sm);
 }
 
-.tool-panel[hidden] {
-    display: none;
-}
-
 .tool-panel-title {
     margin: 0;
     font-family: var(--font-display);

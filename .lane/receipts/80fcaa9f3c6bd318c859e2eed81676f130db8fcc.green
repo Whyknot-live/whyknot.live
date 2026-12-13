@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=80fcaa9f3c6bd318c859e2eed81676f130db8fcc
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/80fcaa9f3c-20261212T063509Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_admin_queue=lane/captures/admin-queue-visuals/verdict.md (reported+hidden 1140 light+dark + 390 light, focus/hover frames, reviews regression; probe select 48px, count delta 1.92px, buttons 44px)
+reviews=code 1dc122274c588a50e807c66825d3ee689edc7439 APPROVE (lane/research/admin-queue-visuals-review-2026-12-12.md in books; reviewer plant-check guard red + admin lint 8/0 re-run)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-80fcaa9f3c6bd318c859e2eed81676f130db8fcc.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — admin queue captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle exact refs, no push from VM3

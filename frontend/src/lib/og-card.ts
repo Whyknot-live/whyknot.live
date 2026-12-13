@@ -259,7 +259,7 @@ export function layoutCard(input: CardInput, measure: Measure): CardLayout {
 /** The knot tick from Icon.astro, on the same 24-grid, drawn at any size. */
 const KNOT_PATH = 'M7 17 C 4 13 5 7 10 6 C 15 5 19 8 18 12 C 17 15 13 16 11 14 C 10 12 11 10 13 10 C 16 10 18 12 19 15'
 
-function drawKnot(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string): void {
+export function drawKnot(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string): void {
     const scale = size / 24
     ctx.save()
     ctx.translate(x, y)

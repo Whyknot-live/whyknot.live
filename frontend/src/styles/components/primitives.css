@@ -16,6 +16,31 @@
 }
 .sponsor-booking-fields legend { margin-bottom: var(--space-3); }
 
+/* Slot/Date pair (J-11/J-12/J-16): adjacent label+control pairs hug their
+   controls at desktop (one 24px column gap, no dead mid-row space), and the
+   pair stacks to one minmax(0,1fr) column under 640px so the wk-select
+   min-width can never blow the card past a 390px viewport. Inside the row
+   the button's min-width is released and its value cannot wrap. */
+.sponsor-slot-row {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: max-content max-content;
+    column-gap: var(--space-6);
+    justify-content: start;
+}
+.sponsor-slot-row > div { min-width: 0; }
+.sponsor-slot-row .wk-select-btn { min-width: 0; max-width: 100%; }
+.sponsor-slot-row .wk-select-btn [data-select-value] {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+    .sponsor-slot-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* ---------- Score ring ---------- */
 .score-ring {
     --ring-size: 3.5rem;
@@ -181,7 +206,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .source-line {
     display: inline-flex;
     align-items: center;
-    gap: 0.45ch;
+    gap: var(--space-2);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
     line-height: 1.4;
@@ -261,14 +286,20 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     line-height: 1.45;
     color: var(--color-text-muted);
 }
-.boost-note[hidden] { display: none; }
-
+/* Horizontal anatomy (AUDIT-1213 M6-5, reversing the §6.2 vertical oval): arrow chip then
+   odometer count in one pill row, matching the other controls; pill radius kept only on
+   this CTA. 2.75rem tall at reference (chip 1.75rem + space-2 padding); colours stay the
+   accent system. Markup and handlers are unchanged — only the layout direction moved. */
 .boost-button {
+    position: relative;
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
-    gap: 0.5ch;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 3.5rem;
     min-height: 2.75rem;
-    padding: 0.5rem 0.9rem;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-full);
     border: 1px solid var(--color-accent-400);
     background: linear-gradient(180deg, var(--color-accent-50), transparent);
@@ -276,47 +307,206 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-weight: 700;
     font-size: var(--text-sm);
     cursor: pointer;
-    transition: transform var(--transition-base), box-shadow var(--transition-base), background var(--transition-base);
+    transition: transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.22s, border-color 0.22s, color 0.22s, box-shadow 0.26s, filter 0.22s;
 }
-.boost-button:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
-    background: var(--color-accent-100);
+@media (hover: hover) {
+    .boost-button:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-sm);
+        background: var(--color-accent-100);
+    }
+    .boost-button:hover .boost-chip {
+        background: var(--color-accent-400);
+        color: var(--color-on-accent);
+        transform: scale(1.08);
+        box-shadow: inset 0 1px rgba(255, 255, 255, 0.55), var(--shadow-sm);
+    }
+    .boost-button:hover .boost-arrow { transform: translateY(-1.5px); }
 }
-/* Press down: the small squash. The settle after it is boost-settle below. */
-.boost-button:active { transform: translateY(0) scale(0.95); }
+/* Press down: the squash. The settle after it is boost-settle below. */
+.boost-button:active { transform: scale(0.9); }
 
 /* One squash, one 5% overshoot, back to rest in 350 ms - Jay's motion law. */
 .boost-button.is-settling { animation: boost-settle 350ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
 @keyframes boost-settle {
-    0% { transform: scale(0.95); }
+    0% { transform: scale(0.9); }
     55% { transform: scale(1.05); }
     100% { transform: scale(1); }
 }
 
-/* The count rolls in from below when the server's new number lands, rather than a digit swap. */
-.boost-count.is-rolling { animation: boost-count-roll 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.boost-chip {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-accent-100);
+    color: var(--color-accent-700);
+    overflow: hidden;
+    transition: transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.22s, color 0.22s, box-shadow 0.22s;
+}
+.boost-arrow {
+    width: 0.95rem;
+    height: 0.95rem;
+    transition: transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+/* Idle shine: one sweep across the chip, then the pause the loop carries. */
+.boost-shine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.55) 50%, transparent 75%);
+    transform: translateX(-140%) skewX(-12deg);
+    animation: boost-shine 5.5s cubic-bezier(.4, 0, .2, 1) 1.2s infinite;
+}
+@keyframes boost-shine {
+    0% { transform: translateX(-140%) skewX(-12deg); }
+    30% { transform: translateX(260%) skewX(-12deg); }
+    100% { transform: translateX(260%) skewX(-12deg); }
+}
+
+/* The count is an odometer: a 1.2em viewport, the served number rolls through it. */
+.boost-count {
+    display: block;
+    height: 1.2em;
+    line-height: 1.2em;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.boost-count-inner { display: block; }
+.boost-count.is-rolling .boost-count-inner { animation: boost-count-roll 280ms var(--ease-out-soft) both; }
 @keyframes boost-count-roll {
-    0% { transform: translateY(0.55em); opacity: 0; }
-    100% { transform: translateY(0); opacity: 1; }
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
+.boost-count.is-dropping .boost-count-inner { animation: boost-count-drop 280ms var(--ease-out-soft) both; }
+@keyframes boost-count-drop {
+    from { transform: translateY(-100%); }
+    to { transform: translateY(0); }
+}
+
+/* Click rewards (.is-celebrating): arrow flick, chip wobble, "+1", sparks, burst ring.
+   All pointer-events:none layers — rewards never block a re-click. */
+.boost-button.is-celebrating .boost-arrow { animation: boost-arrow-flick 460ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes boost-arrow-flick {
+    0% { transform: translateY(0) scale(1); }
+    45% { transform: translateY(-7px) scale(1.15); }
+    70% { transform: translateY(1px) scale(1); }
+    100% { transform: translateY(0) scale(1); }
+}
+.boost-button.is-celebrating .boost-chip { animation: boost-chip-wobble 460ms var(--ease-bounce) both; }
+@keyframes boost-chip-wobble {
+    0% { transform: scale(.7) rotate(-8deg); }
+    55% { transform: scale(1.18) rotate(4deg); }
+    100% { transform: scale(1) rotate(0deg); }
+}
+/* Un-vote mirror: arrow drop + count drop. Fires only on a served decrease (see paint());
+   the vote route is add-only today, so no endpoint is faked. */
+.boost-button.is-unvoting .boost-arrow { animation: boost-arrow-drop 320ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes boost-arrow-drop {
+    0% { transform: translateY(0) scale(1); }
+    45% { transform: translateY(7px) scale(1.15); }
+    70% { transform: translateY(-1px) scale(1); }
+    100% { transform: translateY(0) scale(1); }
+}
+.boost-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    border: 2px solid var(--color-accent-400);
+    opacity: 0;
+    pointer-events: none;
+}
+.boost-button.is-celebrating .boost-ring { animation: boost-ring 520ms var(--ease-out-soft) both; }
+@keyframes boost-ring {
+    from { transform: scale(1); opacity: 0.9; }
+    to { transform: scale(1.45); opacity: 0; }
+}
+.boost-plus {
+    position: absolute;
+    top: -0.35rem;
+    left: 62%;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+}
+.boost-button.is-celebrating .boost-plus { animation: boost-vote-plus 780ms var(--ease-out-soft) both; }
+@keyframes boost-vote-plus {
+    0% { transform: translateY(4px); opacity: 0; }
+    20% { opacity: 1; }
+    60% { transform: translateY(-8px); opacity: 1; }
+    100% { transform: translateY(-26px); opacity: 0; }
+}
+.boost-sparks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.boost-sparks i {
+    position: absolute;
+    /* Chip centre in the row: padding-left space-3 plus half the 1.75rem chip. */
+    left: calc(var(--space-3) + 0.875rem - 2px);
+    top: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-700);
+    opacity: 0;
+}
+.boost-sparks i:nth-child(1) { --a: 0deg; }
+.boost-sparks i:nth-child(2) { --a: 45deg; }
+.boost-sparks i:nth-child(3) { --a: 90deg; }
+.boost-sparks i:nth-child(4) { --a: 135deg; }
+.boost-sparks i:nth-child(5) { --a: 180deg; }
+.boost-sparks i:nth-child(6) { --a: 225deg; }
+.boost-sparks i:nth-child(7) { --a: 270deg; }
+.boost-sparks i:nth-child(8) { --a: 315deg; }
+.boost-button.is-celebrating .boost-sparks i { animation: boost-spark 620ms var(--ease-out-soft) both; }
+@keyframes boost-spark {
+    from { transform: rotate(var(--a)) translateY(0) scale(1); opacity: 1; }
+    to { transform: rotate(var(--a)) translateY(-34px) scale(.3); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .boost-button.is-settling,
-    .boost-count.is-rolling { animation: none; }
+    .boost-count.is-rolling .boost-count-inner,
+    .boost-count.is-dropping .boost-count-inner,
+    .boost-button.is-celebrating .boost-arrow,
+    .boost-button.is-celebrating .boost-chip,
+    .boost-button.is-celebrating .boost-ring,
+    .boost-button.is-celebrating .boost-plus,
+    .boost-button.is-celebrating .boost-sparks i,
+    .boost-button.is-unvoting .boost-arrow,
+    .boost-shine,
+    .launch-rows > *,
+    .stagger > * { animation: none; }
+    .boost-button,
+    .boost-chip,
+    .boost-arrow { transition: none; }
+    .boost-button:hover,
+    .boost-button:hover .boost-chip,
+    .boost-button:hover .boost-arrow,
+    .boost-button:active { transform: none; }
 }
 :root[data-theme="dark"] .boost-button {
     background: linear-gradient(180deg, rgba(32, 197, 181, 0.16), transparent);
 }
-.boost-button svg { width: 0.9em; height: 0.9em; }
-.boost-button .boost-count { font-variant-numeric: tabular-nums; }
 .boost-button[data-boosted="true"] {
     background: var(--color-accent-400);
     border-color: var(--color-accent-400);
     color: var(--color-text-inverse);
 }
+.boost-button[data-boosted="true"] .boost-chip {
+    background: var(--color-accent-50);
+    color: var(--color-accent-700);
+}
 :root[data-theme="dark"] .boost-button { color: var(--color-accent-150); }
 :root[data-theme="dark"] .boost-button[data-boosted="true"] { color: var(--color-accent-contrast); }
+:root[data-theme="dark"] .boost-sparks i { background: var(--color-accent-300); }
 
 /* Disabled controls read as inactive everywhere. */
 .btn:disabled,
@@ -386,8 +576,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .site-shot[data-accent="blue"] { --shot-a: var(--color-blue-300); --shot-b: var(--shot-blue-end); }
 .site-shot[data-accent="green"] { --shot-a: var(--color-accent); --shot-b: var(--shot-green-end); }
 .site-shot[data-accent="yellow"] { --shot-a: var(--shot-yellow-start); --shot-b: var(--shot-yellow-end); }
-/* Only the captioned placeholder reserves a bottom band; real captures do not. */
-.site-shot:has(.shot-domain) { padding-bottom: var(--space-8); }
+/* Only the captioned capture-tile placeholder reserves a bottom band; real
+   captures and the quiet variant (below) do not. */
+.site-shot:not(.is-placeholder):has(.shot-domain) { padding-bottom: var(--space-8); }
 .site-shot .shot-mono {
     position: relative;
     font-size: var(--text-md);
@@ -414,10 +605,41 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
+/* Quiet no-capture variant (AUDIT-1213 M1): a shorter tile with the wireframe
+   grid off, a fainter wash, a smaller muted monogram and the domain as an
+   inline caption — absence stays calm in both themes and never shouts over
+   the card's own facts. Real captures keep the 16/9 tile above. */
+.site-shot.is-placeholder {
+    aspect-ratio: 16 / 6;
+    gap: var(--space-2);
+    background:
+        linear-gradient(158deg,
+            color-mix(in srgb, var(--shot-a, var(--color-accent)) 10%, transparent),
+            color-mix(in srgb, var(--shot-b, var(--color-blue-600)) 6%, transparent)),
+        var(--color-surface);
+}
+.site-shot.is-placeholder::before { display: none; }
+.site-shot.is-placeholder .shot-mono {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    padding: var(--space-1-5) var(--space-2);
+}
+.site-shot.is-placeholder .shot-domain {
+    position: static;
+    border-top: 0;
+    padding-top: 0;
+}
+.site-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .site-card h3, .launch-card h3, .maker-card h3, .collection-card h3 {
     margin: 0;
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
+}
+/* Body-copy role (AUDIT-1213 M13): a tagline is plain text, never the inherited
+   link-blue of a whole-card anchor (dark link on surface measured 4.60:1).
+   Muted clears 4.5:1 on surface and bg in both themes. */
+.card-tagline {
+    color: var(--color-text-muted);
 }
 .site-card .card-tagline, .launch-card .card-tagline, .collection-card .card-tagline {
     margin: 0;
@@ -464,9 +686,208 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     flex-wrap: wrap;
 }
 
-.launch-comments { font-size: var(--text-sm); color: var(--color-text-muted); }
+/* Dual counters (§10 step 3): the comments count is a fixed-width tabular column, so
+   the vote pill beside it aligns down the whole board instead of wandering with the
+   digit count. Text link, not a pill — pill radius stays on the boost CTA only. */
+.launch-comments {
+    min-width: 7rem;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
 .launch-maker { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker strong { color: var(--color-text); font-weight: 600; }
+
+/* Board stat frame (§10 step 3): first-party site totals above the ranked rows.
+   Same cell language as /stats (hairline, surface, mono value) at board density.
+   The grid's display comes from this class; visibility while hidden is owned by
+   the global [hidden] !important rule (F15). */
+.board-stats { margin-block: var(--space-5); }
+.board-stats-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+.board-stats-title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+}
+.board-stats-head .method-note { margin: 0; }
+.board-stats-link {
+    margin-left: auto;
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+.board-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+.board-stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.board-stat-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+.board-stat-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+}
+@media (max-width: 480px) {
+    .board-stat-cell { padding: var(--space-3); }
+    .board-stat-value { font-size: var(--text-xl); }
+}
+/* Honest week window (§10 step 3): states the anchor the eyebrow dates come from.
+   A chip, not a pill — pill radius stays on CTAs. No countdown wording: the window
+   is trailing-7-days anchored on the newest launch, so there is no close to count to. */
+.week-window-pill {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+/* Countdown value on its own line (SCR-25): label over a tabular figure,
+   never one crammed middot sentence. */
+.week-countdown-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+/* Archive pager (SCR-31): prev/next spaced apart, notes on their own line. */
+.week-archive-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    margin-top: var(--space-5);
+}
+
+/* Knot skeleton (§10 step 5): loading state for panels that genuinely fetch in
+   the browser. Ours per §8 — the HeroKnot poster tightens/loosens (1.3s), boxes
+   pulse background colour between the skeleton tokens (1.4s, deliberately not a
+   gradient sweep), rows fade 1/0.8/0.6 with per-box delays (cells 0-330ms,
+   lines 0-220ms), and an indeterminate bar sweeps (1.1s). Decorative
+   (aria-hidden in markup); the caller's status text announces. No hover
+   rules exist on these classes. */
+.knot-skeleton {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-3);
+}
+.knot-skeleton-mark {
+    display: flex;
+    justify-content: center;
+    animation: knot-skeleton-tighten 1.3s ease-in-out infinite;
+}
+@keyframes knot-skeleton-tighten {
+    0%, 100% { transform: scale(1); }
+    30% { transform: scale(0.92); }
+    55% { transform: scale(1.03); }
+}
+.knot-skeleton-bar-track {
+    display: block;
+    height: var(--space-1);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+}
+.knot-skeleton-bar {
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-400);
+    animation: knot-skeleton-bar 1.1s ease-in-out infinite;
+}
+@keyframes knot-skeleton-bar {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+}
+.knot-skeleton-box {
+    display: block;
+    border-radius: var(--radius-sm);
+    background: var(--skeleton-base);
+    animation: knot-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes knot-skeleton-pulse {
+    0%, 100% { background-color: var(--skeleton-base); }
+    50% { background-color: var(--skeleton-shine); }
+}
+.knot-skeleton-lines {
+    display: grid;
+    gap: var(--space-2);
+}
+.knot-skeleton-box--line { height: var(--space-4); }
+.knot-skeleton-box--long { width: 70%; }
+.knot-skeleton-box--mid { width: 55%; }
+.knot-skeleton-box--short { width: 40%; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(1) { animation-delay: 0ms; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(2) { opacity: 0.8; animation-delay: 110ms; }
+.knot-skeleton-lines > .knot-skeleton-box:nth-child(3) { opacity: 0.6; animation-delay: 220ms; }
+/* Column count comes from the inline style (the count prop); repeat(3) is only the fallback. */
+.knot-skeleton-cells {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.knot-skeleton-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+.knot-skeleton-box--value { height: var(--text-2xl); width: 55%; }
+.knot-skeleton-box--label { height: var(--text-sm); width: 75%; }
+.knot-skeleton-cell:nth-child(1) .knot-skeleton-box { animation-delay: 0ms; }
+.knot-skeleton-cell:nth-child(2) { opacity: 0.8; }
+.knot-skeleton-cell:nth-child(2) .knot-skeleton-box { animation-delay: 110ms; }
+.knot-skeleton-cell:nth-child(3) { opacity: 0.6; }
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box { animation-delay: 220ms; }
+.knot-skeleton-cell:nth-child(3) .knot-skeleton-box--label { animation-delay: 330ms; }
+@media (max-width: 480px) {
+    .knot-skeleton-cell { padding: var(--space-3); }
+    .knot-skeleton-box--value { height: var(--text-xl); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .knot-skeleton-mark,
+    .knot-skeleton-box,
+    .knot-skeleton-bar { animation: none !important; }
+    .knot-skeleton-mark { transform: none !important; }
+    .knot-skeleton-bar { opacity: 0.35; }
+    .knot-skeleton-box { background: var(--skeleton-base); }
+}
 
 /* Ranked launch rows (Jay's pick, 5 Dec 2026): the order is the picture. The
    rank is the left anchor, the surface is one row at 8px — never the large card
@@ -478,6 +899,35 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     margin: 0;
     padding: 0;
     list-style: none;
+}
+/* Rows rise in sequence, 55ms apart (REVERSE-ENGINEER §6.1 stagger). Carried by CSS so
+   every .launch-rows board (and any .stagger list) inherits it without markup churn. */
+.launch-rows > *, .stagger > * {
+    animation: stagger-in 0.52s var(--ease-out-soft) backwards;
+    animation-delay: calc(var(--i, 0) * 55ms);
+}
+.launch-rows > :nth-child(2) { --i: 1; }
+.launch-rows > :nth-child(3) { --i: 2; }
+.launch-rows > :nth-child(4) { --i: 3; }
+.launch-rows > :nth-child(5) { --i: 4; }
+.launch-rows > :nth-child(6) { --i: 5; }
+.launch-rows > :nth-child(7) { --i: 6; }
+.launch-rows > :nth-child(8) { --i: 7; }
+.launch-rows > :nth-child(9) { --i: 8; }
+.launch-rows > :nth-child(10) { --i: 9; }
+.launch-rows > :nth-child(11) { --i: 10; }
+.launch-rows > :nth-child(12) { --i: 11; }
+.launch-rows > :nth-child(13) { --i: 12; }
+.launch-rows > :nth-child(14) { --i: 13; }
+.launch-rows > :nth-child(15) { --i: 14; }
+.launch-rows > :nth-child(16) { --i: 15; }
+.launch-rows > :nth-child(17) { --i: 16; }
+.launch-rows > :nth-child(18) { --i: 17; }
+.launch-rows > :nth-child(19) { --i: 18; }
+.launch-rows > :nth-child(20) { --i: 19; }
+@keyframes stagger-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 .launch-row {
     display: grid;
@@ -495,9 +945,11 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .launch-row:focus-within { border-color: var(--color-accent-400); }
 /* A badge on a row is a label, not a pill: only Boost keeps that shape. */
 .launch-row .badge { border-radius: var(--radius-sm); }
-/* Week and Month sort by date, so their rows carry no rank numeral; without one the grid must
-   not leave an empty first column behind. */
-.launch-row:not([data-rank]) { grid-template-columns: minmax(0, 1fr) auto; }
+/* Week and Month sort by date, so their rows may carry no numeral at all; without
+   one the grid must not leave an empty first column behind. Position rows (week
+   boards, SCR-25 regression round 3) DO render a numeral, so they keep the
+   three-column contract — excluding only data-rank fragmented them. */
+.launch-row:not([data-rank]):not([data-position]) { grid-template-columns: minmax(0, 1fr) auto; }
 .launch-row-main {
     display: flex;
     flex-direction: column;
@@ -539,6 +991,16 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 
 .maker-top { display: flex; gap: var(--space-3); align-items: center; }
+/* Maker page header (Jay audit, 11 Dec): name + its one badge on one row, one quiet
+   meta line under it, domain and claim each on their own line. One left edge. */
+.maker-id { display: grid; gap: var(--space-1); min-width: 0; }
+.maker-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.maker-name-row h1 { margin: 0; }
+.maker-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
+.maker-meta .meta-sep { opacity: 0.5; }
+.maker-domain, .maker-claim-note { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
+.maker-domain strong { color: var(--color-text); }
+.maker-claim-note a { font-weight: 600; }
 .maker-bio { margin: 0; color: var(--color-text-muted); font-size: var(--text-md); }
 .maker-stats { display: flex; gap: var(--space-4); }
 .maker-stats .stat-num { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -733,7 +1195,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     cursor: pointer;
 }
 .tab:hover { color: var(--color-text); }
-.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--color-text); border-bottom-color: var(--color-accent-400); }
+.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--color-text); border-bottom-color: var(--color-accent-600); }
+:root[data-theme="dark"] .tab[aria-selected="true"], :root[data-theme="dark"] .tab[aria-current="page"] { border-bottom-color: var(--color-accent-400); }
 
 /* ---------- Skeleton / empty / error ---------- */
 .skeleton {
@@ -812,6 +1275,13 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 /* A breadcrumb sits directly above the section header's eyebrow and the two were
    touching. One 16px step between them; the header keeps its own bottom margin. */
 .breadcrumbs + .section-header { margin-top: var(--space-4); }
+/* Same step before a bare card (launch-status, edit): with no separator the
+   breadcrumb box ended flush on the card border and its glyphs clipped
+   against it (FSA-01b, walk frames 04/05/06). */
+.breadcrumbs + .card { margin-top: var(--space-4); }
+/* Same step before a profile/launch article (SCR-04/33): the viewer's
+   Desktop/Mobile toggle sat flush on the breadcrumb line (0px measured). */
+.breadcrumbs + article { margin-top: var(--space-4); }
 @media (max-width: 640px) {
     .breadcrumbs > :not(:nth-last-child(-n+3)) { display: none; }
     .breadcrumbs::before { content: "…"; color: var(--color-text-muted); }
@@ -1038,8 +1508,11 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     align-items: center;
     justify-content: center;
     font-weight: 700;
-    color: var(--color-text-inverse);
-    background: linear-gradient(135deg, var(--color-accent-400), var(--color-blue-500));
+    /* J-6: white initials on the darkened token stops — ≥4.5:1 against BOTH
+       stops in both themes (measured; accent-400/blue-500 failed at 2.16
+       light / 4.20 dark). Existing tokens only; tokens.css untouched. */
+    color: white;
+    background: linear-gradient(135deg, var(--color-accent-600), var(--color-blue-600));
     flex-shrink: 0;
 }
 .avatar[data-size="sm"] { width: 2rem; height: 2rem; font-size: var(--text-sm); }
@@ -1190,11 +1663,23 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 :root[data-theme="dark"] .seg[aria-pressed="true"] { background: var(--color-accent-400); color: var(--color-accent-contrast); }
 .seg:hover { color: var(--color-text); }
 .shot-viewer[data-frame="mobile"] .site-shot { aspect-ratio: 9 / 16; max-width: 15rem; margin-inline: auto; font-size: var(--text-2xl); }
+/* The mobile frame keeps its phone shape even with no capture to show. */
+.shot-viewer[data-frame="mobile"] .site-shot.is-placeholder { aspect-ratio: 9 / 16; }
+/* Honest empty viewer (SCR-04/33): no captures means no toggle promising
+   them, and the tile compacts to a labelled note instead of a tall slab. */
+.shot-viewer-empty .site-shot.is-placeholder { aspect-ratio: 16 / 3; }
+.shot-empty-note {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+}
 .shot-viewer img { width: 100%; height: 100%; object-fit: cover; }
 
 /* ---------- Sparkline ---------- */
-.spark { display: block; }
-.spark polyline { fill: none; stroke: var(--color-accent-500); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark { display: block; width: 100%; height: auto; }
+.spark polygon { fill: color-mix(in srgb, var(--color-accent-400) 16%, transparent); stroke: none; }
+.spark polyline { fill: none; stroke: var(--color-accent-500); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .spark circle { fill: var(--color-accent-500); }
 
 /* ---------- Gateway layouts (tailored, anti-slop) ---------- */
@@ -1254,9 +1739,13 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .rail > * { scroll-snap-align: start; }
 /* Rank rail: a numbered top-six. It says what it is — a ranking — instead of
    repeating the same card six times and calling that a feed. */
-.rail.rank-rail { display: flex; align-items: stretch; }
+/* The rank rail wraps (SCR-01): at rest every item is whole on screen —
+   a sideways scroll cut item 05 mid-card, which reads as a broken render. */
+.rail.rank-rail { display: flex; align-items: stretch; overflow-x: visible; }
 .rank-list {
     display: flex;
+    flex-wrap: wrap;
+    flex: 1;
     gap: var(--grid-gutter);
     margin: 0;
     padding: 0;
@@ -1265,7 +1754,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 /* `position: relative` is load-bearing: the row's .sr-only label is position: absolute, and
    without a positioned ancestor here it takes `body` as its containing block, escapes the rail's
    overflow-x: auto and widens the document to 1521 px at a 390 window (F12, 6 Dec 2026). */
-.rank-list > li { flex: none; width: min(72vw, 15rem); scroll-snap-align: start; position: relative; }
+.rank-list > li { flex: 1 1 15rem; max-width: 22rem; scroll-snap-align: start; position: relative; }
 .rank-item {
     display: flex;
     align-items: baseline;
@@ -1323,6 +1812,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     .feature-grid { grid-template-columns: 1.15fr 0.85fr; align-items: stretch; }
 }
 .feature-card .site-shot { aspect-ratio: 16 / 8; font-size: var(--text-4xl); }
+.feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 4; }
 .feature-rings { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .rail-end {
     display: flex;
@@ -1369,7 +1859,7 @@ html.js [data-blur].is-visible { filter: none; opacity: 1; }
 html.js [data-reveal] {
     opacity: 0;
     transform: translateY(18px);
-    transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
     transition-delay: var(--reveal-delay, 0ms);
 }
 html.js [data-reveal="fade"] { transform: none; }
@@ -1554,6 +2044,11 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 
 /* Cursor spotlight for cards. */
 .spot-card { position: relative; }
+
+/* Open sponsored slabs hug their content (SCR-21/24): the default card
+   padding made a label + two lines read as a tall empty panel. */
+.boost-slot,
+.sponsor-aside { padding: var(--space-4) var(--space-5); }
 .spot-card::after {
     content: "";
     position: absolute;
@@ -1578,6 +2073,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     html.js [data-split] .ch,
     html.js [data-blur] { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
     .shine-text, .gradient-text--alpha, .marquee-track, .terminal-scanbar, .terminal-caret::after { animation: none !important; }
+    /* Static track: the loop copy would sit beside the first, repeating every term. */
+    .marquee-track > [aria-hidden="true"] { display: none; }
     .knot-egg { animation: none !important; }
     .hand-note { transform: none !important; }
 }
@@ -2028,15 +2525,21 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     border-radius: var(--radius-md);
     background: var(--color-surface);
 }
+/* Wrap so the "Browse all sites" button drops to its own line instead of
+   truncating against the hint text at phone width (shared by profile,
+   alternatives and design-system callers; no-ops when wide enough). */
 .alt-graph-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 .alt-nodes-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: var(--space-3);
+    align-items: start;
 }
 .alt-node {
     display: flex;
@@ -2054,13 +2557,29 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .alt-node-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
 }
 .alt-node-name {
+    flex: 1 1 100%;
     font-weight: 600;
     font-size: var(--text-sm);
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
+.alt-node-header > :last-child { flex: 0 0 auto; }
+.alt-node-chip {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+}
+.alt-page-next { margin-top: var(--space-6); }
 .alt-node-features {
     display: flex;
     flex-wrap: wrap;
@@ -2111,6 +2630,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     align-items: start;
 }
 .launch-media .site-shot { aspect-ratio: 16 / 10; }
+/* No capture on a launch hero takes the compact panel (SCR-33 round 3), not the tall 16/10 slab. */
+.launch-media .site-shot.is-placeholder { aspect-ratio: 16 / 3; }
 .launch-identity { display: grid; gap: var(--space-3); align-content: start; }
 .launch-identity h1 { margin: 0; font-size: var(--text-3xl); line-height: var(--leading-tight); }
 .launch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
