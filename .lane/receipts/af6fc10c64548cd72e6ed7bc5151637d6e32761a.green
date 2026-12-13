@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=af6fc10c64548cd72e6ed7bc5151637d6e32761a
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/af6fc10c64-20261212T141942Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_fsa05d=lane/captures/fsa05d/verdict.md (filled/preview/armed/stub-sent/dark frames; sandboxed srcdoc preview, two-step confirm, stub sendCalls 0->1 only on Confirm)
+pictures=~/work/to-mac/pictures/whyknot/fsa05d-light.png + fsa05d-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code d91cd713213b6abc99f0f047580f39d9fa9cd87b APPROVE (lane/research/fsa05d-review-2026-12-12.md in books, judge thread; single send call site, sandbox audit, re-runs admin lint 20/0; arm-reset-on-edit SHOULD-FIX non-blocking carried)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes). Tool exit 1 = report-only note on hand-merge 80dceda message format; candidate answers passed, not a rollback.
+pushed=no
+bundle=~/work/to-mac/whyknotlive-af6fc10c64548cd72e6ed7bc5151637d6e32761a.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — preview/send captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3
