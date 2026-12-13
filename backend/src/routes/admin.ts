@@ -10,6 +10,8 @@ import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
+import { SLOT_CAPACITY, toSlotDateString, earliestSlotDate, findNextFreeSlot } from '../utils/submit'
+import { approvedSlotCounts } from '../utils/slots'
 
 const router = new Hono()
 
@@ -462,48 +464,158 @@ type SubmissionDoc = {
   [key: string]: unknown
 }
 
-// Submission review queue (P1 submit-flow: approve/request-changes/reject)
-router.get('/admin/submissions', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
-    const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
-    const skip = (page - 1) * limit
-    const status = (c.req.query('status') ?? '').trim()
-    const filter: Filter<SubmissionDoc> = {}
-    if (status) filter.status = status
-    const total = await db.collection<SubmissionDoc>('submissions').countDocuments(filter)
-    const items = await db.collection<SubmissionDoc>('submissions').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-    const queued = await db.collection<SubmissionDoc>('submissions').countDocuments({ status: 'queued' })
-    return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, queued })
-  } catch (err) {
-    apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
+export interface AdminSubmissionsDeps {
+  db?: () => Promise<ReturnType<typeof getDb>>
+}
 
-router.post('/admin/submissions/:slug', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
-    const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
-    const res = await db.collection<SubmissionDoc>('submissions').updateOne(
-      { slug: c.req.param('slug') },
-      { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: new Date() } }
-    )
-    if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
-    // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
-    return c.json({ ok: true, status })
-  } catch (err) {
-    apiLogger.error('Admin submission review error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
+const MAX_APPROVAL_SLOT_RETRIES = 3
+
+// Submission review queue (P1 submit-flow: approve/request-changes/reject)
+export function createAdminSubmissionsRouter(deps: AdminSubmissionsDeps = {}) {
+  const submissionsRouter = new Hono()
+  let approvalQueue: Promise<void> = Promise.resolve()
+
+  function withApprovalLock<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = approvalQueue
+    let release!: () => void
+    approvalQueue = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return prev.then(fn).finally(release)
   }
-})
+
+  async function resolveDb(): Promise<ReturnType<typeof getDb>> {
+    if (deps.db) {
+      return await deps.db()
+    }
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    return getDb()
+  }
+
+  submissionsRouter.get('/admin/submissions', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+    try {
+      const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
+      const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
+      const skip = (page - 1) * limit
+      const status = (c.req.query('status') ?? '').trim()
+      const filter: Filter<SubmissionDoc> = {}
+      if (status) filter.status = status
+      const total = await db.collection<SubmissionDoc>('submissions').countDocuments(filter)
+      const items = await db.collection<SubmissionDoc>('submissions').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
+      const queued = await db.collection<SubmissionDoc>('submissions').countDocuments({ status: 'queued' })
+      return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, queued })
+    } catch (err) {
+      apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  submissionsRouter.post('/admin/submissions/:slug', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+    try {
+      const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
+      if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      const slug = c.req.param('slug')
+      const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
+      const reviewReason = parsed.data.reason ?? null
+      const reviewedAt = new Date()
+
+      if (status === 'rejected') {
+        const res = await db.collection<SubmissionDoc>('submissions').updateOne(
+          { slug },
+          {
+            $set: { status, reviewReason, reviewedAt },
+            $unset: { slotDate: '' }
+          }
+        )
+        if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+        // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
+        return c.json({ ok: true, status })
+      }
+
+      if (status === 'changes_requested') {
+        const res = await db.collection<SubmissionDoc>('submissions').updateOne(
+          { slug },
+          { $set: { status, reviewReason, reviewedAt } }
+        )
+        if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+        return c.json({ ok: true, status })
+      }
+
+      // Approval: confirm the tentative slotDate still has approved capacity,
+      // or overflow to the next free day.
+      return await withApprovalLock(async () => {
+        const submissions = db.collection<SubmissionDoc>('submissions')
+        const doc = await submissions.findOne({ slug })
+        if (!doc) return c.json({ error: 'not_found' }, 404)
+
+        const tentative = typeof doc.slotDate === 'string' && doc.slotDate.length > 0 ? doc.slotDate : null
+
+        // Already approved with a slot: keep it so re-approval does not bump itself.
+        if (doc.status === 'approved' && tentative) {
+          await submissions.updateOne(
+            { slug },
+            { $set: { status: 'approved', reviewReason, reviewedAt } }
+          )
+          return c.json({ ok: true, status: 'approved', slotDate: tentative })
+        }
+
+        const today = toSlotDateString(new Date())
+        const earliest = earliestSlotDate()
+
+        const pickSlot = (counts: Record<string, number>): string | null => {
+          if (tentative && tentative >= today && (counts[tentative] ?? 0) < SLOT_CAPACITY) {
+            return tentative
+          }
+          const startDate = tentative && tentative >= earliest ? tentative : earliest
+          return findNextFreeSlot(counts, startDate, 90)
+        }
+
+        const initialCounts = await approvedSlotCounts(db, today)
+        let assignedSlot = pickSlot(initialCounts)
+        if (!assignedSlot) {
+          return c.json({ error: 'no_slots' }, 503)
+        }
+
+        await submissions.updateOne(
+          { slug },
+          { $set: { status: 'approved', slotDate: assignedSlot, reviewReason, reviewedAt } }
+        )
+
+        // Re-check capacity after write so concurrent approvals across processes
+        // overflow cleanly instead of exceeding SLOT_CAPACITY on the same day.
+        for (let attempt = 0; attempt < MAX_APPROVAL_SLOT_RETRIES; attempt++) {
+          const rechecked = await approvedSlotCounts(db, today)
+          if ((rechecked[assignedSlot] ?? 0) <= SLOT_CAPACITY) {
+            return c.json({ ok: true, status: 'approved', slotDate: assignedSlot })
+          }
+          const nextSlot = findNextFreeSlot(rechecked, earliest, 90)
+          if (!nextSlot) {
+            if (tentative) {
+              await submissions.updateOne({ slug }, { $set: { status: doc.status, slotDate: tentative } })
+            } else {
+              await submissions.updateOne({ slug }, { $set: { status: doc.status }, $unset: { slotDate: '' } })
+            }
+            return c.json({ error: 'no_slots' }, 503)
+          }
+          assignedSlot = nextSlot
+          await submissions.updateOne({ slug }, { $set: { slotDate: assignedSlot } })
+        }
+
+        return c.json({ ok: true, status: 'approved', slotDate: assignedSlot })
+      })
+    } catch (err) {
+      apiLogger.error('Admin submission review error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  return submissionsRouter
+}
+
+router.route('/', createAdminSubmissionsRouter())
 
 // Newsletter preview/send (P1 newsletter-531; send stays 501 until ESP scale decision)
 router.post('/admin/newsletter/preview', verifyAdminToken, async (c) => {
