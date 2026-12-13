@@ -135,3 +135,42 @@ describe('M6-3 alert switches: no glow halo, and unwatched never paints ON (FIXE
         assert.strictEqual(paintsOffWhenUnwatched(oldPaint), false)
     })
 })
+
+describe('M6-4 signed-out Post paints visibly muted, not solid primary (FIXES M18, SCR-33)', () => {
+    const form = read('../components/CommentForm.astro')
+    const tokens = read('../styles/tokens.css')
+
+    const hasMutedDisabled = (source: string): boolean => {
+        const body = source.match(/\.comment-form \.btn:disabled\s*\{([^}]*)\}/)?.[1] ?? ''
+        return (
+            body.includes('--btn-bg: var(--color-surface-container-highest)') &&
+            body.includes('--btn-fg: var(--color-text-muted)') &&
+            body.includes('--btn-border: var(--color-border)')
+        )
+    }
+
+    it('the form scopes a token-muted disabled paint onto its Post button', () => {
+        assert.strictEqual(hasMutedDisabled(form), true, 'disabled Post must differ from the active primary, token-derived')
+        const body = form.match(/\.comment-form \.btn:disabled\s*\{([^}]*)\}/)![1]
+        assert.doesNotMatch(body, /btn-primary/, 'the muted paint must not reuse the primary token')
+        assert.match(body, /opacity:\s*1/, 'no extra wash over the muted tokens (forms.css .85 would thin them)')
+    })
+
+    it('every muted token is defined in both themes', () => {
+        for (const token of ['--color-surface-container-highest:', '--color-text-muted:', '--color-border:']) {
+            const count = tokens.split(token).length - 1
+            assert.ok(count >= 2, `${token} needs a light and a dark definition (found ${count})`)
+        }
+    })
+
+    it('the sign-in affordance and the SSR disabled state stay', () => {
+        assert.match(form, /data-comment-signin/)
+        assert.match(form, /<button type="submit" class="btn" disabled>Post comment<\/button>/)
+        assert.match(form, /<textarea[\s\S]*?disabled[\s\S]*?>/)
+    })
+
+    it('negative control: a global opacity-only disabled rule fails the same check', () => {
+        const fixture = '.btn:disabled { opacity: 0.85; cursor: not-allowed; }'
+        assert.strictEqual(hasMutedDisabled(fixture), false)
+    })
+})
