@@ -131,7 +131,9 @@ const heading = name ? `${title} for ${name}` : title;
         for (const option of ALERT_OPTIONS) byKey.set(option.key, state.alerts[option.key]);
         for (const toggle of switches) {
             const key = toggle.dataset.prefId ?? '';
-            toggle.setAttribute('aria-checked', byKey.get(key) ? 'true' : 'false');
+            // Not watching paints OFF, even though the server's default alerts carry
+            // three choices on: an ON-looking switch beside "Turn on Watch" would lie.
+            toggle.setAttribute('aria-checked', state.watching && byKey.get(key) ? 'true' : 'false');
             toggle.disabled = !state.watching;
         }
     }
