@@ -8,10 +8,12 @@
 //   1. raw hex colors in stylesheets outside tokens.css
 //   2. backdrop-filter outside the overlay files (navigation, cookie banner, dialog)
 //   3. font-family values outside Bebas Neue / Outfit / Caveat / the system mono stack
+//   4. off-4px raw px/rem spacing literals in padding/margin/gap outside tokens.css
 // Scope: every .css under src/ plus style blocks inside .astro files.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractAstroStyleChunks, findOffGridSpacing } from './check-spacing-lib';
 
 const STYLES_DIR = fileURLToPath(new URL('../src/styles/', import.meta.url));
 const OWNER = 'tokens.css';
@@ -88,17 +90,17 @@ function collectAll(dir, exts) {
     return out;
 }
 
-// Returns [{ file, text }] chunks of CSS: whole .css files, and <style> bodies from .astro files.
+// Returns [{ file, text, baseLine }] chunks of CSS: whole .css files, and <style> bodies from .astro files.
 function cssChunks() {
     const chunks = [];
     for (const file of collectAll(SRC_DIR, ['.css', '.astro'])) {
         const raw = readFileSync(file, 'utf8');
         if (file.endsWith('.css')) {
-            chunks.push({ file, text: raw });
+            chunks.push({ file, text: raw, baseLine: 1 });
         } else {
-            const re = /<style[^>]*>([\s\S]*?)<\/style>/g;
-            let m;
-            while ((m = re.exec(raw)) !== null) chunks.push({ file, text: m[1] });
+            for (const chunk of extractAstroStyleChunks(raw)) {
+                chunks.push({ file, text: chunk.text, baseLine: chunk.baseLine });
+            }
         }
     }
     return chunks;
@@ -120,7 +122,8 @@ function reportSummary(title, hits) {
 const hexHits = [];
 const blurHits = [];
 const fontHits = [];
-for (const { file, text } of cssChunks()) {
+const spacingHits = [];
+for (const { file, text, baseLine } of cssChunks()) {
     const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
     const base = file.split('/').pop();
     if (base !== OWNER) {
@@ -136,11 +139,16 @@ for (const { file, text } of cssChunks()) {
         const bad = names.filter((n) => !FONT_ALLOWED.has(n) && !n.startsWith('--'));
         if (bad.length > 0) fontHits.push({ file, value: bad.join(', ') });
     }
+    spacingHits.push(...findOffGridSpacing(file, text, { baseLine, ownerFile: OWNER }));
 }
 reportSummary('raw hex colors outside tokens.css', hexHits);
 reportSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
 reportSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
-failures += hexHits.length + blurHits.length + fontHits.length;
+reportSummary('off-4px spacing literals outside tokens.css', spacingHits);
+for (const hit of spacingHits) {
+    console.error(`  ${relative(process.cwd(), hit.file)}:${hit.line}  ${hit.property}: ${hit.value} (off-grid: ${hit.offending.join(', ')}) — use --space-* tokens`);
+}
+failures += hexHits.length + blurHits.length + fontHits.length + spacingHits.length;
 
 if (failures > 0) {
     console.error(`\ntoken-guard: ${failures} design-token violation(s). Move brand values into ${OWNER}.`);
