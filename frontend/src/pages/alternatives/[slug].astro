@@ -61,5 +61,9 @@ const schema = {
             {ALTERNATIVES_METHOD_NOTE}
             <a href={`/sites/${site.slug}`}>{site.name} profile</a>
         </p>
+        <nav class="alt-page-next cluster" aria-label="Next steps">
+            <a class="btn" href={`/sites/${site.slug}`}>Back to {site.name}</a>
+            <a class="btn btn-ghost" href="/discover">Browse all sites</a>
+        </nav>
     </div>
 </Layout>

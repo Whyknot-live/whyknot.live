@@ -17,9 +17,8 @@ export interface Props {
 }
 
 const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', verifiedDate, showVerification = true } = Astro.props;
-// The handle line repeats the name when the name already is the handle
-// (SCR-33): show @handle only when it adds information.
-const showHandle = handle.toLowerCase() !== name.toLowerCase();
+// No @handle text line (SCR-19/33 round 3): the name already links to
+// /maker/<handle>, so a handle line repeats the same identity twice.
 ---
 
 <article class="card maker-card spot-card">
@@ -27,10 +26,11 @@ const showHandle = handle.toLowerCase() !== name.toLowerCase();
         <Avatar name={name} />
         <div>
             <h3><a href={`/maker/${handle}`}>{name}</a></h3>
+            {showVerification && (
             <div class="card-meta-row">
-                {showHandle && <span>@{handle}</span>}
-                {showVerification && <VerifyBadge state={verification} date={(verification === 'verified' || verification === 'stale' || verification === 'expired') ? verifiedDate : undefined} />}
+                <VerifyBadge state={verification} date={(verification === 'verified' || verification === 'stale' || verification === 'expired') ? verifiedDate : undefined} />
             </div>
+            )}
         </div>
     </div>
     {bio && <p class="maker-bio">{bio}</p>}
