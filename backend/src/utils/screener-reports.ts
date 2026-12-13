@@ -1,138 +1,176 @@
 /**
- * Dedicated `screener_reports` persistence.
+ * Stored screener reports: one full audit per scanId, kept for the life of its link.
  *
- * Full Screener audit payloads are persisted here for 90 days (TTL on `createdAt`),
- * keeping `site_scans` lightweight for static site listing builds while ensuring
- * shared report links survive backend restarts and in-memory cache evictions.
+ * A completed scan used to live only in the route's in-memory Map
+ * (backend/src/routes/screener.ts), capped at 500 entries and lost on restart, so a
+ * shared report link stopped resolving whenever the process recycled or the cache
+ * evicted it — the page called that "expired". T-080 (11 Dec 2026) makes report
+ * links non-expiring: every completed scan also persists its whole audit here, and
+ * `GET /api/screener/report/:id` falls back to this collection on a cache miss.
+ *
+ * The retention rule is deliberate and total:
+ *
+ * - one row per scanId (unique index, backend/src/utils/mongo.ts);
+ * - **no TTL index and no deletion path** — nothing removes a report by age, ever.
+ *   Growth is bounded only by the scan rate limit (10 scans / 5 minutes / IP in
+ *   routes/screener.ts); each row is one small JSON audit. If retention ever needs
+ *   to change, that is a separate, deliberate decision, not an index accident;
+ * - a load answers the audit only when the stored document is whole and belongs to
+ *   the asked scanId. A corrupt row reads as no report, never as half a report.
+ *
+ * Both directions never throw, mirroring persistSiteScan: a store outage must not
+ * fail the scan it describes. On the read side a store failure still answers
+ * (as `unavailable`, never a throw) so the route can say "temporarily
+ * unavailable" instead of misreporting an existing link as unknown (M1).
  */
 
 import type { ScreenerAuditResult } from './screener'
 
 export const SCREENER_REPORTS_COLLECTION = 'screener_reports'
 
-/** 90-day retention window for persisted Screener reports (in seconds). */
-export const SCREENER_REPORT_TTL_SECONDS = 90 * 24 * 60 * 60
-
 export interface ScreenerReportDocument {
     scanId: string
     domain: string
     url: string
-    scannedAt: Date
-    createdAt: Date
     audit: ScreenerAuditResult
-}
-
-export interface ScreenerReportUpsert {
-    filter: { scanId: string }
-    update: { $setOnInsert: ScreenerReportDocument }
-    options: { upsert: true }
-}
-
-/** Minimal driver surface so unit tests can run against an in-memory collection. */
-export interface ScreenerReportsCollection {
-    updateOne(
-        filter: { scanId: string },
-        update: { $setOnInsert: ScreenerReportDocument },
-        options: { upsert: true }
-    ): Promise<unknown>
-    findOne(
-        filter: Record<string, unknown>,
-        options?: { sort?: Record<string, 1 | -1> }
-    ): Promise<Record<string, unknown> | null>
+    scannedAt: Date
 }
 
 export function normalizeReportDomain(raw: string): string {
     return raw.trim().toLowerCase().replace(/\.+$/, '')
 }
 
-function parseScannedAt(timestamp: string, fallback: Date): Date {
-    const parsed = new Date(timestamp)
-    return Number.isNaN(parsed.valueOf()) ? fallback : parsed
-}
-
-/** Build a `screener_reports` document from a completed audit. Pure. */
-export function buildScreenerReportDocument(
-    audit: ScreenerAuditResult,
-    now: Date
-): ScreenerReportDocument {
+/** One completed audit to one stored report. Pure: callers pass the clock. */
+export function buildReportDocument(audit: ScreenerAuditResult, now: Date): ScreenerReportDocument {
     return {
         scanId: audit.scanId,
         domain: normalizeReportDomain(audit.domain),
         url: audit.url,
-        scannedAt: parseScannedAt(audit.timestamp, now),
-        createdAt: now,
         audit,
+        scannedAt: now,
     }
 }
 
-export function screenerReportUpsert(doc: ScreenerReportDocument): ScreenerReportUpsert {
-    return {
-        filter: { scanId: doc.scanId },
-        update: { $setOnInsert: doc },
-        options: { upsert: true },
-    }
+/** The slice of the driver this module needs; a fake in a test can be two fields wide. */
+export interface ScreenerReportsCollection {
+    updateOne(
+        filter: { scanId: string },
+        update: { $set: Record<string, unknown> },
+        options: { upsert: true }
+    ): Promise<unknown>
+    findOne(filter: { scanId: string }): Promise<ScreenerReportDocument | Record<string, unknown> | null>
 }
 
-/** Extract and validate a stored `ScreenerAuditResult` from a MongoDB row. */
-export function extractScreenerAudit(doc: Record<string, unknown> | null | undefined): ScreenerAuditResult | null {
-    if (!doc || typeof doc !== 'object') return null
-    const candidate = doc.audit
-    if (!candidate || typeof candidate !== 'object') return null
-    const audit = candidate as Partial<ScreenerAuditResult>
-    if (
-        typeof audit.scanId !== 'string' ||
-        typeof audit.url !== 'string' ||
-        typeof audit.domain !== 'string' ||
-        typeof audit.timestamp !== 'string' ||
-        !audit.scores ||
-        typeof audit.scores.overall !== 'number'
-    ) {
-        return null
-    }
-    return audit as ScreenerAuditResult
-}
-
-/** Persist a completed audit snapshot. Never throws so live scans are never blocked by DB outages. */
+/** Store one completed scan's report. Never throws. */
 export async function persistScreenerReport(
     collection: ScreenerReportsCollection,
     audit: ScreenerAuditResult,
     now: Date
 ): Promise<boolean> {
     try {
-        const op = screenerReportUpsert(buildScreenerReportDocument(audit, now))
-        await collection.updateOne(op.filter, op.update, op.options)
+        const doc = buildReportDocument(audit, now)
+        const set: Record<string, unknown> = {
+            scanId: doc.scanId,
+            domain: doc.domain,
+            url: doc.url,
+            audit: doc.audit,
+            scannedAt: doc.scannedAt,
+        }
+        await collection.updateOne({ scanId: doc.scanId }, { $set: set }, { upsert: true })
         return true
     } catch {
         return false
     }
 }
 
-/** Look up a persisted report by scanId. Returns null on miss or error. */
-export async function findScreenerReportById(
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null
+}
+
+/**
+ * The shape the report page renders from. A stored audit missing any of this is
+ * not a report the page can draw, so it reads as no report rather than crashing
+ * the render or showing invented blanks.
+ */
+function isFiniteScore(value: unknown): boolean {
+    return typeof value === 'number' && Number.isFinite(value)
+}
+
+export function isUsableAudit(value: unknown, scanId: string): value is ScreenerAuditResult {
+    if (!isRecord(value)) return false
+    if (value.scanId !== scanId) return false
+    if (typeof value.domain !== 'string' || typeof value.url !== 'string') return false
+    if (typeof value.timestamp !== 'string') return false
+    // Every score the page and card draw must be a finite number (m3): overall
+    // plus all four pillars, matching the ScreenerAuditResult scores shape.
+    if (
+        !isRecord(value.scores) ||
+        !isFiniteScore(value.scores.overall) ||
+        !isFiniteScore(value.scores.performance) ||
+        !isFiniteScore(value.scores.accessibility) ||
+        !isFiniteScore(value.scores.bestPractices) ||
+        !isFiniteScore(value.scores.seo)
+    ) {
+        return false
+    }
+    if (!isRecord(value.metrics)) return false
+    if (!isRecord(value.security) || !Array.isArray(value.security.headers)) return false
+    if (!Array.isArray(value.findings) || !Array.isArray(value.techStack)) return false
+    return true
+}
+
+/**
+ * The three answers a report load can give, kept distinct (M1): a store outage
+ * must not read as "no such report", or a transient Mongo failure would turn
+ * existing links into 404s. A corrupt row is a `miss` — no report, never half
+ * a report — while a thrown store failure is `unavailable`.
+ */
+export type ScreenerReportLoad =
+    | { kind: 'hit'; audit: ScreenerAuditResult }
+    | { kind: 'miss' }
+    | { kind: 'unavailable' }
+
+/**
+ * Load one report by scanId, at any age. Never throws: a missing row or an
+ * unusable document answers `miss`, a store failure answers `unavailable`.
+ */
+export async function loadScreenerReport(
     collection: ScreenerReportsCollection,
     scanId: string
-): Promise<ScreenerAuditResult | null> {
-    const trimmed = scanId.trim()
-    if (!trimmed) return null
+): Promise<ScreenerReportLoad> {
     try {
-        const row = await collection.findOne({ scanId: trimmed })
-        return extractScreenerAudit(row)
+        const doc = await collection.findOne({ scanId })
+        if (!doc || typeof doc !== 'object') return { kind: 'miss' }
+        const audit = (doc as Record<string, unknown>).audit
+        return isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
     } catch {
-        return null
+        return { kind: 'unavailable' }
     }
 }
 
-/** Look up the latest persisted report for a domain. Returns null on miss or error. */
-export async function findLatestScreenerReportByDomain(
+/**
+ * Load the latest persisted report for a domain, sorted newest first.
+ * Never throws: returns `miss` on empty/corrupt rows and `unavailable` on store errors.
+ */
+export async function loadLatestScreenerReportByDomain(
     collection: ScreenerReportsCollection,
     domain: string
-): Promise<ScreenerAuditResult | null> {
+): Promise<ScreenerReportLoad> {
     const normalized = normalizeReportDomain(domain)
-    if (!normalized) return null
+    if (!normalized) return { kind: 'miss' }
     try {
-        const row = await collection.findOne({ domain: normalized }, { sort: { scannedAt: -1 } })
-        return extractScreenerAudit(row)
+        const finder = collection as unknown as {
+            findOne: (
+                filter: Record<string, unknown>,
+                options?: { sort?: Record<string, 1 | -1> }
+            ) => Promise<Record<string, unknown> | null>
+        }
+        const doc = await finder.findOne({ domain: normalized }, { sort: { scannedAt: -1 } })
+        if (!doc || typeof doc !== 'object') return { kind: 'miss' }
+        const scanId = typeof doc.scanId === 'string' ? doc.scanId : ''
+        const audit = doc.audit
+        return scanId && isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
     } catch {
-        return null
+        return { kind: 'unavailable' }
     }
 }

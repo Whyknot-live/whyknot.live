@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=4e4c39909334e707880a11606ee43d1b0d9e5827
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/4e4c399093-20261212T093427Z.json (14 checks)
+visual=captures-only landing: lane/captures/fsa04-reviews/verdict.md (real-router walk post->pending-invisible->admin approve->average 5.0/1 to 4.5/2 light+dark; defects FSA-04b/FSA-04c filed)
+pictures=~/work/to-mac/pictures/whyknot/fsa04-light.png + fsa04-dark.png (newest pair per PICTURES RULE)
+reviews=captures-only unit APPROVE (lane/research/fsa04-reviews-walk-review-2026-12-12.md in books, judge thread; harness hash-check real routers passed)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-4e4c39909334e707880a11606ee43d1b0d9e5827.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — walk captures landed as visual evidence itself (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3

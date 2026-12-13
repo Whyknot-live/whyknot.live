@@ -67,10 +67,14 @@ describe('screener-report helpers', () => {
         assert.equal(formatScanDateUtc(sampleAudit.timestamp), 'Dec 11, 2026 at 11:04 UTC');
         assert.equal(formatRelativeAge(sampleAudit.timestamp, now), '2m ago');
         assert.equal(
-            formatProvenanceLine(sampleAudit.timestamp, now),
-            'Scanned Dec 11, 2026 at 11:04 UTC · 2m ago · Saved for 90 days'
+            formatProvenanceLine(sampleAudit.timestamp, now, true),
+            'Scanned Dec 11, 2026 at 11:04 UTC · 2m ago · Permanent link'
         );
-        assert.equal(formatProvenanceLine('not-a-date', now), 'Saved for 90 days');
+        assert.equal(
+            formatProvenanceLine(sampleAudit.timestamp, now, false),
+            'Scanned Dec 11, 2026 at 11:04 UTC · 2m ago · Not saved to link'
+        );
+        assert.equal(formatProvenanceLine('not-a-date', now, true), 'Permanent link');
     });
 
     it('builds prefilled submit and re-scan URLs', () => {

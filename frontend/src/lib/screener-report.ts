@@ -82,11 +82,12 @@ export function formatRelativeAge(iso: string, now: Date = new Date()): string |
 }
 
 /** Format the provenance line shown in the Screener report header. */
-export function formatProvenanceLine(iso: string, now: Date = new Date()): string {
+export function formatProvenanceLine(iso: string, now: Date = new Date(), persisted = true): string {
     const dateText = formatScanDateUtc(iso);
     const ageText = formatRelativeAge(iso, now);
-    if (!dateText || !ageText) return 'Saved for 90 days';
-    return `Scanned ${dateText} · ${ageText} · Saved for 90 days`;
+    const retention = persisted ? 'Permanent link' : 'Not saved to link';
+    if (!dateText || !ageText) return retention;
+    return `Scanned ${dateText} · ${ageText} · ${retention}`;
 }
 
 export function buildSubmitLaunchUrl(url: string): string {

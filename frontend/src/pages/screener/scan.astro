@@ -17,7 +17,7 @@ const steps = [
     <div class="screener-wrap">
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
 
-        <section class="scan-shell" aria-labelledby="scan-title">
+        <section class="scan-shell stage-center" aria-labelledby="scan-title">
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
@@ -174,12 +174,15 @@ const steps = [
         }
     }
 
-    function finishWithAudit(audit: { scanId: string }) {
+    function finishWithAudit(audit: { scanId: string }, persisted = false) {
         markAllDone();
         log('Scan complete. Opening the report.');
 
         try {
             sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+            // M1: land the persisted flag beside the audit so the report page
+            // only promises a non-expiring link when the scan really saved.
+            sessionStorage.setItem('whyknot_audit_' + audit.scanId + '_persisted', persisted ? '1' : '0');
         } catch {
             // sessionStorage may be unavailable; the report page refetches by id
         }
@@ -191,7 +194,7 @@ const steps = [
 
     type StreamEvent =
         | { type: 'stage'; stage: string; message?: string }
-        | { type: 'complete'; ok: true; audit: { scanId: string } }
+        | { type: 'complete'; ok: true; audit: { scanId: string }; persisted?: boolean }
         | { type: 'error'; error?: string; message?: string; stage?: string };
 
     async function run() {
@@ -237,6 +240,7 @@ const steps = [
                 const decoder = new TextDecoder();
                 let buffer = '';
                 let completedAudit: { scanId: string } | null = null;
+                let completedPersisted = false;
                 let streamError: { message: string; stage: string } | null = null;
 
                 const processLine = async (line: string) => {
@@ -255,6 +259,7 @@ const steps = [
                         await sleep(STEP_MIN_VISIBLE_MS);
                     } else if (evt.type === 'complete' && evt.ok && evt.audit) {
                         completedAudit = evt.audit;
+                        completedPersisted = evt.persisted === true;
                     } else if (evt.type === 'error') {
                         streamError = {
                             message: evt.message || 'The site could not be reached or analyzed.',
@@ -284,7 +289,7 @@ const steps = [
                 }
 
                 if (completedAudit) {
-                    finishWithAudit(completedAudit);
+                    finishWithAudit(completedAudit, completedPersisted);
                     return;
                 }
 
@@ -304,7 +309,7 @@ const steps = [
                 setStep(step);
                 await sleep(STEP_MIN_VISIBLE_MS);
             }
-            finishWithAudit(data.audit);
+            finishWithAudit(data.audit, data.persisted === true);
         } catch {
             fail('The Screener could not be reached. Please try again later.', lastStage);
         }

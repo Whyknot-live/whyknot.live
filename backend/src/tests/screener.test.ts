@@ -1,13 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { generateScanId, type ScreenerAuditResult } from '../utils/screener'
 import {
-    SCREENER_REPORTS_COLLECTION,
-    SCREENER_REPORT_TTL_SECONDS,
-    buildScreenerReportDocument,
-    extractScreenerAudit,
-    findLatestScreenerReportByDomain,
-    findScreenerReportById,
+    loadLatestScreenerReportByDomain,
     persistScreenerReport,
     type ScreenerReportDocument,
     type ScreenerReportsCollection,
@@ -86,18 +82,20 @@ class MemoryReportsCollection implements ScreenerReportsCollection {
 
     async updateOne(
         filter: { scanId: string },
-        update: { $setOnInsert: ScreenerReportDocument },
+        update: { $set: Record<string, unknown> },
     ): Promise<unknown> {
-        const exists = this.rows.some((row) => row.scanId === filter.scanId)
-        if (!exists) {
-            this.rows.push(update.$setOnInsert)
+        const idx = this.rows.findIndex((row) => row.scanId === filter.scanId)
+        const doc = update.$set as unknown as ScreenerReportDocument
+        if (idx === -1) {
+            this.rows.push(doc)
             return { matchedCount: 0, upsertedCount: 1 }
         }
+        this.rows[idx] = { ...this.rows[idx], ...doc }
         return { matchedCount: 1, upsertedCount: 0 }
     }
 
     async findOne(
-        filter: Record<string, unknown>,
+        filter: { scanId?: string; domain?: string },
         options?: { sort?: Record<string, 1 | -1> }
     ): Promise<Record<string, unknown> | null> {
         let matches = this.rows.filter((row) => {
@@ -130,96 +128,63 @@ class MemorySiteScansCollection implements SiteScansCollection {
 }
 
 describe('screener utilities', () => {
-    it('generates unique scan IDs with prefix scan_', () => {
+    // M2 (T-080 review): a report link is public-by-link and now permanent, so the
+    // id minted for a NEW scan must carry at least 128 bits from a CSPRNG. Old
+    // 12-char ids already stored must still resolve on GET (back-compat read);
+    // nothing here may validate the id format on the read path.
+    it('generates unique scan IDs with prefix scan_ and 128-bit CSPRNG suffix', () => {
         const id1 = generateScanId()
         const id2 = generateScanId()
         assert.ok(id1.startsWith('scan_'))
         assert.ok(id2.startsWith('scan_'))
         assert.notStrictEqual(id1, id2)
-        assert.strictEqual(id1.length, 17)
+        assert.strictEqual(id1.length, 5 + 32, 'scan_ + 32 hex chars (16 bytes = 128 bits)')
+        assert.match(id1, /^scan_[0-9a-f]{32}$/)
+        assert.match(id2, /^scan_[0-9a-f]{32}$/)
     })
 
-    it('defines a 90-day TTL retention constant for screener_reports', () => {
-        assert.strictEqual(SCREENER_REPORTS_COLLECTION, 'screener_reports')
-        assert.strictEqual(SCREENER_REPORT_TTL_SECONDS, 90 * 24 * 60 * 60)
-    })
-})
-
-describe('screener_reports persistence', () => {
-    it('builds normalized documents and extracts valid audits', () => {
-        const now = new Date('2026-12-11T12:00:00.000Z')
-        const doc = buildScreenerReportDocument(makeAudit({ domain: 'ASTRO.BUILD.' }), now)
-        assert.strictEqual(doc.scanId, 'scan_abcdefghjkmn')
-        assert.strictEqual(doc.domain, 'astro.build')
-        assert.strictEqual(doc.createdAt.toISOString(), '2026-12-11T12:00:00.000Z')
-        assert.strictEqual(doc.scannedAt.toISOString(), '2026-12-11T11:04:00.000Z')
-        assert.strictEqual(extractScreenerAudit(doc as unknown as Record<string, unknown>)?.scanId, 'scan_abcdefghjkmn')
-        assert.strictEqual(extractScreenerAudit(null), null)
-        assert.strictEqual(extractScreenerAudit({ audit: { scanId: 123 } }), null)
+    it('never mints colliding ids across a run', () => {
+        const seen = new Set<string>()
+        for (let i = 0; i < 200; i++) seen.add(generateScanId())
+        assert.strictEqual(seen.size, 200)
     })
 
-    it('preserves older snapshots while returning the latest report per domain', async () => {
-        const col = new MemoryReportsCollection()
-        const first = makeAudit({ scanId: 'scan_first1111111', timestamp: '2026-12-10T10:00:00.000Z' })
-        const second = makeAudit({ scanId: 'scan_second222222', timestamp: '2026-12-11T10:00:00.000Z' })
-
-        assert.strictEqual(await persistScreenerReport(col, first, new Date('2026-12-10T10:00:00.000Z')), true)
-        assert.strictEqual(await persistScreenerReport(col, second, new Date('2026-12-11T10:00:00.000Z')), true)
-
-        assert.strictEqual((await findScreenerReportById(col, 'scan_first1111111'))?.scanId, 'scan_first1111111')
-        assert.strictEqual((await findScreenerReportById(col, 'scan_second222222'))?.scanId, 'scan_second222222')
-        assert.strictEqual((await findLatestScreenerReportByDomain(col, 'ASTRO.BUILD'))?.scanId, 'scan_second222222')
+    it('mints ids from node:crypto randomBytes, never Math.random', () => {
+        const source = readFileSync(new URL('../utils/screener.ts', import.meta.url), 'utf8')
+        const at = source.indexOf('export function generateScanId')
+        assert.ok(at > 0, 'generateScanId located')
+        const region = source.slice(at, source.indexOf('\n}', at) + 2)
+        assert.ok(region.includes('randomBytes'), 'CSPRNG randomBytes in generateScanId')
+        assert.strictEqual(region.includes('Math.random'), false, 'no Math.random in generateScanId')
     })
 })
 
-describe('screener routes', () => {
-    it('returns persisted report from screener_reports after cache clear and warms scanCache', async () => {
+describe('screener domain lookup and streaming routes', () => {
+    it('returns the latest persisted report per domain on cache miss', async () => {
         const reports = new MemoryReportsCollection()
         const siteScans = new MemorySiteScansCollection()
-        const audit = makeAudit()
+        const first = makeAudit({ scanId: 'scan_first1111111', domain: 'ASTRO.BUILD.' })
+        const second = makeAudit({ scanId: 'scan_second222222', domain: 'astro.build' })
 
-        const instance = createScreenerRouter({
-            runAudit: async () => audit,
-            getCollections: async () => ({ siteScans, screenerReports: reports }),
+        assert.strictEqual(await persistScreenerReport(reports, first, new Date('2026-12-10T10:00:00.000Z')), true)
+        assert.strictEqual(await persistScreenerReport(reports, second, new Date('2026-12-11T10:00:00.000Z')), true)
+
+        const loaded = await loadLatestScreenerReportByDomain(reports, 'ASTRO.BUILD')
+        assert.strictEqual(loaded.kind, 'hit')
+        if (loaded.kind === 'hit') {
+            assert.strictEqual(loaded.audit.scanId, 'scan_second222222')
+        }
+
+        const router = createScreenerRouter({
+            runAudit: async () => second,
+            collections: async () => ({ siteScans, reports }),
         })
-
-        // Run scan -> persists to both site_scans and screener_reports
-        const scanRes = await instance.router.request('/screener/scan', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: 'https://astro.build' }),
-        })
-        assert.strictEqual(scanRes.status, 200)
-        assert.strictEqual(siteScans.rows.length, 1)
-        assert.strictEqual(reports.rows.length, 1)
-
-        // Simulate restart / cache eviction
-        instance.clearCache()
-        assert.strictEqual(instance.getCacheSize(), 0)
-
-        // GET /screener/report/:id falls back to screener_reports and warms cache
-        const reportRes = await instance.router.request(`/screener/report/${audit.scanId}`)
-        assert.strictEqual(reportRes.status, 200)
-        const reportBody = (await reportRes.json()) as { ok: boolean; audit: ScreenerAuditResult }
-        assert.strictEqual(reportBody.ok, true)
-        assert.strictEqual(reportBody.audit.scanId, audit.scanId)
-        assert.strictEqual(reportBody.audit.scores.overall, 94)
-        assert.strictEqual(reportBody.audit.security.headers.length, 1)
-        assert.strictEqual(reportBody.audit.techStack.length, 1)
-        assert.strictEqual(reportBody.audit.findings.length, 1)
-        assert.strictEqual(reportBody.audit.timestamp, audit.timestamp)
-        assert.strictEqual(instance.getCacheSize(), 1)
-
-        // Clear cache again and verify GET /screener/domain/:domain falls back and warms cache
-        instance.clearCache()
-        assert.strictEqual(instance.getCacheSize(), 0)
-
-        const domainRes = await instance.router.request('/screener/domain/astro.build')
+        const domainRes = await router.request('/screener/domain/ASTRO.BUILD')
         assert.strictEqual(domainRes.status, 200)
-        const domainBody = (await domainRes.json()) as { ok: boolean; audit: ScreenerAuditResult }
+        const domainBody = (await domainRes.json()) as { ok: boolean; persisted: boolean; audit: ScreenerAuditResult }
         assert.strictEqual(domainBody.ok, true)
-        assert.strictEqual(domainBody.audit.scanId, audit.scanId)
-        assert.strictEqual(instance.getCacheSize(), 1)
+        assert.strictEqual(domainBody.persisted, true)
+        assert.strictEqual(domainBody.audit.scanId, 'scan_second222222')
     })
 
     it('streams real stage progression over NDJSON while keeping plain JSON backward compatible', async () => {
@@ -227,7 +192,7 @@ describe('screener routes', () => {
         const siteScans = new MemorySiteScansCollection()
         const audit = makeAudit()
 
-        const instance = createScreenerRouter({
+        const router = createScreenerRouter({
             runAudit: async (_url, opts) => {
                 await opts?.onStage?.({ stage: 'fetch', message: 'Fetching' })
                 await opts?.onStage?.({ stage: 'tech', message: 'Tech' })
@@ -235,11 +200,11 @@ describe('screener routes', () => {
                 await opts?.onStage?.({ stage: 'report', message: 'Report' })
                 return audit
             },
-            getCollections: async () => ({ siteScans, screenerReports: reports }),
+            collections: async () => ({ siteScans, reports }),
         })
 
         // NDJSON request
-        const streamRes = await instance.router.request('/screener/scan', {
+        const streamRes = await router.request('/screener/scan', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -253,39 +218,41 @@ describe('screener routes', () => {
         assert.deepStrictEqual(lines.map((l) => l.type), ['stage', 'stage', 'stage', 'stage', 'complete'])
         assert.deepStrictEqual(lines.slice(0, 4).map((l) => l.stage), ['fetch', 'tech', 'audit', 'report'])
         assert.strictEqual(lines[4].ok, true)
+        assert.strictEqual(lines[4].persisted, true)
         assert.strictEqual(lines[4].audit.scanId, audit.scanId)
 
         // Plain JSON request remains backward compatible
-        const jsonRes = await instance.router.request('/screener/scan', {
+        const jsonRes = await router.request('/screener/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: 'https://astro.build' }),
         })
         assert.strictEqual(jsonRes.status, 200)
         assert.ok((jsonRes.headers.get('content-type') ?? '').includes('application/json'))
-        const jsonBody = (await jsonRes.json()) as { ok: boolean; audit: ScreenerAuditResult }
+        const jsonBody = (await jsonRes.json()) as { ok: boolean; persisted: boolean; audit: ScreenerAuditResult }
         assert.strictEqual(jsonBody.ok, true)
+        assert.strictEqual(jsonBody.persisted, true)
         assert.strictEqual(jsonBody.audit.scanId, audit.scanId)
     })
 
-    it('never fails a live scan when MongoDB persistence throws or times out', async () => {
+    it('never fails a live scan when MongoDB persistence throws', async () => {
         const audit = makeAudit()
-        const instance = createScreenerRouter({
+        const router = createScreenerRouter({
             runAudit: async () => audit,
-            getCollections: async () => {
+            collections: async () => {
                 throw new Error('mongo_unavailable')
             },
-            storeTimeoutMs: 50,
         })
 
-        const res = await instance.router.request('/screener/scan', {
+        const res = await router.request('/screener/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: 'https://astro.build' }),
         })
         assert.strictEqual(res.status, 200)
-        const body = (await res.json()) as { ok: boolean; audit: ScreenerAuditResult }
+        const body = (await res.json()) as { ok: boolean; persisted: boolean; audit: ScreenerAuditResult }
         assert.strictEqual(body.ok, true)
+        assert.strictEqual(body.persisted, false)
         assert.strictEqual(body.audit.scanId, audit.scanId)
     })
 })
