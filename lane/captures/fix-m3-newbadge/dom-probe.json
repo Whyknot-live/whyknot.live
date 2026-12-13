@@ -1,0 +1,78 @@
+{
+  "month-light": [
+    {
+      "slug": "/launches/fixture-fresh-new",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-boundary-monday",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-last-sunday",
+      "badges": []
+    },
+    {
+      "slug": "/launches/fixture-past-winner",
+      "badges": []
+    }
+  ],
+  "winners-light": [
+    {
+      "slug": "/launches/fixture-fresh-new",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-past-winner",
+      "badges": []
+    },
+    {
+      "slug": "/launches/fixture-spring-archive",
+      "badges": []
+    }
+  ],
+  "month-dark": [
+    {
+      "slug": "/launches/fixture-fresh-new",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-boundary-monday",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-last-sunday",
+      "badges": []
+    },
+    {
+      "slug": "/launches/fixture-past-winner",
+      "badges": []
+    }
+  ],
+  "winners-dark": [
+    {
+      "slug": "/launches/fixture-fresh-new",
+      "badges": [
+        "New"
+      ]
+    },
+    {
+      "slug": "/launches/fixture-past-winner",
+      "badges": []
+    },
+    {
+      "slug": "/launches/fixture-spring-archive",
+      "badges": []
+    }
+  ]
+}

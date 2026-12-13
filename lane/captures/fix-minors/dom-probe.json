@@ -1,0 +1,90 @@
+{
+  "launch-status": {
+    "light": {
+      "badgeText": "No listing",
+      "badgeVisible": true,
+      "badgeW": 86.203125,
+      "cardW": 1012,
+      "pageerrors": []
+    },
+    "dark": {
+      "badgeText": "No listing",
+      "badgeVisible": true,
+      "badgeW": 86.203125,
+      "cardW": 1012,
+      "pageerrors": []
+    }
+  },
+  "edit": {
+    "light": {
+      "actionsVisible": true,
+      "links": [
+        "/contact|Contact us",
+        "/submit|Submit a launch"
+      ],
+      "pageerrors": []
+    },
+    "dark": {
+      "actionsVisible": true,
+      "links": [
+        "/contact|Contact us",
+        "/submit|Submit a launch"
+      ],
+      "pageerrors": []
+    }
+  },
+  "404": {
+    "light": {
+      "buttons": [
+        "btn|Home",
+        "btn btn-ghost|Discovery Library",
+        "btn btn-ghost|Search Index"
+      ],
+      "pageerrors": []
+    },
+    "dark": {
+      "buttons": [
+        "btn|Home",
+        "btn btn-ghost|Discovery Library",
+        "btn btn-ghost|Search Index"
+      ],
+      "pageerrors": []
+    }
+  },
+  "topics": {
+    "light": {
+      "arrows": 4,
+      "cards": 4,
+      "pageerrors": []
+    },
+    "dark": {
+      "arrows": 4,
+      "cards": 4,
+      "pageerrors": []
+    }
+  },
+  "upcoming": {
+    "light": {
+      "selectorTimeout": "Page.wait_for_selector: Timeout 6000ms exceeded.\nCall log:\n  - waiting for locator(\".launch-card\") to be visible\n"
+    },
+    "dark": {
+      "selectorTimeout": "Page.wait_for_selector: Timeout 6000ms exceeded.\nCall log:\n  - waiting for locator(\".launch-card\") to be visible\n"
+    }
+  },
+  "scan": {
+    "light": {
+      "stepOpacity": "1",
+      "descColor": "rgb(72, 102, 100)",
+      "stepBg": "rgb(255, 255, 255)",
+      "waitingStatus": "Failed",
+      "pageerrors": []
+    },
+    "dark": {
+      "stepOpacity": "1",
+      "descColor": "rgb(123, 210, 198)",
+      "stepBg": "rgb(22, 51, 48)",
+      "waitingStatus": "Failed",
+      "pageerrors": []
+    }
+  }
+}
