@@ -21,6 +21,8 @@ export interface SiteCardData {
     verifyState?: VerifyState;
     stack: string[];
     publishedAt: Date;
+    /** The scanned page's og:image (FlatSite.screenshot); null when the scan published none. */
+    screenshot?: string | null;
 }
 
 export interface Props {
@@ -43,10 +45,16 @@ const verifiedDateStr = site.verifiedAt ? (site.verifiedAt instanceof Date ? sit
 
 <article class="card site-card spot-card">
     <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
-        <div class="site-shot" data-accent={site.accent} role="img" aria-label={`No screenshot yet: ${site.name} (${domain})`}>
-            <span class="shot-mono" aria-hidden="true">{mono}</span>
-            <span class="shot-domain" aria-hidden="true">{domain}</span>
-        </div>
+        {site.screenshot ? (
+            <div class="site-shot has-shot" data-accent={site.accent} role="img" aria-label={`Screenshot of ${site.name} (${domain})`}>
+                <img src={site.screenshot} alt="" loading="lazy" decoding="async" />
+            </div>
+        ) : (
+            <div class="site-shot is-placeholder" data-accent={site.accent} role="img" aria-label={`No screenshot yet: ${site.name} (${domain})`}>
+                <span class="shot-mono" aria-hidden="true">{mono}</span>
+                <span class="shot-domain" aria-hidden="true">{domain}</span>
+            </div>
+        )}
         <div class="card-meta-row">
             <span>{site.type}</span>
             <span class="meta-sep" aria-hidden="true">·</span>
