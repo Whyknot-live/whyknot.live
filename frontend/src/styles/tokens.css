@@ -2725,7 +2725,7 @@ select {
     align-items: center;
     gap: 1.5rem;
     margin-bottom: 3rem;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .timer-unit {
@@ -2747,8 +2747,9 @@ select {
 .timer-number {
     font-size: clamp(2.5rem, 6vw, 4rem);
     font-weight: 800;
-    /* Use semantic primary color for timer text (static, no gradient) */
-    color: var(--color-primary);
+    /* Strong accent step for timer text (static, no gradient): light
+       --color-primary resolves to pale accent-100, 1.29:1 on white. */
+    color: var(--color-accent-700);
     line-height: 1;
     margin-bottom: 0.75rem;
     font-variant-numeric: tabular-nums;
@@ -2766,25 +2767,58 @@ select {
 .timer-separator {
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 700;
-    /* Keep separators consistent with primary color */
-    color: var(--color-primary);
+    /* Keep separators consistent with the numerals */
+    color: var(--color-accent-700);
     margin: 0 0.5rem;
     animation: pulse 2s ease-in-out infinite;
 }
 
-/* Ensure timer text never uses gradient background-clip; enforce solid color */
+/* Ensure timer text never uses gradient background-clip; enforce solid color.
+   Light: strong accent step (9.42:1 on white) — the dark override below keeps
+   --color-primary, which resolves bright on the dark surface. */
 .countdown-timer .timer-number,
 .countdown-timer .timer-separator {
     background: none !important;
     -webkit-background-clip: initial !important;
     background-clip: initial !important;
-    color: var(--color-primary) !important;
+    color: var(--color-accent-700) !important;
 }
 
 /* Dark theme: keep using semantic --color-primary which is overridden per theme */
 :root[data-theme=dark] .countdown-timer .timer-number,
 :root[data-theme=dark] .countdown-timer .timer-separator {
     color: var(--color-primary) !important;
+}
+
+/* Upcoming board cards (AUDIT-1213 B4): one readable line per launch inside
+   its half-width cell — compact flex units share the card width, so a timer
+   never wraps unit-by-unit or interleaves with the neighbouring launch. */
+.upcoming-countdown .countdown-timer {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.upcoming-countdown .timer-unit {
+    flex: 1 1 0;
+    min-width: 3.5rem;
+    padding: 0.75rem 0.5rem;
+}
+
+.upcoming-countdown .timer-number {
+    font-size: clamp(1.5rem, 4vw, 2.25rem);
+    margin-bottom: 0.35rem;
+}
+
+.upcoming-countdown .timer-label {
+    font-size: var(--text-xs);
+    letter-spacing: 0.06em;
+}
+
+.upcoming-countdown .timer-separator {
+    font-size: 1.5rem;
+    margin: 0;
+    opacity: 1;
 }
 
 @keyframes pulse {
@@ -5222,7 +5256,7 @@ select {
     justify-content: center;
     gap: 2rem;
     margin: 3rem 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .timer-unit {
