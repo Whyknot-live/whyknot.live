@@ -100,11 +100,11 @@ const schema = {
 
             <section aria-labelledby="issue-sponsor" style="margin-top: var(--space-8)">
                 <h2 id="issue-sponsor">Sponsored</h2>
-                <div class="card">
+                <div class="card sponsor-card">
                     <div class="card-meta-row">
                         <span class="sponsored-tag">Sponsored</span>
                     </div>
-                    <h3 style="margin: var(--space-2) 0 0">
+                    <h3 style="margin: 0">
                         <a href={sponsor.url}>{sponsor.name}</a>
                     </h3>
                     <p class="card-tagline">{sponsor.tagline}</p>
@@ -120,12 +120,14 @@ const schema = {
                 <p class="card-tagline">Sponsored deals are always labeled Sponsored.</p>
                 <div class="card-grid" data-cols="3" style="align-items: start">
                     {issue.deals.map((entry) => (
-                        <a class="card spot-card" href={entry.url}>
-                            <div class="card-meta-row">
-                                {entry.sponsored && <span class="sponsored-tag">Sponsored</span>}
-                                {typeof entry.score === 'number' && <span class="card-tagline">Score {entry.score}</span>}
-                            </div>
-                            <h3 style="margin: var(--space-2) 0 0">{entry.name}</h3>
+                        <a class="card spot-card deal-card" href={entry.url}>
+                            {(entry.sponsored || typeof entry.score === 'number') && (
+                                <div class="card-meta-row">
+                                    {entry.sponsored && <span class="sponsored-tag">Sponsored</span>}
+                                    {typeof entry.score === 'number' && <span class="card-tagline">Score {entry.score}</span>}
+                                </div>
+                            )}
+                            <h3 style="margin: 0">{entry.name}</h3>
                             <p class="card-tagline">{entry.tagline}</p>
                             {entry.blurb && <p class="card-tagline">{entry.blurb}</p>}
                         </a>
@@ -136,11 +138,11 @@ const schema = {
             <section aria-labelledby="issue-underdog" style="margin-top: var(--space-8)">
                 <h2 id="issue-underdog">1 underdog</h2>
                 <p class="card-tagline">Low votes, high score: our editorial voice.</p>
-                <div class="callout">
+                <div class="callout underdog-callout">
                     <h3 style="margin: 0">
                         <a href={issue.underdog.url}>{issue.underdog.name}</a>
                     </h3>
-                    <p class="callout-description" style="margin: var(--space-2) 0 0">{issue.underdog.tagline}</p>
+                    <p class="callout-description" style="margin: 0">{issue.underdog.tagline}</p>
                     {issue.underdog.blurb && (
                         <p class="card-tagline" style="margin: var(--space-2) 0 0">{issue.underdog.blurb}</p>
                     )}
@@ -174,3 +176,35 @@ const schema = {
         </article>
     </div>
 </Layout>
+
+<style>
+    /* Deal + sponsored cards hug their content (SCR-42 R3): the default
+       .card pad (~2.5rem block) plus flex gap, and an empty meta row on
+       tagless deals, floated name/tagline in a tall box. align-items:
+       start on the grid already stops row stretch; these rules remove
+       the internal dead space that remained inside each card. */
+    .deal-card {
+        height: auto;
+        align-self: start;
+        padding: var(--space-4) var(--space-5);
+        gap: var(--space-2);
+    }
+    .deal-card p {
+        margin: 0;
+    }
+    .sponsor-card {
+        padding: var(--space-4) var(--space-5);
+        gap: var(--space-3);
+    }
+    .sponsor-card p {
+        margin: 0;
+    }
+    /* Underdog stacks (SCR-42 R3): .callout is a flex row, which put the
+       name and tagline on mismatched baselines; column direction gives
+       one baseline per line. */
+    .underdog-callout {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-2);
+    }
+</style>
