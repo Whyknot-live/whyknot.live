@@ -31,7 +31,7 @@ function pruneLocalRateLimiter(now: number) {
    }
 }
 
-function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
+export function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
    const now = Date.now()
    pruneLocalRateLimiter(now)
    const entry = localRateLimitMap.get(key)
