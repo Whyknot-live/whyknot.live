@@ -284,9 +284,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         // Full host stays readable: wrap opportunities only after dots (<wbr>), never mid-label.
-        hostOf(sub.url).split('.').forEach((label, i) => {
-          if (i > 0) link.appendChild(document.createElement('wbr'));
+        const hostLabels = hostOf(sub.url).split('.');
+        hostLabels.forEach((label, i) => {
           link.appendChild(document.createTextNode(label));
+          if (i < hostLabels.length - 1) {
+            link.appendChild(document.createTextNode('.'));
+            link.appendChild(document.createElement('wbr'));
+          }
         });
         link.title = sub.url;
         urlCell.appendChild(link);

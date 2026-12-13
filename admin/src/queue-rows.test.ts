@@ -157,6 +157,7 @@ describe('M4-D4: submission URL host is never mangled mid-word', () => {
         assert.match(submissionsPage, /<th class="sub-url-cell">URL<\/th>/)
         assert.match(ruleBody(submissionsCss, /\.sub-url-cell/), /min-width:/, 'URL column gets a floor width')
         assert.strictEqual(dotBreaksOnly(ruleBody(submissionsCss, /\.sub-url(?![\w-])/), submissionsPage), true)
+        assert.match(submissionsPage, /createTextNode\('\.'\)/, 'the dot itself is rendered before each <wbr> (a bare <wbr> would drop it)')
     })
     it('negative control: the pre-fix overflow-wrap:anywhere rule fails', () => {
         const fixture = '.sub-url { overflow-wrap: anywhere; }'
