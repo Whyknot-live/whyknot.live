@@ -40,3 +40,46 @@ describe('M6-1 review author meta carries its flex-gap class (FIXES M15, SCR-04)
         assert.strictEqual(metaClassPainted(fixture), false)
     })
 })
+
+describe('M6-2 alternatives: ring does not repeat the heading name; derived said once (FIXES M16, SCR-04/05)', () => {
+    const graph = read('../components/AlternativesGraph.astro')
+    const page = read('../pages/alternatives/[slug].astro')
+    const ring = read('../components/ScoreRing.astro')
+
+    const ringRepeatsName = (source: string): boolean => /label=\{row\.site\.name\}/.test(source)
+
+    it('the ring label is WhyKnot score, never the row name the heading already says', () => {
+        assert.strictEqual(ringRepeatsName(graph), false, 'heading name + ring label repeated the name (Pixelforge 76 PIXELFORGE)')
+        assert.match(graph, /label="WhyKnot score"/)
+    })
+
+    it('ScoreRing shared label semantics are untouched (label prop still renders when given)', () => {
+        assert.match(ring, /\{label && <span class="ring-label">\{label\}<\/span>\}/)
+    })
+
+    it('the panel hint still defaults on for the profile block, and can be turned off', () => {
+        assert.match(graph, /showHint\s*=\s*true/, 'profile keeps its panel hint by default')
+        assert.ok(graph.includes('Sites in the library closest to'), 'the hint copy itself is unchanged for the profile')
+    })
+
+    it('the alternatives page says the derived explanation once, in the method note', () => {
+        const importEnd = page.indexOf("from '../../lib/alternatives-page';")
+        assert.ok(importEnd > 0, 'page imports from alternatives-page')
+        const body = page.slice(importEnd)
+        assert.strictEqual((body.match(/ALTERNATIVES_METHOD_NOTE/g) ?? []).length, 1, 'method note renders exactly once, at the bottom')
+        assert.strictEqual((body.match(/ALTERNATIVES_DERIVED_LABEL/g) ?? []).length, 0, 'the derived-label duplicate paragraph is gone')
+        assert.strictEqual((page.match(/Not curated/g) ?? []).length, 0, 'no not-curated sentence remains in the page source')
+        assert.match(page, /showHint=\{false\}/, 'the panel-header restatement is suppressed on this page')
+    })
+
+    it('the lede no longer restates it either, while the meta description keeps the pinned wording', () => {
+        const header = page.slice(page.indexOf('<SectionHeader'), page.indexOf('/>', page.indexOf('<SectionHeader')))
+        assert.strictEqual(/description=/.test(header), false, 'SectionHeader lede must not repeat the derived explanation')
+        assert.match(page, /description=\{description\}/, 'Layout meta description still carries the pinned description')
+    })
+
+    it('negative control: the pre-fix ring line fails the same check', () => {
+        const fixture = '<ScoreRing score={row.site.score} label={row.site.name} size="sm" />'
+        assert.strictEqual(ringRepeatsName(fixture), true)
+    })
+})
