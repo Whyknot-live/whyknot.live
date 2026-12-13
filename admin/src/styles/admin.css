@@ -1,4 +1,4 @@
-/* Admin Dashboard - Modern Glassmorphic WhyKnot Design */
+/* Admin Dashboard - solid token surfaces (AUDIT-1213 B6) */
 @import './tokens.css';
 
 * {
@@ -87,34 +87,6 @@ body {
   text-align: center;
   margin-bottom: 2rem;
   font-size: 0.95rem;
-}
-
-/* Gradient Text */
-.gradient-text {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-200) 0%,
-    var(--color-accent-300) 15%,
-    var(--color-blue-300) 30%,
-    var(--color-accent-100) 45%,
-    var(--color-accent-300) 60%,
-    var(--color-blue-300) 75%,
-    var(--color-accent-200) 90%,
-    var(--color-accent-100) 100%
-  );
-  background-size: 400% 400%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: gradientFlow 6s ease-in-out infinite;
-}
-
-@keyframes gradientFlow {
-  0% { background-position: 0% 50%; }
-  25% { background-position: 100% 50%; }
-  50% { background-position: 100% 100%; }
-  75% { background-position: 0% 100%; }
-  100% { background-position: 0% 50%; }
 }
 
 /* Form Styles */
@@ -256,81 +228,17 @@ body {
   position: relative;
 }
 
-/* Floating Particles for Dashboard */
-.floating-particles {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.particle {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  background: linear-gradient(45deg, rgba(32, 197, 181, 0.6), rgba(47, 221, 204, 0.8));
-  border-radius: 50%;
-  animation: particleFloat 15s ease-in-out infinite;
-  box-shadow: 0 0 8px rgba(32, 197, 181, 0.4);
-}
-
-.particle-1 { top: 20%; left: 10%; animation-delay: 0s; }
-.particle-2 { top: 60%; left: 85%; animation-delay: -5s; }
-.particle-3 { top: 80%; left: 20%; animation-delay: -10s; }
-.particle-4 { top: 40%; left: 70%; animation-delay: -2s; }
-.particle-5 { top: 15%; left: 60%; animation-delay: -7s; }
-.particle-6 { top: 75%; left: 40%; animation-delay: -12s; }
-
-@keyframes particleFloat {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px) scale(1);
-    opacity: 0.6;
-  }
-  25% {
-    transform: translateY(-20px) translateX(10px) scale(1.2);
-    opacity: 1;
-  }
-  50% {
-    transform: translateY(0px) translateX(-15px) scale(0.8);
-    opacity: 0.4;
-  }
-  75% {
-    transform: translateY(15px) translateX(5px) scale(1.1);
-    opacity: 0.8;
-  }
-}
-
 /* Admin Header */
 .admin-header {
   position: relative;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   padding: 2rem;
   margin-bottom: 2rem;
-  border-radius: clamp(1.2rem, 2vw, 1.5rem);
-  box-shadow: 
-    0 8px 32px -8px rgba(0, 0, 0, 0.12),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset,
-    0 0 40px -20px rgba(32, 197, 181, 0.2) inset;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-}
-
-.admin-header::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.3) 20%,
-    rgba(47, 221, 204, 0.5) 50%,
-    rgba(56, 228, 213, 0.3) 80%,
-    transparent 100%);
 }
 
 .admin-header h1 {
@@ -358,48 +266,20 @@ body {
 }
 
 .stat-card {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   padding: 1.5rem;
-  box-shadow: 
-    0 8px 32px -8px rgba(0, 0, 0, 0.1),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  box-shadow: var(--shadow-sm);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: hidden;
 }
 
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.2) 20%,
-    rgba(47, 221, 204, 0.3) 50%,
-    rgba(56, 228, 213, 0.2) 80%,
-    transparent 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
 .stat-card:hover {
   transform: translateY(-4px) scale(1.02);
-  box-shadow: 
-    0 16px 48px -12px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 0 40px -20px rgba(32, 197, 181, 0.25) inset;
-  border-color: rgba(32, 197, 181, 0.3);
-}
-
-.stat-card:hover::before {
-  opacity: 1;
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-accent-400);
 }
 
 .stat-label {
@@ -414,18 +294,8 @@ body {
   font-family: 'Bebas Neue', var(--font-sans);
   font-size: 2.5rem;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--color-accent-200), var(--color-accent-300), var(--color-blue-300));
-  background-size: 200% 200%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
+  color: var(--color-text);
   line-height: 1;
-  animation: statGradient 4s ease-in-out infinite;
-}
-
-@keyframes statGradient {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
 }
 
 /* Dashboard Controls */
@@ -435,11 +305,9 @@ body {
   gap: 1.25rem;
   margin-bottom: 1.75rem;
   padding: 1.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   align-items: end;
   position: relative;
   z-index: 1;
@@ -468,8 +336,6 @@ body {
   /* Visible token surface in both themes (J-1/J-9): translucent white vanished on light. */
   border: 1px solid var(--color-border);
   background: var(--color-surface);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   color: var(--color-text);
   font-size: 0.95rem;
   line-height: 1.4;
@@ -508,20 +374,18 @@ body {
   min-height: 2.75rem;
   padding: 0.75rem 1.4rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(32, 197, 181, 0.35);
-  background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
-  color: var(--color-accent-200);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
 }
 
 .control-button:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px -8px rgba(32, 197, 181, 0.4);
-  background: linear-gradient(135deg, rgba(32, 197, 181, 0.25), rgba(47, 221, 204, 0.2));
+  background: var(--color-surface-alt);
 }
 
 .control-button:disabled {
@@ -536,23 +400,14 @@ body {
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
 }
 
-/* Light only (FSA-04c carry-out): accent-200 text is 1.26–1.45:1 on the pale
-   gradient wash; the 600 step clears 4.5:1 incl. hover stops. Dark keeps
-   accent-200 (measured 5.3–8.9:1), so dark is identical by construction. */
-:root:not([data-theme=dark]) .control-button {
-  color: var(--color-accent-600);
-}
-
 /* Interest Breakdown Card */
 .interest-card {
   margin-bottom: 2rem;
   padding: 1.5rem;
-  border-radius: clamp(1rem, 2vw, 1.25rem);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
   position: relative;
   z-index: 1;
 }
@@ -627,13 +482,11 @@ body {
 
 /* Data Table */
 .data-table-container {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
   position: relative;
   z-index: 1;
 }
@@ -696,16 +549,11 @@ body {
 
 /* Logout Button */
 .logout-btn {
-  position: fixed;
-  top: 2rem;
-  right: 2rem;
-  z-index: 100;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  margin-left: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   color: var(--color-text);
-  padding: 0.75rem 1.5rem;
+  padding: 0.5rem 1rem;
   border-radius: var(--radius-full);
   cursor: pointer;
   font-weight: 600;
@@ -713,9 +561,8 @@ body {
 }
 
 .logout-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.2);
+  background: var(--color-surface-alt);
+  border-color: var(--color-accent-400);
 }
 
 /* Pagination */
@@ -731,10 +578,8 @@ body {
 
 .pagination button {
   padding: 0.75rem 1.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 0.75rem;
   color: var(--color-text);
   cursor: pointer;
@@ -816,8 +661,6 @@ body {
   }
   
   .logout-btn {
-    top: 1rem;
-    right: 1rem;
     padding: 0.5rem 1rem;
     font-size: 0.875rem;
   }
