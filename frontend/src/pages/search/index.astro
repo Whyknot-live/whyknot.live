@@ -79,6 +79,16 @@ const emptyNote = knotPun('search-empty');
        the query label carries the field, so it takes the text role here. */
     .filter-bar .filter-label {
         color: var(--color-text);
+        font-size: var(--text-sm);
+    }
+    /* Input and button both default to --input-height, but the capture
+       measured them misaligned (SCR-37 R3): pin both controls on this
+       page to the same token so the row cannot drift apart. */
+    .filter-bar input[type="search"] {
+        height: var(--input-height);
+    }
+    .filter-bar .btn {
+        height: var(--input-height);
     }
 </style>
 
@@ -147,11 +157,37 @@ const emptyNote = knotPun('search-empty');
             // Real sentences open with a capital; a lowercase lead is a cut.
             /^content\s+/,
             /^cookie and storage settings\.\s*no analytics or advertising tracking is enabled\.?\s*/i,
+            // Screenshot-placeholder tails (SCR-37 R3, measured in the
+            // captures-b frames): the no-capture tile text is "No
+            // screenshot captured yet" (ScreenshotViewer.astro); a window
+            // opening inside it leaves "screenshot captured yet …", "captured
+            // yet …" or a bare lowercase "yet …" leading the excerpt. These
+            // tails are never sentence starts here — a genuine "Yet …"
+            // opens capitalised and survives (lowercase "yet" only).
+            /^(?:no\s+)?screenshot\s+(?:captured\s+)?yet\b[.\s…·—-]*/i,
+            /^captured yet\b[.\s…·—-]*/i,
+            /^yet\s+/,
+            // Dated card-chrome leads (measured: "New Dec 13, 2026 Acme…"):
+            // cards stamp "New <Mon D, YYYY>" and bare ISO dates in the
+            // built-page text stream; a window opening on one leads with
+            // the stamp, not prose. "New" without a month+date is prose
+            // ("New tools for makers") and survives.
+            /^(?:new\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b[.\s…·—-]*/i,
+            /^\d{4}-\d{2}-\d{2}\b[.\s…·—-]*/,
         ];
+        // Badge runs (measured: "Website·Design·Verified·2026-12-10 …"):
+        // card chrome joins category/badges/date with "·" and no spaces.
+        // A leading run is stripped only when it carries a strong chrome
+        // marker (Verified, an ISO date, Editor's Pick) — a spaced phrase
+        // or a plain pilcrow-free lead is content and survives.
+        const badgeRun = /^[\p{L}0-9][\p{L}0-9'’-]*(?:·[\p{L}0-9][\p{L}0-9'’-]*)+[.\s]*/u;
+        const badgeMarker = /\bVerified\b|\d{4}-\d{2}-\d{2}|Editor['’]s Pick/;
         while (segments.length > 0 && !segments[0].mark) {
             const before = segments[0].text;
-            let cleaned = before;
+            let cleaned = before.replace(/^\s+/, '');
             for (const lead of chromeLeads) cleaned = cleaned.replace(lead, '');
+            const run = badgeRun.exec(cleaned);
+            if (run && badgeMarker.test(run[0])) cleaned = cleaned.slice(run[0].length);
             if (cleaned === before) break;
             segments[0].text = cleaned.replace(/^[\s·—…]+/, '');
             if (!segments[0].text) segments.shift();
@@ -217,11 +253,10 @@ const emptyNote = knotPun('search-empty');
             }
             // Pagefind meta carries only {title, image, image_alt} (verified in
             // the built index), so three different pages can share one title.
-            // A colliding title is disambiguated with the result's own URL —
-            // real data from the index, never an invented label (SCR-37).
+            // The disambiguator is the result's own URL, printed once: in
+            // the mono meta line under every row (SCR-37 R3 — R2 also
+            // suffixed it into the title, printing the URL twice).
             const titleOf = (entry) => entry.meta?.title ?? entry.url;
-            const titleCounts = new Map();
-            for (const entry of items) titleCounts.set(titleOf(entry), (titleCounts.get(titleOf(entry)) ?? 0) + 1);
             for (const item of items) {
                 const row = document.createElement('a');
                 row.className = 'leaderboard-row';
@@ -231,7 +266,7 @@ const emptyNote = knotPun('search-empty');
                 const name = document.createElement('strong');
                 name.className = 'search-result-title';
                 const baseTitle = titleOf(item);
-                name.textContent = (titleCounts.get(baseTitle) ?? 0) > 1 ? `${baseTitle} — ${item.url}` : baseTitle;
+                name.textContent = baseTitle;
                 const excerpt = document.createElement('span');
                 excerpt.className = 'search-result-excerpt';
                 for (const seg of excerptSegments(item.excerpt ?? '')) {
