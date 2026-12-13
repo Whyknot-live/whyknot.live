@@ -4,7 +4,7 @@ import SectionHeader from '../components/SectionHeader.astro';
 import ErrorState from '../components/ErrorState.astro';
 ---
 <Layout title="Status | WhyKnot" description="Check whether the WhyKnot API is reachable from this browser." constrainContent>
-    <article class="section">
+    <article class="section stage-center">
         <SectionHeader level={1} eyebrow="Service status" title="Check the connection."
             description="A point-in-time check from this browser. Not a historical uptime report." />
         <p id="service-status" role="status" aria-live="polite">Not checked. Run a check to test API reachability.</p>
@@ -20,7 +20,7 @@ import ErrorState from '../components/ErrorState.astro';
         />
         <p class="method-note">A response confirms only that the health endpoint is reachable. It does not prove payments, email or every database operation work.</p>
         <noscript><p>JavaScript is needed for this check. <a href="/contact">Contact support</a> to report an issue.</p></noscript>
-        <p><a href="/feedback">Report a problem</a></p>
+        <p><a href="/feedback">Email us about a problem</a></p>
     </article>
 </Layout>
 <script>

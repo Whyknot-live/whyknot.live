@@ -18,7 +18,7 @@ const steps = [
     <div class="screener-wrap">
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
 
-        <section class="scan-shell" aria-labelledby="scan-title">
+        <section class="scan-shell stage-center" aria-labelledby="scan-title">
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
@@ -106,6 +106,7 @@ const steps = [
     }
 
     type ScanAudit = { scanId: string };
+    type ScanResult = { audit: ScanAudit; persisted: boolean };
 
     targetUrl = normalizeInput(targetUrl);
     if (!targetUrl) {
@@ -113,7 +114,7 @@ const steps = [
     } else {
         if (targetEl) targetEl.textContent = targetUrl;
 
-        const controller = createAsyncRead<ScanAudit>({
+        const controller = createAsyncRead<ScanResult>({
             retryButton: retryBtn,
             read: async (signal) => {
                 let apiBase = '';
@@ -139,7 +140,10 @@ const steps = [
                     return { status: 'error', message };
                 }
 
-                return { status: 'ready', data: data.audit as ScanAudit };
+                return {
+                    status: 'ready',
+                    data: { audit: data.audit as ScanAudit, persisted: data.persisted === true },
+                };
             },
             onState: (state) => {
                 if (state.status === 'loading') {
@@ -151,12 +155,15 @@ const steps = [
                     return;
                 }
                 if (state.status === 'ready') {
-                    const audit = state.data;
+                    const { audit, persisted } = state.data;
                     setStep('report');
                     log('Scan complete. Opening the report.');
 
                     try {
                         sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+                        // M1: land the persisted flag beside the audit so the report page
+                        // only promises a non-expiring link when the scan really saved.
+                        sessionStorage.setItem('whyknot_audit_' + audit.scanId + '_persisted', persisted ? '1' : '0');
                     } catch {
                         // sessionStorage may be unavailable; the report page refetches by id
                     }

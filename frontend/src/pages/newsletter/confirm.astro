@@ -12,7 +12,7 @@ const canonical = 'https://www.whyknot.live/newsletter/confirm';
 ---
 
 <Layout title={title} description={description} canonical={canonical} constrainContent>
-    <div class="container section">
+    <div class="container section stage-center">
         <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
@@ -44,6 +44,7 @@ import { createAsyncRead } from '../../lib/async-read';
 import { confirmNewsletter, readConfirmToken, type ConfirmOutcome } from '../../lib/newsletter-confirm';
 
 const panel = document.querySelector<HTMLElement>('[data-confirm]');
+const headingEl = document.querySelector<HTMLElement>('h1');
 const titleEl = document.querySelector<HTMLElement>('[data-confirm-title]');
 const bodyEl = document.querySelector<HTMLElement>('[data-confirm-body]');
 const actionEl = document.querySelector<HTMLAnchorElement>('[data-confirm-action]');
@@ -62,6 +63,7 @@ if (panel && titleEl && bodyEl && actionEl) {
                 panel.dataset.state = 'confirming';
                 panel.setAttribute('role', 'status');
                 titleEl.textContent = 'Confirming your subscription';
+                if (headingEl) headingEl.textContent = 'Confirm your subscription';
                 bodyEl.textContent = 'Checking this link with the newsletter service.';
                 actionEl.hidden = true;
                 if (retryEl) retryEl.hidden = true;
@@ -73,6 +75,9 @@ if (panel && titleEl && bodyEl && actionEl) {
                 panel.dataset.state = outcome.state;
                 panel.setAttribute('role', isRetryable ? 'alert' : 'status');
                 titleEl.textContent = outcome.copy.title;
+                // SCR-43: the page heading follows the outcome, so an already-subscribed
+                // visit never sits under "Confirm your subscription".
+                if (headingEl) headingEl.textContent = outcome.copy.title;
                 bodyEl.textContent = outcome.copy.body;
                 if (outcome.copy.actionHref) {
                     actionEl.href = outcome.copy.actionHref;
@@ -87,6 +92,7 @@ if (panel && titleEl && bodyEl && actionEl) {
             panel.dataset.state = 'network_error';
             panel.setAttribute('role', 'alert');
             titleEl.textContent = 'We could not reach the server';
+            if (headingEl) headingEl.textContent = 'We could not reach the server';
             bodyEl.textContent = 'Check your connection and try again.';
             actionEl.hidden = true;
             if (retryEl) retryEl.hidden = false;
