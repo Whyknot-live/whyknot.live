@@ -283,6 +283,13 @@
     color: var(--color-accent-600);
 }
 
+/* M13: outline buttons on the featured card sat at accent-600 (4.53:1 on the
+   accent-100 gradient stop). The deeper solid step restores margin in light;
+   the dark rules below this block are untouched. */
+:root:not([data-theme=dark]) .card[data-tone=accent] .btn-outline {
+    color: var(--color-accent-700);
+}
+
 /* Light mode background gradient overrides */
 :root:not([data-theme=dark]) {
     --gradient-accent: linear-gradient(125deg,
