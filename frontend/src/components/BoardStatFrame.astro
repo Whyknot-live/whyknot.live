@@ -4,7 +4,12 @@
    site totals because the endpoint publishes lifetime counts only — there is
    no window slice to label honestly. Honest states mirror /stats: the grid
    stays hidden until every shown figure is a readable count; a failed read
-   shows the error sentence and no figure at all (never a fallback zero). */
+   shows the error sentence and no figure at all (never a fallback zero).
+   B8: both failure faces carry a working Try again (bundled listener refetches;
+   the inline reload guard only fires when this bundle never ran, i.e. the
+   BundleFallback tripwire path, where no listener could ever attach). A failed
+   refetch after a good read keeps the loaded figures, labelled stale with
+   their read timestamp — never old-as-fresh, never invented figures. */
 import KnotSkeleton from './KnotSkeleton.astro';
 import BundleFallback from './BundleFallback.astro';
 ---
@@ -43,8 +48,14 @@ import BundleFallback from './BundleFallback.astro';
         <p class="method-note">Daily page views, last 14 days</p>
     </div>
 
-    <p id="board-stats-error" class="method-note" role="status" hidden>
-        The totals could not be read just now, so this frame shows no figure. Try again shortly.
+    <div id="board-stats-error" class="board-stats-notice" role="status" hidden>
+        <p>The totals could not be read just now, so this frame shows no figure. Try again shortly.</p>
+        <button type="button" class="btn btn-secondary board-stats-retry" onclick="if (!window.wkBoardStatsAlive) location.reload()">Try again</button>
+    </div>
+
+    <p id="board-stats-stale" class="board-stats-notice" role="status" hidden>
+        <span id="board-stats-stale-text">Showing the last totals we could read. They may no longer be current.</span>
+        <button type="button" class="btn btn-secondary board-stats-retry" onclick="if (!window.wkBoardStatsAlive) location.reload()">Try again</button>
     </p>
 
     <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p><style>#board-stats-skeleton{display:none}</style></noscript>
@@ -69,11 +80,29 @@ import BundleFallback from './BundleFallback.astro';
     const grid = document.getElementById('board-stats-grid');
     const readAt = document.getElementById('board-stats-readat');
     const error = document.getElementById('board-stats-error');
+    const stale = document.getElementById('board-stats-stale');
+    const staleText = document.getElementById('board-stats-stale-text');
 
     type Stats = { launches: number; sites: number; votes: number; claims: number; views: number; viewsByDay?: unknown };
     type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
 
+    let hasLoaded = false;
+    let lastReadAtLabel = '';
+    let boardStatsLoading = false;
+
     async function loadBoardStats() {
+        if (boardStatsLoading) return;
+        boardStatsLoading = true;
+        // Retry start (panels ship hidden, so a no-op on first load): failure
+        // faces leave before the fetch settles — the error never shows during
+        // pending (J-23). Loaded figures and their timestamp stay on screen
+        // during a refetch; only a never-loaded frame returns to pending.
+        if (error instanceof HTMLElement) error.hidden = true;
+        if (stale instanceof HTMLElement) stale.hidden = true;
+        if (!hasLoaded) {
+            if (skeleton instanceof HTMLElement) skeleton.hidden = false;
+            if (readAt) readAt.textContent = 'Reading the numbers…';
+        }
         try {
             const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
                 cache: 'no-store', signal: AbortSignal.timeout(10000),
@@ -91,9 +120,13 @@ import BundleFallback from './BundleFallback.astro';
                 if (cell) cell.textContent = formatCount(stats[key]);
             }
 
+            hasLoaded = true;
+            lastReadAtLabel = readAtLabel(body.readAt);
             if (skeleton instanceof HTMLElement) skeleton.hidden = true;
             if (grid instanceof HTMLElement) grid.hidden = false;
-            if (readAt) readAt.textContent = readAtLabel(body.readAt);
+            if (readAt) readAt.textContent = lastReadAtLabel;
+            if (error instanceof HTMLElement) error.hidden = true;
+            if (stale instanceof HTMLElement) stale.hidden = true;
 
             // Daily-views sparkline (decider #10 pick A): only on the success path, only
             // from the served series — never pending, never on error, never invented.
@@ -119,11 +152,47 @@ import BundleFallback from './BundleFallback.astro';
             }
         } catch {
             // Never fall back to zeros: zero is a real reading, not an error state.
-            if (skeleton instanceof HTMLElement) skeleton.hidden = true;
-            if (readAt) readAt.textContent = '';
-            if (error instanceof HTMLElement) error.hidden = false;
+            if (hasLoaded) {
+                // Figures from the last good read stay, labelled stale with
+                // their timestamp — never silently old-as-fresh, and no new
+                // figure is drawn from the failed read.
+                if (staleText) staleText.textContent = `Showing the last totals we could read (${lastReadAtLabel.replace(/\.$/, '')}). They may no longer be current.`;
+                if (stale instanceof HTMLElement) stale.hidden = false;
+            } else {
+                if (skeleton instanceof HTMLElement) skeleton.hidden = true;
+                if (readAt) readAt.textContent = '';
+                if (error instanceof HTMLElement) error.hidden = false;
+            }
+        } finally {
+            boardStatsLoading = false;
         }
+    }
+
+    for (const retry of document.querySelectorAll('.board-stats-retry')) {
+        retry.addEventListener('click', () => { void loadBoardStats(); });
     }
 
     loadBoardStats();
 </script>
+
+<style>
+    /* Failure faces (B8): compact notices in the stat-cell language. Visibility
+       while hidden is owned by the global [hidden] !important rule (F15). */
+    .board-stats-notice {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-3);
+        margin-block: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+    }
+
+    .board-stats-notice p {
+        margin: 0;
+    }
+</style>
