@@ -1,0 +1,32 @@
+{
+  "text": "Acme Studio\nThe Acme studio builds calm tools for makers who launch Acme every week.\n/sites/acme-studio\nAcme Analytics\nAcme charts & dashboards for small teams.\n/sites/acme-analytics",
+  "injected": 0,
+  "injectedBold": 0,
+  "marks": [
+    "Acme",
+    "Acme",
+    "Acme"
+  ],
+  "rows": [
+    {
+      "title": "Acme Studio",
+      "excerpt": "The Acme studio builds  calm tools for makers who launch Acme every week.",
+      "meta": "/sites/acme-studio"
+    },
+    {
+      "title": "Acme Analytics",
+      "excerpt": "Acme charts & dashboards  for small teams.",
+      "meta": "/sites/acme-analytics"
+    }
+  ],
+  "dataSource": "dev-fixture intercept of /pagefind/pagefind.js (hostile excerpts), real built /search page",
+  "pageErrors": [],
+  "assertions": {
+    "noLiteralMarkTag": true,
+    "noLiteralScriptTag": true,
+    "scriptContentGone": true,
+    "noInjectedElements": true,
+    "marksAreElements": true,
+    "noPageErrorsOrDialogs": true
+  }
+}

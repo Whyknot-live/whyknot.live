@@ -43,34 +43,8 @@
 }
 
 .mail-page textarea {
-  resize: vertical;
+  resize: none;
   min-height: 120px;
-}
-
-.mail-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
-.mail-head h1 {
-  font-family: var(--font-display);
-  font-size: var(--text-3xl);
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  line-height: var(--leading-tight);
-  margin: 0;
-}
-
-.mail-head p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-ui);
 }
 
 .mail-notice {
@@ -292,9 +266,8 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -313,9 +286,8 @@
   font-size: var(--text-ui);
   font-weight: 500;
   color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Same treatment as the sender (B7): subjects wrap in full, never ellipsis. */
+  overflow-wrap: anywhere;
 }
 
 .mail-row-snippet {
@@ -597,6 +569,34 @@
   color: var(--color-success);
 }
 
+/* ---------- newsletter roundup (B7) ---------- */
+
+/* Clear of the list/reader cards above, padded inside its own border, and
+   spaced between children so Preview/Send never sit flush on a field. */
+.newsletter-panel {
+  margin-top: var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.newsletter-panel h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+/* Compact stacked fields: heights come from the rows attributes (5/3/1),
+   not the reply field's 140px minimum, and no native resize handle. */
+.newsletter-panel textarea {
+  resize: none;
+  min-height: 0;
+}
+
+.newsletter-panel #newsletterConfirmRow .cluster {
+  margin-top: var(--space-3);
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 960px) {
@@ -613,10 +613,6 @@
   .mail-page {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
-  }
-
-  .mail-head h1 {
-    font-size: var(--text-2xl);
   }
 
   .mail-toolbar {
