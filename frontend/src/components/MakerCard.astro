@@ -17,6 +17,9 @@ export interface Props {
 }
 
 const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', verifiedDate, showVerification = true } = Astro.props;
+// The handle line repeats the name when the name already is the handle
+// (SCR-33): show @handle only when it adds information.
+const showHandle = handle.toLowerCase() !== name.toLowerCase();
 ---
 
 <article class="card maker-card spot-card">
@@ -25,16 +28,24 @@ const { handle, name, bio, products = 0, launches = 0, verification = 'unverifie
         <div>
             <h3><a href={`/maker/${handle}`}>{name}</a></h3>
             <div class="card-meta-row">
-                <span>@{handle}</span>
+                {showHandle && <span>@{handle}</span>}
                 {showVerification && <VerifyBadge state={verification} date={(verification === 'verified' || verification === 'stale' || verification === 'expired') ? verifiedDate : undefined} />}
             </div>
         </div>
     </div>
     {bio && <p class="maker-bio">{bio}</p>}
+    {/* Zero counts hide (SCR-33, the SCR-01 proof-strip pattern): a 0 shown
+        as coverage reads as a dead stat, repeated on every card. */}
+    {(products > 0 || launches > 0) && (
     <div class="card-foot maker-stats">
+        {products > 0 && (
         <span class="stat-pair"><span class="stat-num">{products}</span> <span class="stat-label">products</span></span>
+        )}
+        {launches > 0 && (
         <span class="stat-pair"><span class="stat-num">{launches}</span> <span class="stat-label">launches</span></span>
+        )}
     </div>
+    )}
 </article>
 
 <style>

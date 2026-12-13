@@ -12,7 +12,7 @@ import SectionHeader from '../../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../../components/LaunchRow.astro';
 import EmptyState from '../../../components/EmptyState.astro';
-import { formatDayRange, getFlatLaunches, type FlatLaunch } from '../../../lib/content';
+import { formatDayRange, getFlatLaunches, weekKey, type FlatLaunch } from '../../../lib/content';
 import { archivedWeekBoard, archiveWeekPaths, boardCounts, isoWeekRange, type LaunchBoardKey } from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
@@ -47,6 +47,15 @@ const isoYear = week.slice(0, 4);
 const weekNo = week.slice(6);
 const rangeText = formatDayRange(range.from, range.to);
 
+// Pager honesty (SCR-31): the archive walks only weeks that have boards, so
+// prev/next can skip a week with no launches. Name the nearest skipped week
+// instead of jumping silently W49 → W47.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const expectedPrevWeek = weekKey(new Date(range.from.valueOf() - DAY_MS));
+const expectedNextWeek = weekKey(new Date(range.from.valueOf() + 7 * DAY_MS));
+const prevGapNote = prev && prev !== expectedPrevWeek ? `${expectedPrevWeek} had no board — no launches that week.` : null;
+const nextGapNote = next && next !== expectedNextWeek ? `${expectedNextWeek} had no board — no launches that week.` : null;
+
 const title = `Week ${weekNo}, ${isoYear} launches | WhyKnot`;
 const description =
     board.length > 0
@@ -58,7 +67,7 @@ const description =
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week', href: '/launches/week' }, { label: week }]} />
         <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${rangeText}`} title={`Week ${weekNo}, ${isoYear}`} />
-        <LaunchBoardTabs current="week" counts={counts} />
+        <LaunchBoardTabs current={null} counts={counts} archiveLabel={`Archive · ${week}`} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <>
@@ -82,10 +91,15 @@ const description =
             )}
         </div>
         {(prev || next) && (
-            <nav class="card-meta-row" aria-label="Week archive" style="margin-top: var(--space-5)">
+            <nav class="week-archive-nav" aria-label="Week archive">
                 {prev && <a href={`/launches/week/${prev}`} aria-label={`Previous week ${prev}`}>← {prev}</a>}
                 {next && <a href={`/launches/week/${next}`} aria-label={`Next week ${next}`}>{next} →</a>}
             </nav>
+        )}
+        {(prevGapNote || nextGapNote) && (
+            <p class="method-note" style="margin-top: var(--space-3)">
+                {[prevGapNote, nextGapNote].filter(Boolean).join(' ')}
+            </p>
         )}
     </div>
 </Layout>
