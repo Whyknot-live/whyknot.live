@@ -938,7 +938,16 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 .leaderboard-main { min-width: 0; flex: 1; }
 .leaderboard-main strong { display: block; }
-.leaderboard-main span { font-size: var(--text-sm); color: var(--color-text-muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leaderboard-main span {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    overflow-wrap: break-word;
+}
 
 /* ---------- Ranked board: /trending is a ranking, so it ranks ---------- */
 .rank-board {
@@ -987,6 +996,22 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     font-size: var(--text-xl);
     text-align: right;
 }
+@media (max-width: 767px) {
+    .leaderboard-main span {
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
+    }
+    .rank-row-link {
+        align-items: start;
+    }
+    .rank-row-link .rank-tagline {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+    }
+}
 
 /* ---------- Methodology / trust note ---------- */
 .method-note {
@@ -1000,7 +1025,6 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 
 /* ---------- Search ---------- */
 .filter-bar input[type="search"] { flex: 1 1 14rem; }
-.leaderboard-main span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- Site profile ---------- */
 .profile-hero {
@@ -1292,6 +1316,14 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+@media (max-width: 767px) {
+    .rank-item .rank-name {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+    }
 }
 .rank-score { font-size: var(--text-md); }
 .rank-rail .rail-end { flex: none; min-width: 11rem; border-radius: var(--radius-md); }

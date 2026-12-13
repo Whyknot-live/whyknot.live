@@ -575,12 +575,24 @@
   .mail-rows {
     max-height: 52vh;
   }
+
+  .mail-row-from,
+  .mail-row-subject {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 600px) {
   .mail-page {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
+  }
+
+  .mail-row-snippet {
+    -webkit-line-clamp: 3;
   }
 
   .mail-head h1 {
