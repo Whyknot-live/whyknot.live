@@ -104,10 +104,17 @@ describe('SCR-37 search: measured chrome tails stripped at segment level', () =>
             'New tools for makers who ship',
             '"New" without a following date is a genuine start',
         )
+        // DELIBERATE R4 UPDATE (rescore3-partB SCR-37): the R3 pin held the
+        // placeholder phrase mid-excerpt as content; R4 measured that exact
+        // shape mid-window on real cards ("…A acme.test Website·Design·
+        // Verified·2026-12-10 Acme Studio…", rows 5-12) and now strips
+        // measured placeholder phrases wherever they occur, while genuine
+        // sentences continuing into lowercase prose still survive
+        // (fix-r4-final2.test.ts). The genuine lead still survives intact.
         assert.equal(
             painted(excerptSegments('the web was fun. All picks A No screenshot yet <mark>Acme</mark> Studio')),
-            'the web was fun. All picks A No screenshot yet Acme Studio',
-            'chrome words after a genuine lead are not lead chrome and stay (no mid-excerpt surgery)',
+            'the web was fun. All picks A Acme Studio',
+            'placeholder tile text mid-window is stripped (R4 deliberate update); genuine lead words survive',
         )
         assert.equal(
             painted(excerptSegments('Website design trends for <mark>2026</mark> makers')),
@@ -132,7 +139,10 @@ describe('SCR-37 search: URL prints once, controls share one height', () => {
     it('prints the URL only in the meta line, never as a title suffix', () => {
         assert.doesNotMatch(search, /— \$\{item\.url\}/, 'title suffix duplicates the meta-line URL (SCR-37 minor)')
         assert.match(search, /name\.textContent = baseTitle/, 'title paints plain; the meta line below it carries the URL')
-        assert.match(search, /meta\.textContent = item\.url/, 'meta line still paints item.url on every row')
+        // DELIBERATE R4 UPDATE: the root path takes the labelled fallback
+        // ('Home · /') instead of a bare "/"; every other row still paints
+        // item.url in the meta line (fix-r4-final2.test.ts).
+        assert.match(search, /meta\.textContent = item\.url === '\/' \? 'Home · \/' : item\.url/, 'meta line paints item.url, with the root-path label fallback')
     })
 
     it('pins Query input and Search button to the same input-height token', () => {
@@ -155,9 +165,15 @@ describe('SCR-37 search: URL prints once, controls share one height', () => {
 })
 
 describe('SCR-41 newsletter archive: single-issue state fills its frame honestly', () => {
-    it('centres the one-issue column instead of capping it left', () => {
+    // DELIBERATE R4 UPDATE (rescore3-partB SCR-41): the R3 centred column
+    // was itself scored as the designed single-issue void (~55% side void,
+    // heading on a different edge), so the centre rule is replaced by the
+    // full-width feature presentation — see fix-r4-final2.test.ts.
+    it('gives the one issue a full-width feature instead of a capped column (R4 supersedes the R3 centre)', () => {
         assert.match(newsletterIndex, /issues\.length === 1/, 'single-issue branch stays explicit')
-        assert.match(newsletterIndex, /margin-inline:\s*auto/, 'the single-issue column centres (no left-capped void)')
+        assert.doesNotMatch(newsletterIndex, /margin-inline:\s*auto/, 'no centred column: heading, card and subscribe share the container edge')
+        assert.doesNotMatch(newsletterIndex, /max-width:\s*36rem/, 'the R3 capped column is gone')
+        assert.match(newsletterIndex, /newsletter-feature-card/, 'the single card takes the feature treatment')
         assert.match(newsletterIndex, /data-cols=\{[^}]*issues\.length/, 'multi-issue columns still follow the count')
     })
 
