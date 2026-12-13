@@ -174,13 +174,26 @@ const emptyNote = knotPun('search-empty');
             // ("New tools for makers") and survives.
             /^(?:new\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b[.\s…·—-]*/i,
             /^\d{4}-\d{2}-\d{2}\b[.\s…·—-]*/,
+            // Maker-card lead (measured on the corpus maker row):
+            // "@jayson Verified · 2026-12-10 Maker-owned — …". The handle
+            // plus the Verified · ISO form together are chrome; a handle
+            // lead in prose ("@jayson ships weekly, verified by readers…")
+            // carries neither the capital marker nor the pilcrow date.
+            /^@[\p{L}0-9_][\w-]*\s+Verified\s*·\s*\d{4}-\d{2}-\d{2}\b[.\s…·—-]*/u,
+            // Editor's Pick badge lead (measured: "Editor's Pick Verified ·
+            // 2026-12-10 Acme…"): strip only when Verified/·/an ISO date
+            // follows immediately; the badge-run strip then takes the rest.
+            // "Editor's Pick section lists…" prose survives.
+            /^Editor['’]s\s+Pick\s+(?=(?:Verified\b|·|\d{4}-\d{2}-\d{2}))/u,
         ];
-        // Badge runs (measured: "Website·Design·Verified·2026-12-10 …"):
-        // card chrome joins category/badges/date with "·" and no spaces.
+        // Badge runs (measured on the corpus: "Website · Design · Verified ·
+        // 2026-12-10 …" — Pagefind excerpts join badges SPACED, rescore4):
+        // card chrome joins category/badges/date with "·", spaced or tight.
         // A leading run is stripped only when it carries a strong chrome
         // marker (Verified, an ISO date, Editor's Pick) — a spaced phrase
-        // or a plain pilcrow-free lead is content and survives.
-        const badgeRun = /^[\p{L}0-9][\p{L}0-9'’-]*(?:·[\p{L}0-9][\p{L}0-9'’-]*)+[.\s]*/u;
+        // with no pilcrow join, or a marker-free pilcrow run, is content
+        // and survives ("Independent checks verified … on 2026-12-10 …").
+        const badgeRun = /^[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+[.\s]*/u;
         const badgeMarker = /\bVerified\b|\d{4}-\d{2}-\d{2}|Editor['’]s(?:\s|·)Pick/;
         while (segments.length > 0 && !segments[0].mark) {
             const before = segments[0].text;
@@ -199,29 +212,53 @@ const emptyNote = knotPun('search-empty');
         // chrome segments from every plain segment; mark segments are never
         // touched:
         //   - badge runs carrying a strong marker (Verified / ISO date /
-        //     Editor's Pick): a spaced phrase, a bare date in prose, or a
-        //     marker-free pilcrow run is content and survives;
+        //     Editor's Pick), joins spaced OR tight (rescore4 measured the
+        //     corpus spaced: "Website · Design · Verified · 2026-12-10"):
+        //     a spaced phrase with no pilcrow join, a bare date in prose,
+        //     or a marker-free pilcrow run is content and survives;
         //   - screenshot-placeholder phrases/tails only when what follows is
         //     a capitalised card name or the segment end before a mark —
         //     followed by lowercase prose ("…yet for brand-new sites") the
         //     words are a genuine sentence and survive;
         //   - "New <Mon D, YYYY>" card stamps on the same follow rule:
-        //     "New tools for makers" carries no date and survives.
-        const followChrome = String.raw`(?:[ \t]+(?=[\p{Lu}0-9])|[ \t]+(?=[\p{L}0-9][\p{L}0-9'’-]*(?:·[\p{L}0-9][\p{L}0-9'’-]*)+)|[ \t]*$)`;
+        //     "New tools for makers" carries no date and survives;
+        //   - R5, rescore4 finding 2, measured forms only, each pinned
+        //     against its prose lookalike in the r5 tests: Editor's Pick
+        //     before Verified/·/date, "+1 N N comments" count runs and
+        //     their segment-tail cut, the launch-card "Visit website
+        //     <initial> <handle>" tail, "New by <handle>" before a card
+        //     name, the site-card "Detected by WhyKnot <ISO> Visit website
+        //     Watch WhyKnot score. Overall" tail, and the clipped score
+        //     label tail "Overall Perf <fused-name>" at a segment end.
+        const followChrome = String.raw`(?:[ \t]+(?=[\p{Lu}0-9])|[ \t]+(?=[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+)|[ \t]*$)`;
         const midPlaceholder = new RegExp(String.raw`\b(?:No\s+)?screenshot(?:\s+captured)?\s+yet\b` + followChrome, 'gu');
         const midPlaceholderTail = new RegExp(String.raw`\bcaptured yet\b` + followChrome, 'gu');
         const midDatedStamp = new RegExp(
             String.raw`\bNew\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b` + followChrome,
             'giu',
         );
-        const midBadgeRun = /[\p{L}0-9][\p{L}0-9'’-]*(?:·[\p{L}0-9][\p{L}0-9'’-]*)+[.\s…·—-]*/gu;
+        const midEditorPick = /\bEditor['’]s\s+Pick[ \t]*(?=Verified\b|·|\d{4}-\d{2}-\d{2}|$)/gu;
+        const midBadgeRun = /[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+[.\s…·—-]*/gu;
+        const midVoteComments = /\+1\s+\d+\s+\d+\s+comments\b[.\s…·—-]*/g;
+        const midVoteTail = /\s*\+1\s+\d+\s+\d+\s*$/g;
+        const midVisitMakerTail = /\s*Visit website\s+(?:\p{Lu}\s+[\p{L}][\w-]*|@[\w-]+)\s*$/u;
+        const midNewBy = new RegExp(String.raw`\b(?:\d+\s+)?New by\s+[\w-]+` + followChrome, 'gu');
+        const midDetectedTail = /\s*Detected by WhyKnot\s+\d{4}-\d{2}-\d{2}\s+Visit website\s+Watch WhyKnot score\.\s*Overall\s*$/s;
+        const midOverallPerfTail = /\s*Overall\s+Perf\b(?:\s+\S+)?\s*$/;
         for (const seg of segments) {
             if (seg.mark) continue;
             let text = seg.text;
+            text = text.replace(midEditorPick, '');
             text = text.replace(midBadgeRun, (run) => (badgeMarker.test(run) ? '' : run));
             text = text.replace(midPlaceholder, '');
             text = text.replace(midPlaceholderTail, '');
             text = text.replace(midDatedStamp, '');
+            text = text.replace(midVoteComments, '');
+            text = text.replace(midVoteTail, '');
+            text = text.replace(midVisitMakerTail, '');
+            text = text.replace(midNewBy, '');
+            text = text.replace(midDetectedTail, '');
+            text = text.replace(midOverallPerfTail, '');
             seg.text = text;
         }
         return segments.filter((seg) => seg.text.length > 0);
