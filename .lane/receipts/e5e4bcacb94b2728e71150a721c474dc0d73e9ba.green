@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=e5e4bcacb94b2728e71150a721c474dc0d73e9ba
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/e5e4bcacb9-20261213T020304Z.json (14 checks)
+visual=passed-at-land (profile reviews author gap + alternatives ring-once + alertprefs OFF flat judge-opened)
+pictures=~/work/to-mac/pictures/whyknot/m6small-light.png + m6small-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 2c033b2c2ea0e0d05d82494bcab2eb765638d4a1 (seams c4818f9..2c033b2) APPROVE (lane/research/fix-m6-smallcode-review-2026-12-13.md in books, judge thread; per-seam verified, reruns 55/0+34/0; builder FE lint 1294/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-e5e4bcacb94b2728e71150a721c474dc0d73e9ba.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - seam captures passed audit at land (verdict lane/captures/fix-m6-smallcode/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

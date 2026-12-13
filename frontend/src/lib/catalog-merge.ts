@@ -12,13 +12,14 @@
  *   truth), and never appears twice;
  * - an API-only row is appended after the static list, so the curated order is untouched;
  * - numbers are only ever the real ones. A stored launch's `votes` and `comments` are the counts the
- *   vote route recorded, and 0 when the store has none; `badge` is 'New', which claims recency and
- *   nothing else.
+ *   vote route recorded, and 0 when the store has none; `badge` is 'New' only inside the current
+ *   ISO week (the Week board's window) and null outside it, so an old store row never reads as new.
  *
  * Nothing here imports `astro:content` or makes a request: the caller supplies the static list and
  * the rows, so the rules can be tested on a machine that cannot build the site.
  */
 
+import { isNewBadgeFresh } from './launch-badge'
 import type { VotesBySource } from './ranking'
 import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
 import { isoDay, text } from './coerce'
@@ -66,7 +67,7 @@ export interface LaunchLike {
     comments: number
     votesBySource?: VotesBySource | null
     rank: number
-    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick"
+    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick" | null
     verified: boolean
     sponsored: boolean
     publishedAt: Date
@@ -143,10 +144,14 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
 /**
  * A validated launch as a board entry.
  *
- * `badge` is 'New' because that is the only badge that claims nothing about an audit: the store
- * records an approval, not a screening score. `votes`, `comments` and the per-source tally are the
- * store's own counts, carried exactly as served and 0 when the store has none - the vote route is
- * now the only writer, so there is nothing to invent.
+ * `badge` is 'New' only when the launch was published in the current ISO week
+ * (`isNewBadgeFresh`, launch-badge.ts — Monday 00:00 UTC inclusive to now, the
+ * Week board's window); outside that week it is null, because the store records
+ * an approval, not a screening score, and inventing 'Screened' for an old row
+ * would claim an audit that never happened. `votes`, `comments` and the
+ * per-source tally are the store's own counts, carried exactly as served and 0
+ * when the store has none - the vote route is now the only writer, so there is
+ * nothing to invent.
  */
 export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date): LaunchLike {
     const day = launch.slotDate
@@ -167,7 +172,7 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
         comments: launch.comments,
         votesBySource: launch.votesBySource,
         rank,
-        badge: 'New',
+        badge: isNewBadgeFresh(published, now) ? 'New' : null,
         verified: false,
         sponsored: false,
         publishedAt: published,
