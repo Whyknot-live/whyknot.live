@@ -1,0 +1,36 @@
+{
+  "light": {
+    "title": "Email us | WhyKnot",
+    "h1": "Email us about what gets in the way.",
+    "eyebrow": "Email us",
+    "theme": "light",
+    "forms": 1,
+    "cta": {
+      "text": "Email hello@whyknot.live",
+      "href": "mailto:hello@whyknot.live?subject=WhyKnot%20feedback"
+    },
+    "footerLabel": [
+      "Email us"
+    ],
+    "bodyTextHasNoForm": true,
+    "articleBottom": 1464,
+    "footerTop": 1528
+  },
+  "dark": {
+    "title": "Email us | WhyKnot",
+    "h1": "Email us about what gets in the way.",
+    "eyebrow": "Email us",
+    "theme": "dark",
+    "forms": 1,
+    "cta": {
+      "text": "Email hello@whyknot.live",
+      "href": "mailto:hello@whyknot.live?subject=WhyKnot%20feedback"
+    },
+    "footerLabel": [
+      "Email us"
+    ],
+    "bodyTextHasNoForm": true,
+    "articleBottom": 1464,
+    "footerTop": 1528
+  }
+}
