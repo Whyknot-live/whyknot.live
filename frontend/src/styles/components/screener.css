@@ -8,6 +8,13 @@
     padding: var(--space-8) var(--space-4) var(--space-16);
 }
 
+/* The report shell is not a .card, so the shared breadcrumb sibling steps
+   never applied and the crumb line sat flush on the panel border in both
+   states (SCR-40). Same 16px step as .breadcrumbs + .card. */
+.screener-wrap .breadcrumbs + .report-shell {
+    margin-top: var(--space-4);
+}
+
 /* ---- Landing hero ---- */
 .screener-hero {
     text-align: center;
@@ -480,6 +487,10 @@
 }
 
 .report-header-main {
+    /* Claim a readable measure first: the flex header wraps the score ring
+       below before this cell is squeezed narrow enough to break the domain
+       mid-word (SCR-40). */
+    flex: 1 1 16rem;
     min-width: 0;
 }
 
@@ -489,7 +500,8 @@
     font-weight: 400;
     color: var(--color-text);
     margin: var(--space-3) 0 var(--space-1);
-    word-break: break-word;
+    /* Break only when no layout alternative remains, never by default. */
+    overflow-wrap: anywhere;
 }
 
 .report-url {
@@ -497,7 +509,7 @@
     font-size: var(--text-sm);
     color: var(--color-text-muted);
     margin: 0;
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 
 .report-score-ring {
@@ -693,7 +705,10 @@
     gap: var(--space-2);
 }
 
-.report-header {
+/* Scoped to the headers list: this class name is shared with the page
+   <header class="report-header"> above, and the unscoped grid rule won the
+   cascade, shredding the audited domain into the 5rem first column (SCR-40). */
+.report-headers .report-header {
     display: grid;
     grid-template-columns: 5rem 1fr auto;
     align-items: center;
@@ -719,6 +734,10 @@
     font-family: var(--font-sans);
     font-size: var(--text-base);
     color: var(--color-text);
+    /* Long header names (Content-Security-Policy) wrap inside their grid
+       cell instead of forcing the row wider than the panel (SCR-40). */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .report-header-value {
