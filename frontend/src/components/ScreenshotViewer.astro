@@ -19,7 +19,7 @@ const viewerId = `shots-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
         <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">Desktop</button>
         <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">Mobile</button>
     </div>
-    <div class="site-shot" data-accent={accent} role="img" aria-label={`Preview of ${name}`}>
+    <div class={(desktopSrc || mobileSrc) ? 'site-shot' : 'site-shot is-placeholder'} data-accent={accent} role="img" aria-label={`Preview of ${name}`}>
         {desktopSrc || mobileSrc ? (
             <>
                 {desktopSrc && <img src={desktopSrc} alt={`${name} on desktop`} data-frame-img="desktop" />}
