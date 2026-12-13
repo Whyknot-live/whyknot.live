@@ -44,7 +44,7 @@ function scheduledFor(launch: (typeof launches)[number]): Date {
                     {upcoming.map((launch) => (
                         <div>
                             <LaunchCard launch={launch} />
-                            <div style="margin-top: var(--space-3)">
+                            <div class="upcoming-countdown" style="margin-top: var(--space-3)">
                                 <Countdown scheduledAt={scheduledFor(launch)} />
                                 <p class="card-tagline">
                                     Opens <TimeStamp date={scheduledFor(launch)} />.

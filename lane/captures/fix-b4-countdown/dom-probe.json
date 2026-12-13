@@ -1,0 +1,256 @@
+{
+ "upcoming-1140-light": {
+  "timers": [
+   {
+    "launch": "Lantern Notes",
+    "target": "2026-12-14T09:00:00.000Z",
+    "text": "01 DAYS : 08 HRS : 41 MIN : 00 SEC",
+    "flexWrap": "nowrap",
+    "unitTops": [
+     737,
+     737,
+     737,
+     737
+    ],
+    "units": [
+     {
+      "label": "Days",
+      "value": "01",
+      "top": 737,
+      "left": 64,
+      "width": 107
+     },
+     {
+      "label": "Hrs",
+      "value": "08",
+      "top": 737,
+      "left": 194,
+      "width": 107
+     },
+     {
+      "label": "Min",
+      "value": "41",
+      "top": 737,
+      "left": 324,
+      "width": 107
+     },
+     {
+      "label": "Sec",
+      "value": "00",
+      "top": 737,
+      "left": 453,
+      "width": 107
+     }
+    ],
+    "numberColor": "rgb(13, 79, 72)",
+    "separatorColor": "rgb(13, 79, 72)",
+    "separatorOpacity": "1",
+    "unitBg": "rgb(255, 255, 255)",
+    "numberContrastOnUnit": 9.42,
+    "oneLine": true,
+    "unitOrder": [
+     "Days",
+     "Hrs",
+     "Min",
+     "Sec"
+    ]
+   },
+   {
+    "launch": "Harbor Forms",
+    "target": "2026-12-16T18:30:00.000Z",
+    "text": "03 DAYS : 18 HRS : 11 MIN : 00 SEC",
+    "flexWrap": "nowrap",
+    "unitTops": [
+     737,
+     737,
+     737,
+     737
+    ],
+    "units": [
+     {
+      "label": "Days",
+      "value": "03",
+      "top": 737,
+      "left": 580,
+      "width": 107
+     },
+     {
+      "label": "Hrs",
+      "value": "18",
+      "top": 737,
+      "left": 710,
+      "width": 107
+     },
+     {
+      "label": "Min",
+      "value": "11",
+      "top": 737,
+      "left": 840,
+      "width": 107
+     },
+     {
+      "label": "Sec",
+      "value": "00",
+      "top": 737,
+      "left": 969,
+      "width": 107
+     }
+    ],
+    "numberColor": "rgb(13, 79, 72)",
+    "separatorColor": "rgb(13, 79, 72)",
+    "separatorOpacity": "1",
+    "unitBg": "rgb(255, 255, 255)",
+    "numberContrastOnUnit": 9.42,
+    "oneLine": true,
+    "unitOrder": [
+     "Days",
+     "Hrs",
+     "Min",
+     "Sec"
+    ]
+   }
+  ],
+  "cards": [
+   {
+    "name": "Lantern Notes",
+    "foot": "+1 0 0 comments"
+   },
+   {
+    "name": "Harbor Forms",
+    "foot": "+1 0 0 comments"
+   }
+  ],
+  "scrollW": 1140,
+  "clientW": 1140,
+  "file": "upcoming-1140-light.png",
+  "sha256_12": "d34482c986b3",
+  "pageerrors": []
+ },
+ "upcoming-1140-dark": {
+  "timers": [
+   {
+    "launch": "Lantern Notes",
+    "target": "2026-12-14T09:00:00.000Z",
+    "text": "01 DAYS : 08 HRS : 40 MIN : 58 SEC",
+    "flexWrap": "nowrap",
+    "unitTops": [
+     737,
+     737,
+     737,
+     737
+    ],
+    "units": [
+     {
+      "label": "Days",
+      "value": "01",
+      "top": 737,
+      "left": 64,
+      "width": 107
+     },
+     {
+      "label": "Hrs",
+      "value": "08",
+      "top": 737,
+      "left": 194,
+      "width": 107
+     },
+     {
+      "label": "Min",
+      "value": "40",
+      "top": 737,
+      "left": 324,
+      "width": 107
+     },
+     {
+      "label": "Sec",
+      "value": "58",
+      "top": 737,
+      "left": 453,
+      "width": 107
+     }
+    ],
+    "numberColor": "rgb(32, 197, 181)",
+    "separatorColor": "rgb(32, 197, 181)",
+    "separatorOpacity": "1",
+    "unitBg": "rgb(22, 51, 48)",
+    "numberContrastOnUnit": 6.27,
+    "oneLine": true,
+    "unitOrder": [
+     "Days",
+     "Hrs",
+     "Min",
+     "Sec"
+    ]
+   },
+   {
+    "launch": "Harbor Forms",
+    "target": "2026-12-16T18:30:00.000Z",
+    "text": "03 DAYS : 18 HRS : 10 MIN : 58 SEC",
+    "flexWrap": "nowrap",
+    "unitTops": [
+     737,
+     737,
+     737,
+     737
+    ],
+    "units": [
+     {
+      "label": "Days",
+      "value": "03",
+      "top": 737,
+      "left": 580,
+      "width": 107
+     },
+     {
+      "label": "Hrs",
+      "value": "18",
+      "top": 737,
+      "left": 710,
+      "width": 107
+     },
+     {
+      "label": "Min",
+      "value": "10",
+      "top": 737,
+      "left": 840,
+      "width": 107
+     },
+     {
+      "label": "Sec",
+      "value": "58",
+      "top": 737,
+      "left": 969,
+      "width": 107
+     }
+    ],
+    "numberColor": "rgb(32, 197, 181)",
+    "separatorColor": "rgb(32, 197, 181)",
+    "separatorOpacity": "1",
+    "unitBg": "rgb(22, 51, 48)",
+    "numberContrastOnUnit": 6.27,
+    "oneLine": true,
+    "unitOrder": [
+     "Days",
+     "Hrs",
+     "Min",
+     "Sec"
+    ]
+   }
+  ],
+  "cards": [
+   {
+    "name": "Lantern Notes",
+    "foot": "+1 0 0 comments"
+   },
+   {
+    "name": "Harbor Forms",
+    "foot": "+1 0 0 comments"
+   }
+  ],
+  "scrollW": 1140,
+  "clientW": 1140,
+  "file": "upcoming-1140-dark.png",
+  "sha256_12": "5ef658d70ccc",
+  "pageerrors": []
+ }
+}

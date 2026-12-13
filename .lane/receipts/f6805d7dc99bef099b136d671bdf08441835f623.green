@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=f6805d7dc99bef099b136d671bdf08441835f623
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/f6805d7dc9-20261213T012219Z.json (14 checks)
+visual=passed-at-land (topics+makers frames judge-opened: counts separated 1/3/0 SITES, 0 PRODUCTS/LAUNCHES)
+pictures=~/work/to-mac/pictures/whyknot/m2spacing-light.png + m2spacing-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code c6d915431bb0a74bcd3dfb33a66ed72413010d4b APPROVE (lane/research/fix-m2-spacing-review-2026-12-13.md in books, judge thread; gaps re-measured exact 7.19px/8px, reruns 94/0; builder FE lint 1258/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-f6805d7dc99bef099b136d671bdf08441835f623.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - spacing captures passed audit at land (verdict lane/captures/fix-m2-spacing/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

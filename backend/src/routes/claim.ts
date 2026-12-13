@@ -37,6 +37,11 @@ export type ClaimDoc = {
   createdAt: Date
   updatedAt: Date
   reviewedAt?: Date
+  // Recheck state (GOAL-14): absent on pre-recheck rows, where approval
+  // (`reviewedAt`, mirrored into `lastPassAt` at approval) is the last pass.
+  lastCheckedAt?: Date
+  lastCheckOk?: boolean
+  lastPassAt?: Date
 }
 
 /** The slice of the driver these routes need, so a test can hand over a fake. */
@@ -81,6 +86,61 @@ export function verifiedClaimsTruncationWarning(rowCount: number, limit: number)
     : null
 }
 
+/** How long a passed check stays fresh without another pass (Jay: 90 days). */
+export const CLAIM_BADGE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000
+
+export type ClaimBadgeState = 'verified' | 'stale' | 'expired' | 'failed'
+
+function validTime(value: unknown): number | null {
+  if (value instanceof Date) {
+    const t = value.valueOf()
+    return Number.isNaN(t) ? null : t
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const t = new Date(value).valueOf()
+    return Number.isNaN(t) ? null : t
+  }
+  return null
+}
+
+/**
+ * Badge state for an approved store claim at `now` (GOAL-14 recheck).
+ *
+ * base = `lastPassAt ?? reviewedAt`. A failed latest check after that pass is
+ * `stale` — the token is gone, the stronger signal, so it wins over expiry.
+ * Otherwise a base more than 90 days old is `expired`; exactly 90 days is
+ * still `verified`. With no derivable pass instant the honest fallback is
+ * `verified` (approved rows always carry `reviewedAt`).
+ *
+ * FSA-06: a claim that never passed at all (`lastPassAt` missing) whose latest
+ * check failed is `failed` — there was never a verified moment to go stale
+ * from. Passed-then-failed stays `stale`.
+ *
+ * Boundary: this derives only store claims. The checked-in editorial
+ * `domainClaim` path on the frontend has no recheck data and never expires
+ * here — content republication is its re-attestation.
+ */
+export function claimBadgeState(
+  claim: {
+    lastPassAt?: Date | string | null
+    reviewedAt?: Date | string | null
+    lastCheckOk?: boolean | null
+    lastCheckedAt?: Date | string | null
+  },
+  now: Date = new Date()
+): ClaimBadgeState {
+  const passedAt = validTime(claim.lastPassAt)
+  const base = passedAt ?? validTime(claim.reviewedAt)
+  const checkedAt = validTime(claim.lastCheckedAt)
+  const latestFailed = claim.lastCheckOk === false && checkedAt !== null
+  if (passedAt === null && latestFailed && (base === null || checkedAt > base)) return 'failed'
+  if (base === null) return 'verified'
+  if (latestFailed && checkedAt > base) return 'stale'
+  const nowMs = validTime(now) ?? Date.now()
+  if (nowMs - base > CLAIM_BADGE_WINDOW_MS) return 'expired'
+  return 'verified'
+}
+
 /**
  * The public shape of an approved claim: what a badge needs and nothing else.
  *
@@ -93,17 +153,23 @@ export type VerifiedClaimRow = {
   domain: string
   method: ClaimMethod
   reviewedAt: Date
+  badgeState: ClaimBadgeState
+  lastPassAt: Date
 }
 
 export function verifiedClaimRow(
-  claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt'>
+  claim: Pick<ClaimDoc, 'makerHandle' | 'domain' | 'method' | 'reviewedAt' | 'lastPassAt' | 'lastCheckOk' | 'lastCheckedAt'>,
+  now: Date = new Date()
 ): VerifiedClaimRow | null {
   if (!claim.reviewedAt) return null
+  const lastPassAt = validTime(claim.lastPassAt) !== null ? (claim.lastPassAt as Date) : claim.reviewedAt
   return {
     makerHandle: claim.makerHandle,
     domain: claim.domain,
     method: claim.method,
     reviewedAt: claim.reviewedAt,
+    badgeState: claimBadgeState(claim, now),
+    lastPassAt,
   }
 }
 
@@ -407,7 +473,7 @@ router.get('/claims/verified', async (c) => {
       .collection('claims')
       .find(
         { status: 'approved' },
-        { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1 } }
+        { projection: { makerHandle: 1, domain: 1, method: 1, reviewedAt: 1, lastPassAt: 1, lastCheckOk: 1, lastCheckedAt: 1 } }
       )
       .sort({ reviewedAt: -1 })
       .limit(limit)
