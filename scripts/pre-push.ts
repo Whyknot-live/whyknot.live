@@ -203,57 +203,28 @@ class PrePushValidator {
 
  private async securityAudit(): Promise<CheckResult[]> {
  this.logSection('Security Audit');
- 
+
  const checks: CheckResult[] = [];
+ const packages = [
+ { dir: 'backend', label: 'Backend' },
+ { dir: 'frontend', label: 'Frontend' },
+ { dir: 'admin', label: 'Admin' }
+ ];
 
- // Backend security audit (informational only, don't fail)
- const backendDir = path.join(this.rootDir, 'backend');
- if (existsSync(backendDir)) {
- const startTime = Date.now();
- try {
- this.log(' Running: Backend security audit', BLUE);
- // Use bun's audit command instead of npm
- execSync('bun pm audit || true', {
- cwd: backendDir,
- stdio: 'inherit'
- });
- const duration = Date.now() - startTime;
- this.log(`ℹ Backend audit complete (${duration}ms)`, YELLOW);
- checks.push({ name: 'Backend: Security audit', success: true, duration });
- } catch (error) {
- const duration = Date.now() - startTime;
- checks.push({
- name: 'Backend: Security audit',
- success: true, // Don't fail on audit
- duration,
- error: 'Audit found vulnerabilities (informational)'
- });
- }
+ for (const pkg of packages) {
+ const pkgDir = path.join(this.rootDir, pkg.dir);
+ if (!existsSync(pkgDir)) {
+ this.log(`[warning] ${pkg.label} directory not found, skipping`, YELLOW);
+ continue;
  }
 
- // Frontend security audit (informational only, don't fail)
- const frontendDir = path.join(this.rootDir, 'frontend');
- if (existsSync(frontendDir)) {
- const startTime = Date.now();
- try {
- this.log(' Running: Frontend security audit', BLUE);
- // Use bun's audit command instead of npm
- execSync('bun pm audit || true', {
- cwd: frontendDir,
- stdio: 'inherit'
- });
- const duration = Date.now() - startTime;
- this.log(`ℹ Frontend audit complete (${duration}ms)`, YELLOW);
- checks.push({ name: 'Frontend: Security audit', success: true, duration });
- } catch (error) {
- const duration = Date.now() - startTime;
- checks.push({
- name: 'Frontend: Security audit',
- success: true, // Don't fail on audit
- duration,
- error: 'Audit found vulnerabilities (informational)'
- });
- }
+ checks.push(
+ await this.runCommand(
+ 'bun audit --audit-level=high',
+ pkgDir,
+ `${pkg.label}: Security audit`
+ )
+ );
  }
 
  return checks;

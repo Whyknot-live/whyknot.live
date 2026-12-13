@@ -170,8 +170,17 @@ jobs:
           name: Run security audit
           command: |
             echo "Running security audit..."
-            bun audit --cwd backend || true
-            bun audit --cwd frontend || true
+            status=0
+            for pkg in backend frontend admin; do
+              echo "Auditing ${pkg}..."
+              if ! bun audit --cwd "${pkg}" --audit-level=high; then
+                status=1
+              fi
+            done
+            if [ "${status}" -ne 0 ]; then
+              echo "✗ Security audit failed"
+              exit "${status}"
+            fi
             echo "✓ Security audit complete"
 
   # Deploy to staging environment
@@ -282,6 +291,18 @@ workflows:
             - frontend-lint
             - frontend-typecheck
 
+      # Security scan (requires build)
+      - security-scan:
+          requires:
+            - backend-build
+            - frontend-build
+          filters:
+            branches:
+              only:
+                - develop
+                - /feature\/.*/
+                - /fix\/.*/
+
   # Workflow 2: Staging Deployment
   staging-deployment:
     jobs:
@@ -329,11 +350,21 @@ workflows:
             - frontend-lint
             - frontend-typecheck
 
-      # Deploy to staging (requires build)
+      # Security scan (requires build)
+      - security-scan:
+          requires:
+            - backend-build
+            - frontend-build
+          filters:
+            branches:
+              only: staging
+
+      # Deploy to staging (requires build and security scan)
       - deploy-staging:
           requires:
             - backend-build
             - frontend-build
+            - security-scan
           filters:
             branches:
               only: staging
@@ -502,7 +533,7 @@ workflows:
             branches:
               ignore: /.*/
 
-      - deploy-production:
+      - security-scan:
           requires:
             - backend-build
             - frontend-build
@@ -510,5 +541,16 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
+              ignore: /.*/
+
+      - deploy-production:
+          requires:
+            - backend-build
+            - frontend-build
+            - security-scan
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
 
