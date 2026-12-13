@@ -36,6 +36,12 @@ describe('editorial slug resolution (FSA-03 follow-up)', () => {
         assert.strictEqual(editorialHostForSlug('acme.test', REGISTRY), null)
     })
 
+    it('fails closed for a schemeless entry URL instead of targeting its bare string (catch hardening)', () => {
+        const schemeless: EditorialSiteRegistry = { 'schemeless-site': { url: 'shop.example/some/path' } }
+        assert.strictEqual(editorialHostForSlug('schemeless-site', schemeless), '')
+        assert.strictEqual(replyTargetHost('schemeless-site', schemeless), '')
+    })
+
     it('fails closed for an editorial entry whose URL yields no host — never falls back to the slug', () => {
         assert.strictEqual(editorialHostForSlug('broken-site', REGISTRY), '')
         assert.strictEqual(editorialHostForSlug('no-url-site', REGISTRY), '')

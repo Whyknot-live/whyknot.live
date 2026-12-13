@@ -60,7 +60,7 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
                 <a class="card-tagline" href={`/launches/week/${week}`}>Full week board →</a>
             )}
         </p>
-        <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
+        <div style="margin-top: var(--space-5)">
             <LaunchCard launch={winner} />
         </div>
         {runnersUp.length > 0 && (

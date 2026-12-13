@@ -40,7 +40,9 @@ function hostOfUrl(value: unknown): string {
     try {
         return new URL(value).hostname.toLowerCase().replace(/\.+$/, '').replace(/^www\./, '')
     } catch {
-        return bareSiteHost(value)
+        // Fail closed on an unparseable entry URL (editorial-slug judge
+        // hardening): a schemeless string must not become a target host.
+        return ''
     }
 }
 

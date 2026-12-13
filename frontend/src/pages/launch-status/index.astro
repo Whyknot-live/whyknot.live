@@ -144,3 +144,11 @@ const description = 'Where this listing sits in review.';
 
     load();
 </script>
+
+<style>
+    /* SCR-34: the status badge is a chip — in the flex-column card it stretched
+       the full width as a solid bar. */
+    #listing-eyebrow {
+        align-self: flex-start;
+    }
+</style>
