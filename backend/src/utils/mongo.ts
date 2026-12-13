@@ -51,15 +51,18 @@ export async function connectMongo(uri: string, dbName: string) {
     try {
         await db.collection('waitlist').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('entitlements').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('payment_orders').createIndex(
             { orderId: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         // Gap-4 dedupe fence (votes/sponsor pattern): one pending order per
         // email|plan|15-minute bucket. Partial so pre-dedupe rows (no dedupeKey) are untouched.
@@ -69,11 +72,13 @@ export async function connectMongo(uri: string, dbName: string) {
         )
         await db.collection('payment_events').createIndex(
             { key: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('subscriptions').createIndex(
             { subscriptionId: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         // Same gap-4 dedupe fence for subscription creates (partial; legacy rows untouched).
         await db.collection('subscriptions').createIndex(
@@ -82,15 +87,18 @@ export async function connectMongo(uri: string, dbName: string) {
         )
         await db.collection('submissions').createIndex(
             { urlNormalized: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('submissions').createIndex(
             { slug: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('submissions').createIndex(
             { status: 1, slotDate: 1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         // Sponsored slot inventory: one PAID order per slot+date.
         //
@@ -113,7 +121,8 @@ export async function connectMongo(uri: string, dbName: string) {
                     background: true,
                     partialFilterExpression: { status: 'paid' },
                     name: 'slot_orders_slot_date_paid'
-                }
+                },
+                undefined
             )
             paidOnlyIndexReady = true
         } catch (error) {
@@ -136,51 +145,63 @@ export async function connectMongo(uri: string, dbName: string) {
         }
         await db.collection('slot_orders').createIndex(
             { orderId: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('slot_events').createIndex(
             { slot: 1, kind: 1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         await db.collection('claims').createIndex(
             { claimId: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('claims').createIndex(
             { makerHandle: 1, createdAt: -1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         await db.collection('claims').createIndex(
             { status: 1, createdAt: -1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { email: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { confirmToken: 1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         await db.collection('newsletter_subscribers').createIndex(
             { unsubscribeToken: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('newsletter_issues').createIndex(
             { slug: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('newsletter_issues').createIndex(
             { number: -1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         await db.collection('newsletter_sends').createIndex(
             { issueSlug: 1, email: 1 },
-            { unique: true, background: true }
+            { unique: true, background: true },
+            undefined
         )
         await db.collection('newsletter_sends').createIndex(
             { issueSlug: 1 },
-            { background: true }
+            { background: true },
+            undefined
         )
         // Inbound mail: one row per Message-ID + recipient (a retried delivery stores nothing
         // new), and newest-first reads for the list.
