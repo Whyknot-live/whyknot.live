@@ -15,19 +15,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     @import "../styles/submissions.css";
   </style>
   <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-
-    <button id="logoutBtn" class="logout-btn">Logout</button>
 
     <div class="admin-header">
-      <h1><span class="gradient-text">Submissions</span> review queue</h1>
+      <h1>Submissions review queue</h1>
       <p>Submit to launch · approve, request changes, or reject</p>
     </div>
 
@@ -56,15 +46,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       <div class="filter-group">
         <span class="filter-label" id="statusFilterLabel">Filter by status</span>
         <div class="status-filters" role="group" aria-labelledby="statusFilterLabel">
-          <button type="button" class="status-filter" data-status="" aria-pressed="true">All</button>
-          <button type="button" class="status-filter" data-status="queued" aria-pressed="false">Queued</button>
+          <button type="button" class="status-filter" data-status="" aria-pressed="false">All</button>
+          <button type="button" class="status-filter" data-status="queued" aria-pressed="true">Queued</button>
           <button type="button" class="status-filter" data-status="approved" aria-pressed="false">Approved</button>
           <button type="button" class="status-filter" data-status="changes_requested" aria-pressed="false">Changes requested</button>
           <button type="button" class="status-filter" data-status="rejected" aria-pressed="false">Rejected</button>
         </div>
       </div>
 
-      <div class="control-actions">
+      <div class="control-actions queue-result-group">
         <span id="resultCount" class="result-count">&nbsp;</span>
         <button id="refreshBtn" class="control-button" type="button">Refresh</button>
       </div>
@@ -80,11 +70,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     <div id="tableContainer" style="display: none;">
       <div class="data-table-container">
-        <table class="data-table">
+        <table class="data-table submissions-table">
           <thead>
             <tr>
               <th>Site</th>
-              <th>URL</th>
+              <th class="sub-url-cell">URL</th>
               <th>Maker</th>
               <th>Topics</th>
               <th>Status</th>
@@ -148,7 +138,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let currentPage = 1;
     const limit = 50;
     let totalPages = 1;
-    let currentStatus = '';
+    // R3-68: default = the queued scope the "Queued" stat counts (backend
+    // exact-status filter; submit inserts status 'queued'), so stat and the
+    // opening view agree — same mechanism as claims' awaiting default (R2).
+    let currentStatus = 'queued';
 
     let activeReason: {
       tr: HTMLTableRowElement;
@@ -275,24 +268,38 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       row.dataset.slug = sub.slug;
 
       const siteCell = document.createElement('td');
+      siteCell.className = 'sub-site-cell';
       const nameStrong = document.createElement('strong');
+      nameStrong.className = 'sub-site-name';
       nameStrong.textContent = sub.name || sub.slug;
+      // R3-68: the name wraps whole in CSS (no ellipsis); title is a supplement only.
+      nameStrong.title = sub.name || sub.slug;
       siteCell.appendChild(nameStrong);
       if (sub.tagline) {
         const tagline = document.createElement('div');
-        tagline.className = 'cell-sub';
+        tagline.className = 'cell-sub sub-tagline';
         tagline.textContent = sub.tagline;
+        tagline.title = sub.tagline;
         siteCell.appendChild(tagline);
       }
 
       const urlCell = document.createElement('td');
+      urlCell.className = 'sub-url-cell';
       if (sub.url) {
         const link = document.createElement('a');
         link.className = 'sub-url';
         link.href = sub.url;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = hostOf(sub.url);
+        // Full host stays readable: wrap opportunities only after dots (<wbr>), never mid-label.
+        const hostLabels = hostOf(sub.url).split('.');
+        hostLabels.forEach((label, i) => {
+          link.appendChild(document.createTextNode(label));
+          if (i < hostLabels.length - 1) {
+            link.appendChild(document.createTextNode('.'));
+            link.appendChild(document.createElement('wbr'));
+          }
+        });
         link.title = sub.url;
         urlCell.appendChild(link);
       } else {
@@ -303,6 +310,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       makerCell.textContent = sub.makerHandle ? `@${sub.makerHandle}` : '-';
 
       const topicsCell = document.createElement('td');
+      topicsCell.className = 'sub-topics-cell';
       const topics = Array.isArray(sub.topics) ? sub.topics : [];
       topics.forEach((topic) => {
         const badge = document.createElement('span');
@@ -325,19 +333,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
 
       const slotCell = document.createElement('td');
-      slotCell.className = 'cell-num';
+      slotCell.className = 'sub-date-cell';
+      slotCell.classList.add('cell-num');
       slotCell.textContent = sub.slotDate ?? '-';
 
       const dateCell = document.createElement('td');
-      dateCell.className = 'cell-num';
+      dateCell.className = 'sub-date-cell';
+      dateCell.classList.add('cell-num');
       dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
       const actionsCell = document.createElement('td');
+      actionsCell.className = 'sub-actions-cell';
       const group = document.createElement('div');
       group.className = 'action-group';
+      // R3-68 grid rows: Approve | Reject, then Request changes spanning below;
+      // DOM order matches the visual order for keyboard users.
       group.appendChild(makeActionButton('Approve', 'approve', 'approved', sub));
-      group.appendChild(makeActionButton('Request changes', 'changes', 'changes_requested', sub));
       group.appendChild(makeActionButton('Reject', 'reject', 'rejected', sub));
+      group.appendChild(makeActionButton('Request changes', 'changes', 'changes_requested', sub));
       actionsCell.appendChild(group);
 
       row.append(siteCell, urlCell, makerCell, topicsCell, statusCell, slotCell, dateCell, actionsCell);

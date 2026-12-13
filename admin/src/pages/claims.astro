@@ -10,31 +10,29 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Claims review queue" description="WhyKnot maker-claim manual review">
+  <style is:global>
+    /* M4 queue rows: equal-width actions, danger Reject, tabular median. */
+    .queue-actions { display: flex; gap: 0.5rem; min-width: 11rem; }
+    .queue-actions .control-button { flex: 1 1 0; min-width: 0; padding-left: 0.75rem; padding-right: 0.75rem; }
+    .control-button.is-danger { color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text)); border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); }
+    .control-button.is-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); border-color: var(--color-danger); }
+    .stat-value--duration { font-variant-numeric: tabular-nums; }
+  </style>
   <div class="admin-container">
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
-
-    <button id="logoutBtn" class="logout-btn">Logout</button>
 
     <div class="admin-header">
-      <h1><span class="gradient-text">Claims</span> review queue</h1>
+      <h1>Claims review queue</h1>
       <p>Maker-claim manual review · SLA 48 hours</p>
     </div>
 
     <div id="statsContainer" class="stats-grid" style="display: none;">
       <div class="stat-card">
-        <div class="stat-label">Pending review</div>
+        <div class="stat-label">All awaiting review</div>
         <div class="stat-value" id="statPending">-</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Median review time</div>
-        <div class="stat-value" id="statMedian">-</div>
+        <div class="stat-value stat-value--duration" id="statMedian">-</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Approved</div>
@@ -67,6 +65,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         <div class="filter-field">
           <select id="statusFilter">
             <option value="">All statuses</option>
+            <option value="awaiting">Awaiting review</option>
             <option value="pending">Pending</option>
             <option value="verified">Verified (token OK)</option>
             <option value="failed">Failed</option>
@@ -125,7 +124,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let totalPages = 1;
     let currentSearch = '';
     let currentMethod = '';
-    let currentStatus = 'pending';
+    // Default = the awaiting scope the "All awaiting review" stat counts
+    // (pending + token-verified), so stat and visible total agree by construction.
+    let currentStatus = 'awaiting';
     let searchTimeout: number | undefined;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
@@ -156,9 +157,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function formatDuration(ms: number | null | undefined): string {
       if (ms === null || ms === undefined || !Number.isFinite(ms)) return '-';
       const hours = ms / 3_600_000;
-      if (hours < 1) return `${Math.max(1, Math.round(ms / 60_000))}m`;
-      if (hours < 48) return `${hours.toFixed(1)}h`;
-      return `${(hours / 24).toFixed(1)}d`;
+      if (hours < 1) {
+        const minutes = Math.max(1, Math.round(ms / 60_000));
+        return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+      }
+      if (hours < 48) return `${hours.toFixed(1)} hours`;
+      return `${(hours / 24).toFixed(1)} days`;
     }
 
     function updateResultCount(total: number, currentRows: number) {
@@ -248,6 +252,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');
+          const actions = document.createElement('div');
+          actions.className = 'queue-actions';
           const approveBtn = document.createElement('button');
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';
@@ -257,11 +263,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
           rejectBtn.className = 'control-button';
+          rejectBtn.classList.add('is-danger');
           rejectBtn.textContent = 'Reject';
           rejectBtn.disabled = claim.status === 'rejected';
           rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
-          actionsCell.appendChild(approveBtn);
-          actionsCell.appendChild(rejectBtn);
+          actions.append(approveBtn, rejectBtn);
+          actionsCell.appendChild(actions);
 
           row.append(handleCell, domainCell, methodCell, emailCell, statusCell, checksCell, dateCell, actionsCell);
           tableBody.appendChild(row);
@@ -307,7 +314,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
     methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
     statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
-    statusFilter.value = 'pending';
+    statusFilter.value = 'awaiting';
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {
       console.error('Claims initialization error:', error);
