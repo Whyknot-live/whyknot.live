@@ -3,14 +3,15 @@
    Subjects are indexable sites with at least one derived alternative
    (lib/alternatives-page.ts); rows come from the same derived fn the profile
    block uses, widened to the full list. Unknown or ineligible slugs 404 via
-   static paths. */
+   static paths. The derived explanation is said once, in the method note at
+   the foot of the page — no lede or panel restatement (AUDIT-1213 M6-2); the
+   meta description still carries the pinned wording. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import AlternativesGraph from '../../components/AlternativesGraph.astro';
 import { getFlatSites, type FlatSite } from '../../lib/content';
 import {
-    ALTERNATIVES_DERIVED_LABEL,
     ALTERNATIVES_METHOD_NOTE,
     alternativesHref,
     alternativesPageDescription,
@@ -54,10 +55,8 @@ const schema = {
             level={1}
             eyebrow="Alternatives, derived"
             title={`${site.name} alternatives`}
-            description={description}
         />
-        <p class="field-hint" style="margin-bottom: var(--space-4)">{ALTERNATIVES_DERIVED_LABEL}</p>
-        <AlternativesGraph subjectName={site.name} rows={rows} />
+        <AlternativesGraph subjectName={site.name} rows={rows} showHint={false} />
         <p class="method-note" style="margin-top: var(--space-6)">
             {ALTERNATIVES_METHOD_NOTE}
             <a href={`/sites/${site.slug}`}>{site.name} profile</a>
