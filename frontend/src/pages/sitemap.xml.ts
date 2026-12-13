@@ -31,6 +31,9 @@ export async function GET({ site }: { site?: URL }) {
         makers,
         issues,
         alternatives: alternativesPageSubjects(sites),
+        industries: facetTerms(sites, 'industry'),
+        intents: facetTerms(sites, 'intent'),
+        styles: facetTerms(sites, 'style'),
     });
 
     const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
