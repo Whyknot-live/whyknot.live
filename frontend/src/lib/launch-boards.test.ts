@@ -11,8 +11,23 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { boardClock, boardCounts, boardRows, todayLaunches, type BoardLaunch } from './launch-boards'
-import { isIn30dWindow } from './launch-events'
+import {
+    archiveWeekPaths,
+    boardClock,
+    boardCounts,
+    boardRows,
+    calendarWeekStart,
+    monthFallback,
+    nextWeekKey,
+    nextWeekStart,
+    railWinner,
+    todayFallback,
+    todayLaunches,
+    weekBounds,
+    weekFallback,
+    type BoardLaunch,
+} from './launch-boards'
+import { isIn30dWindow, isoWeekBounds, launchDayBounds, weekKey } from './launch-events'
 import { backingVelocity, decayedVelocity, rankedBoard } from './ranking'
 
 /** The six keys, in the tab-bar order. */
@@ -70,16 +85,19 @@ describe('the board counts are the rows', () => {
     }
 
     it('returns the exact rows each board is expected to hold', () => {
-        // Live-only fixture: a-newest, 2,200 days back, anchors every window.
+        // Live-only fixture: a-newest, 2,200 days back. Today (calendar day,
+        // ruling #7), Week (calendar, #6a) and Month (F13) all count from the
+        // wall clock now, so a fixture years in the past holds no rows on any of
+        // them: today 1 -> 0, week 1 -> 0, month 2 -> 0.
         assert.deepStrictEqual(boardCounts(LIVE), {
-            today: 1,
-            week: 1,
-            month: 2,
+            today: 0,
+            week: 0,
+            month: 0,
             rising: 2,
             upcoming: 0,
             winners: 2,
         })
-        assert.strictEqual(boardRows('today', LIVE)[0].launch.slug, 'a-newest')
+        assert.strictEqual(boardRows('today', LIVE).length, 0, 'a-newest is on no wall-clock window; the page shows its fallback instead')
     })
 })
 
@@ -102,26 +120,61 @@ describe('scheduled launches stay on the boards that show them', () => {
         }
     })
 
-    it('appears on Rising, Upcoming and Winners, counts included', () => {
+    it('appears on Upcoming only — never Rising or Winners, counts included (M5/SCR-27)', () => {
         const full = boardCounts(SCHEDULED)
         const live = boardCounts(liveOnlyFixture)
-        assert.ok(full.rising > live.rising, 'Rising includes scheduled entries')
+        // M5 (AUDIT-1213): Rising is sold as "gaining fastest backing" and its
+        // empty state already says momentum is measured from live launches, so a
+        // scheduled entry (no backing yet possible in rank terms) takes no
+        // ranked position there. Upcoming is the board that owns scheduled rows.
+        assert.strictEqual(full.rising, live.rising, 'Rising is live-only: scheduled entries add no ranked rows or count')
         assert.ok(full.upcoming > live.upcoming, 'Upcoming includes scheduled entries')
-        assert.ok(full.winners > live.winners, 'a scheduled launch can win its own week')
+        // B1 (2026-12-11): Winners is live-only, so the facts rank and the winners
+        // archive crown the same launch. Scheduled rows change no winner week.
+        assert.strictEqual(full.winners, live.winners, 'a scheduled launch can never win its week')
 
-        assert.ok(slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'))
+        assert.ok(!slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'), 'a scheduled entry never ranks on Rising')
+        assert.ok(!slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-2'), 'a scheduled entry never ranks on Rising')
         assert.ok(slugs(boardRows('upcoming', SCHEDULED)).includes('b-scheduled-1'))
-        assert.ok(slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'))
+        assert.ok(!slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'))
+    })
+
+    it('keeps a would-be runaway scheduled entry out of every ranked Rising position (M5/SCR-27)', () => {
+        const runaway = launch('runaway-scheduled', ahead(3), { status: 'scheduled', votes: 999 })
+        const fixture = [...liveOnlyFixture, runaway]
+        // Negative control: the pre-M5 all-launches decayed-velocity sort puts the
+        // future entry first (its age clamps to zero, so no decay and a 1-day
+        // divisor), which is the defect. The fixture must separate the two rules.
+        const anchor = Math.max(...fixture.map((entry) => entry.publishedAt.valueOf()))
+        const velocity = (entry: BoardLaunch) =>
+            decayedVelocity(backingVelocity(entry, anchor), entry.publishedAt, anchor)
+        const oldOrder = [...fixture].sort((a, b) => velocity(b) - velocity(a)).map((entry) => entry.slug)
+        assert.strictEqual(oldOrder[0], 'runaway-scheduled', 'fixture separates: the old sort ranked the scheduled entry #1')
+
+        const rising = slugs(boardRows('rising', fixture))
+        assert.ok(!rising.includes('runaway-scheduled'), 'live-only Rising excludes the scheduled entry entirely')
+        assert.deepStrictEqual(
+            rising,
+            slugs(boardRows('rising', liveOnlyFixture)),
+            'live Rising order is unchanged by adding the scheduled entry',
+        )
     })
 })
 
 describe('each board keeps its own clock', () => {
-    it('anchors Month and Rising on the newest launch, not the wall clock', () => {
-        // The whole fixture is years before today: a wall-clock anchor would empty
-        // both boards, so either count going non-zero proves the launch-day anchor.
+    it('anchors Month on the wall clock, not the newest launch', () => {
+        // F13: the whole LIVE fixture is years before today, so a wall-clock
+        // window holds nothing — the count that used to be 2 on the newest-live
+        // anchor is now 0, and the page shows its dated fallback instead.
         assert.strictEqual(LIVE.filter((entry) => isIn30dWindow(entry.publishedAt, Date.now())).length, 0)
-        assert.strictEqual(boardRows('month', LIVE).length, 2)
+        assert.strictEqual(boardRows('month', LIVE).length, 0)
 
+        // SCHEDULED's live entries (ago 10 and ago 2) sit inside the wall-clock
+        // window; its scheduled entries stay off Month via liveOnly.
+        assert.deepStrictEqual(slugs(boardRows('month', SCHEDULED)), ['b-live-old', 'b-live-new'])
+    })
+
+    it('anchors Rising on the newest launch, not the wall clock', () => {
         const anchored = slugs(boardRows('rising', LIVE))
         assert.deepStrictEqual(anchored, ['a-newest', 'a-older'])
 
@@ -134,6 +187,18 @@ describe('each board keeps its own clock', () => {
         assert.notDeepStrictEqual(anchored, wallClock)
     })
 
+    it('anchors Rising on the newest LIVE launch — a scheduled future entry moves neither clock nor order (M5)', () => {
+        const newestLiveAt = Math.max(
+            ...SCHEDULED.filter((entry) => entry.status !== 'scheduled').map((entry) => entry.publishedAt.valueOf()),
+        )
+        assert.strictEqual(boardClock('rising', SCHEDULED), newestLiveAt, 'the scheduled anchor is gone with the scheduled rows')
+        assert.deepStrictEqual(
+            slugs(boardRows('rising', SCHEDULED)),
+            slugs(boardRows('rising', SCHEDULED.filter((entry) => entry.status !== 'scheduled'))),
+            'adding scheduled entries cannot reorder the live Rising board',
+        )
+    })
+
     it('anchors Upcoming on the real clock, not the newest entry', () => {
         // The newest entry is b-scheduled-2, forty days ahead. A filter anchored
         // there would call every entry past and return nothing, so a scheduled
@@ -141,6 +206,426 @@ describe('each board keeps its own clock', () => {
         const upcoming = slugs(boardRows('upcoming', SCHEDULED))
         assert.ok(upcoming.includes('b-scheduled-1'))
         assert.deepStrictEqual(upcoming, ['b-scheduled-1', 'b-scheduled-2'])
+    })
+})
+
+describe('the month fallback is the newest live launch, dated', () => {
+    it('returns the newest live launch on the years-old fixture', () => {
+        assert.strictEqual(monthFallback(LIVE)?.slug, 'a-newest')
+    })
+
+    it('ignores scheduled entries newer than every live launch', () => {
+        // b-scheduled-1/2 publish after b-live-new, but a scheduled slot is not a
+        // launch the fallback may show as "the most recent launch".
+        assert.strictEqual(monthFallback(SCHEDULED)?.slug, 'b-live-new')
+    })
+
+    it('returns null when there is no live launch at all', () => {
+        assert.strictEqual(monthFallback([]), null)
+        assert.strictEqual(
+            monthFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
+            null,
+        )
+    })
+})
+
+describe('the week board is anchored on the wall-clock calendar week', () => {
+    // Timezone basis, pinned: UTC, Monday-first ISO weeks — the basis weekKey and
+    // isoWeekBounds already use (launch-events.ts). This unit introduces no second
+    // week definition; calendarWeekStart/nextWeekStart must agree with them.
+    const { monday } = isoWeekBounds(new Date())
+    const at = (offsetMs: number) => new Date(monday.valueOf() + offsetMs).toISOString()
+    const fixture = [
+        launch('prev-sunday', at(-1), { votes: 9 }),
+        launch('this-monday', at(0), { votes: 1 }),
+        launch('midweek', at(2 * DAY), { votes: 2 }),
+        launch('next-monday', at(7 * DAY), { votes: 3 }),
+    ]
+
+    it('includes this Monday 00:00 and midweek; excludes last Sunday and next Monday', () => {
+        assert.deepStrictEqual(slugs(boardRows('week', fixture)).sort(), ['midweek', 'this-monday'])
+    })
+
+    it('negative control: the old trailing-7d window from the newest launch WOULD include prev-sunday', () => {
+        // The pre-ruling CLOCKS.week behaviour, reconstructed: newest live - 7d.
+        // On this sub-fixture (newest = midweek) prev-sunday sits within 7 days
+        // before it, so a trailing window includes it — this separates the two
+        // anchors, and restoring the trailing clock must red the boundary test.
+        const sub = fixture.filter((entry) => entry.slug !== 'next-monday')
+        const newest = Math.max(...sub.map((entry) => entry.publishedAt.valueOf()))
+        const trailing = sub.filter((entry) => entry.publishedAt.valueOf() >= newest - 7 * DAY).map((entry) => entry.slug)
+        assert.ok(trailing.includes('prev-sunday'), 'the fixture really does separate trailing from calendar')
+        assert.ok(!slugs(boardRows('week', sub)).includes('prev-sunday'))
+    })
+
+    it('uses the wall clock, not the newest launch: a newest launch 40 days old leaves the week empty', () => {
+        assert.deepStrictEqual(boardRows('week', [launch('old', ago(40))]), [])
+    })
+
+    it('keeps scheduled entries off the calendar week even inside it', () => {
+        const rows = boardRows('week', [...fixture, launch('sched-monday', at(DAY), { status: 'scheduled' })])
+        assert.ok(!slugs(rows).includes('sched-monday'))
+    })
+
+    it('calendarWeekStart/nextWeekStart agree with isoWeekBounds and weekKey, year boundary included', () => {
+        const cases: Array<[string, string, string]> = [
+            // [inside the week, its Monday 00:00 UTC, next Monday 00:00 UTC]
+            ['2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z', '2026-12-14T00:00:00.000Z'], // Monday exactly
+            ['2026-12-13T23:59:59.999Z', '2026-12-07T00:00:00.000Z', '2026-12-14T00:00:00.000Z'], // Sunday end
+            ['2026-12-31T12:00:00.000Z', '2026-12-28T00:00:00.000Z', '2027-01-04T00:00:00.000Z'], // Thu of ISO W53
+        ]
+        for (const [inside, start, next] of cases) {
+            const now = Date.parse(inside)
+            assert.strictEqual(calendarWeekStart(now), Date.parse(start), `${inside} starts ${start}`)
+            assert.strictEqual(nextWeekStart(now), Date.parse(next), `${inside} closes ${next}`)
+            assert.strictEqual(isoWeekBounds(now).monday.valueOf(), Date.parse(start))
+            assert.strictEqual(weekKey(calendarWeekStart(now)), weekKey(now), 'start and inside share one ISO week key')
+        }
+        assert.strictEqual(weekKey(nextWeekStart(Date.parse('2026-12-31T12:00:00.000Z'))), '2027-W01')
+    })
+
+    it('weekBounds prints the calendar Monday..Sunday range of the current week', () => {
+        const fixed = Date.parse('2026-12-09T12:00:00.000Z') // Wednesday of 2026-W50
+        const { today, weekAgo } = weekBounds(fixed)
+        assert.strictEqual(weekAgo.toISOString(), '2026-12-07T00:00:00.000Z')
+        assert.strictEqual(today, '2026-12-13', 'the range end field carries the Sunday, so weekKey/range in the page stay truthful')
+        assert.strictEqual(weekKey(today), '2026-W50')
+    })
+})
+
+describe('the week fallback is the newest live launch, dated', () => {
+    it('returns the newest live launch on the years-old fixture', () => {
+        assert.strictEqual(weekFallback(LIVE)?.slug, 'a-newest')
+    })
+
+    it('ignores scheduled entries newer than every live launch', () => {
+        assert.strictEqual(weekFallback(SCHEDULED)?.slug, 'b-live-new')
+    })
+
+    it('returns null when there is no live launch at all', () => {
+        assert.strictEqual(weekFallback([]), null)
+        assert.strictEqual(
+            weekFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
+            null,
+        )
+    })
+})
+
+describe('the today board is anchored on the wall-clock calendar day (UTC)', () => {
+    // Timezone basis, pinned: the UTC calendar day via toISOString slice — the
+    // same day truncation weekKey uses (launch-events.ts). Fixtures are relative
+    // to today's UTC midnight at runtime (research §4.2 pattern).
+    const now = new Date()
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    const at = (ms: number) => new Date(ms).toISOString()
+    const dayFixture = [
+        launch('yesterday-end', at(start - 1)),
+        launch('today-start', at(start)),
+        launch('today-late', at(start + DAY - 1)),
+        launch('tomorrow-start', at(start + DAY)),
+    ]
+
+    it('includes today 00:00 UTC through today 23:59:59.999; excludes yesterday and tomorrow', () => {
+        assert.deepStrictEqual(
+            slugs(todayLaunches(dayFixture)).sort(),
+            ['today-late', 'today-start'],
+        )
+        assert.deepStrictEqual(slugs(boardRows('today', dayFixture)).sort(), ['today-late', 'today-start'])
+    })
+
+    it('negative control: the old newest-live-day filter WOULD return yesterday-only rows as "today"', () => {
+        // Pre-ruling todayLaunches, reconstructed: published ISO date equals the
+        // newest LIVE launch's day. On a yesterday-only library that calls
+        // yesterday "today" — restoring that filter must red the pin above.
+        const sub = [launch('yesterday-only', at(start - DAY + 3600000))]
+        const { today } = launchDayBounds(sub)
+        const trailing = sub.filter((entry) => entry.publishedAt.toISOString().slice(0, 10) === today)
+        assert.strictEqual(trailing.length, 1, 'the fixture really does separate trailing-day from calendar-day')
+        assert.deepStrictEqual(todayLaunches(sub), [])
+    })
+
+    it('keeps scheduled entries off today even inside the day window', () => {
+        const rows = todayLaunches([
+            ...dayFixture,
+            launch('sched-today', at(start + 3600000), { status: 'scheduled' }),
+        ])
+        assert.ok(!slugs(rows).includes('sched-today'))
+    })
+
+    it('boardClock(today) is the wall clock now, never the newest live launch', () => {
+        const before = Date.now()
+        const clock = boardClock('today', LIVE)
+        const after = Date.now()
+        assert.ok(clock >= before && clock <= after, 'today anchors on Date.now() (research §3.1 pick), not newestLive')
+    })
+})
+
+describe('the today fallback is the newest live launch, dated', () => {
+    it('returns the newest live launch on the years-old fixture', () => {
+        assert.strictEqual(todayFallback(LIVE)?.slug, 'a-newest')
+    })
+
+    it('ignores scheduled entries newer than every live launch', () => {
+        assert.strictEqual(todayFallback(SCHEDULED)?.slug, 'b-live-new')
+    })
+
+    it('returns null when there is no live launch at all', () => {
+        assert.strictEqual(todayFallback([]), null)
+        assert.strictEqual(
+            todayFallback(SCHEDULED.filter((entry) => entry.status === 'scheduled')),
+            null,
+        )
+    })
+})
+
+describe('the today page renders rows, fallback and empty state from one ternary', () => {
+    function todayThreeWay(source: string): boolean {
+        const rowsBranch = source.indexOf('board.length > 0 ?')
+        const fallbackBranch = source.search(/\)\s*:\s*fallback\s*\?\s*\(/)
+        const datedLine = source.indexOf('formatDate(fallback.publishedAt)')
+        const emptyState = source.indexOf('<EmptyState')
+        if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
+        if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
+        if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
+        return true
+    }
+
+    const pageSource = () =>
+        withoutComments(readFileSync(new URL('../pages/launches/index.astro', import.meta.url), 'utf8'))
+
+    it('keeps one ternary on the real page so the three states cannot co-occur', () => {
+        const src = pageSource()
+        assert.match(
+            src,
+            /const fallback = board\.length === 0 \? todayFallback\(launches\) : null/,
+            'the fallback is computed from the raw list only for an empty board',
+        )
+        assert.match(
+            src,
+            /Nothing today yet\. Showing the most recent launch, from/,
+            'the fallback branch carries its dated line beside the row',
+        )
+        assert.strictEqual(todayThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="No launches today yet" />)}',
+            '<EmptyState title="No launches today yet" />',
+        ].join('\n')
+        assert.strictEqual(todayThreeWay(trailing), false)
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="No launches today yet" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(todayThreeWay(standalone), false)
+    })
+})
+
+describe('the far-future week is generated, beyond-next weeks are not', () => {
+    const fixedNow = Date.parse('2026-12-12T15:00:00.000Z') // Saturday of 2026-W50
+    const launched = [
+        launch('w45', '2026-11-04T10:00:00.000Z'),
+        launch('w46', '2026-11-11T10:00:00.000Z'),
+    ]
+
+    it('nextWeekKey is the ISO week after the current one, year boundary included', () => {
+        assert.strictEqual(nextWeekKey(fixedNow), '2026-W51')
+        assert.strictEqual(nextWeekKey(Date.parse('2026-12-31T12:00:00.000Z')), '2027-W01')
+    })
+
+    it('archiveWeekPaths appends only the next week to the launched weeks, deduped and sorted', () => {
+        assert.deepStrictEqual(archiveWeekPaths(launched, fixedNow), ['2026-W45', '2026-W46', '2026-W51'])
+        assert.deepStrictEqual(archiveWeekPaths([], fixedNow), ['2026-W51'], 'even an empty library generates the far-future page')
+        assert.deepStrictEqual(
+            archiveWeekPaths([launch('next-live', '2026-12-16T10:00:00.000Z')], fixedNow),
+            ['2026-W51'],
+            'no duplicate when a live launch already sits in the next week',
+        )
+        assert.ok(
+            !archiveWeekPaths(launched, fixedNow).includes('2026-W52'),
+            'beyond-next weeks stay unrouted (honest 404), never enumerated',
+        )
+    })
+
+    it('the archive page builds paths only through archiveWeekPaths and renders the designed empty branch', () => {
+        const src = withoutComments(
+            readFileSync(new URL('../pages/launches/week/[week].astro', import.meta.url), 'utf8'),
+        )
+        assert.match(src, /archiveWeekPaths\(launches\)/, 'paths come from the module helper (research §3.2/§4.6)')
+        assert.match(src, /board\.length > 0/, 'the winner link is gated on rows existing (crash guard, research §2)')
+        assert.match(src, /<EmptyState/, 'an empty generated week renders the designed state, not a bare list')
+        assert.match(src, /Nothing scheduled yet/, 'far-future copy states the fact before the CTA (research verbatim)')
+        assert.doesNotMatch(src, /2026-W\d\d/, 'no fabricated week key is hardcoded in the page')
+    })
+
+    it('the sitemap never enumerates week-archive URLs, so the next week stays out by construction', () => {
+        const sitemap = readFileSync(new URL('./sitemap-pages.ts', import.meta.url), 'utf8')
+        assert.doesNotMatch(sitemap, /archiveWeekPaths|nextWeekKey/, 'sitemap does not read the far-future helper')
+        assert.doesNotMatch(sitemap, /\/launches\/week\/\$\{/, 'no week-archive URL template in the sitemap source')
+    })
+
+    it('winners pages are never generated for the empty week (paths stay weeklyWinners keys)', () => {
+        const winners = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8')
+        assert.match(winners, /weeklyWinners\(launches\)/)
+        assert.doesNotMatch(winners, /archiveWeekPaths/)
+    })
+})
+
+describe('railWinner: the last completed week, module-owned (option B)', () => {
+    it('picks the newest completed week winner with velocity runners-up', () => {
+        const lib = [
+            launch('last-winner', ago(9), { votes: 50 }),
+            launch('last-second', ago(8), { votes: 30 }),
+            launch('last-third', ago(7), { votes: 10 }),
+            launch('this-week', ago(1), { votes: 99 }),
+        ]
+        const rail = railWinner(lib, weekKey(new Date()))
+        assert.ok(rail)
+        assert.strictEqual(rail.winner.slug, 'last-winner')
+        assert.notStrictEqual(rail.week, weekKey(new Date()), 'never the current week')
+        assert.deepStrictEqual(rail.places.map((l) => l.slug), ['last-second', 'last-third'])
+    })
+
+    it('returns null when no completed week has a winner (quiet catalogue)', () => {
+        assert.strictEqual(railWinner([launch('only-this-week', ago(1), { votes: 5 })], weekKey(new Date())), null)
+        assert.strictEqual(railWinner([], weekKey(new Date())), null)
+    })
+})
+
+describe('the week page renders rows, fallback and empty state from one ternary', () => {
+    /**
+     * The week analogue of the month guard below: rows first, fallback (with its
+     * dated line) second, EmptyState last, in one ternary, so the three states
+     * cannot co-occur. A standalone fallback block or a second EmptyState fails.
+     */
+    function weekThreeWay(source: string): boolean {
+        const rowsBranch = source.indexOf('board.length > 0 ?')
+        const fallbackBranch = source.search(/\)\s*:\s*fallback\s*\?\s*\(/)
+        const datedLine = source.indexOf('formatDate(fallback.publishedAt)')
+        const emptyState = source.indexOf('<EmptyState')
+        if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
+        if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
+        if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
+        return true
+    }
+
+    const pageSource = () =>
+        withoutComments(readFileSync(new URL('../pages/launches/week.astro', import.meta.url), 'utf8'))
+
+    it('keeps one ternary on the real page so the three states cannot co-occur', () => {
+        const src = pageSource()
+        assert.match(
+            src,
+            /const fallback = board\.length === 0 \? weekFallback\(launches\) : null/,
+            'the fallback is computed from the raw list only for an empty board',
+        )
+        assert.match(
+            src,
+            /Nothing this week yet\. Showing the most recent launch, from/,
+            'the fallback branch carries its dated line beside the row',
+        )
+        assert.strictEqual(weekThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet week" />)}',
+            '<EmptyState title="Quiet week" />',
+        ].join('\n')
+        assert.strictEqual(weekThreeWay(trailing), false)
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet week" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(weekThreeWay(standalone), false)
+    })
+})
+
+describe('the month page renders rows, fallback and empty state from one ternary', () => {
+    /**
+     * Extraction over source text: true only when the page has the rows branch
+     * first, the fallback branch (with its dated line) second and EmptyState
+     * last, with no standalone fallback or empty-state renderings outside it.
+     * The l57 doubled render — a `{fallback && …}` block outside the ternary
+     * plus a separate `{board.length === 0 && <EmptyState …>}` — must fail this.
+     */
+    function monthThreeWay(source: string): boolean {
+        const rowsBranch = source.indexOf('board.length > 0 ?')
+        const fallbackBranch = source.search(/\)\s*:\s*fallback\s*\?\s*\(/)
+        const datedLine = source.indexOf('formatDate(fallback.publishedAt)')
+        const emptyState = source.indexOf('<EmptyState')
+        if (rowsBranch < 0 || fallbackBranch < 0 || datedLine < 0 || emptyState < 0) return false
+        if (!(rowsBranch < fallbackBranch && fallbackBranch < datedLine && datedLine < emptyState)) return false
+        if ((source.match(/<EmptyState/g) ?? []).length !== 1) return false
+        if (/\{\s*fallback\s*(?:&&|!==|!=)/.test(source)) return false
+        if (/\{\s*board\.length === 0\s*&&/.test(source)) return false
+        return true
+    }
+
+    const pageSource = () =>
+        withoutComments(readFileSync(new URL('../pages/launches/month.astro', import.meta.url), 'utf8'))
+
+    it('keeps one ternary on the real page so the three states cannot co-occur', () => {
+        const src = pageSource()
+        assert.match(
+            src,
+            /const fallback = board\.length === 0 \? monthFallback\(launches\) : null/,
+            'the fallback is computed from the raw list only for an empty board',
+        )
+        assert.match(
+            src,
+            /Nothing in the last thirty days\. Showing the most recent launch, from/,
+            'the fallback branch carries its dated line beside the row',
+        )
+        assert.strictEqual(monthThreeWay(src), true, 'rows, then fallback, then EmptyState — in one ternary')
+    })
+
+    it('negative control: a trailing second EmptyState fails the extraction', () => {
+        const trailing = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet month" />)}',
+            '<EmptyState title="Quiet month" />',
+        ].join('\n')
+        assert.strictEqual(
+            monthThreeWay(trailing),
+            false,
+            'a second unconditional EmptyState outside the ternary must not pass',
+        )
+    })
+
+    it('negative control: a standalone fallback !== null block fails the extraction', () => {
+        const standalone = [
+            '{board.length > 0 ? (<ol />) : fallback ? (<p>{formatDate(fallback.publishedAt)}</p>) : (<EmptyState title="Quiet month" />)}',
+            '{fallback !== null && <p>extra</p>}',
+        ].join('\n')
+        assert.strictEqual(
+            monthThreeWay(standalone),
+            false,
+            'a standalone fallback render beside the ternary must not pass',
+        )
+    })
+
+    it('negative control: the l57 doubled render fails the extraction', () => {
+        const doubled = [
+            '{fallback && <p class="method-note">Nothing in the last thirty days. Showing the most recent launch, from {formatDate(fallback.publishedAt)}.</p>}',
+            '<ol class="launch-rows"><LaunchRow launch={fallback} /></ol>',
+            '{board.length === 0 && <EmptyState title="Quiet month" />}',
+        ].join('\n')
+        assert.strictEqual(
+            monthThreeWay(doubled),
+            false,
+            'fallback and EmptyState rendered side by side must not pass the three-way guard',
+        )
     })
 })
 

@@ -1,0 +1,187 @@
+{
+ "label": "before-fix",
+ "fe": "http://localhost:4346",
+ "status": "Showing 12 of 38 results for “Acme”.",
+ "total": 38,
+ "raw_rows": [
+  {
+   "url": "/sites/acme.test/",
+   "excerpt": "yet Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. Detected by WhyKnot 2026-12-10 Visit website Watch WhyKnot score. Overall",
+   "meta_title": "Acme Studio"
+  },
+  {
+   "url": "/alternatives/acme.test/",
+   "excerpt": "main content Alternatives <mark>Acme</mark> Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.",
+   "meta_title": "Acme Studio alternatives"
+  },
+  {
+   "url": "/launches/acme-launch/",
+   "excerpt": "screenshot captured yet New Dec 13, 2026 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. +1 12 3 comments Visit website J jayson Verified · 2026-12-10",
+   "meta_title": "Acme Studio"
+  },
+  {
+   "url": "/maker/jayson/",
+   "excerpt": "@jayson Verified · 2026-12-10 Maker-owned — domain <mark>acme.test</mark> verified 2026-12-10. Claim this profile → Owner of <mark>acme.test.</mark> Launches (2). New by jayson <mark>Acme</mark> Studio. A tiny studio site for makers",
+   "meta_title": "jayson"
+  },
+  {
+   "url": "/topics/design/",
+   "excerpt": "Skip to main content Topic Design. Curated websites and tools for people shaping how things feel. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio",
+   "meta_title": "Design"
+  },
+  {
+   "url": "/categories/design/",
+   "excerpt": "Skip to main content Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio.",
+   "meta_title": "Design websites"
+  },
+  {
+   "url": "/verified/",
+   "excerpt": "Verified means controlled by its owner: nothing more, nothing less. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on",
+   "meta_title": "Verified profiles"
+  },
+  {
+   "url": "/editors-picks/",
+   "excerpt": "editors' highest recommendation. Written by editor Bar: 90+ overall score A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on",
+   "meta_title": "Editor's picks"
+  },
+  {
+   "url": "/stack/astro/",
+   "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on",
+   "meta_title": "Built with Astro"
+  },
+  {
+   "url": "/stack/typescript/",
+   "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on",
+   "meta_title": "Built with TypeScript"
+  },
+  {
+   "url": "/",
+   "excerpt": "the web was fun. All picks A No screenshot yet Editor's Pick Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. Overall Perf PulseboardBoards",
+   "meta_title": "Discover websites worth a click."
+  },
+  {
+   "url": "/launches/week/2026-W50/",
+   "excerpt": "backers faster than any launch this week. +1 30 6 comments 2 New by jayson <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. +1 12 3",
+   "meta_title": "Week 50, 2026"
+  }
+ ],
+ "painted_rows": [
+  {
+   "href": "/sites/acme.test/",
+   "title": "Acme Studio",
+   "excerpt": "Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on weekends. Detected by WhyKnot 2026-12-10 Visit website Watch WhyKnot score. Overall",
+   "meta": "/sites/acme.test/",
+   "marks": [
+    "Acme"
+   ]
+  },
+  {
+   "href": "/alternatives/acme.test/",
+   "title": "Acme Studio alternatives",
+   "excerpt": "Alternatives Acme Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.",
+   "meta": "/alternatives/acme.test/",
+   "marks": [
+    "Acme"
+   ]
+  },
+  {
+   "href": "/launches/acme-launch/",
+   "title": "Acme Studio",
+   "excerpt": "Acme Studio. A tiny studio site for makers who ship on weekends. +1 12 3 comments Visit website J jayson Verified · 2026-12-10",
+   "meta": "/launches/acme-launch/",
+   "marks": [
+    "Acme"
+   ]
+  },
+  {
+   "href": "/maker/jayson/",
+   "title": "jayson",
+   "excerpt": "@jayson Verified · 2026-12-10 Maker-owned — domain acme.test verified 2026-12-10. Claim this profile → Owner of acme.test. Launches (2). New by jayson Acme Studio. A tiny studio site for makers",
+   "meta": "/maker/jayson/",
+   "marks": [
+    "acme.test",
+    "acme.test.",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/topics/design/",
+   "title": "Design",
+   "excerpt": "Topic Design. Curated websites and tools for people shaping how things feel. A acme.test Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio",
+   "meta": "/topics/design/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/categories/design/",
+   "title": "Design websites",
+   "excerpt": "Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A acme.test Website · Design · Verified · 2026-12-10 Acme Studio.",
+   "meta": "/categories/design/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/verified/",
+   "title": "Verified profiles",
+   "excerpt": "Verified means controlled by its owner: nothing more, nothing less. A acme.test Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on",
+   "meta": "/verified/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/editors-picks/",
+   "title": "Editor's picks",
+   "excerpt": "editors' highest recommendation. Written by editor Bar: 90+ overall score A acme.test Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on",
+   "meta": "/editors-picks/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/stack/astro/",
+   "title": "Built with Astro",
+   "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on",
+   "meta": "/stack/astro/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/stack/typescript/",
+   "title": "Built with TypeScript",
+   "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Website · Design · Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on",
+   "meta": "/stack/typescript/",
+   "marks": [
+    "acme.test",
+    "Acme"
+   ]
+  },
+  {
+   "href": "/",
+   "title": "Discover websites worth a click.",
+   "excerpt": "the web was fun. All picks A Editor's Pick Verified · 2026-12-10 Acme Studio. A tiny studio site for makers who ship on weekends. Overall Perf PulseboardBoards",
+   "meta": "Home · /",
+   "marks": [
+    "Acme"
+   ]
+  },
+  {
+   "href": "/launches/week/2026-W50/",
+   "title": "Week 50, 2026",
+   "excerpt": "backers faster than any launch this week. +1 30 6 comments 2 New by jayson Acme Studio. A tiny studio site for makers who ship on weekends. +1 12 3",
+   "meta": "/launches/week/2026-W50/",
+   "marks": [
+    "Acme"
+   ]
+  }
+ ],
+ "pageerrors": []
+}

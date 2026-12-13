@@ -1,0 +1,75 @@
+{
+  "frames": [
+    {
+      "screen": "01-today-spark-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/",
+      "sparkHidden": false,
+      "sparkPoints": "0.0,32.0 9.2,25.8 18.5,30.4 27.7,22.7 36.9,18.0 46.2,24.2 55",
+      "sparkLabel": "Daily page views, last 14 days",
+      "gridHidden": false,
+      "errorShown": false,
+      "frameHeight": 177,
+      "gridHeight": 81,
+      "pageerrors": []
+    },
+    {
+      "screen": "02-today-spark-1140-dark.png",
+      "theme": "dark",
+      "width": 1140,
+      "path": "/launches/",
+      "sparkHidden": false,
+      "sparkPoints": "0.0,32.0 9.2,25.8 18.5,30.4 27.7,22.7 36.9,18.0 46.2,24.2 55",
+      "sparkLabel": "Daily page views, last 14 days",
+      "gridHidden": false,
+      "errorShown": false,
+      "frameHeight": 177,
+      "gridHeight": 81,
+      "pageerrors": []
+    },
+    {
+      "screen": "03-week-spark-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/week/",
+      "sparkHidden": false,
+      "sparkPoints": "0.0,32.0 9.2,25.8 18.5,30.4 27.7,22.7 36.9,18.0 46.2,24.2 55",
+      "sparkLabel": "Daily page views, last 14 days",
+      "gridHidden": false,
+      "errorShown": false,
+      "frameHeight": 177,
+      "gridHeight": 81,
+      "pageerrors": []
+    },
+    {
+      "screen": "04-today-spark-390-light.png",
+      "theme": "light",
+      "width": 390,
+      "path": "/launches/",
+      "sparkHidden": false,
+      "sparkPoints": "0.0,32.0 9.2,25.8 18.5,30.4 27.7,22.7 36.9,18.0 46.2,24.2 55",
+      "sparkLabel": "Daily page views, last 14 days",
+      "gridHidden": false,
+      "errorShown": false,
+      "frameHeight": 178,
+      "gridHeight": 83,
+      "pageerrors": []
+    },
+    {
+      "screen": "05-today-error-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/",
+      "sparkHidden": true,
+      "sparkPoints": "",
+      "sparkLabel": "Daily page views, last 14 days",
+      "gridHidden": true,
+      "errorShown": true,
+      "frameHeight": 47,
+      "gridHeight": 0,
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}

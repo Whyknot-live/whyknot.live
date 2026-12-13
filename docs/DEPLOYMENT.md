@@ -45,7 +45,9 @@ requires active CI status checks to report on the repository (see
   (`output: 'static'`). 82 pages, pagefind indexes the built output.
 - **Admin** — `admin/`, built to `admin/dist`, published as `dist`. Static only.
 - **API** — `backend/`, compiled to a single binary (`bun build --compile`) and run as
-  `./whyknot-backend`. Hono + MongoDB, stateless, one instance.
+  `./whyknot-backend`. Hono + MongoDB, stateless, one instance. The backend build imports
+  `frontend/src/content/sites.json` from the repo clone (`backend/src/utils/editorial-sites.ts`),
+  so a backend-only/sparse copy fails the build loudly rather than resolving editorial slugs wrong.
 - **Tokens** — `frontend/src/styles/tokens.css` is the single source. The admin copy is
   generated: `cd admin && bun scripts/sync-tokens.mjs --write`. Run it on the build box and copy
   the file back; the Mac does not run tools.
