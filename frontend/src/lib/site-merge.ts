@@ -19,6 +19,11 @@
  *   scan measures a site rather than categorising it. No other copy is invented;
  * - a row never appears twice, and a row whose slug is already a checked-in page is skipped so a
  *   build never emits two pages for one URL;
+ * - `intent`/`industry`/`style` facets are carried only when the row states them as trimmed
+ *   strings (garbage becomes null); on a matched site the editorial value wins, mirroring
+ *   `category`, and a missing editorial facet takes the row value. The backend projection
+ *   sends none today, so store rows normally carry null here — checked-in rows carry their
+ *   own values through the collection schema;
  * - a build with no store, or a store that does not answer, uses the checked-in collection and
  *   says so in exactly one line. A database outage never fails a build.
  */
@@ -43,6 +48,9 @@ export interface ApiSiteRow {
     scannedAt?: unknown
     verified?: unknown
     reviewed?: unknown
+    intent?: unknown
+    industry?: unknown
+    style?: unknown
 }
 
 /** A validated row. Mirrors the server projection (backend/src/utils/sites.ts). */
@@ -62,6 +70,9 @@ export interface PublicSite {
     scannedAt: Date
     verified: boolean
     reviewed: boolean
+    intent: string | null
+    industry: string | null
+    style: string | null
 }
 
 /** The shape the site pages already read. Structural so this file does not import Astro. */
@@ -88,6 +99,9 @@ export interface SiteLike {
     origin?: 'editor' | 'scan'
     /** The editorial gate; only meaningful for a scan. */
     reviewed?: boolean
+    intent?: string | null
+    industry?: string | null
+    style?: string | null
     [key: string]: unknown
 }
 
@@ -143,6 +157,11 @@ export function parseSiteRow(raw: unknown): PublicSite | null {
         scannedAt,
         verified: row.verified === true,
         reviewed: row.reviewed === true,
+        // Facet fields are carried only as trimmed strings; anything else is dropped to null
+        // so a garbage value can never become a facet page (mirrors category handling).
+        intent: text(row.intent),
+        industry: text(row.industry),
+        style: text(row.style),
     }
 }
 
@@ -174,6 +193,9 @@ export function siteFromRow(row: PublicSite): SiteLike {
         screenshot: row.screenshot,
         origin: 'scan',
         reviewed: row.reviewed,
+        intent: row.intent,
+        industry: row.industry,
+        style: row.style,
     }
 }
 
@@ -216,6 +238,10 @@ export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] 
             verified: entry.verified || row.verified,
             stack: entry.stack.length > 0 ? entry.stack : row.stack,
             screenshot: entry.screenshot ?? row.screenshot,
+            // Editorial facets win like editorial category; a missing one takes the row value.
+            intent: entry.intent ?? row.intent,
+            industry: entry.industry ?? row.industry,
+            style: entry.style ?? row.style,
             // A matched row is still the editor's page: the store only refreshes measurements.
             origin: entry.origin ?? 'editor',
         }

@@ -1,0 +1,133 @@
+{
+  "home": {
+    "posterArt": {
+      "width": 342,
+      "height": 342
+    },
+    "proofNums": [
+      "6",
+      "86.3",
+      "3"
+    ],
+    "proofLabels": [
+      "sites in the library",
+      "avg WhyKnot score",
+      "categories"
+    ],
+    "railItems": [
+      {
+        "left": 32,
+        "right": 298,
+        "width": 266
+      },
+      {
+        "left": 318,
+        "right": 584,
+        "width": 266
+      },
+      {
+        "left": 604,
+        "right": 870,
+        "width": 266
+      },
+      {
+        "left": 32,
+        "right": 298,
+        "width": 266
+      },
+      {
+        "left": 318,
+        "right": 584,
+        "width": 266
+      },
+      {
+        "left": 604,
+        "right": 870,
+        "width": 266
+      }
+    ],
+    "viewportWidth": 1140,
+    "dupBadgeCount": 3,
+    "firstBadgeVisible": true
+  },
+  "site": {
+    "segGroups": 0,
+    "emptyNote": "No screenshot captured yet",
+    "breadcrumbToViewerGapPx": 16,
+    "tileHeight": 196
+  },
+  "alternatives": {
+    "nameToRingGapPx": 12,
+    "eyebrow": "   Alternatives ",
+    "derivedMentions": 1,
+    "hintPresent": false
+  },
+  "claim": {
+    "inputHeightPx": 38,
+    "step1Bg": "rgb(32, 197, 181)",
+    "stepText": "1 \u00b7 Profile"
+  },
+  "board": {
+    "sparkHidden": false,
+    "linePoints": "6.0,62.0 26.6,55.1 47.2,58.5 67.8,44.7 88.5,51.6 109.1,41.2 129.7,48.1 150.3,30.8 170.9,37.7 191.5,23.9 212.2,34.3 232.8,16.9 253.4,27.3 274.0,10.0",
+    "areaPoints": "6,62 6.0,62.0 26.6,55.1 47.2,58.5 67.8,44.7 88.5,51.6 109.1,41.2 129.7,48.1 150.3,30.8 170.9,37.7 191.5,23.9 212.2,34.3 232.8,16.9 253.4,27.3 274.0,10.0 274,62",
+    "lineBboxHeightPx": 182,
+    "lineBboxWidthPx": 936
+  },
+  "week": {
+    "pillText": "Closes Monday | 0d 20:23:05",
+    "pillHeight": 54,
+    "rowNumerals": [
+      "1",
+      "2",
+      "3"
+    ],
+    "archivedLink": "/launches/week/2026-W49"
+  },
+  "archive": {
+    "tabs": [
+      {
+        "text": "Today 1",
+        "current": null
+      },
+      {
+        "text": "This week 3",
+        "current": null
+      },
+      {
+        "text": "Month 4",
+        "current": null
+      },
+      {
+        "text": "Rising 5",
+        "current": null
+      },
+      {
+        "text": "Upcoming 1",
+        "current": null
+      },
+      {
+        "text": "Winners 3",
+        "current": null
+      },
+      {
+        "text": "Archive \u00b7 2026-W49",
+        "current": "page"
+      }
+    ],
+    "gapNote": [
+      "2026-W48 had no board \u2014 no launches that week."
+    ]
+  },
+  "launch": {
+    "segGroups": 0,
+    "embedDetails": true,
+    "copyToBadgesGapPx": 12,
+    "makerStats": [
+      "launches"
+    ],
+    "makerHandleLines": []
+  },
+  "pageerrors-light": [],
+  "pageerrors-dark": []
+}

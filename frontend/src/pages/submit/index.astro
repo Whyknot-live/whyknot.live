@@ -52,4 +52,13 @@ const STAGES = [
             </div>
         </div>
     </div>
+    <style>
+        /* Stage rows (B3): index + name stay on one line at wide widths; the
+           detail paragraph wraps instead. Page-scoped, so the screener's
+           .scan-step markup is untouched. */
+        @media (min-width: 700px) {
+            .scan-step .step-index { white-space: nowrap; }
+            .scan-step h3 { white-space: nowrap; }
+        }
+    </style>
 </Layout>
