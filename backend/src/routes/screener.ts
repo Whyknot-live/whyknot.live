@@ -6,7 +6,7 @@ import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
-import { SITE_SCANS_COLLECTION, persistSiteScan } from '../utils/sites'
+import { SITE_SCANS_COLLECTION, isRootUrl, persistSiteScan } from '../utils/sites'
 
 const router = new Hono()
 
@@ -26,10 +26,14 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
 /**
  * A completed scan becomes one stored listing (backend/src/utils/sites.ts).
  *
- * Failure is logged and swallowed on purpose: the visitor's audit is already real, and a
- * database outage is not a reason to answer a scan with an error.
+ * Only root homepage URLs are persisted so sub-path scans cannot overwrite a host's
+ * canonical listing. Failure is logged and swallowed on purpose: the visitor's audit is
+ * already real, and a database outage is not a reason to answer a scan with an error.
  */
 async function storeCompletedScan(audit: ScreenerAuditResult): Promise<void> {
+    if (!isRootUrl(audit.url)) {
+        return
+    }
     try {
         const env = validateEnv()
         await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
