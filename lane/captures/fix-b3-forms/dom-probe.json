@@ -1,0 +1,86 @@
+{
+ "claim-step1-light-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Profile | 2 \u00b7 Method | 3 \u00b7 Owner email | 4 \u00b7 Verify",
+  "fieldsetBorder": "0px none",
+  "inputW": 959,
+  "formW": 1012,
+  "visibleStep": "1"
+ },
+ "claim-step1-light.png": {
+  "sha256": "adeaf2608061",
+  "theme": "light"
+ },
+ "claim-step3-light-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Profile | 2 \u00b7 Method | 3 \u00b7 Owner email | 4 \u00b7 Verify",
+  "fieldsetBorder": "0px none",
+  "inputW": 960,
+  "formW": 1013,
+  "visibleStep": "3"
+ },
+ "claim-step3-light.png": {
+  "sha256": "1b4dd78787f2",
+  "theme": "light"
+ },
+ "claim-step4-stubbed-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Profile | 2 \u00b7 Method | 3 \u00b7 Owner email | 4 \u00b7 Verify",
+  "fieldsetBorder": "0px none",
+  "inputW": null,
+  "formW": 1032,
+  "visibleStep": "4"
+ },
+ "claim-step4-stubbed-light.png": {
+  "sha256": "02455b1013c9",
+  "theme": "light"
+ },
+ "submit-step1-light-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Link | 2 \u00b7 Details | 3 \u00b7 Slot",
+  "fieldsetBorder": "0px none",
+  "inputW": 1012,
+  "formW": 1012,
+  "visibleStep": "1"
+ },
+ "submit-step1-light.png": {
+  "sha256": "8a720fd78459",
+  "theme": "light"
+ },
+ "claim-step1-dark-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Profile | 2 \u00b7 Method | 3 \u00b7 Owner email | 4 \u00b7 Verify",
+  "fieldsetBorder": "0px none",
+  "inputW": 959,
+  "formW": 1012,
+  "visibleStep": "1"
+ },
+ "claim-step1-dark.png": {
+  "sha256": "f047af8ca599",
+  "theme": "dark"
+ },
+ "claim-step3-dark-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Profile | 2 \u00b7 Method | 3 \u00b7 Owner email | 4 \u00b7 Verify",
+  "fieldsetBorder": "0px none",
+  "inputW": 960,
+  "formW": 1013,
+  "visibleStep": "3"
+ },
+ "claim-step3-dark.png": {
+  "sha256": "0eaf9fb2804b",
+  "theme": "dark"
+ },
+ "submit-step1-dark-dom": {
+  "olListStyle": "none",
+  "olText": "1 \u00b7 Link | 2 \u00b7 Details | 3 \u00b7 Slot",
+  "fieldsetBorder": "0px none",
+  "inputW": 1012,
+  "formW": 1012,
+  "visibleStep": "1"
+ },
+ "submit-step1-dark.png": {
+  "sha256": "5325f616be3e",
+  "theme": "dark"
+ }
+}

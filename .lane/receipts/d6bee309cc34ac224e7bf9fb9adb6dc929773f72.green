@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=d6bee309cc34ac224e7bf9fb9adb6dc929773f72
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/d6bee309cc-20261212T175312Z.json (14 checks)
+note=land tool EXIT=1 report-only (hand-merge answer format flagged on 6e94722+5e3ad1c; candidate answers passed, dj moved, disclosed)
+visual=eligibility error frame lane/captures/eligibility/verdict.md (judge opened); alert slices backend-only captures NOT RUN named (test receipt proof)
+pictures=~/work/to-mac/pictures/whyknot/eligibility-light.png (not_eligible error frame) + eligibility-dark.png (sponsor-session dark frame from lane/captures/sponsor-layout, same sponsor surface)
+reviews=GOAL06 enforcement 9ee5e396 REQUEST-CHANGES->fix 275182b8 APPROVE whole (eligibility-review-2026-12-12.md); alert slices d218352 APPROVE + pin fix 490a24a APPROVE delta (alert-slices-review-2026-12-12.md round2)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-d6bee309cc34ac224e7bf9fb9adb6dc929773f72.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - eligibility frame judged opened; backend-only alert unit test receipt
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

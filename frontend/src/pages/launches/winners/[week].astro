@@ -7,7 +7,8 @@ import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
 import LaunchCard from '../../../components/LaunchCard.astro';
 import { getFlatLaunches, launchVelocity, type FlatLaunch } from '../../../lib/content';
-import { weeklyWinners, weekKey } from '../../../lib/launch-events';
+import { weeklyWinners, weekKey, liveOnly } from '../../../lib/launch-events';
+import { launchedWeeks } from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -25,11 +26,18 @@ interface Props {
 
 const { week, winner } = Astro.props as Props;
 const allLaunches = await getFlatLaunches();
-const now = allLaunches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
-const weekBoard = allLaunches
+// B1 alignment: live rows only, newest-live anchor — the same set and clock
+// weeklyWinners crowns from and launchWeekContext ranks over. A scheduled
+// row can neither win the week nor appear among its runners-up.
+const liveLaunches = liveOnly(allLaunches);
+const now = liveLaunches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
+const weekBoard = liveLaunches
     .filter((launch) => weekKey(launch.publishedAt) === week)
-    .sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now));
+    .sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 const runnersUp = weekBoard.filter((launch) => launch.slug !== winner.slug);
+// The archive board exists only for weeks with a live launch; a winners week whose
+// every entry is scheduled has a winner page but no board to link to.
+const hasArchiveBoard = launchedWeeks(allLaunches).includes(week);
 
 const title = `Winner ${week}: ${winner.name} | WhyKnot`;
 const description = `${winner.name} won the week of ${week} with ${winner.votes} backings and ${winner.comments} comments.`;
@@ -48,8 +56,11 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
         <p class="card-meta-row">
             <span class="badge badge-pick">Winner · {week}</span>
             <a class="card-tagline" href="/launches/winners">All winners →</a>
+            {hasArchiveBoard && (
+                <a class="card-tagline" href={`/launches/week/${week}`}>Full week board →</a>
+            )}
         </p>
-        <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
+        <div style="margin-top: var(--space-5)">
             <LaunchCard launch={winner} />
         </div>
         {runnersUp.length > 0 && (
