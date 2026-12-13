@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=084e3ce31ca88544ad4ad5dbb4bbcfaace147e17
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/084e3ce31c-20261213T002351Z.json (14 checks)
+note=first candidate f8867086cc stopped red admin tokens-sync (receipt 20261213T001916Z); superseded by sync commit 328f909 byte-proved countdown-only, re-grade met — stopped grade never repaired in place
+visual=passed-at-land (upcoming one-line timers light+dark judge-accepted code+tests; frames builder-opened, verdict lane/captures/fix-b4-countdown/verdict.md)
+pictures=~/work/to-mac/pictures/whyknot/b4countdown-light.png + b4countdown-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code ba5817a APPROVE + sync delta 328f909 APPROVE (lane/research/fix-b4-countdown-review-2026-12-13.md in books, judge thread; contrast recomputed 9.42:1/6.27:1, byte-purity executed, reruns countdown 8/0 board 41/0 admin lint 25/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-084e3ce31ca88544ad4ad5dbb4bbcfaace147e17.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - captures passed audit at land (verdict above)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3
