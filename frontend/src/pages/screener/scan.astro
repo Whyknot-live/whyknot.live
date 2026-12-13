@@ -18,7 +18,7 @@ const trail = [{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screen
     <div class="screener-wrap">
         <Breadcrumbs trail={trail} />
 
-        <section class="scan-shell" aria-labelledby="scan-title">
+        <section class="scan-shell stage-center" aria-labelledby="scan-title">
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
@@ -139,6 +139,9 @@ const trail = [{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screen
 
             try {
                 sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
+                // M1: land the persisted flag beside the audit so the report page
+                // only promises a non-expiring link when the scan really saved.
+                sessionStorage.setItem('whyknot_audit_' + audit.scanId + '_persisted', data.persisted === true ? '1' : '0');
             } catch {
                 // sessionStorage may be unavailable; the report page refetches by id
             }
