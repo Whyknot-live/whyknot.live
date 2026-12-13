@@ -200,6 +200,7 @@ const { slug, siteName } = Astro.props;
         handle.className = 'review-author-handle';
         handle.textContent = `@${review.handle.replace(/^@/, '')}`;
         const meta = document.createElement('div');
+        meta.className = 'review-author-meta';
         meta.append(name, handle);
         const time = document.createElement('time');
         time.dateTime = review.date;
