@@ -289,6 +289,40 @@ describe('right rail (decider #10 option B): stacked below 1024, two-column at/a
         assert.doesNotMatch(rail, /King of the week/, 'no crown/gold treatment language (C3-taste)')
     })
 
+    it('each slot chip names its own slot, so no identical sentence renders twice (M5/SCR-24/25)', () => {
+        // SSR chip text is the literal before the availability expression; the
+        // client script must prefix the same names, or hydration overwrites the
+        // named SSR chips with two identical sentences again.
+        const chipLabels = (src: string) =>
+            [...src.matchAll(/data-slot-chip="([^"]+)">([^\n<{]*)/g)].map((m) => ({
+                slot: m[1],
+                label: m[2].trim(),
+            }))
+        const distinctNamed = (src: string) => {
+            const chips = chipLabels(src)
+            return (
+                chips.length === 2 &&
+                chips[0].slot === 'launch-boost' &&
+                chips[0].label.startsWith('Launch boost:') &&
+                chips[1].slot === 'newsletter' &&
+                chips[1].label.startsWith('Newsletter:') &&
+                chips[0].label !== chips[1].label
+            )
+        }
+        assert.strictEqual(distinctNamed(rail), true, 'SSR chips are Launch boost / Newsletter, never the same sentence twice')
+        // Client paint + failure path name the slot too (each name appears in the
+        // SSR chip and again in the script that overwrites it).
+        assert.ok((rail.match(/Launch boost:/g) ?? []).length >= 2, 'client paint prefixes Launch boost too')
+        assert.ok((rail.match(/Newsletter:/g) ?? []).length >= 2, 'client paint prefixes Newsletter too')
+        assert.match(rail, /\$\{SLOT_PREFIX\[slot\]\}\s+Availability unavailable\./, 'the failure line is slot-prefixed, not one sentence twice')
+
+        const duplicated = [
+            '<p data-slot-chip="launch-boost">{sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>',
+            '<p data-slot-chip="newsletter">{sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>',
+        ].join('\n')
+        assert.strictEqual(distinctNamed(duplicated), false, 'negative control: the pre-M5 duplicated chips fail this pin')
+    })
+
     it('slot chips never claim open without a payload (honest unavailable path)', () => {
         assert.match(rail, /Availability unavailable/, 'failure copy exists and claims no open slots')
         assert.match(rail, /sponsorSlotAvailabilityLabel/, 'chip copy comes from the sponsor honesty helper')

@@ -120,18 +120,44 @@ describe('scheduled launches stay on the boards that show them', () => {
         }
     })
 
-    it('appears on Rising and Upcoming, but never Winners, counts included', () => {
+    it('appears on Upcoming only — never Rising or Winners, counts included (M5/SCR-27)', () => {
         const full = boardCounts(SCHEDULED)
         const live = boardCounts(liveOnlyFixture)
-        assert.ok(full.rising > live.rising, 'Rising includes scheduled entries')
+        // M5 (AUDIT-1213): Rising is sold as "gaining fastest backing" and its
+        // empty state already says momentum is measured from live launches, so a
+        // scheduled entry (no backing yet possible in rank terms) takes no
+        // ranked position there. Upcoming is the board that owns scheduled rows.
+        assert.strictEqual(full.rising, live.rising, 'Rising is live-only: scheduled entries add no ranked rows or count')
         assert.ok(full.upcoming > live.upcoming, 'Upcoming includes scheduled entries')
         // B1 (2026-12-11): Winners is live-only, so the facts rank and the winners
         // archive crown the same launch. Scheduled rows change no winner week.
         assert.strictEqual(full.winners, live.winners, 'a scheduled launch can never win its week')
 
-        assert.ok(slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'))
+        assert.ok(!slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'), 'a scheduled entry never ranks on Rising')
+        assert.ok(!slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-2'), 'a scheduled entry never ranks on Rising')
         assert.ok(slugs(boardRows('upcoming', SCHEDULED)).includes('b-scheduled-1'))
         assert.ok(!slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'))
+    })
+
+    it('keeps a would-be runaway scheduled entry out of every ranked Rising position (M5/SCR-27)', () => {
+        const runaway = launch('runaway-scheduled', ahead(3), { status: 'scheduled', votes: 999 })
+        const fixture = [...liveOnlyFixture, runaway]
+        // Negative control: the pre-M5 all-launches decayed-velocity sort puts the
+        // future entry first (its age clamps to zero, so no decay and a 1-day
+        // divisor), which is the defect. The fixture must separate the two rules.
+        const anchor = Math.max(...fixture.map((entry) => entry.publishedAt.valueOf()))
+        const velocity = (entry: BoardLaunch) =>
+            decayedVelocity(backingVelocity(entry, anchor), entry.publishedAt, anchor)
+        const oldOrder = [...fixture].sort((a, b) => velocity(b) - velocity(a)).map((entry) => entry.slug)
+        assert.strictEqual(oldOrder[0], 'runaway-scheduled', 'fixture separates: the old sort ranked the scheduled entry #1')
+
+        const rising = slugs(boardRows('rising', fixture))
+        assert.ok(!rising.includes('runaway-scheduled'), 'live-only Rising excludes the scheduled entry entirely')
+        assert.deepStrictEqual(
+            rising,
+            slugs(boardRows('rising', liveOnlyFixture)),
+            'live Rising order is unchanged by adding the scheduled entry',
+        )
     })
 })
 
@@ -159,6 +185,18 @@ describe('each board keeps its own clock', () => {
             decayedVelocity(backingVelocity(entry, now), entry.publishedAt, now)
         const wallClock = [...LIVE].sort((a, b) => velocity(b) - velocity(a)).map((entry) => entry.slug)
         assert.notDeepStrictEqual(anchored, wallClock)
+    })
+
+    it('anchors Rising on the newest LIVE launch — a scheduled future entry moves neither clock nor order (M5)', () => {
+        const newestLiveAt = Math.max(
+            ...SCHEDULED.filter((entry) => entry.status !== 'scheduled').map((entry) => entry.publishedAt.valueOf()),
+        )
+        assert.strictEqual(boardClock('rising', SCHEDULED), newestLiveAt, 'the scheduled anchor is gone with the scheduled rows')
+        assert.deepStrictEqual(
+            slugs(boardRows('rising', SCHEDULED)),
+            slugs(boardRows('rising', SCHEDULED.filter((entry) => entry.status !== 'scheduled'))),
+            'adding scheduled entries cannot reorder the live Rising board',
+        )
     })
 
     it('anchors Upcoming on the real clock, not the newest entry', () => {
