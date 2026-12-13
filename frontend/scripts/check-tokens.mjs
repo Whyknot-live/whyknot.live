@@ -8,6 +8,7 @@
 //   1. raw hex colors in stylesheets outside tokens.css
 //   2. backdrop-filter outside the overlay files (navigation, cookie banner, dialog)
 //   3. font-family values outside Bebas Neue / Outfit / Caveat / the system mono stack
+//   4. literal font-size values outside tokens.css (must use --text-*, control font tokens, or CSS keywords)
 // Scope: every .css under src/ plus style blocks inside .astro files.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -117,14 +118,21 @@ function reportSummary(title, hits) {
     if (byFile.size > top.length) console.warn(`        ... and ${byFile.size - top.length} more file(s)`);
 }
 
+const FONT_SIZE_ALLOWED = /^(?:var\(\s*--(?:text-[a-z0-9-]+|input-font-size(?:-sm)?|chip-font-size|btn-font-size)\s*\)|inherit|initial|unset)(?:\s*!important)?$/i;
+
 const hexHits = [];
 const blurHits = [];
 const fontHits = [];
+const fontSizeHits = [];
 for (const { file, text } of cssChunks()) {
     const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
     const base = file.split('/').pop();
     if (base !== OWNER) {
         for (const m of css.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) hexHits.push({ file, value: m[0] });
+        for (const m of css.matchAll(/(?<![\w-])font-size\s*:\s*([^;}]+)/g)) {
+            const value = m[1].trim();
+            if (!FONT_SIZE_ALLOWED.test(value)) fontSizeHits.push({ file, value });
+        }
     }
     if (!BLUR_ALLOWED.has(base)) {
         for (const m of css.matchAll(/(?<![\w-])backdrop-filter\s*:/g)) blurHits.push({ file, value: m[0] });
@@ -140,7 +148,8 @@ for (const { file, text } of cssChunks()) {
 reportSummary('raw hex colors outside tokens.css', hexHits);
 reportSummary(`backdrop-filter outside ${[...BLUR_ALLOWED].join(', ')}`, blurHits);
 reportSummary('font-family outside Bebas Neue / Outfit / Caveat / system mono', fontHits);
-failures += hexHits.length + blurHits.length + fontHits.length;
+reportSummary('literal font-size outside tokens.css (use --text-* scale)', fontSizeHits);
+failures += hexHits.length + blurHits.length + fontHits.length + fontSizeHits.length;
 
 if (failures > 0) {
     console.error(`\ntoken-guard: ${failures} design-token violation(s). Move brand values into ${OWNER}.`);
