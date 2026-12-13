@@ -1,4 +1,4 @@
-/* Admin Dashboard - Modern Glassmorphic WhyKnot Design */
+/* Admin Dashboard - solid token surfaces (AUDIT-1213 B6) */
 @import './tokens.css';
 
 * {
@@ -31,106 +31,21 @@ body {
   justify-content: center;
   position: relative;
   background: var(--color-bg);
-  background-image: 
-    var(--gradient-radial-hero), 
-    var(--gradient-accent-glow),
-    linear-gradient(
-      45deg,
-      rgba(32, 197, 181, 0.02) 0%,
-      rgba(47, 221, 204, 0.04) 25%,
-      rgba(56, 228, 213, 0.02) 50%,
-      rgba(169, 240, 233, 0.03) 75%,
-      rgba(32, 197, 181, 0.02) 100%
-    );
-  background-size: 100% 100%, 100% 100%, 400% 400%;
-  animation: backgroundFlow 12s ease-in-out infinite;
   overflow: hidden;
   padding: 2rem;
-}
-
-@keyframes backgroundFlow {
-  0%, 100% {
-    background-position: 0% 50%, 0% 50%, 0% 50%;
-  }
-  33% {
-    background-position: 0% 50%, 0% 50%, 100% 50%;
-  }
-  66% {
-    background-position: 0% 50%, 0% 50%, 100% 100%;
-  }
-}
-
-/* Floating Orbs */
-.floating-orbs {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: 0.4;
-  animation: orbFloat 20s ease-in-out infinite;
-}
-
-.orb-1 {
-  width: 300px;
-  height: 300px;
-  background: radial-gradient(circle, rgba(32, 197, 181, 0.4), rgba(47, 221, 204, 0.2));
-  top: 10%;
-  left: 15%;
-  animation-delay: 0s;
-}
-
-.orb-2 {
-  width: 200px;
-  height: 200px;
-  background: radial-gradient(circle, rgba(56, 228, 213, 0.3), rgba(169, 240, 233, 0.1));
-  top: 60%;
-  right: 20%;
-  animation-delay: -8s;
-}
-
-.orb-3 {
-  width: 250px;
-  height: 250px;
-  background: radial-gradient(circle, rgba(47, 221, 204, 0.5), rgba(32, 197, 181, 0.2));
-  bottom: 15%;
-  left: 60%;
-  animation-delay: -15s;
-}
-
-@keyframes orbFloat {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px) scale(1);
-  }
-  33% {
-    transform: translateY(-40px) translateX(30px) scale(1.1);
-  }
-  66% {
-    transform: translateY(40px) translateX(-30px) scale(0.9);
-  }
 }
 
 /* Login Card */
 .login-card {
   position: relative;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(32px) saturate(180%);
-  -webkit-backdrop-filter: blur(32px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1.5rem, 3vw, 2.5rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   padding: clamp(2rem, 4vw, 3rem);
   max-width: 440px;
   width: 100%;
-  box-shadow: 
-    0 16px 64px -16px rgba(0, 0, 0, 0.2),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset,
-    0 0 60px -30px rgba(32, 197, 181, 0.3) inset;
+  box-shadow: var(--shadow-sm);
   animation: fadeInUp 0.8s ease-out;
 }
 
@@ -145,44 +60,16 @@ body {
   }
 }
 
-.login-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.3) 20%,
-    rgba(47, 221, 204, 0.5) 50%,
-    rgba(56, 228, 213, 0.3) 80%,
-    transparent 100%);
-  border-radius: inherit;
-}
-
 /* Login Logo */
 .login-logo {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
   margin: 0 auto 1.5rem;
-  background: linear-gradient(135deg, rgba(32, 197, 181, 0.2), rgba(47, 221, 204, 0.15));
-  border: 1px solid rgba(32, 197, 181, 0.3);
-  border-radius: 1.25rem;
-  color: var(--color-accent-300);
-  animation: logoPulse 3s ease-in-out infinite;
 }
 
-@keyframes logoPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(32, 197, 181, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 12px rgba(32, 197, 181, 0);
-  }
+.login-logo img {
+  display: block;
 }
 
 /* Login Titles */
@@ -202,37 +89,25 @@ body {
   font-size: 0.95rem;
 }
 
-/* Gradient Text */
-.gradient-text {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-200) 0%,
-    var(--color-accent-300) 15%,
-    var(--color-blue-300) 30%,
-    var(--color-accent-100) 45%,
-    var(--color-accent-300) 60%,
-    var(--color-blue-300) 75%,
-    var(--color-accent-200) 90%,
-    var(--color-accent-100) 100%
-  );
-  background-size: 400% 400%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: gradientFlow 6s ease-in-out infinite;
-}
-
-@keyframes gradientFlow {
-  0% { background-position: 0% 50%; }
-  25% { background-position: 100% 50%; }
-  50% { background-position: 100% 100%; }
-  75% { background-position: 0% 100%; }
-  100% { background-position: 0% 50%; }
-}
-
 /* Form Styles */
 .form-group {
   margin-bottom: 1.5rem;
+}
+
+/* Login form column: tokens.css .form-group is a flex row (label beside
+   input); the login card stacks label above a full-width input instead. */
+.login-card .form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+/* Same control height as the submit button (scoped selector beats the
+   tokens.css input[type] height so the column reads as one block). */
+.login-card .form-input {
+  height: var(--input-height-lg);
 }
 
 .form-label {
@@ -245,14 +120,14 @@ body {
   letter-spacing: 0.05em;
 }
 
-.login-card .form-input {
+.form-input {
   width: 100%;
-  height: auto;
-  min-height: var(--input-height-lg);
-  padding: 0.75rem 1.25rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
+  flex: none;
+  min-width: 0;
+  padding: 1rem 1.25rem;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--input-radius);
   color: var(--color-text);
   font-size: 1rem;
   font-family: inherit;
@@ -260,16 +135,18 @@ body {
   outline: none;
 }
 
-.login-card .form-input:focus {
-  border-color: rgba(32, 197, 181, 0.5);
-  box-shadow: 
-    0 8px 32px -8px rgba(32, 197, 181, 0.2),
-    0 0 0 1px rgba(32, 197, 181, 0.2) inset,
-    0 0 20px rgba(47, 221, 204, 0.1);
-  background: var(--color-surface-alt);
+.form-input:focus {
+  border-color: var(--input-focus-border);
+  box-shadow: var(--input-focus-ring);
+  background: var(--color-surface);
 }
 
-.login-card .form-input::placeholder {
+.form-input:hover,
+.form-input:focus {
+  transform: none;
+}
+
+.form-input::placeholder {
   color: var(--color-text-muted);
   opacity: 0.7;
 }
@@ -277,19 +154,12 @@ body {
 /* Primary Button */
 .btn-primary {
   width: 100%;
-  padding: 1rem 2rem;
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-400) 0%,
-    var(--color-accent-300) 25%,
-    var(--color-accent-200) 50%,
-    var(--color-accent-300) 75%,
-    var(--color-accent-400) 100%
-  );
-  background-size: 300% 300%;
-  border: none;
-  border-radius: 1rem;
-  color: #ffffff;
+  height: var(--input-height-lg);
+  padding: 0 2rem;
+  background: var(--btn-primary-bg);
+  border: 1px solid var(--btn-primary-border);
+  border-radius: var(--radius-lg);
+  color: var(--btn-primary-fg);
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
@@ -298,27 +168,12 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 4px 16px -4px rgba(32, 197, 181, 0.4);
-  animation: buttonGradientShift 8s ease-in-out infinite;
-}
-
-@keyframes buttonGradientShift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-300) 0%,
-    var(--color-accent-200) 25%,
-    var(--color-accent-100) 50%,
-    var(--color-accent-200) 75%,
-    var(--color-accent-300) 100%
-  );
-  background-size: 300% 300%;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 32px -8px rgba(32, 197, 181, 0.5);
+  background: var(--btn-primary-bg-hover);
+  box-shadow: var(--shadow-md);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -349,16 +204,14 @@ body {
 
 /* Error Message */
 .error-message {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: 0.75rem;
+  background: var(--color-error-container);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
   padding: 0.875rem 1rem;
   margin-bottom: 1.5rem;
-  color: #ff877c;
+  color: var(--color-on-error-container);
   font-size: 0.875rem;
   text-align: center;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ========================= */
@@ -375,81 +228,17 @@ body {
   position: relative;
 }
 
-/* Floating Particles for Dashboard */
-.floating-particles {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.particle {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  background: linear-gradient(45deg, rgba(32, 197, 181, 0.6), rgba(47, 221, 204, 0.8));
-  border-radius: 50%;
-  animation: particleFloat 15s ease-in-out infinite;
-  box-shadow: 0 0 8px rgba(32, 197, 181, 0.4);
-}
-
-.particle-1 { top: 20%; left: 10%; animation-delay: 0s; }
-.particle-2 { top: 60%; left: 85%; animation-delay: -5s; }
-.particle-3 { top: 80%; left: 20%; animation-delay: -10s; }
-.particle-4 { top: 40%; left: 70%; animation-delay: -2s; }
-.particle-5 { top: 15%; left: 60%; animation-delay: -7s; }
-.particle-6 { top: 75%; left: 40%; animation-delay: -12s; }
-
-@keyframes particleFloat {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px) scale(1);
-    opacity: 0.6;
-  }
-  25% {
-    transform: translateY(-20px) translateX(10px) scale(1.2);
-    opacity: 1;
-  }
-  50% {
-    transform: translateY(0px) translateX(-15px) scale(0.8);
-    opacity: 0.4;
-  }
-  75% {
-    transform: translateY(15px) translateX(5px) scale(1.1);
-    opacity: 0.8;
-  }
-}
-
 /* Admin Header */
 .admin-header {
   position: relative;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   padding: 2rem;
   margin-bottom: 2rem;
-  border-radius: clamp(1.2rem, 2vw, 1.5rem);
-  box-shadow: 
-    0 8px 32px -8px rgba(0, 0, 0, 0.12),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset,
-    0 0 40px -20px rgba(32, 197, 181, 0.2) inset;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-}
-
-.admin-header::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.3) 20%,
-    rgba(47, 221, 204, 0.5) 50%,
-    rgba(56, 228, 213, 0.3) 80%,
-    transparent 100%);
 }
 
 .admin-header h1 {
@@ -477,48 +266,20 @@ body {
 }
 
 .stat-card {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   padding: 1.5rem;
-  box-shadow: 
-    0 8px 32px -8px rgba(0, 0, 0, 0.1),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  box-shadow: var(--shadow-sm);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: hidden;
 }
 
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(32, 197, 181, 0.2) 20%,
-    rgba(47, 221, 204, 0.3) 50%,
-    rgba(56, 228, 213, 0.2) 80%,
-    transparent 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
 .stat-card:hover {
   transform: translateY(-4px) scale(1.02);
-  box-shadow: 
-    0 16px 48px -12px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 0 40px -20px rgba(32, 197, 181, 0.25) inset;
-  border-color: rgba(32, 197, 181, 0.3);
-}
-
-.stat-card:hover::before {
-  opacity: 1;
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-accent-400);
 }
 
 .stat-label {
@@ -533,18 +294,8 @@ body {
   font-family: 'Bebas Neue', var(--font-sans);
   font-size: 2.5rem;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--color-accent-200), var(--color-accent-300), var(--color-blue-300));
-  background-size: 200% 200%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
+  color: var(--color-text);
   line-height: 1;
-  animation: statGradient 4s ease-in-out infinite;
-}
-
-@keyframes statGradient {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
 }
 
 /* Dashboard Controls */
@@ -554,11 +305,9 @@ body {
   gap: 1.25rem;
   margin-bottom: 1.75rem;
   padding: 1.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   align-items: end;
   position: relative;
   z-index: 1;
@@ -581,13 +330,15 @@ body {
 .filter-field input,
 .filter-field select {
   width: 100%;
-  min-height: var(--input-height-lg);
+  min-height: 3rem;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
+  /* Visible token surface in both themes (J-1/J-9): translucent white vanished on light. */
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 0.95rem;
+  line-height: 1.4;
   transition: all 0.3s ease;
   appearance: none;
 }
@@ -597,7 +348,7 @@ body {
   outline: none;
   border-color: rgba(32, 197, 181, 0.45);
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-surface);
 }
 
 .control-actions {
@@ -610,16 +361,21 @@ body {
 
 .result-count {
   font-size: 0.9rem;
+  line-height: 1.4;
   color: var(--color-text-muted);
   min-width: 140px;
+  /* Bottom-aligned in the controls grid: pad so the count's text line
+     centres on the select's text line (J-9, one aligned row; tuned by
+     measured centre delta in the capture probe). */
+  padding-bottom: 1.5rem;
 }
 
 .control-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--input-height-lg);
-  padding: var(--space-2) var(--space-5);
+  min-height: 2.75rem;
+  padding: 0.75rem 1.4rem;
   border-radius: 0.75rem;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -636,33 +392,26 @@ body {
   background: var(--color-surface-alt);
 }
 
-.control-button:focus-visible {
-  outline: 2px solid var(--color-outline-focus);
-  outline-offset: 2px;
-}
-
 .control-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
   transform: none;
 }
 
-.table-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.control-button:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
 }
 
 /* Interest Breakdown Card */
 .interest-card {
   margin-bottom: 2rem;
   padding: 1.5rem;
-  border-radius: clamp(1rem, 2vw, 1.25rem);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
   position: relative;
   z-index: 1;
 }
@@ -737,13 +486,11 @@ body {
 
 /* Data Table */
 .data-table-container {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
   position: relative;
   z-index: 1;
 }
@@ -765,12 +512,19 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-accent-300);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Light only (J-2): accent-300 header text is 1.55:1 on the light wash; the 600 step clears 4.5:1.
+   Dark keeps accent-300 (measured 6.66:1 on the dark wash). */
+:root:not([data-theme=dark]) .data-table th {
+  color: var(--color-accent-600);
 }
 
 .data-table td {
   padding: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  /* Token border both themes: the old white-alpha border vanished on light. */
+  border-bottom: 1px solid var(--color-border);
 }
 
 .data-table tbody tr {
@@ -800,18 +554,15 @@ body {
 
 /* Logout Button */
 .logout-btn {
-  position: fixed;
-  top: 0.75rem;
-  right: 2rem;
-  z-index: 100;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--input-height-lg);
+  margin-left: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text);
-  padding: var(--space-2) var(--space-5);
+  padding: 0.5rem 1rem;
   border-radius: var(--radius-full);
   cursor: pointer;
   font-weight: 600;
@@ -821,8 +572,6 @@ body {
 .logout-btn:hover {
   background: var(--color-surface-alt);
   border-color: var(--color-accent-400);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.2);
 }
 
 .logout-btn:focus-visible {
@@ -936,13 +685,8 @@ body {
   }
   
   .logout-btn {
-    position: static;
-    display: flex;
-    width: fit-content;
-    margin-left: auto;
-    margin-bottom: var(--space-3);
-    padding: var(--space-2) var(--space-5);
-    font-size: var(--text-ui);
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
   }
 
   .login-container {
@@ -952,10 +696,6 @@ body {
   .login-card {
     padding: 1.5rem;
   }
-
-  .orb-1 { width: 200px; height: 200px; }
-  .orb-2 { width: 150px; height: 150px; }
-  .orb-3 { width: 180px; height: 180px; }
 }
 
 /* Configuration Error */
