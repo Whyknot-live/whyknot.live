@@ -42,11 +42,11 @@
   color: var(--color-accent-700); 
   border-radius: 999px; 
   font-weight: 600; 
-  font-size: .85rem; 
+  font-size: var(--text-sm); 
 }
 
 .reading-title { 
-  font-size: clamp(2.2rem, 6vw, 3.2rem); 
+  font-size: var(--text-display); 
   line-height: 1.15; 
   margin: .75rem 0 1rem; 
 }
@@ -128,7 +128,7 @@
 
 .toc h3 { 
   margin-top: 0; 
-  font-size: 1.2rem; 
+  font-size: var(--text-title-sm); 
 }
 
 .toc nav ul { 
@@ -159,7 +159,7 @@
 
 .reading-content h2 { 
   margin-top: 2rem; 
-  font-size: 1.6rem; 
+  font-size: var(--text-2xl); 
 }
 
 .reading-content h3 { 
@@ -216,7 +216,7 @@
 }
 
 .related-posts h2 { 
-  font-size: 1.8rem; 
+  font-size: var(--text-section); 
   margin-bottom: 1rem; 
 }
 
@@ -247,13 +247,13 @@
 }
 
 .related-card h3 { 
-  font-size: 1.1rem; 
+  font-size: var(--text-lg); 
   margin: 0 0 0.5rem; 
   color: var(--color-on-surface); 
 }
 
 .related-card p { 
-  font-size: 0.9rem; 
+  font-size: var(--text-ui); 
   color: var(--color-text-muted); 
   margin: 0; 
 }
@@ -344,7 +344,7 @@
 
 .blog-card-excerpt {
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
   margin: 0;
   flex: 1;
@@ -354,7 +354,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
   margin-top: auto;
 }

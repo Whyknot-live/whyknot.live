@@ -89,7 +89,7 @@
 
 .waitlist-title {
     font-family: var(--font-display, var(--font-sans));
-    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-size: var(--text-display);
     font-weight: 700;
     line-height: 1.1;
     margin: 0 0 var(--space-3);
@@ -108,7 +108,7 @@
 }
 
 .waitlist-description {
-    font-size: clamp(1rem, 2vw, 1.15rem);
+    font-size: var(--text-lead);
     line-height: 1.6;
     color: var(--color-text-muted);
     max-width: 560px;

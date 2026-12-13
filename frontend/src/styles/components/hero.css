@@ -75,14 +75,14 @@
 }
 .proof-tag {
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.1em;
     color: var(--color-accent-300);
 }
 .proof-num {
     font-family: var(--font-display, "Bebas Neue", sans-serif);
-    font-size: clamp(2.4rem, 5vw, 3.4rem);
+    font-size: var(--text-display);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
     color: var(--color-text);
@@ -121,7 +121,7 @@
     flex-wrap: wrap;
 }
 .quick-chips-list .chip {
-    font-size: 0.8rem;
+    font-size: var(--chip-font-size);
     height: 1.85rem;
     padding: 0 0.75rem;
 }
@@ -185,7 +185,7 @@
 }
 .hero-cover-content .gateway-title {
     font-family: var(--font-display, "Bebas Neue", sans-serif);
-    font-size: clamp(3.4rem, 9.2vw, 6.8rem);
+    font-size: var(--text-hero);
     line-height: 0.94;
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -222,7 +222,7 @@
 .hero-cover-meta {
     margin-top: 1.4rem;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -274,7 +274,7 @@
     right: 1rem;
     bottom: 0.8rem;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -406,7 +406,7 @@
 
 .hero-prism-copy .gateway-title {
     font-family: var(--font-display, "Bebas Neue", sans-serif);
-    font-size: clamp(2.8rem, 6.4vw, 5.2rem);
+    font-size: var(--text-hero);
     line-height: 0.98;
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -476,7 +476,7 @@
     transition: opacity 0.7s ease;
 }
 .prism-poster span {
-    font-size: clamp(4rem, 12vw, 7rem);
+    font-size: var(--text-poster);
     line-height: 1;
 }
 .prism-stage[data-prism="live"] .prism-poster { opacity: 0; }
@@ -486,7 +486,7 @@
     left: 1rem;
     bottom: 0.8rem;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--color-text-muted);
