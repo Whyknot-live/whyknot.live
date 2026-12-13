@@ -118,6 +118,46 @@ describe('the page reads its numbers from the API, never from the build', () => 
         assert.match(page, /id="stats-error"[^>]*role="status"/, 'error sentence carries its own live region')
     })
 
+    it('error state is a compact centred panel with a working Try again (B8)', () => {
+        // SCR-44: the error sentence alone was the whole page face (~70% dead
+        // void, no way forward). The panel carries the button; the button is a
+        // real <button>, wired below to the same loadStats fetcher.
+        assert.match(page, /id="stats-error"[^>]*class="stats-error-panel"[^>]*hidden/, 'error ships as a hidden panel')
+        const panelAt = page.indexOf('id="stats-error"')
+        const panelEnd = page.indexOf('</div>', panelAt)
+        assert.ok(panelEnd > panelAt, 'error panel closes')
+        const panel = page.slice(panelAt, panelEnd)
+        assert.match(panel, /<button[^>]*type="button"[^>]*id="stats-retry"/, 'retry is a button inside the error panel')
+        assert.match(panel, /Try again/, 'retry is labelled Try again')
+        assert.match(panel, /The numbers could not be read just now/, 'honest error copy is kept verbatim')
+        assert.doesNotMatch(panel, /<a\s[^>]*href=/, 'retry is not a reload-only anchor')
+        const rule = page.slice(page.indexOf('.stats-error-panel'))
+        assert.match(rule, /text-align:\s*center/, 'panel copy is centred, not a stranded left note')
+        assert.match(rule, /margin:[^;]*auto/, 'panel is bounded and centred horizontally (no dead void face)')
+        assert.match(rule, /max-width:/, 'panel width is bounded')
+    })
+
+    it('Try again re-invokes the real fetcher, and the retry start returns to honest pending (B8)', () => {
+        assert.match(page, /getElementById\('stats-retry'\)/, 'script finds the retry button')
+        assert.match(page, /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadStats\(\);\s*\}\)/, 'click re-invokes loadStats (same fetcher, not a fake button)')
+        // Retry start (inside loadStats, before the fetch): error leaves and
+        // the reading line returns, so a slow retry never shows error+pending
+        // at once and never passes the old failure off as current.
+        const loadAt = page.indexOf('async function loadStats()')
+        const fetchAt = page.indexOf("fetch(`${getApiBaseUrl()}/api/stats`", loadAt)
+        const prologue = page.slice(loadAt, fetchAt)
+        assert.match(prologue, /error\.hidden\s*=\s*true/, 'retry start hides the error panel before fetching')
+        assert.match(prologue, /readAt\.textContent\s*=\s*'Reading the numbers…'/, 'retry start restores the reading line')
+        // Success path clears any stale panel state explicitly.
+        assert.match(page, /if \(error instanceof HTMLElement\) error\.hidden = true;/, 'success hides the error panel')
+    })
+
+    it('negative control: a dead retry button (no fetcher wiring) fails the B8 pin', () => {
+        const fixture = '<button type="button" id="stats-retry">Try again</button>'
+        assert.doesNotMatch(fixture, /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadStats\(\);\s*\}\)/, 'markup alone never satisfies the wiring pin')
+        assert.strictEqual(/<a[^>]*href="\/stats"/.test('<a href="/stats">Try again</a>'), true, 'an anchor fixture is reload-only, so the panel pin rejects it')
+    })
+
     it('fails the read on a missing or non-finite figure, instead of leaving a bare dash', () => {
         // A payload without `views` (or with a NaN) used to render an em dash and stop there:
         // allZero was false because undefined !== 0, so neither note fired (review F7, 5 Dec 2026).
