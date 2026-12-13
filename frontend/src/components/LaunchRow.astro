@@ -23,7 +23,7 @@ export interface Props {
 const { launch, rank } = Astro.props;
 const hasRank = typeof rank === 'number';
 const shownBadge = shownBadgeFor(launch);
-const variant = badgeVariant(shownBadge);
+const variant = shownBadge ? badgeVariant(shownBadge) : '';
 const scheduled = launch.status === 'scheduled';
 const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
 ---
@@ -38,9 +38,9 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
                 <SponsoredTag />
             ) : variant ? (
                 <span class={`badge badge-${variant}`}>{shownBadge}</span>
-            ) : (
+            ) : shownBadge ? (
                 <span class="badge">{shownBadge}</span>
-            )}
+            ) : null}
             <span class="launch-maker">by <strong>{launch.maker}</strong></span>
             {scheduled && <span class="launch-maker">opens <TimeStamp date={opensAt} /></span>}
         </div>
