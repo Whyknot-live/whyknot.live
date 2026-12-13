@@ -30,7 +30,9 @@
   color: var(--color-on-error-container);
 }
 
-/* Status filter chips (custom control — no native select in this repo) */
+/* Status filter pills (custom control — no native select in this repo).
+   R2-68 wrap-even choice: flex-wrap rows whose chips flex-grow to fill the
+   row, so no row ever leaves an empty orphan cell (the M4 3+2 grid did). */
 .status-filters {
   display: flex;
   flex-wrap: wrap;
@@ -38,6 +40,11 @@
 }
 
 .status-filter {
+  flex: 1 1 28%;
+  min-width: 0;
+  min-height: 2.75rem;
+  white-space: nowrap;
+  text-align: center;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -104,20 +111,34 @@
   border-color: var(--color-danger-border);
 }
 
-/* Row action buttons (compact, one per review decision) */
+/* Row action buttons (compact, one per review decision).
+   R3-68 choice (reverses the R2 stack): a 2-column grid — Approve | Reject
+   on row one (the house pair), Request changes spanning row two. Two 44px
+   rows instead of three, DOM order matches the visual order, and the freed
+   column width goes to the site/URL/topics cells that now wrap whole. */
 .action-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+  width: 100%;
+}
+
+.sub-actions-cell {
+  min-width: 9.5rem;
 }
 
 .action-btn {
-  padding: var(--space-2) var(--space-3-5);
+  min-height: 2.75rem;
+  white-space: nowrap;
+  text-align: center;
+  /* .45rem inline padding + .75rem type: the pair fits a 9.5rem cell whole,
+     buying the table ~25px of margin inside its container at 1140px. */
+  padding: var(--space-2) 0.45rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--text-sm);
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -137,8 +158,13 @@
   outline-offset: 2px;
 }
 
+/* R3-68: disabled stays readable (was opacity 0.5 — labels washed to ghosts
+   on already-decided rows). Solid alt surface + muted token text at full
+   opacity reads as unavailable without disappearing. */
 .action-btn:disabled {
-  opacity: 0.5;
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
   cursor: not-allowed;
   transform: none;
 }
@@ -154,6 +180,7 @@
 }
 
 .action-btn--changes {
+  grid-column: 1 / -1;
   color: var(--color-text);
   border-color: var(--color-warning-border);
 }
@@ -230,10 +257,102 @@
   overflow-wrap: anywhere;
 }
 
+/* R3-68: the host paints on one line (the rescore frame broke it after its
+   dot: "decemberopens. example"). The column is widened to fit long hosts
+   whole; the <wbr>-after-dot nodes stay as a backstop only. */
 .sub-url {
   color: var(--color-link);
   font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+
+.sub-url-cell {
+  min-width: 11rem;
+}
+
+/* R2-68: denser cells so the nowrap dates/actions fit the desktop table
+   without clipping (shared .data-table padding stays 1rem elsewhere). */
+.submissions-table th,
+.submissions-table td {
+  padding: 0.75rem 0.375rem;
+}
+
+/* R3-68 (reverses R2-68 clamp): SITE column — name and tagline wrap WHOLE.
+   The rescore held the screen under the gate because the deciding text was
+   ellipsised/clamped on every row with the rest only in the title. Rows grow
+   instead; title attributes stay as a supplement, not the sole carrier. */
+.sub-site-cell {
+  min-width: 9rem;
+  max-width: 15rem;
+}
+
+.sub-site-name {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.cell-sub.sub-tagline {
+  max-width: none;
+  overflow-wrap: break-word;
+}
+
+/* R2-68 dates never break or wrap; R3-68 adds inline padding so Slot date
+   and Created stop running together at the shared .375rem rhythm. The
+   .submissions-table prefix is load-bearing: the table rhythm rule
+   (.submissions-table td shorthand) has higher specificity than a bare
+   class and would otherwise win (caught by the capture probe: 6px). */
+.submissions-table .sub-date-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  /* .8125rem (not .875rem): at .875rem the two nowrap date columns pushed the
+     table 22px past its container and clipped Actions (probe-measured). */
+  font-size: 0.8125rem;
+  /* Left pad only: Slot→Created text gap = .375rem rhythm + .75rem = 18px. */
+  padding-left: 0.75rem;
+}
+
+/* R3-68: topic chips are single-line pills — a multi-word topic ("Artificial
+   intelligence") never wraps inside its own pill; chips wrap between each
+   other and the column carries a floor width for the longest chip. */
+.sub-topics-cell {
+  min-width: 9rem;
+}
+
+.sub-topics-cell .interest-badge {
+  white-space: nowrap;
+}
+
+/* R2-68: topic chips — accent-200 text on the pale teal wash measured
+   ~1.3:1 in light; accent-700 clears 4.5:1 on the same wash. Dark keeps
+   the shared badge treatment. */
+:root:not([data-theme=dark]) .sub-topics-cell .interest-badge {
+  color: var(--color-accent-700);
+  border-color: color-mix(in srgb, var(--color-accent-700) 35%, transparent);
+}
+
+/* R2-68: count + Refresh read as one grouped pill unit (was: the count
+   floated on the shared select-alignment padding, far from the button). */
+.queue-result-group {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  padding: 0.25rem;
+  background: var(--color-surface-alt);
+  width: fit-content;
+  margin-left: auto;
+}
+
+.queue-result-group .result-count {
+  min-width: 0;
+  padding-bottom: 0;
+  padding-left: 0.75rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-result-group .control-button {
+  border-radius: var(--radius-full);
 }
 
 .sub-url:focus-visible {

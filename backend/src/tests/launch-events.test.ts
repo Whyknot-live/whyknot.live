@@ -56,6 +56,14 @@ describe('launch-events weeklyWinners', () => {
     assert.strictEqual(winners.size, 1)
     assert.strictEqual(winners.get('2021-W01')?.slug, 'beta')
   })
+
+  it('ignores scheduled rows entirely (live-only grouping and anchor)', () => {
+    const schedSameWeek = { slug: 'sched', publishedAt: '2021-01-05T12:00:00Z', votes: 999, comments: 0, status: 'scheduled' }
+    const schedFuture = { slug: 'future', publishedAt: '2021-01-18T12:00:00Z', votes: 999, comments: 0, status: 'scheduled' }
+    const winners = weeklyWinners([a, b, c, schedSameWeek, schedFuture])
+    assert.strictEqual(winners.get('2021-W01')?.slug, 'beta', 'a scheduled row never wins its week')
+    assert.strictEqual(winners.has('2021-W03'), false, 'a scheduled-only week creates no winner week')
+  })
 })
 
 describe('launch-events unansweredCount', () => {
