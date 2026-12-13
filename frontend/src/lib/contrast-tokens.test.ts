@@ -92,12 +92,31 @@ describe('J-2: light accent text clears 4.5:1 (nav pill + admin headers)', () =>
         assert.ok(ratio(fg, bg) >= 4.5, `nav active ratio ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
     })
 
-    it('admin table header text is light-safe over the thead wash', () => {
-        const fg = paintedColor(adminCss, /\.data-table th/, /:root:not\(\[data-theme=dark\]\)\s+\.data-table th/, 'light')
-        const containerAlpha = alphaOf(adminCss, /\.data-table-container\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*([0-9.]+)\)/)
+    it('admin table header text clears 4.5:1 over the solid container surface, light-safe + dark', () => {
+        // B6 (Dec 2026): .data-table-container is now the opaque solid token
+        // var(--color-surface) (admin/src/styles/admin.css:485), not the pre-B6
+        // rgba(255,255,255,<alpha>) wash over --color-bg. The thead teal wash
+        // (admin.css:500) still sits on that surface, so the effective header
+        // background is the wash over the resolved surface token.
+        const containerBg = adminCss.match(/\.data-table-container\s*\{[^}]*background:\s*([^;]+);/)?.[1]?.trim() ?? ''
+        // Negative-control mechanism: the container background must be a single
+        // opaque token reference. A revert to a translucent rgba(...) wash
+        // (alpha<1) fails this predicate, so the pin reds structurally instead
+        // of silently recomputing contrast over whatever shows through.
+        const isOpaqueSolidToken = (v: string): boolean => /^var\(--[\w-]+\)$/.test(v)
+        assert.ok(
+            isOpaqueSolidToken(containerBg),
+            `admin table container background must be an opaque solid token (var(--…)), got: ${containerBg} — a translucent rgba(…, alpha<1) wash fails here`,
+        )
+        assert.ok(!isOpaqueSolidToken('rgba(255, 255, 255, 0.08)'), 'negative control: the pre-B6 translucent wash fails the opaque-solid-token predicate')
+        const surfaceToken = containerBg.match(/^var\((--[\w-]+)\)$/)?.[1]
+        assert.ok(surfaceToken, `container background token not found in: ${containerBg}`)
         const theadAlpha = alphaOf(adminCss, /\.data-table thead\s*\{\s*background:\s*rgba\(32,\s*197,\s*181,\s*([0-9.]+)\)/)
-        const bg = over(TEAL, theadAlpha, over(WHITE, containerAlpha, tokenRgb('--color-bg', 'light')))
-        assert.ok(ratio(fg, bg) >= 4.5, `admin th ratio ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
+        for (const theme of ['light', 'dark'] as const) {
+            const fg = paintedColor(adminCss, /\.data-table th/, /:root:not\(\[data-theme=dark\]\)\s+\.data-table th/, theme)
+            const bg = over(TEAL, theadAlpha, tokenRgb(surfaceToken, theme))
+            assert.ok(ratio(fg, bg) >= 4.5, `admin th (${theme}) ratio ${ratio(fg, bg).toFixed(2)} over ${surfaceToken} + thead wash must be >= 4.5`)
+        }
     })
 
     it('negative control: the judge pair (accent-300 on white, 1.70:1) fails the same predicate', () => {
