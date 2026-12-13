@@ -79,9 +79,11 @@ describe('rank badge snippet', () => {
 
     it('default (no week scope) keeps the /badges stored-rank byte shape', () => {
         // M1 guard: the route twin in badges.astro passes no week opt, so its
-        // snippet must stay byte-identical to the pre-fix global shape.
+        // snippet must stay byte-identical to the stored-rank shape. M2: the
+        // shape now carries an explicit space between accent and muted spans
+        // (count+label spacing, AUDIT-1213 M2) — the pin tracks that shape.
         const html = buildRankBadgeHtml({ slug: 'nova-pad', name: 'Nova Pad', rank: 4 })
-        assert.ok(html.includes('<span class="wk-embed-accent">#4</span><span class="wk-embed-muted">on WhyKnot</span>'))
+        assert.ok(html.includes('<span class="wk-embed-accent">#4</span> <span class="wk-embed-muted">on WhyKnot</span>'))
         assert.ok(!html.includes('Week '))
     })
 
@@ -92,7 +94,7 @@ describe('rank badge snippet', () => {
             { slug: 'gamma', name: 'Gamma', rank: 2 },
             { week: { total: 3, week: '2026-W48' } },
         )
-        assert.ok(html.includes('<span class="wk-embed-accent">#2 of 3</span><span class="wk-embed-muted">Week 2026-W48 on WhyKnot</span>'))
+        assert.ok(html.includes('<span class="wk-embed-accent">#2 of 3</span> <span class="wk-embed-muted">Week 2026-W48 on WhyKnot</span>'))
         assert.ok(!html.includes('<span class="wk-embed-accent">#2</span>'))
     })
 })
