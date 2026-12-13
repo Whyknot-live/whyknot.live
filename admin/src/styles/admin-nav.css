@@ -40,6 +40,11 @@
   border-color: rgba(32, 197, 181, 0.35);
 }
 
+.admin-nav a:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .admin-nav a[aria-current='page'] {
   color: var(--color-text);
   background: var(--color-accent-600);

@@ -59,8 +59,13 @@
     transform: none;
 }
 
-.wk-modal:focus {
+.wk-modal:focus:not(:focus-visible) {
     outline: none;
+}
+
+.wk-modal:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
 }
 
 .wk-modal .modal-x:focus-visible {

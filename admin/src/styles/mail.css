@@ -22,8 +22,12 @@
   font-family: var(--font-sans);
   font-size: var(--input-font-size-sm);
   line-height: 1.5;
-  outline: none;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.mail-page input:focus:not(:focus-visible),
+.mail-page textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .mail-page input::placeholder,
@@ -39,7 +43,9 @@
 .mail-page input:focus-visible,
 .mail-page textarea:focus-visible {
   border-color: var(--input-focus-border);
-  box-shadow: 0 0 0 3px var(--input-focus-ring);
+  box-shadow: var(--input-focus-ring);
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .mail-page textarea {

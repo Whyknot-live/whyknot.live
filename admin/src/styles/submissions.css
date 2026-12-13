@@ -55,6 +55,11 @@
   border-color: var(--color-accent-400);
 }
 
+.status-filter:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .status-filter[aria-pressed='true'] {
   background: var(--color-accent-600);
   border-color: var(--color-accent-700);
@@ -121,6 +126,11 @@
   border-color: var(--color-accent-400);
 }
 
+.action-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 .action-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -182,9 +192,17 @@
 }
 
 .reason-input:focus {
-  outline: none;
   border-color: rgba(32, 197, 181, 0.45);
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
+}
+
+.reason-input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.reason-input:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .reason-error {

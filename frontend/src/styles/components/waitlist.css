@@ -140,12 +140,20 @@
     font-size: var(--text-base);
     font-family: inherit;
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-    outline: none;
 }
 
 .waitlist-form .form-input:focus {
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 2px var(--color-focus-ring);
+    box-shadow: var(--input-focus-ring);
+}
+
+.waitlist-form .form-input:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.waitlist-form .form-input:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
 }
 
 .waitlist-form .form-input::placeholder {
