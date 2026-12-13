@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=39b9159ae2a7ed55407e334c096af02995ed654f
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/39b9159ae2-20261213T035153Z.json (14 checks)
+note=land tool EXIT=1 report-only (merge commit d0c77674 format flagged; candidate answers passed, dj moved, disclosed)
+visual=passed-at-land (home poster, profile viewer, claim 38px inputs, sparkline geometry judge-opened)
+pictures=~/work/to-mac/pictures/whyknot/r2boards-light.png + r2boards-dark.png (round-2 pair, named in STATUS)
+reviews=code 7f00eb8 APPROVE (lane/research/fix-r2-boards-review-2026-12-13.md in books, judge thread; SCR-22 flex-basis root cause confirmed live, reruns 119/0; builder FE lint 1391/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-39b9159ae2a7ed55407e334c096af02995ed654f.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - board captures passed audit at land (verdict lane/captures/fix-r2-boards/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

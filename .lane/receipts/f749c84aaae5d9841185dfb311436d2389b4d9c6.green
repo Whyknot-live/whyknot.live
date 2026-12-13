@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=f749c84aaae5d9841185dfb311436d2389b4d9c6
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/f749c84aaa-20261213T000249Z.json (14 checks)
+visual=passed-at-land (seeded frames judge-opened: /verified only verified listed, ranked Verified->Plain->Stale->Expired demoted with rule stated)
+pictures=~/work/to-mac/pictures/whyknot/b2verified-light.png + b2verified-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 1f321e8c47c6ddc57bf87bf192220c07a61f4237 APPROVE (lane/research/fix-b2-verified-review-2026-12-12.md in books, judge thread; derivation parity byte-identical meaning, own grep sweep, reruns 99/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-f749c84aaae5d9841185dfb311436d2389b4d9c6.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - seeded captures passed audit at land (verdict lane/captures/fix-b2-verified/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

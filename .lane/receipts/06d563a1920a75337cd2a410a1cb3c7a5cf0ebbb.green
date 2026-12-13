@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=06d563a1920a75337cd2a410a1cb3c7a5cf0ebbb
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/06d563a192-20261213T024740Z.json (14 checks)
+visual=passed-at-land (seeded facet instances light+dark judge-accepted labelled; real-empty build facet sitemap 0)
+pictures=~/work/to-mac/pictures/whyknot/facetpop-light.png + facetpop-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code ac91a9e APPROVE-with-not-derivable (lane/research/facet-populate-review-2026-12-13.md in books, judge thread; counter-reads concurred no evidenced mapping, carry seam mirroring screenshot precedence, reruns 41/0; builder FE lint 1316/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-06d563a1920a75337cd2a410a1cb3c7a5cf0ebbb.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - seeded facet captures passed audit at land (verdict lane/captures/facet-populate/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3
