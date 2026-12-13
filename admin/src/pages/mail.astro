@@ -219,6 +219,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let query = '';
     let selectedId: string | null = null;
 
+    // F2F3-2: the reply status belongs to one message. Tracking its owner
+    // lets the post-send reload (loadList -> openMessage -> renderMessage)
+    // keep the status when it reopens the same message, while opening a
+    // different message still clears it.
+    let replyStatusMessageId: string | null = null;
+
+    /* replyStatusSurvives:start */
+    function replyStatusSurvives(statusMessageId, openedMessageId) {
+        return statusMessageId !== null && statusMessageId !== undefined && statusMessageId === openedMessageId;
+    }
+    /* replyStatusSurvives:end */
+
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const notice = document.getElementById('notice') as HTMLDivElement;
     const searchForm = document.getElementById('searchForm') as HTMLFormElement;
@@ -276,6 +288,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       notice.hidden = true;
       notice.textContent = '';
       delete notice.dataset.kind;
+    }
+
+    // Single tracked paint for the reply status line (F2F3-2): the DOM text
+    // and its owning message move together, on success and error alike, so
+    // the reader painter can tell a same-message reopen (keep) from moving
+    // to another message (clear).
+    function setReplyStatus(text: string, kind?: 'success' | 'error') {
+      replyStatus.textContent = text;
+      if (kind) replyStatus.dataset.kind = kind;
+      else delete replyStatus.dataset.kind;
+      replyStatusMessageId = text ? selectedId : null;
     }
 
     function displayAddress(address: MailAddress | undefined): string {
@@ -445,8 +468,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const subject = message.subject || '';
       replySubject.value = /^re:/i.test(subject) ? subject : `Re: ${subject}`;
       replyBody.value = '';
-      replyStatus.textContent = '';
-      delete replyStatus.dataset.kind;
+      // F2F3-2: only a DIFFERENT message clears the status. Reopening the
+      // message the status belongs to (the post-send loadList reload) keeps
+      // the painted success/error line.
+      if (!replyStatusSurvives(replyStatusMessageId, message.id)) {
+        replyStatus.textContent = '';
+        delete replyStatus.dataset.kind;
+        replyStatusMessageId = null;
+      }
       replyForm.hidden = message.direction === 'out';
     }
 
@@ -595,14 +624,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (replyTo) body.replyTo = replyTo;
 
       if (!body.to || !body.subject || !body.text) {
-        replyStatus.textContent = 'A recipient, a subject and a message are needed.';
-        replyStatus.dataset.kind = 'error';
+        setReplyStatus('A recipient, a subject and a message are needed.', 'error');
         return;
       }
 
       sendBtn.disabled = true;
-      replyStatus.textContent = 'Sending…';
-      delete replyStatus.dataset.kind;
+      setReplyStatus('Sending…');
 
       try {
         const response = await window.adminAPI.fetch('/mail/send', {
@@ -616,21 +643,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const detail = typeof data.detail === 'string' && data.detail
             ? data.detail
             : replyFailure(data.error, response.status);
-          replyStatus.textContent = detail;
-          replyStatus.dataset.kind = 'error';
+          setReplyStatus(detail, 'error');
           return;
         }
 
-        replyStatus.textContent = data.recorded === false
-          ? 'Sent through Brevo. It could not be filed in the list, so it may not appear below.'
-          : 'Sent. The reply is filed in the list.';
-        replyStatus.dataset.kind = 'success';
+        setReplyStatus(
+          data.recorded === false
+            ? 'Sent through Brevo. It could not be filed in the list, so it may not appear below.'
+            : 'Sent. The reply is filed in the list.',
+          'success',
+        );
         replyBody.value = '';
         showNotice('Reply sent.', 'success');
         await loadList();
       } catch {
-        replyStatus.textContent = 'The send request did not reach the server. Try again.';
-        replyStatus.dataset.kind = 'error';
+        setReplyStatus('The send request did not reach the server. Try again.', 'error');
       } finally {
         sendBtn.disabled = false;
       }
