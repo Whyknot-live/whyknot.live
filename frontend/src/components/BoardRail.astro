@@ -94,3 +94,25 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
     void loadSlotChips();
 </script>
+
+<style>
+    /* Rail panels hug their content (SCR-24/25): the default card padding
+       left two short lines stranded in tall half-empty boxes. */
+    .board-rail-winner,
+    .board-rail-slots {
+        padding: var(--space-4) var(--space-5);
+    }
+
+    .board-rail-winner h3,
+    .board-rail-slots .eyebrow {
+        margin-top: 0;
+    }
+
+    .board-rail-slots .board-rail-chip {
+        margin: var(--space-1) 0;
+    }
+
+    .board-rail-slots .method-note {
+        margin-bottom: 0;
+    }
+</style>
