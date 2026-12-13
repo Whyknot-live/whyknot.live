@@ -264,19 +264,37 @@ export async function closeMongo() {
     }
 }
 
+/** Ping bound for /health: under the status page's 10s abort, so a hanging
+ *  ping reads unhealthy instead of being shadowed by the page timeout. */
+export const MONGO_HEALTH_TIMEOUT_MS = 5000
+
+/** Race one ping against a bound; a hang or a rejection answers false. */
+export async function pingWithinTimeout(
+    ping: () => Promise<unknown>,
+    timeoutMs: number = MONGO_HEALTH_TIMEOUT_MS,
+): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const bound = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs)
+    })
+    const attempt = Promise.resolve().then(ping).then(() => true, () => false)
+    const ok = await Promise.race([attempt, bound])
+    if (timer) clearTimeout(timer)
+    return ok
+}
+
 export async function checkMongoHealth(): Promise<boolean> {
-    try {
-        if (!client || !db) {
-            dbLogger.debug('MongoDB health check: not connected')
-            return false
-        }
-        await db.admin().ping()
-        dbLogger.debug('MongoDB health check: healthy')
-        return true
-    } catch (error) {
-        dbLogger.warn('MongoDB health check failed', {
-            error: error instanceof Error ? error.message : 'Unknown error'
-        })
+    if (!client || !db) {
+        dbLogger.debug('MongoDB health check: not connected')
         return false
     }
+    const healthy = await pingWithinTimeout(() => db!.admin().ping())
+    if (healthy) {
+        dbLogger.debug('MongoDB health check: healthy')
+    } else {
+        dbLogger.warn('MongoDB health check failed (ping rejected or timed out)', {
+            timeoutMs: MONGO_HEALTH_TIMEOUT_MS,
+        })
+    }
+    return healthy
 }
