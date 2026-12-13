@@ -83,3 +83,55 @@ describe('M6-2 alternatives: ring does not repeat the heading name; derived said
         assert.strictEqual(ringRepeatsName(fixture), true)
     })
 })
+
+describe('M6-3 alert switches: no glow halo, and unwatched never paints ON (FIXES M17, SCR-04)', () => {
+    const switchCss = read('../styles/components/switch.css')
+    const alertPrefs = read('../components/AlertPrefs.astro')
+
+    const checkedTrackBodies = (source: string): string[] =>
+        [...source.matchAll(/[^\n]*\.wk-switch\[aria-checked="true"\] \.wk-switch-track[^{]*\{([^}]*)\}/g)].map((m) => m[1])
+    const checkedTrackHasGlow = (source: string): boolean =>
+        checkedTrackBodies(source).some((body) => /box-shadow/.test(body))
+
+    const paintSlice = (source: string): string => {
+        const start = source.indexOf('function paint(')
+        const end = source.indexOf('function say(', start)
+        assert.ok(start >= 0 && end > start, 'paint() then say() must exist in AlertPrefs')
+        return source.slice(start, end)
+    }
+    const paintsOffWhenUnwatched = (paint: string): boolean =>
+        /state\.watching && byKey\.get\(key\)/.test(paint) && /toggle\.disabled = !state\.watching/.test(paint)
+
+    it('no checked track carries a glow shadow, in either theme', () => {
+        assert.ok(checkedTrackBodies(switchCss).length >= 2, 'light and dark checked-track rules both found')
+        assert.strictEqual(checkedTrackHasGlow(switchCss), false, 'the accent halo box-shadow is gone')
+        assert.doesNotMatch(switchCss, /0 0 (12|16)px/, 'no halo blur remains anywhere in switch.css')
+    })
+
+    it('checked still paints the accent track (state stays readable without the halo)', () => {
+        for (const body of checkedTrackBodies(switchCss)) {
+            assert.match(body, /background:\s*var\(--color-accent\)/)
+        }
+    })
+
+    it('paint() forces aria-checked off while not watching, and disables the switches', () => {
+        assert.strictEqual(paintsOffWhenUnwatched(paintSlice(alertPrefs)), true)
+    })
+
+    it('server defaults (reviews/score/verification on) cannot paint ON over the turn-on-watch note', () => {
+        // The pre-fix paint read state.alerts straight: a not-watching server answer
+        // carries DEFAULT_ALERTS (three on), so switches glowed ON beside the note
+        // saying turn on Watch. The watching gate must sit in front of byKey.
+        const paint = paintSlice(alertPrefs)
+        const gateAt = paint.search(/state\.watching && byKey\.get\(key\)/)
+        const setAt = paint.indexOf("toggle.setAttribute('aria-checked'")
+        assert.ok(gateAt > setAt - 1 && gateAt >= 0, 'the watching gate guards the aria-checked write')
+    })
+
+    it('negative controls: pre-fix glow CSS and pre-fix paint both fail the same checks', () => {
+        const glowFixture = '.wk-switch[aria-checked="true"] .wk-switch-track {\n  background: var(--color-accent);\n  box-shadow: 0 0 12px -2px var(--color-accent);\n}'
+        assert.strictEqual(checkedTrackHasGlow(glowFixture), true)
+        const oldPaint = "toggle.setAttribute('aria-checked', byKey.get(key) ? 'true' : 'false');\n toggle.disabled = !state.watching;"
+        assert.strictEqual(paintsOffWhenUnwatched(oldPaint), false)
+    })
+})
