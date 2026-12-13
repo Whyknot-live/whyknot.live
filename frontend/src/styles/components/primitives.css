@@ -761,7 +761,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
    is trailing-7-days anchored on the newest launch, so there is no close to count to. */
 .week-window-pill {
     display: inline-flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     margin: 0 0 var(--space-4);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
@@ -769,6 +771,23 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     background: var(--color-surface);
     font-size: var(--text-sm);
     color: var(--color-text-muted);
+}
+/* Countdown value on its own line (SCR-25): label over a tabular figure,
+   never one crammed middot sentence. */
+.week-countdown-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+/* Archive pager (SCR-31): prev/next spaced apart, notes on their own line. */
+.week-archive-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    margin-top: var(--space-5);
 }
 
 /* Knot skeleton (§10 step 5): loading state for panels that genuinely fetch in
@@ -1258,6 +1277,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
    breadcrumb box ended flush on the card border and its glyphs clipped
    against it (FSA-01b, walk frames 04/05/06). */
 .breadcrumbs + .card { margin-top: var(--space-4); }
+/* Same step before a profile/launch article (SCR-04/33): the viewer's
+   Desktop/Mobile toggle sat flush on the breadcrumb line (0px measured). */
+.breadcrumbs + article { margin-top: var(--space-4); }
 @media (max-width: 640px) {
     .breadcrumbs > :not(:nth-last-child(-n+3)) { display: none; }
     .breadcrumbs::before { content: "…"; color: var(--color-text-muted); }
@@ -1641,11 +1663,21 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .shot-viewer[data-frame="mobile"] .site-shot { aspect-ratio: 9 / 16; max-width: 15rem; margin-inline: auto; font-size: 1.8rem; }
 /* The mobile frame keeps its phone shape even with no capture to show. */
 .shot-viewer[data-frame="mobile"] .site-shot.is-placeholder { aspect-ratio: 9 / 16; }
+/* Honest empty viewer (SCR-04/33): no captures means no toggle promising
+   them, and the tile compacts to a labelled note instead of a tall slab. */
+.shot-viewer-empty .site-shot.is-placeholder { aspect-ratio: 16 / 6; }
+.shot-empty-note {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+}
 .shot-viewer img { width: 100%; height: 100%; object-fit: cover; }
 
 /* ---------- Sparkline ---------- */
-.spark { display: block; }
-.spark polyline { fill: none; stroke: var(--color-accent-500); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark { display: block; width: 100%; height: auto; }
+.spark polygon { fill: color-mix(in srgb, var(--color-accent-400) 16%, transparent); stroke: none; }
+.spark polyline { fill: none; stroke: var(--color-accent-500); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .spark circle { fill: var(--color-accent-500); }
 
 /* ---------- Gateway layouts (tailored, anti-slop) ---------- */
@@ -1705,9 +1737,13 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .rail > * { scroll-snap-align: start; }
 /* Rank rail: a numbered top-six. It says what it is — a ranking — instead of
    repeating the same card six times and calling that a feed. */
-.rail.rank-rail { display: flex; align-items: stretch; }
+/* The rank rail wraps (SCR-01): at rest every item is whole on screen —
+   a sideways scroll cut item 05 mid-card, which reads as a broken render. */
+.rail.rank-rail { display: flex; align-items: stretch; overflow-x: visible; }
 .rank-list {
     display: flex;
+    flex-wrap: wrap;
+    flex: 1;
     gap: var(--grid-gutter);
     margin: 0;
     padding: 0;
@@ -1716,7 +1752,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 /* `position: relative` is load-bearing: the row's .sr-only label is position: absolute, and
    without a positioned ancestor here it takes `body` as its containing block, escapes the rail's
    overflow-x: auto and widens the document to 1521 px at a 390 window (F12, 6 Dec 2026). */
-.rank-list > li { flex: none; width: min(72vw, 15rem); scroll-snap-align: start; position: relative; }
+.rank-list > li { flex: 1 1 15rem; max-width: 22rem; scroll-snap-align: start; position: relative; }
 .rank-item {
     display: flex;
     align-items: baseline;
@@ -1774,7 +1810,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     .feature-grid { grid-template-columns: 1.15fr 0.85fr; align-items: stretch; }
 }
 .feature-card .site-shot { aspect-ratio: 16 / 8; font-size: 3rem; }
-.feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 5; }
+.feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 4; }
 .feature-rings { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .rail-end {
     display: flex;
@@ -2035,6 +2071,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     html.js [data-split] .ch,
     html.js [data-blur] { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
     .shine-text, .gradient-text--alpha, .marquee-track, .terminal-scanbar, .terminal-caret::after { animation: none !important; }
+    /* Static track: the loop copy would sit beside the first, repeating every term. */
+    .marquee-track > [aria-hidden="true"] { display: none; }
     .knot-egg { animation: none !important; }
     .hand-note { transform: none !important; }
 }
@@ -2499,6 +2537,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: var(--space-3);
+    align-items: start;
 }
 .alt-node {
     display: flex;
@@ -2518,10 +2557,12 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-3);
 }
 .alt-node-name {
     font-weight: 600;
     font-size: var(--text-sm);
+    min-width: 0;
 }
 .alt-node-features {
     display: flex;
@@ -2573,6 +2614,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     align-items: start;
 }
 .launch-media .site-shot { aspect-ratio: 16 / 10; }
+/* No capture on a launch hero takes the quiet tile, not the tall 16/10 slab. */
+.launch-media .site-shot.is-placeholder { aspect-ratio: 16 / 6; }
 .launch-identity { display: grid; gap: var(--space-3); align-content: start; }
 .launch-identity h1 { margin: 0; font-size: var(--text-3xl); line-height: var(--leading-tight); }
 .launch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

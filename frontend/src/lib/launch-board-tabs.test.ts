@@ -69,12 +69,14 @@ const NON_BOARD_PAGES: string[] = ['[slug]', 'winners/[week]', 'years/[year]']
 
 /**
  * Archived week boards (GOAL-15): `week/[week]` is neither a BOARDS page (not one of
- * the six destinations) nor a bar-less NON_BOARD page — it renders the shared bar
- * under the week tab, so it is classified by shape: every page matching this pattern
- * must render the exact week bar line below.
+ * the six destinations) nor a bar-less NON_BOARD page — it renders the shared bar,
+ * so it is classified by shape: every page matching this pattern must render the
+ * exact archive bar line below. SCR-31 (AUDIT-1213 re-score round 2): the archive
+ * page marks NO live board current — highlighting "This week" contradicted its own
+ * heading — and carries an explicit Archive state chip instead.
  */
 const ARCHIVE_WEEK_RE = /^week\/\[.+\]$/
-const ARCHIVE_BAR = '<LaunchBoardTabs current="week" counts={counts} />'
+const ARCHIVE_BAR = '<LaunchBoardTabs current={null} counts={counts} archiveLabel={`Archive · ${week}`} />'
 
 /** A board key's own destination, from the canonical table (the truth, not the component's copy). */
 function destination(key: string): string {
@@ -430,7 +432,7 @@ describe('the tab guards bite', () => {
             [at('winners/index'), board],
             [at('[slug]'), '<p>detail</p>'],
             [at('winners/[week]'), '<p>archive</p>'],
-            [at('week/[week]'), '<LaunchBoardTabs current="week" counts={counts} />'],
+            [at('week/[week]'), ARCHIVE_BAR],
             [at('years/[year]'), '<p>archive year</p>'],
         ]
     }
@@ -451,7 +453,7 @@ describe('the tab guards bite', () => {
         assert.throws(() => assertEveryLaunchPageClassified(withBar), /\[slug\][\s\S]*non-board/)
     })
 
-    it('classifies week-archive pages by shape: the week bar, or red', () => {
+    it('classifies week-archive pages by shape: the archive bar, or red', () => {
         assert.doesNotThrow(() => assertEveryLaunchPageClassified(fixtureLaunchPages()))
         const withoutBar = fixtureLaunchPages().map(
             ([file, source]): [string, string] =>

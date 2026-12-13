@@ -184,6 +184,9 @@ const { initialHandle = '' } = Astro.props;
             const n = Number(el.getAttribute('data-progress'));
             if (n === step) el.setAttribute('aria-current', 'step');
             else el.removeAttribute('aria-current');
+            // Passed steps carry the done treatment; going back un-marks them.
+            if (n < step) el.setAttribute('data-done', 'true');
+            else el.removeAttribute('data-done');
         });
         // Move focus into the new step — the activating Back/Continue button
         // is inside the now-hidden fieldset.
