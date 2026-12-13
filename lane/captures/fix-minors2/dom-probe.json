@@ -1,0 +1,117 @@
+{
+  "blog-light": {
+    "inPanel": true,
+    "links": [
+      {
+        "href": "/legal/methodology",
+        "text": "Read the methodology",
+        "cls": "btn"
+      },
+      {
+        "href": "/newsletter#subscribe",
+        "text": "Subscribe to the newsletter",
+        "cls": ""
+      },
+      {
+        "href": "/rss.xml",
+        "text": "follow the RSS feed",
+        "cls": ""
+      }
+    ],
+    "order": [
+      "Read the methodology",
+      "Subscribe to the newsletter",
+      "follow the RSS feed"
+    ],
+    "pageLinksOutside": 1,
+    "pageerrors": []
+  },
+  "blog-dark": {
+    "inPanel": true,
+    "links": [
+      {
+        "href": "/legal/methodology",
+        "text": "Read the methodology",
+        "cls": "btn"
+      },
+      {
+        "href": "/newsletter#subscribe",
+        "text": "Subscribe to the newsletter",
+        "cls": ""
+      },
+      {
+        "href": "/rss.xml",
+        "text": "follow the RSS feed",
+        "cls": ""
+      }
+    ],
+    "order": [
+      "Read the methodology",
+      "Subscribe to the newsletter",
+      "follow the RSS feed"
+    ],
+    "pageLinksOutside": 1,
+    "pageerrors": []
+  },
+  "methodology-light": {
+    "codes": [
+      {
+        "text": "performance\u00d70.3 + accessibility\u00d70.25 + b",
+        "fontSize": "15.2px",
+        "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", monospace",
+        "color": "rgb(13, 79, 72)",
+        "bg": "rgb(242, 251, 250)"
+      },
+      {
+        "text": "lang",
+        "fontSize": "15.2px",
+        "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", monospace",
+        "color": "rgb(13, 79, 72)",
+        "bg": "rgb(242, 251, 250)"
+      },
+      {
+        "text": "h1",
+        "fontSize": "15.2px",
+        "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", monospace",
+        "color": "rgb(13, 79, 72)",
+        "bg": "rgb(242, 251, 250)"
+      }
+    ],
+    "pageerrors": []
+  },
+  "launch-status-light": {
+    "actions": [
+      {
+        "href": "/submit",
+        "text": "Submit a launch",
+        "cls": "btn btn-ghost",
+        "hidden": false
+      },
+      {
+        "href": "/launches",
+        "text": "See the board",
+        "cls": "btn",
+        "hidden": false
+      },
+      {
+        "href": "/edit",
+        "text": "Edit your listing",
+        "cls": "btn btn-ghost",
+        "hidden": true
+      }
+    ],
+    "pageerrors": []
+  },
+  "edit-light": {
+    "hidden": false,
+    "text": "This browser holds no key for \"acme-launch\". Submit the listing again from this browser, or write to us and we will sort it.",
+    "fontSize": "16px",
+    "fontFamily": "Outfit, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+    "color": "rgb(9, 42, 40)",
+    "textAlign": "left",
+    "background": "rgba(0, 0, 0, 0)",
+    "borderTopWidth": "0px",
+    "actionsVisible": true,
+    "pageerrors": []
+  }
+}
