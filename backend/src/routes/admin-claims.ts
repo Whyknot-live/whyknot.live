@@ -116,7 +116,12 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       const filter: Filter<ClaimDoc> = {}
       if (search) filter.makerHandle = { $regex: escapeRegexFragment(search), $options: 'i' }
       if (method) filter.method = method
-      if (status) filter.status = status
+      // `awaiting` is the reviewable scope the stats `pending` count already
+      // totals (CLAIM_REVIEWABLE_STATUSES above): the admin queue's default
+      // view filters by it, so the stat and the visible total cannot diverge.
+      // Exact status values keep their exact meaning.
+      if (status === 'awaiting') filter.status = { $in: [...CLAIM_REVIEWABLE_STATUSES] }
+      else if (status) filter.status = status
       const total = await db.collection('claims').countDocuments(filter)
       const items = await db.collection('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
       return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })

@@ -508,7 +508,7 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-accent-300);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* Light only (J-2): accent-300 header text is 1.55:1 on the light wash; the 600 step clears 4.5:1.
@@ -519,7 +519,8 @@ body {
 
 .data-table td {
   padding: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  /* Token border both themes: the old white-alpha border vanished on light. */
+  border-bottom: 1px solid var(--color-border);
 }
 
 .data-table tbody tr {

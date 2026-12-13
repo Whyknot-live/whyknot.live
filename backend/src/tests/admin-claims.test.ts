@@ -166,6 +166,50 @@ describe('POST /api/admin/claims/:id', () => {
     })
 })
 
+describe('GET /api/admin/claims?status=awaiting (R2-67 scope fix)', () => {
+    it('returns pending + verified only, totalling exactly the stats pending count', async () => {
+        await withFixtures(async () => {
+            const rows = [
+                claim({ claimId: 'p1', status: 'pending' }),
+                claim({ claimId: 'v1', status: 'verified' }),
+                claim({ claimId: 'v2', status: 'verified' }),
+                claim({ claimId: 'a1', status: 'approved', reviewedAt: new Date('2026-12-02T00:00:00.000Z') }),
+                claim({ claimId: 'r1', status: 'rejected' }),
+            ]
+            const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
+            const headers = { cookie: await adminCookie() }
+
+            const statsRes = await router.request('/admin/claims?stats=1', { headers })
+            const stats = ((await statsRes.json()) as { stats: Row }).stats
+
+            const awaitingRes = await router.request('/admin/claims?status=awaiting&page=1&limit=50', { headers })
+            assert.strictEqual(awaitingRes.status, 200)
+            const awaiting = (await awaitingRes.json()) as { ok: boolean; data: Row[]; pagination: Row }
+            assert.strictEqual(awaiting.ok, true)
+            // Default-view total must equal the "All awaiting review" stat:
+            // the same CLAIM_REVIEWABLE_STATUSES set drives both counts.
+            assert.strictEqual(awaiting.pagination.total, stats.pending, 'awaiting total == stats.pending (no contradiction on one screen)')
+            assert.deepStrictEqual(awaiting.data.map((d) => d.claimId).sort(), ['p1', 'v1', 'v2'])
+        })
+    })
+
+    it('keeps exact status scopes exact (status=pending excludes verified)', async () => {
+        await withFixtures(async () => {
+            const rows = [
+                claim({ claimId: 'p1', status: 'pending' }),
+                claim({ claimId: 'v1', status: 'verified' }),
+            ]
+            const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
+            const response = await router.request('/admin/claims?status=pending&page=1&limit=50', {
+                headers: { cookie: await adminCookie() },
+            })
+            const body = (await response.json()) as { data: Row[]; pagination: Row }
+            assert.strictEqual(body.pagination.total, 1)
+            assert.deepStrictEqual(body.data.map((d) => d.claimId), ['p1'])
+        })
+    })
+})
+
 describe('GET /api/admin/claims?stats=1', () => {
     it('counts verified-status claims in the awaiting-review pending field', async () => {
         await withFixtures(async () => {
