@@ -48,7 +48,223 @@ const emptyNote = knotPun('search-empty');
     </div>
 </Layout>
 
+<style is:global>
+    /* is:global: result rows are built at runtime, so Astro's scoped cid
+       attribute never matches them (measured: excerpt stayed at the
+       primitives.css --text-sm / clamp-2 rule under a scoped style). */
+    .search-result-title {
+        font-size: var(--text-lg);
+        line-height: var(--leading-tight);
+    }
+    .leaderboard-main .search-result-excerpt {
+        font-size: var(--text-base);
+        line-height: var(--leading-base);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .leaderboard-main .search-result-meta {
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        white-space: nowrap;
+    }
+    .search-mark {
+        background: color-mix(in srgb, var(--color-accent-400) 38%, transparent);
+        color: inherit;
+        border-radius: var(--radius-sm);
+        padding: 0 0.12em;
+    }
+    /* The shared filter-label role measured pale at this size (SCR-37 minor);
+       the query label carries the field, so it takes the text role here. */
+    .filter-bar .filter-label {
+        color: var(--color-text);
+        font-size: var(--text-sm);
+    }
+    /* Input and button both default to --input-height, but the capture
+       measured them misaligned (SCR-37 R3): pin both controls on this
+       page to the same token so the row cannot drift apart. */
+    .filter-bar input[type="search"] {
+        height: var(--input-height);
+    }
+    .filter-bar .btn {
+        height: var(--input-height);
+    }
+</style>
+
 <script>
+    /* excerptSegments:start */
+    // Pagefind excerpts carry <mark> highlights plus plain text. Split into
+    // text/mark segments without handing the raw string to the DOM as HTML:
+    // every other tag is dropped (script/style content with it), entities in
+    // text decode once, and the page paints segments as text nodes and real
+    // <mark> elements only.
+    function excerptSegments(raw) {
+        const segments = [];
+        let inMark = false;
+        let skipping = null;
+        const push = (text) => {
+            if (!text) return;
+            const decoded = text
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .replace(/&nbsp;/g, ' ')
+                .replace(/&amp;/g, '&');
+            const last = segments[segments.length - 1];
+            if (last && last.mark === inMark) last.text += decoded;
+            else segments.push({ text: decoded, mark: inMark });
+        };
+        const token = /<\/?[a-zA-Z][\w-]*\b[^>]*>|[^<]+|</g;
+        for (const match of String(raw ?? '').matchAll(token)) {
+            const piece = match[0];
+            if (!piece.startsWith('<') || piece === '<') {
+                if (!skipping) push(piece);
+                continue;
+            }
+            const tag = /^<(\/?)([a-zA-Z][\w-]*)/.exec(piece);
+            const name = tag?.[2]?.toLowerCase();
+            const closing = tag?.[1] === '/';
+            const selfClosing = piece.endsWith('/>');
+            if (skipping) {
+                if (closing && name === skipping) skipping = null;
+                continue;
+            }
+            if (name === 'script' || name === 'style') {
+                if (!closing && !selfClosing) skipping = name;
+                continue;
+            }
+            if (name === 'mark') {
+                if (!selfClosing) inMark = !closing;
+                continue;
+            }
+            // Every other tag is dropped; its text arrives as text tokens.
+        }
+        // Excerpts are windows of the raw built-page text, so a window that
+        // opens at the top of a page leads with site chrome: the skip-link
+        // phrase (Layout) and the cookie banner's opening sentences. Strip
+        // those exact leads — and only exact leads — before painting; real
+        // opening words are never touched (SCR-37).
+        const chromeLeads = [
+            /^skip to main content\b[.\s…·—-]*/i,
+            // The excerpt window can open mid-phrase, leaving only the tail
+            // of the skip-link text ("main content Launch board…", measured
+            // in the capture build). That tail is never page content here.
+            /^main content\b[.\s…·—-]*/i,
+            // A window can open one word later still, leaving a bare
+            // lowercase "content" (measured: "content Makers Submit a…").
+            // Real sentences open with a capital; a lowercase lead is a cut.
+            /^content\s+/,
+            /^cookie and storage settings\.\s*no analytics or advertising tracking is enabled\.?\s*/i,
+            // Screenshot-placeholder tails (SCR-37 R3, measured in the
+            // captures-b frames): the no-capture tile text is "No
+            // screenshot captured yet" (ScreenshotViewer.astro); a window
+            // opening inside it leaves "screenshot captured yet …", "captured
+            // yet …" or a bare lowercase "yet …" leading the excerpt. These
+            // tails are never sentence starts here — a genuine "Yet …"
+            // opens capitalised and survives (lowercase "yet" only).
+            /^(?:no\s+)?screenshot\s+(?:captured\s+)?yet\b[.\s…·—-]*/i,
+            /^captured yet\b[.\s…·—-]*/i,
+            /^yet\s+/,
+            // Dated card-chrome leads (measured: "New Dec 13, 2026 Acme…"):
+            // cards stamp "New <Mon D, YYYY>" and bare ISO dates in the
+            // built-page text stream; a window opening on one leads with
+            // the stamp, not prose. "New" without a month+date is prose
+            // ("New tools for makers") and survives.
+            /^(?:new\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b[.\s…·—-]*/i,
+            /^\d{4}-\d{2}-\d{2}\b[.\s…·—-]*/,
+            // Maker-card lead (measured on the corpus maker row):
+            // "@jayson Verified · 2026-12-10 Maker-owned — …". The handle
+            // plus the Verified · ISO form together are chrome; a handle
+            // lead in prose ("@jayson ships weekly, verified by readers…")
+            // carries neither the capital marker nor the pilcrow date.
+            /^@[\p{L}0-9_][\w-]*\s+Verified\s*·\s*\d{4}-\d{2}-\d{2}\b[.\s…·—-]*/u,
+            // Editor's Pick badge lead (measured: "Editor's Pick Verified ·
+            // 2026-12-10 Acme…"): strip only when Verified/·/an ISO date
+            // follows immediately; the badge-run strip then takes the rest.
+            // "Editor's Pick section lists…" prose survives.
+            /^Editor['’]s\s+Pick\s+(?=(?:Verified\b|·|\d{4}-\d{2}-\d{2}))/u,
+        ];
+        // Badge runs (measured on the corpus: "Website · Design · Verified ·
+        // 2026-12-10 …" — Pagefind excerpts join badges SPACED, rescore4):
+        // card chrome joins category/badges/date with "·", spaced or tight.
+        // A leading run is stripped only when it carries a strong chrome
+        // marker (Verified, an ISO date, Editor's Pick) — a spaced phrase
+        // with no pilcrow join, or a marker-free pilcrow run, is content
+        // and survives ("Independent checks verified … on 2026-12-10 …").
+        const badgeRun = /^[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+[.\s]*/u;
+        const badgeMarker = /\bVerified\b|\d{4}-\d{2}-\d{2}|Editor['’]s(?:\s|·)Pick/;
+        while (segments.length > 0 && !segments[0].mark) {
+            const before = segments[0].text;
+            let cleaned = before.replace(/^\s+/, '');
+            for (const lead of chromeLeads) cleaned = cleaned.replace(lead, '');
+            const run = badgeRun.exec(cleaned);
+            if (run && badgeMarker.test(run[0])) cleaned = cleaned.slice(run[0].length);
+            if (cleaned === before) break;
+            segments[0].text = cleaned.replace(/^[\s·—…]+/, '');
+            if (!segments[0].text) segments.shift();
+        }
+        // Mid-window chrome (SCR-37 R4, rescore3 rows 5-12): a Pagefind
+        // window spans neighbouring cards, so the NEXT card's chrome lands
+        // after the first mark, mid-excerpt — "…A acme.test
+        // Website·Design·Verified·2026-12-10 Acme Studio…". Remove measured
+        // chrome segments from every plain segment; mark segments are never
+        // touched:
+        //   - badge runs carrying a strong marker (Verified / ISO date /
+        //     Editor's Pick), joins spaced OR tight (rescore4 measured the
+        //     corpus spaced: "Website · Design · Verified · 2026-12-10"):
+        //     a spaced phrase with no pilcrow join, a bare date in prose,
+        //     or a marker-free pilcrow run is content and survives;
+        //   - screenshot-placeholder phrases/tails only when what follows is
+        //     a capitalised card name or the segment end before a mark —
+        //     followed by lowercase prose ("…yet for brand-new sites") the
+        //     words are a genuine sentence and survive;
+        //   - "New <Mon D, YYYY>" card stamps on the same follow rule:
+        //     "New tools for makers" carries no date and survives;
+        //   - R5, rescore4 finding 2, measured forms only, each pinned
+        //     against its prose lookalike in the r5 tests: Editor's Pick
+        //     before Verified/·/date, "+1 N N comments" count runs and
+        //     their segment-tail cut, the launch-card "Visit website
+        //     <initial> <handle>" tail, "New by <handle>" before a card
+        //     name, the site-card "Detected by WhyKnot <ISO> Visit website
+        //     Watch WhyKnot score. Overall" tail, and the clipped score
+        //     label tail "Overall Perf <fused-name>" at a segment end.
+        const followChrome = String.raw`(?:[ \t]+(?=[\p{Lu}0-9])|[ \t]+(?=[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+)|[ \t]*$)`;
+        const midPlaceholder = new RegExp(String.raw`\b(?:No\s+)?screenshot(?:\s+captured)?\s+yet\b` + followChrome, 'gu');
+        const midPlaceholderTail = new RegExp(String.raw`\bcaptured yet\b` + followChrome, 'gu');
+        const midDatedStamp = new RegExp(
+            String.raw`\bNew\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b` + followChrome,
+            'giu',
+        );
+        const midEditorPick = /\bEditor['’]s\s+Pick[ \t]*(?=Verified\b|·|\d{4}-\d{2}-\d{2}|$)/gu;
+        const midBadgeRun = /[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+[.\s…·—-]*/gu;
+        const midVoteComments = /\+1\s+\d+\s+\d+\s+comments\b[.\s…·—-]*/g;
+        const midVoteTail = /\s*\+1\s+\d+\s+\d+\s*$/g;
+        const midVisitMakerTail = /\s*Visit website\s+(?:\p{Lu}\s+[\p{L}][\w-]*|@[\w-]+)\s*$/u;
+        const midNewBy = new RegExp(String.raw`\b(?:\d+\s+)?New by\s+[\w-]+` + followChrome, 'gu');
+        const midDetectedTail = /\s*Detected by WhyKnot\s+\d{4}-\d{2}-\d{2}\s+Visit website\s+Watch WhyKnot score\.\s*Overall\s*$/s;
+        const midOverallPerfTail = /\s*Overall\s+Perf\b(?:\s+\S+)?\s*$/;
+        for (const seg of segments) {
+            if (seg.mark) continue;
+            let text = seg.text;
+            text = text.replace(midEditorPick, '');
+            text = text.replace(midBadgeRun, (run) => (badgeMarker.test(run) ? '' : run));
+            text = text.replace(midPlaceholder, '');
+            text = text.replace(midPlaceholderTail, '');
+            text = text.replace(midDatedStamp, '');
+            text = text.replace(midVoteComments, '');
+            text = text.replace(midVoteTail, '');
+            text = text.replace(midVisitMakerTail, '');
+            text = text.replace(midNewBy, '');
+            text = text.replace(midDetectedTail, '');
+            text = text.replace(midOverallPerfTail, '');
+            seg.text = text;
+        }
+        return segments.filter((seg) => seg.text.length > 0);
+    }
+    /* excerptSegments:end */
+
     async function initSearch() {
         const form = document.querySelector('[data-search-form]');
         const input = document.querySelector('[data-search-input]');
@@ -93,7 +309,23 @@ const emptyNote = knotPun('search-empty');
             const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
             results.innerHTML = '';
             setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+            // Honest count (SCR-37): the full Pagefind total is named beside
+            // the 12-row cap so the line never promises rows that are not
+            // painted. When everything fits, the plain total reads as before.
+            const total = answer.results.length;
+            const shown = items.length;
+            if (status) {
+                status.textContent =
+                    total > shown
+                        ? `Showing ${shown} of ${total} results for “${query}”.`
+                        : `${total} result${total === 1 ? '' : 's'} for “${query}”.`;
+            }
+            // Pagefind meta carries only {title, image, image_alt} (verified in
+            // the built index), so three different pages can share one title.
+            // The disambiguator is the result's own URL, printed once: in
+            // the mono meta line under every row (SCR-37 R3 — R2 also
+            // suffixed it into the title, printing the URL twice).
+            const titleOf = (entry) => entry.meta?.title ?? entry.url;
             for (const item of items) {
                 const row = document.createElement('a');
                 row.className = 'leaderboard-row';
@@ -101,11 +333,30 @@ const emptyNote = knotPun('search-empty');
                 const main = document.createElement('span');
                 main.className = 'leaderboard-main';
                 const name = document.createElement('strong');
-                name.textContent = item.meta?.title ?? item.url;
+                name.className = 'search-result-title';
+                const baseTitle = titleOf(item);
+                name.textContent = baseTitle;
                 const excerpt = document.createElement('span');
-                excerpt.textContent = item.excerpt ?? '';
+                excerpt.className = 'search-result-excerpt';
+                for (const seg of excerptSegments(item.excerpt ?? '')) {
+                    if (seg.mark) {
+                        const mark = document.createElement('mark');
+                        mark.className = 'search-mark';
+                        mark.textContent = seg.text;
+                        excerpt.appendChild(mark);
+                    } else {
+                        excerpt.appendChild(document.createTextNode(seg.text));
+                    }
+                }
+                const meta = document.createElement('span');
+                meta.className = 'search-result-meta';
+                // Root path (SCR-37 R4): a bare "/" says nothing. The label is
+                // derived from the path itself — the site's home path — never
+                // an invented page title; every other row keeps its URL.
+                meta.textContent = item.url === '/' ? 'Home · /' : item.url;
                 main.appendChild(name);
                 main.appendChild(excerpt);
+                main.appendChild(meta);
                 row.appendChild(main);
                 results.appendChild(row);
             }

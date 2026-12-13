@@ -1,0 +1,158 @@
+{
+  "badges": {
+    "unknown_slug_present": false,
+    "example_note_present": true,
+    "role_alert_count": 1,
+    "copy_before": "Copy snippet",
+    "copy_after": "Copied",
+    "clipboard_len_before": 0,
+    "clipboard_len_after": 1305,
+    "clipboard_head_after": "<style>.wk-embed-score-fixture.example.com{display:inline-flex;align-items:cente"
+  },
+  "comments": {
+    "post_status": "Posted.",
+    "comment_id": "20261213052540reader",
+    "thread_text_head": "R\nreadermaker\n@readermaker\nDec 13, 2026\n\nFixture comment for the single-store evidence drive.\n\nReport"
+  },
+  "commentsAdmin": {
+    "report_button_after": "Reported",
+    "report_status": "Thanks. A moderator will look at that comment.",
+    "admin_row_text": "fixture-launch\treadermaker\tFixture comment for the single-store evidence drive.\t1\t13 Dec 2026, 05:25\tpublished\tHide",
+    "admin_result_count": "1 comment",
+    "after_hide_result_count": "0 comments",
+    "hidden_filter_count": "1 comment",
+    "hidden_filter_has_row": true,
+    "hidden_row_text": "fixture-launch\treadermaker\tFixture comment for the single-store evidence drive.\t1\t13 Dec 2026, 05:25\thidden\tRestore",
+    "fe_after_hide_contains_comment": false,
+    "fe_after_hide_thread_head": "No comments yet. Thoughtful questions get the best maker replies."
+  },
+  "reviews": {
+    "form_visible": true,
+    "gate_visible": false,
+    "submit_note": "Your review was sent. An editor reads it before it appears.",
+    "admin_pending_count": "1 review",
+    "admin_pending_row": "fixture.example.com\tfixturemaker\t5 / 5\tFixture review for the single-store evidence drive: fast, clear and genuinely useful to makers comparing tools this week.\t13 Dec 2026, 05:26\tpending\t\nApprove\nReject",
+    "admin_after_approve_count": "0 reviews",
+    "fe_published_contains": true,
+    "fe_summary": "5.0 from 1 review",
+    "reply_note_seen": true,
+    "admin_reply_row": "fixture.example.com\tfixturemaker\tFixture maker reply for the evidence drive: thank you, we ship fixes every week and this one is already noted.\t13 Dec 2026, 05:26\tpending\t\nApprove\nReject",
+    "fe_reply_contains": true
+  },
+  "mail": {
+    "watch_btn_after": "Watching\n1 watching",
+    "alert_email_state": "Confirmation sent \u2014 check your inbox to confirm your alert email.",
+    "prefs_note": "Saved with your watch.",
+    "watch_confirm_token_captured": true,
+    "watch_confirm_mail_host": "api.resend.com",
+    "watch_confirm_json": "{\"ok\":true}",
+    "fe_email_state_after_confirm": "",
+    "nl_success_visible": true,
+    "nl_success_text": "Check your inbox to confirm. See you Sunday.",
+    "nl_confirm_token_captured": true,
+    "nl_confirm_landing": "Skip to main content\nDiscover\nLaunches\nCollections\nMakers\nTopics\nPricing\nJoin the loop\nwhyknot\n/\nNewsletter\n/\nConfirm\n\nNEWSLETTER \u00b7 5-3-1\n\nYou are subscribed\n\nOne click, then the Sunday roundup arrives by email.\n\nYou are subscribed\n\nThe next Sunday roundup arrives by email. Your address is only used"
+  },
+  "mailAdmin": {
+    "watch_pref_note": "Saved with your watch.",
+    "reply_to": "sender@fixture.example.com",
+    "reply_subject": "Re: Fixture inbound question",
+    "reply_status": "Sent. The reply is filed in the list.",
+    "fakemail_new_entries": 1,
+    "fakemail_hosts": [
+      "api.brevo.com"
+    ],
+    "disarm_status": "Content changed since the preview \u2014 preview again before sending.",
+    "send_counts_line": "Sent to 2 subscribers (2 delivered, 0 failed, 0 skipped).",
+    "fakemail_send_hosts": [
+      "api.resend.com",
+      "api.resend.com"
+    ],
+    "nl_unsub_json": "{\"ok\":true}",
+    "watch_unsub_json": "{\"ok\":true}"
+  },
+  "finalStoreProbe": {
+    "watches": [
+      {
+        "_id": "6b1e2cc3daacc8743d7b310e",
+        "slug": "fixture.example.com",
+        "alerts": {
+          "reviews": false,
+          "score": false,
+          "verification": false,
+          "digest": false
+        },
+        "email": "watcher@fixture.example.com",
+        "emailStatus": "confirmed"
+      },
+      {
+        "_id": "6b1e2cf1daacc8743d7b3146",
+        "slug": "fixture.example.com",
+        "alerts": {
+          "reviews": false,
+          "score": false,
+          "verification": false,
+          "digest": false
+        },
+        "email": "watcher@fixture.example.com",
+        "emailStatus": "pending"
+      }
+    ],
+    "subs": [
+      {
+        "_id": "6b1e2ccd52acb232724b3c7d",
+        "email": "reader@fixture.example.com",
+        "status": "unsubscribed",
+        "unsubscribeToken": "REDACTED-scratch"
+      },
+      {
+        "_id": "6b1e2ce2daacc8743d7b3134",
+        "email": "second@fixture.example.com",
+        "status": "confirmed",
+        "unsubscribeToken": "REDACTED-scratch"
+      }
+    ],
+    "outMail": [
+      {
+        "_id": "6b1e2cfb52acb232724b3c7e",
+        "messageId": "f2f3-fake-5@whyknot.live",
+        "subject": "Re: Fixture inbound question",
+        "direction": "out"
+      }
+    ],
+    "watchUnsubToken": "REDACTED-scratch-hmac"
+  },
+  "fakeMailerLogSummary": [
+    {
+      "host": "api.brevo.com",
+      "first": "POST /v3/smtp/email HTTP/1.1"
+    },
+    {
+      "host": "api.resend.com",
+      "first": "POST /emails HTTP/1.1"
+    },
+    {
+      "host": "api.resend.com",
+      "first": "POST /emails HTTP/1.1"
+    },
+    {
+      "host": "api.resend.com",
+      "first": "POST /emails HTTP/1.1"
+    },
+    {
+      "host": "api.brevo.com",
+      "first": "POST /v3/smtp/email HTTP/1.1"
+    },
+    {
+      "host": "api.resend.com",
+      "first": "POST /emails HTTP/1.1"
+    },
+    {
+      "host": "api.resend.com",
+      "first": "POST /emails HTTP/1.1"
+    },
+    {
+      "host": "api.brevo.com",
+      "first": "POST /v3/smtp/email HTTP/1.1"
+    }
+  ]
+}

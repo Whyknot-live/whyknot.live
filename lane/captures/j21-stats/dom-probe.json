@@ -1,0 +1,67 @@
+{
+  "frames": [
+    {
+      "screen": "boardstat-success-1140-light.png",
+      "theme": "light",
+      "gridHidden": false,
+      "launches": "1,284",
+      "votes": "90,210",
+      "views": "12,34,567",
+      "errorShown": false,
+      "statsRequests": [
+        "/_astro/stats-format.BlT9n77S.js",
+        "/api/stats"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "boardstat-success-1140-dark.png",
+      "theme": "dark",
+      "gridHidden": false,
+      "launches": "1,284",
+      "votes": "90,210",
+      "views": "12,34,567",
+      "errorShown": false,
+      "statsRequests": [
+        "/_astro/stats-format.BlT9n77S.js",
+        "/api/stats"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "stats-success-1140-light.png",
+      "theme": "light",
+      "launches": "1,284",
+      "sites": "3,421",
+      "votes": "90,210",
+      "claims": "217",
+      "views": "12,34,567",
+      "errorShown": false,
+      "statsRequests": [
+        "/stats/",
+        "/_astro/stats.astro_astro_type_script_index_0_lang.qZE42uMt.js",
+        "/_astro/stats-format.BlT9n77S.js",
+        "/api/stats"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "stats-success-1140-dark.png",
+      "theme": "dark",
+      "launches": "1,284",
+      "sites": "3,421",
+      "votes": "90,210",
+      "claims": "217",
+      "views": "12,34,567",
+      "errorShown": false,
+      "statsRequests": [
+        "/stats/",
+        "/_astro/stats.astro_astro_type_script_index_0_lang.qZE42uMt.js",
+        "/_astro/stats-format.BlT9n77S.js",
+        "/api/stats"
+      ],
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
