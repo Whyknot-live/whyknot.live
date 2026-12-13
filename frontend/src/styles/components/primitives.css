@@ -94,10 +94,10 @@
     background: var(--_bg);
     color: var(--_fg);
 }
-.badge-info { --_bg: var(--color-info-bg); --_fg: var(--color-info); border-color: var(--color-info-border); }
-.badge-success { --_bg: var(--color-success-bg); --_fg: var(--color-success); border-color: var(--color-success-border); }
+.badge-info { --_bg: var(--color-info-bg); --_fg: var(--color-info-text); border-color: var(--color-info-border); }
+.badge-success { --_bg: var(--color-success-bg); --_fg: var(--color-success-text); border-color: var(--color-success-border); }
 .badge-pick { --_bg: var(--color-accent-100); --_fg: var(--color-accent-700); border-color: var(--color-accent-300); }
-.badge-danger { --_bg: var(--color-danger-bg); --_fg: var(--color-danger); border-color: var(--color-danger-border); }
+.badge-danger { --_bg: var(--color-danger-bg); --_fg: var(--color-danger-text); border-color: var(--color-danger-border); }
 
 /* ---------- Verification badge ---------- */
 .verify-badge {
@@ -773,7 +773,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .error-state .state-code {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    color: var(--color-danger);
+    color: var(--color-danger-text);
     background: var(--color-danger-bg);
     padding: 0.2rem 0.5rem;
     border-radius: var(--radius-sm);
@@ -1048,9 +1048,9 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 /* ---------- Form field ---------- */
 .field { display: grid; gap: 0.35rem; }
 .field-label { font-weight: 500; font-size: var(--input-font-size-sm); color: var(--color-on-surface); font-family: var(--font-sans); letter-spacing: -0.01em; }
-.field-required { color: var(--color-danger); }
+.field-required { color: var(--color-danger-text); }
 .field-hint { font-size: var(--text-xs); color: var(--color-text-muted); margin: 0; }
-.field-error { font-size: var(--text-xs); color: var(--color-danger); font-weight: 500; margin: 0; }
+.field-error { font-size: var(--text-xs); color: var(--color-danger-text); font-weight: 500; margin: 0; }
 .field input[aria-invalid="true"],
 .field textarea[aria-invalid="true"],
 .field select[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
@@ -1974,8 +1974,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     font-family: var(--font-mono);
     font-weight: 600;
 }
-.stat-tile-delta.is-positive { color: var(--score-good); }
-.stat-tile-delta.is-negative { color: var(--score-poor); }
+.stat-tile-delta.is-positive { color: var(--color-success-text); }
+.stat-tile-delta.is-negative { color: var(--color-danger-text); }
 .stat-tile-sub {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
