@@ -39,7 +39,7 @@
 .mail-page input:focus-visible,
 .mail-page textarea:focus-visible {
   border-color: var(--input-focus-border);
-  box-shadow: 0 0 0 3px var(--input-focus-ring);
+  box-shadow: var(--input-focus-ring);
 }
 
 .mail-page textarea {
