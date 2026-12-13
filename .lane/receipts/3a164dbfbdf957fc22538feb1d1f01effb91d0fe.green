@@ -1,0 +1,16 @@
+project=whyknotlive
+sha=3a164dbfbdf957fc22538feb1d1f01effb91d0fe
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+decider10=A sparkline wired to real viewsByDay in BoardStatFrame (zero layout risk); B rail deferred follow-on, C/D not taken
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/3a164dbfbd-20261212T114239Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_sparkline=lane/captures/sparkline/verdict.md (today+week success painted honest daily label; 503 error no sparkline probe sparkHidden=true)
+pictures=~/work/to-mac/pictures/whyknot/sparkline-light.png + sparkline-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 577431b996fd7a4f2bc1cf73947805f033db589f APPROVE (lane/research/sparkline-review-2026-12-12.md in books, judge thread; derivation traced, reruns BE8/FE43 exact)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-3a164dbfbdf957fc22538feb1d1f01effb91d0fe.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — sparkline captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3

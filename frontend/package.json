@@ -21,6 +21,7 @@
     "lint:type-aware": "oxlint --type-aware",
     "analyze": "bun --bun astro build --verbose"
   },
+  "_lint": "2026-12-06: bun test stays in lint so frontend guards bite in the grade (l43 2064889); do not remove as stray (TASKS L124).",
   "dependencies": {
     "@astrojs/react": "^7.1.8",
     "astro": "^7.4.11",
