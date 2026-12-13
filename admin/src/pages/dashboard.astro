@@ -321,6 +321,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Position cell
           const posCell = document.createElement('td');
+          posCell.className = 'cell-num';
           posCell.textContent = position.toString();
           
           // Email cell
@@ -347,6 +348,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Date cell
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = formatDate(user.createdAt);
           
           row.appendChild(posCell);

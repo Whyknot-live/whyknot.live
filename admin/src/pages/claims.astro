@@ -240,9 +240,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           statusCell.textContent = claim.status ?? '';
 
           const checksCell = document.createElement('td');
+          checksCell.className = 'cell-num';
           checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
 
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');

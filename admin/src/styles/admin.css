@@ -530,8 +530,9 @@ body {
 }
 
 .stat-value {
-  font-family: 'Bebas Neue', var(--font-sans);
-  font-size: 2.5rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
   font-weight: 700;
   background: linear-gradient(135deg, var(--color-accent-200), var(--color-accent-300), var(--color-blue-300));
   background-size: 200% 200%;
@@ -610,6 +611,8 @@ body {
 }
 
 .result-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
   color: var(--color-text-muted);
   min-width: 140px;
@@ -670,6 +673,8 @@ body {
 }
 
 .interest-summary {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
   color: var(--color-text-muted);
 }
@@ -694,6 +699,11 @@ body {
   justify-content: space-between;
   font-size: 0.95rem;
   color: var(--color-text);
+}
+
+.interest-label span:last-child {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .interest-meter {
@@ -758,6 +768,12 @@ body {
 .data-table td {
   padding: 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.cell-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .data-table tbody tr {
@@ -844,6 +860,8 @@ body {
 }
 
 .pagination-info {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }
