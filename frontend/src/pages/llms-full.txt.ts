@@ -1,4 +1,11 @@
 import { getFlatSites, formatDate } from '../lib/content';
+import { effectiveVerifyState, type ClaimVerifyState } from '../lib/claim-merge';
+
+/** Machine-readable verification line, derived from the same state the badge shows. */
+function verificationLine(site: { verified: boolean; verifyState?: ClaimVerifyState }): string {
+    const state = effectiveVerifyState(site);
+    return state === 'verified' ? 'verified domain ownership' : state;
+}
 
 export async function GET() {
     const sites = await getFlatSites();
@@ -15,7 +22,7 @@ export async function GET() {
             `- Accessibility: ${site.accessibility ?? 'awaiting scan'}`,
             `- SEO: ${site.seo ?? 'awaiting scan'}`,
             `- Best practices: ${site.bestPractices ?? 'awaiting scan'}`,
-            `- Verification: ${site.verified ? 'verified domain ownership' : 'unverified'}`,
+            `- Verification: ${verificationLine(site)}`,
             ...(site.audience ? [`- Audience: ${site.audience}`] : []),
             ...(site.businessModel ? [`- Business model: ${site.businessModel}`] : []),
             ...(site.stack.length > 0 ? [`- Technology (detected, heuristic): ${site.stack.join(', ')}`] : []),

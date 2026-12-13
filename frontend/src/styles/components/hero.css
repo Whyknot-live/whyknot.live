@@ -268,6 +268,31 @@
     background-size: auto, 22px 22px;
 }
 .constellation-bg[data-constellation="live"] .constellation-poster { opacity: 0; }
+/* Poster paint (SCR-01): the knot art sits where the live knot frames —
+   right of the type on wide screens, above it when narrow — and stays put
+   under reduced motion, where the canvas never mounts. */
+.constellation-poster-art {
+    position: absolute;
+    top: 16%;
+    right: 6%;
+    width: clamp(12rem, 30vw, 24rem);
+    height: auto;
+    overflow: visible;
+    opacity: 0.9;
+}
+@media (max-width: 959px) {
+    .constellation-poster-art {
+        top: 6%;
+        right: 50%;
+        transform: translateX(50%);
+        width: clamp(9rem, 44vw, 15rem);
+    }
+}
+/* Proof strip (SCR-01): with the collections cell hidden at zero, three
+   cells fill the desktop row instead of leaving an empty fourth column. */
+@media (min-width: 768px) {
+    .prism-proof-inner[data-proof-cols="3"] { grid-template-columns: repeat(3, 1fr); }
+}
 .constellation-hud {
     position: absolute;
     z-index: 2;
