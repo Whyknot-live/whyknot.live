@@ -84,40 +84,61 @@ function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** The authenticated voter identity whose approved claim can grant verified weight. */
+export type AuthenticatedVoter = {
+    voterHandle: string
+    makerId: string
+    email: string
+}
+
 /**
- * The read that answers "does this voter hold an approved claim?".
+ * The read that answers "does this authenticated voter hold an approved claim?".
  *
- * `routes/claim.ts:229` stores the handle exactly as the maker typed it, while `voterKey` lowercases
- * the vote key, so the match is case-insensitive: else a claim under "Jay" and a vote from "jay"
- * would be two people. It is anchored, so "jay" never matches "jay2". A case-insensitive regex
- * cannot use the makerHandle index, which is fine here - the claims set is an editor-approved list,
- * not a table to scan per row.
+ * An approved claim grants verified weight ONLY when it matches this voter's handle AND is bound
+ * to this authenticated maker account — either via `makerId` (preferred) or, for legacy claims
+ * created before `makerId` was recorded, via a matching verified `ownerEmail`.
  */
-export function approvedClaimFilter(voterHandle: string): Record<string, unknown> {
+export function approvedClaimFilter(voter: AuthenticatedVoter): Record<string, unknown> {
+    const normalizedEmail = voter.email.trim().toLowerCase()
     return {
         status: 'approved',
-        makerHandle: { $regex: `^${escapeRegExp(voterHandle)}$`, $options: 'i' },
+        makerHandle: { $regex: `^${escapeRegExp(voter.voterHandle)}$`, $options: 'i' },
+        $or: [
+            { makerId: voter.makerId },
+            {
+                makerId: { $exists: false },
+                ownerEmail: { $regex: `^${escapeRegExp(normalizedEmail)}$`, $options: 'i' },
+            },
+        ],
     }
 }
 
 /**
- * Whether a fetched claim says the voter proved a domain.
+ * Whether a fetched claim says the authenticated voter proved a domain.
  *
- * The filter already constrains the handle, but the answer is re-checked against the voter's own
- * key: the weight must never be conferred by a row for somebody else if a driver or a fake ever
- * returns one, and a handle is compared case-insensitively because `routes/claim.ts:229` stores it
- * as the maker typed it.
+ * The filter already constrains handle and ownership binding, and this re-checks both in
+ * application code so a driver or test fake can never confer verified weight from an unlinked
+ * handle string or another maker's claim.
  */
 export function isApprovedClaim(
-    row: { status?: unknown; makerHandle?: unknown } | null | undefined,
-    voterHandle: string
+    row: { status?: unknown; makerHandle?: unknown; makerId?: unknown; ownerEmail?: unknown } | null | undefined,
+    voter: AuthenticatedVoter
 ): boolean {
     if (!row || row.status !== 'approved') return false
-    return typeof row.makerHandle === 'string' && row.makerHandle.trim().toLowerCase() === voterHandle
+    if (typeof row.makerHandle !== 'string' || row.makerHandle.trim().toLowerCase() !== voter.voterHandle) {
+        return false
+    }
+    const claimMakerId = typeof row.makerId === 'string' ? row.makerId.trim() : ''
+    if (claimMakerId) {
+        return claimMakerId === voter.makerId
+    }
+    const claimEmail = typeof row.ownerEmail === 'string' ? row.ownerEmail.trim().toLowerCase() : ''
+    const voterEmail = voter.email.trim().toLowerCase()
+    return Boolean(claimEmail && voterEmail && claimEmail === voterEmail)
 }
 
 /**
- * Whether the voter proved a domain, and whether the store could be asked at all.
+ * Whether the authenticated voter proved a domain, and whether the store could be asked at all.
  *
  * A claims-store error must not block a vote, and must not invent trust either: it reads as
  * unverified, the honest quarter, and the caller logs it. `failed` exists so the route can say so
@@ -125,11 +146,11 @@ export function isApprovedClaim(
  */
 export async function readVoterVerification(
     claims: ClaimsCollection,
-    voterHandle: string
+    voter: AuthenticatedVoter
 ): Promise<{ verified: boolean; failed: boolean }> {
     try {
-        const row = await claims.findOne(approvedClaimFilter(voterHandle))
-        return { verified: isApprovedClaim(row, voterHandle), failed: false }
+        const row = await claims.findOne(approvedClaimFilter(voter))
+        return { verified: isApprovedClaim(row, voter), failed: false }
     } catch {
         return { verified: false, failed: true }
     }

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { createReviewsRouter, type ReviewsCollection, type ReviewsDb } from '../routes/reviews'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
     MAX_BODY,
     MAX_REVIEWS,
@@ -115,10 +115,18 @@ function routerFor(db: ReviewsDb) {
     return createReviewsRouter({ db: async () => db, secret: () => SECRET, now: () => NOW })
 }
 
-async function headersFor(session: { slug: string; makerHandle: string } | null) {
+async function headersFor(session: { slug?: string; makerHandle: string; makerId?: string; email?: string } | null) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (session) {
-        headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+        const normalized = session.makerHandle.trim().toLowerCase()
+        headers.Authorization = `Bearer ${await signMakerAuthSession(
+            {
+                makerId: session.makerId ?? `maker-${normalized}`,
+                makerHandle: session.makerHandle,
+                email: session.email ?? `${normalized}@example.com`,
+            },
+            SECRET
+        )}`
     }
     return headers
 }
@@ -209,6 +217,21 @@ describe('POST /api/sites/:slug/reviews', () => {
         assert.strictEqual(response.status, 401)
         assert.strictEqual(fake.inserts(), 0)
         assert.strictEqual(fake.rows.length, 0)
+    })
+
+    it('refuses a listing edit token from POST /api/submit with 401 without touching the database', async () => {
+        const fake = fakeDb({ throwOnUse: true })
+        const editToken = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
+        const response = await routerFor(fake.db).request('/sites/acme.test/reviews', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${editToken}`,
+            },
+            body: JSON.stringify({ rating: 5, body: GOOD_BODY }),
+        })
+        assert.strictEqual(response.status, 401)
+        assert.deepStrictEqual(await response.json(), { ok: false, error: 'unauthorized' })
     })
 
     it('refuses a rating that is not a whole star from 1 to 5', async () => {

@@ -232,3 +232,30 @@ export async function sendConfirmEmailIfEnabled(email: string, confirmUrl: strin
     }
     return result
 }
+
+/**
+ * Send a single-use magic-link sign-in email for authenticated maker sessions.
+ * Never logs the verification URL or token.
+ */
+export async function sendMakerMagicLinkEmail(
+    email: string,
+    verifyUrl: string,
+    handle: string,
+): Promise<NewsletterEmailResult> {
+    const text = `Sign in to WhyKnot as @${handle}\n\nOpen this single-use link within 15 minutes to complete sign-in:\n${verifyUrl}\n\nIf you did not request this link, you can ignore this email.`
+    const html = `<html lang="en"><body><h1>Sign in to WhyKnot</h1><p>Sign in as <strong>@${escapeHtml(handle)}</strong> using this single-use link (valid for 15 minutes):</p><p><a href="${escapeHtml(verifyUrl)}">Sign in to WhyKnot</a></p><p>If you did not request this link, ignore this email.</p></body></html>`
+    const result = await sendNewsletterEmail({
+        to: email,
+        subject: 'Your WhyKnot sign-in link',
+        html,
+        text,
+        tags: [
+            { name: 'category', value: 'maker-auth' },
+            { name: 'type', value: 'magic-link' },
+        ],
+    })
+    if (!result.ok) {
+        emailLogger.warn('Maker magic-link email not delivered', { email, reason: result.reason })
+    }
+    return result
+}

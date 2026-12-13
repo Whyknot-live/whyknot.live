@@ -8,6 +8,9 @@ import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
+import { verifyMakerAuthSession } from '../utils/maker-session'
+import { extractBearerToken, makerSessionSecret } from './submit'
+import { MAKERS_COLLECTION } from './maker-auth'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -24,6 +27,7 @@ export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'reje
 export type ClaimDoc = {
   claimId: string
   makerHandle: string
+  makerId?: string
   domain: string
   method: ClaimMethod
   ownerEmail: string
@@ -45,6 +49,8 @@ export interface ClaimDeps {
   db?: () => Promise<ClaimDb>
   /** Injected so a test can watch the order of the store write and the provider call. */
   sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
+  /** The maker auth session secret; injectable for tests. */
+  secret?: () => string
 }
 
 async function defaultClaimDb(): Promise<ClaimDb> {
@@ -109,6 +115,7 @@ export function createClaimRouter(deps: ClaimDeps = {}): Hono {
 const router = new Hono()
 const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
 const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
+const resolveSecret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
 
 const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
@@ -219,7 +226,45 @@ router.post('/claim/start', async (c) => {
   if (isBlockedHostname(domain)) {
     return c.json({ error: 'blocked_domain' }, 400)
   }
+
+  const normalizedHandle = parsed.data.makerHandle.trim().toLowerCase()
+  const normalizedEmail = parsed.data.ownerEmail.trim().toLowerCase()
+  let boundMakerId: string | undefined
+
+  const authHeader = c.req.header('Authorization')
+  if (authHeader !== undefined) {
+    const bearer = extractBearerToken(authHeader)
+    const session = bearer ? await verifyMakerAuthSession(bearer, resolveSecret()) : null
+    if (!bearer || !session) {
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    if (session.makerHandle.trim().toLowerCase() !== normalizedHandle) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    if (session.email.trim().toLowerCase() !== normalizedEmail) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    boundMakerId = session.makerId
+  }
+
   const db = await resolveDb()
+
+  if (!boundMakerId) {
+    const existingMaker = await db
+      .collection(MAKERS_COLLECTION)
+      .findOne({ normalizedHandle })
+    if (existingMaker) {
+      const ownerEmail = typeof existingMaker.email === 'string'
+        ? existingMaker.email.trim().toLowerCase()
+        : ''
+      if (ownerEmail !== normalizedEmail) {
+        return c.json({ error: 'handle_owned' }, 403)
+      }
+      if (typeof existingMaker.makerId === 'string' && existingMaker.makerId) {
+        boundMakerId = existingMaker.makerId
+      }
+    }
+  }
 
   const claimId = crypto.randomBytes(12).toString('hex')
   const token = crypto.randomBytes(16).toString('hex')
@@ -227,9 +272,10 @@ router.post('/claim/start', async (c) => {
   const doc: ClaimDoc = {
     claimId,
     makerHandle: parsed.data.makerHandle,
+    ...(boundMakerId ? { makerId: boundMakerId } : {}),
     domain,
     method: parsed.data.method,
-    ownerEmail: parsed.data.ownerEmail,
+    ownerEmail: normalizedEmail,
     token,
     status: 'pending',
     checkLog: [],

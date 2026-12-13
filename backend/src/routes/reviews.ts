@@ -30,7 +30,7 @@ import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
+import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     MAX_REVIEWS,
@@ -143,11 +143,11 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
     router.post('/sites/:slug/reviews', async (c) => {
         // Authenticate BEFORE the slug check and before any database work: an unauthenticated
-        // caller gets a 401 without the request ever reaching Mongo.
+        // caller (or a listing edit token from POST /api/submit) gets a 401 without reaching Mongo.
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Review without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ ok: false, error: 'unauthorized' }, 401)
         }
 
@@ -201,6 +201,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 try {
                     await collection.insertOne({
                         ...doc,
+                        authorMakerId: session.makerId,
                         authorName: session.makerHandle,
                         updatedAt: null,
                     })
@@ -221,6 +222,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         $set: {
                             rating: doc.rating,
                             body: doc.body,
+                            authorMakerId: session.makerId,
                             authorName: session.makerHandle,
                             updatedAt: doc.updatedAt ?? doc.createdAt,
                             // An edit re-enters the queue: approved words swapped for new ones
