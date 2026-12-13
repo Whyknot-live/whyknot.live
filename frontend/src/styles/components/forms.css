@@ -103,6 +103,11 @@
   transform: translateY(-1px);
 }
 
+:root[data-theme="dark"] .form-button:hover {
+  background: var(--color-accent-300);
+  border-color: var(--color-accent-300);
+}
+
 /* Small utilities for visibility/loading states to avoid inline styles */
 .is-hidden { display: none !important; }
 .is-loading { opacity: 0.8; }
@@ -252,6 +257,11 @@
   background: var(--color-accent-500);
   border-color: var(--color-accent-500);
   transform: translateY(-1px);
+}
+
+:root[data-theme="dark"] .newsletter-button:hover {
+  background: var(--color-accent-300);
+  border-color: var(--color-accent-300);
 }
 
 .newsletter-button:disabled {

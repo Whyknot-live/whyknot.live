@@ -311,17 +311,17 @@
 
     --color-accent: var(--color-accent-300);
     --color-accent-emphasis: var(--color-accent-200);
-    /* keep on-accent text light for readability on vibrant gradients */
-    --color-accent-contrast: #ffffff;
+    /* deep teal ink for accessible contrast on solid turquoise fills */
+    --color-accent-contrast: #042726;
 
     /* Override gradient title for dark theme */
     --gradient-title: var(--gradient-title-dark);
 
     /* Dark role aliases - high contrast text on fills */
     --color-primary: var(--color-accent-400);
-    --color-on-primary: #ffffff;
+    --color-on-primary: #042726;
     --color-primary-container: var(--color-accent-400);
-    --color-on-primary-container: #ffffff;
+    --color-on-primary-container: #042726;
     --color-secondary: var(--color-blue-800);
     --color-on-secondary: #ffffff;
     --color-secondary-container: var(--color-blue-800);
@@ -361,7 +361,7 @@
     --color-danger: #ff877c;
     --color-danger-bg: color-mix(in srgb, #e04f44 38%, transparent);
     --color-danger-border: #e04f44;
-    --color-on-accent: #ffffff;
+    --color-on-accent: var(--color-accent-contrast);
     --color-on-accent-muted: color-mix(in srgb, var(--color-on-accent) 70%, var(--color-accent-200));
 
     /* Handwritten notes stay legible on dark surfaces. */
@@ -435,7 +435,7 @@ code {
 /* Header */
 header.site-header {
     background: var(--gradient-accent), var(--gradient-radial-hero), var(--gradient-accent-glow);
-    color: var(--color-on-accent);
+    color: var(--color-text);
     text-align: center;
     padding: clamp(2.6rem, 6vw, 4.1rem) 1.25rem 3.1rem;
     position: relative;
@@ -569,8 +569,8 @@ section p {
 .card[data-tone=accent] {
     background: color-mix(in srgb, var(--color-accent-400) 18%, var(--color-surface));
     border: 1px solid color-mix(in srgb, var(--color-accent-400) 40%, var(--color-border));
-    /* Use semantic token so contrast adapts by theme: dark -> white, light -> dark accent contrast */
-    color: var(--color-accent-contrast);
+    /* Use semantic text token so dark tinted cards stay legible while light cards keep dark ink */
+    color: var(--color-text);
     box-shadow: var(--shadow-md);
 }
 
@@ -594,7 +594,7 @@ section p {
 }
 
 .card[data-tone=accent] a:not(.btn) {
-    color: var(--color-on-accent);
+    color: var(--color-text);
 }
 
 .card[data-tone=accent] a:not(.btn):hover {
@@ -1131,7 +1131,7 @@ select {
 /* Emphasis utilities */
 .emphasis-accent {
     background: var(--gradient-accent);
-    color: var(--color-on-accent);
+    color: var(--color-text);
     padding: .85rem 1rem;
     border-radius: var(--radius-md);
     position: relative;
@@ -5202,7 +5202,7 @@ select {
 .countdown-section {
     padding: 6rem 0;
     background: var(--gradient-radial-hero);
-    color: var(--color-on-accent);
+    color: var(--color-text);
     text-align: center;
 }
 
@@ -5260,7 +5260,7 @@ select {
     padding: 6rem 0;
     position: relative;
     background: var(--gradient-radial-hero);
-    color: var(--color-on-accent);
+    color: var(--color-text);
 }
 
 .floating-particles {
@@ -5329,7 +5329,7 @@ select {
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: var(--radius-lg);
     background: rgba(255, 255, 255, 0.1);
-    color: var(--color-on-accent);
+    color: var(--color-text);
     font-size: var(--text-base);
     transition: all 0.3s ease;
 }
