@@ -20,13 +20,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     <div id="controlPanel" class="dashboard-controls" style="display: none;">
       <div class="filter-group">
-        <label class="filter-label" for="statusFilter">Show</label>
-        <div class="filter-field">
-          <select id="statusFilter">
-            <option value="pending" selected>Waiting for an editor</option>
-            <option value="approved">Published</option>
-            <option value="rejected">Rejected</option>
-          </select>
+        <span class="filter-label" id="statusFilterLabel">Show</span>
+        <div id="statusFilter" class="status-filters" role="group" aria-labelledby="statusFilterLabel">
+          <button type="button" class="status-filter" data-status="pending" aria-pressed="true">Waiting for an editor</button>
+          <button type="button" class="status-filter" data-status="approved" aria-pressed="false">Published</button>
+          <button type="button" class="status-filter" data-status="rejected" aria-pressed="false">Rejected</button>
         </div>
       </div>
       <span id="resultCount" class="result-count">&nbsp;</span>
@@ -69,9 +67,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
     const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
     const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
-    const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
+    const statusFilter = document.getElementById('statusFilter') as HTMLDivElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+    let currentStatus = 'pending';
 
     (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
       void window.adminAPI.logout();
@@ -167,7 +166,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function load() {
-      const status = statusFilter.value;
+      const status = currentStatus;
       loadingState.style.display = 'flex';
       tableContainer.style.display = 'none';
       emptyState.style.display = 'none';
@@ -197,7 +196,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    statusFilter.addEventListener('change', () => void load());
+    statusFilter.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
+      if (!target || !statusFilter.contains(target)) return;
+      currentStatus = target.dataset.status ?? 'pending';
+      statusFilter.querySelectorAll<HTMLButtonElement>('.status-filter').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn === target));
+      });
+      void load();
+    });
     void load();
   </script>
 </AdminLayout>

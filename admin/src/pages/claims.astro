@@ -51,28 +51,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="filter-group">
-        <label class="filter-label" for="methodFilter">Filter by method</label>
-        <div class="filter-field">
-          <select id="methodFilter">
-            <option value="">All methods</option>
-            <option value="dns">DNS</option>
-            <option value="file">File</option>
-            <option value="meta">Meta</option>
-          </select>
+        <span class="filter-label" id="methodFilterLabel">Filter by method</span>
+        <div id="methodFilter" class="status-filters" role="group" aria-labelledby="methodFilterLabel">
+          <button type="button" class="status-filter" data-method="" aria-pressed="true">All methods</button>
+          <button type="button" class="status-filter" data-method="dns" aria-pressed="false">DNS</button>
+          <button type="button" class="status-filter" data-method="file" aria-pressed="false">File</button>
+          <button type="button" class="status-filter" data-method="meta" aria-pressed="false">Meta</button>
         </div>
       </div>
 
       <div class="filter-group">
-        <label class="filter-label" for="statusFilter">Filter by status</label>
-        <div class="filter-field">
-          <select id="statusFilter">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="verified">Verified (token OK)</option>
-            <option value="failed">Failed</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </select>
+        <span class="filter-label" id="statusFilterLabel">Filter by status</span>
+        <div id="statusFilter" class="status-filters" role="group" aria-labelledby="statusFilterLabel">
+          <button type="button" class="status-filter" data-status="" aria-pressed="false">All statuses</button>
+          <button type="button" class="status-filter" data-status="pending" aria-pressed="true">Pending</button>
+          <button type="button" class="status-filter" data-status="verified" aria-pressed="false">Verified (token OK)</button>
+          <button type="button" class="status-filter" data-status="failed" aria-pressed="false">Failed</button>
+          <button type="button" class="status-filter" data-status="approved" aria-pressed="false">Approved</button>
+          <button type="button" class="status-filter" data-status="rejected" aria-pressed="false">Rejected</button>
         </div>
       </div>
 
@@ -138,8 +134,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
-    const methodFilter = document.getElementById('methodFilter') as HTMLSelectElement;
-    const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
+    const methodFilter = document.getElementById('methodFilter') as HTMLDivElement;
+    const statusFilter = document.getElementById('statusFilter') as HTMLDivElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
 
@@ -303,9 +299,24 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (searchTimeout) window.clearTimeout(searchTimeout);
       searchTimeout = window.setTimeout(() => { loadClaims(1); }, 300);
     });
-    methodFilter.addEventListener('change', () => { currentMethod = methodFilter.value; loadClaims(1); });
-    statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
-    statusFilter.value = 'pending';
+    methodFilter.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
+      if (!target || !methodFilter.contains(target)) return;
+      currentMethod = target.dataset.method ?? '';
+      methodFilter.querySelectorAll<HTMLButtonElement>('.status-filter').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn === target));
+      });
+      loadClaims(1);
+    });
+    statusFilter.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
+      if (!target || !statusFilter.contains(target)) return;
+      currentStatus = target.dataset.status ?? '';
+      statusFilter.querySelectorAll<HTMLButtonElement>('.status-filter').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn === target));
+      });
+      loadClaims(1);
+    });
 
     Promise.all([loadStats(), loadClaims()]).catch((error) => {
       console.error('Claims initialization error:', error);

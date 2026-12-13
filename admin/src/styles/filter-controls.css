@@ -1,0 +1,166 @@
+/* Shared admin filter controls — pill groups (.status-filters) and custom listbox (.wk-select).
+   Replaces native <select> elements in claims, reviews, and dashboard with accessible
+   custom controls using design tokens for both light and dark themes. */
+
+.status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.status-filter {
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.status-filter:hover {
+  color: var(--color-text);
+  border-color: var(--color-accent-400);
+}
+
+.status-filter:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
+.status-filter[aria-pressed='true'] {
+  background: var(--color-accent-600);
+  border-color: var(--color-accent-700);
+  color: #ffffff;
+}
+
+/* Custom admin listbox (mirrors frontend/src/styles/components/select.css) */
+.wk-select {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.wk-select-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wk-select-btn:hover {
+  border-color: var(--color-accent-400);
+}
+
+.wk-select-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+  border-color: var(--color-accent-400);
+  box-shadow: var(--input-focus-ring);
+}
+
+.wk-select-chevron {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.wk-select.open .wk-select-chevron {
+  transform: rotate(180deg);
+}
+
+.wk-select-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.wk-select.open .wk-select-list {
+  opacity: 1;
+  transform: none;
+}
+
+.wk-select-list[hidden] {
+  display: none;
+}
+
+.wk-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--color-text);
+  cursor: pointer;
+  outline: none;
+}
+
+.wk-select-option:hover {
+  background: color-mix(in srgb, var(--color-accent-400) 12%, transparent);
+}
+
+.wk-select-option:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--color-accent-400) 14%, transparent);
+}
+
+.wk-select-option[aria-selected='true'] {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--color-accent-400) 18%, transparent);
+  color: var(--color-text);
+}
+
+.wk-select-option-check {
+  flex-shrink: 0;
+  opacity: 0;
+  color: var(--color-accent);
+}
+
+.wk-select-option[aria-selected='true'] .wk-select-option-check {
+  opacity: 1;
+}
+
+:root[data-theme='dark'] .wk-select-list {
+  border-color: var(--color-outline-variant);
+  box-shadow: var(--shadow-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-select-list,
+  .wk-select-chevron {
+    transition: none;
+  }
+}
