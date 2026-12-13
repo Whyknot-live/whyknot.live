@@ -26,6 +26,43 @@
   letter-spacing: -0.01em;
 }
 
+/* Multi-step form steps (AUDIT-1213 B3): one numbering on the step list
+   (manual numbers in the <li> text, native markers off), borderless
+   fieldset steps (no native groove box), fields spanning the step. */
+.form-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.form-step {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.form-step legend {
+  padding: 0;
+  margin-bottom: var(--space-4);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--color-on-surface);
+}
+
+.form-step .form-group {
+  width: 100%;
+  max-width: none;
+}
+
+.form-step .form-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .form-input,
 .form-textarea,
 .form-select {

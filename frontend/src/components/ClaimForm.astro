@@ -15,7 +15,7 @@ const { initialHandle = '' } = Astro.props;
 ---
 
 <div class="claim-form" data-claim-root data-initial-handle={initialHandle}>
-    <ol class="cluster" data-claim-progress aria-label="Claim progress">
+    <ol class="cluster form-steps" data-claim-progress aria-label="Claim progress">
         <li data-progress="1" aria-current="step">1 · Profile</li>
         <li data-progress="2">2 · Method</li>
         <li data-progress="3">3 · Owner email</li>
@@ -24,7 +24,7 @@ const { initialHandle = '' } = Astro.props;
 
     <form id="claim-form" class="card" novalidate aria-label="Claim a maker profile">
         <!-- Step 1: profile handle + domain -->
-        <fieldset data-step="1">
+        <fieldset class="form-step" data-step="1">
             <legend>Which profile are you claiming?</legend>
             <div class="form-group">
                 <label class="form-label" for="claim-handle">Maker handle</label>
@@ -41,7 +41,7 @@ const { initialHandle = '' } = Astro.props;
         </fieldset>
 
         <!-- Step 2: method tabs (copy reused from /verify) -->
-        <fieldset data-step="2" hidden>
+        <fieldset class="form-step" data-step="2" hidden>
             <legend>Pick a verification method</legend>
             <Tabs
                 id="claim-methods"
@@ -105,7 +105,7 @@ const { initialHandle = '' } = Astro.props;
         </fieldset>
 
         <!-- Step 3: owner email -->
-        <fieldset data-step="3" hidden>
+        <fieldset class="form-step" data-step="3" hidden>
             <legend>Where should we reach you?</legend>
             <div class="form-group">
                 <label class="form-label" for="claim-email">Owner email</label>
@@ -119,7 +119,7 @@ const { initialHandle = '' } = Astro.props;
         </fieldset>
 
         <!-- Step 4: place token + verify now -->
-        <fieldset data-step="4" hidden>
+        <fieldset class="form-step" data-step="4" hidden>
             <legend>Place your token, then verify</legend>
             <p>Your token: <code data-token-slot="token">YOUR_TOKEN</code></p>
             <div data-claim-instructions>
