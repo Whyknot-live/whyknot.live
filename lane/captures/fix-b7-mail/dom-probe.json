@@ -1,0 +1,290 @@
+{
+  "light": {
+    "theme": "light",
+    "scrollWidth": 1140,
+    "clientWidth": 1140,
+    "header": {
+      "className": "admin-header",
+      "rect": {
+        "top": -851,
+        "left": 32,
+        "width": 1076,
+        "height": 142,
+        "bottom": -709
+      },
+      "background-color": "rgb(255, 255, 255)",
+      "border-top-width": "1px",
+      "border-radius": "12px",
+      "box-shadow": "rgba(49, 67, 72, 0.15) 0px 1px 2px -1px",
+      "padding-top": "32px"
+    },
+    "panel": {
+      "rect": {
+        "top": 282.0625,
+        "left": 32,
+        "width": 1076,
+        "height": 551.84375,
+        "bottom": 833.90625
+      },
+      "layoutBottom": 258.0625,
+      "gapAbove": 24,
+      "h2TopInside": 21,
+      "margin-top": "24px",
+      "padding-top": "20px",
+      "padding-bottom": "24px",
+      "row-gap": "16px",
+      "column-gap": "16px",
+      "display": "grid"
+    },
+    "senders": [
+      {
+        "text": "Alexandra Maximiliana Featherstonehaugh <alexandra.featherstonehaugh@example-company.com>",
+        "rect": {
+          "top": -610,
+          "left": 51,
+          "width": 215,
+          "height": 64,
+          "bottom": -546
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      },
+      {
+        "text": "Fixture Person <person@example.com>",
+        "rect": {
+          "top": -463.25,
+          "left": 51,
+          "width": 215,
+          "height": 32,
+          "bottom": -431.25
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      },
+      {
+        "text": "Short Sender <short@example.com>",
+        "rect": {
+          "top": -345.875,
+          "left": 51,
+          "width": 215,
+          "height": 32,
+          "bottom": -313.875
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      }
+    ],
+    "fixtureSenderVisibleFull": true,
+    "textareas": [
+      {
+        "id": "newsletterRising",
+        "rows": 5,
+        "top": 431.40625,
+        "left": 57,
+        "width": 1026,
+        "height": 115.5,
+        "bottom": 546.90625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      },
+      {
+        "id": "newsletterDeals",
+        "rows": 3,
+        "top": 582.90625,
+        "left": 57,
+        "width": 1026,
+        "height": 76.5,
+        "bottom": 659.40625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      },
+      {
+        "id": "newsletterUnderdog",
+        "rows": 1,
+        "top": 695.40625,
+        "left": 57,
+        "width": 1026,
+        "height": 37.5,
+        "bottom": 732.90625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      }
+    ],
+    "buttons": {
+      "previewRect": {
+        "top": 748.90625,
+        "left": 57,
+        "width": 97.171875,
+        "height": 44,
+        "bottom": 792.90625
+      },
+      "armRect": {
+        "top": 748.90625,
+        "left": 166.171875,
+        "width": 150.4375,
+        "height": 44,
+        "bottom": 792.90625
+      },
+      "gapLastTextareaToPreview": 16,
+      "gapPreviewToArm": 12
+    },
+    "readerSubject": "A very long sender name should never be cut off in the list",
+    "pageerrors": []
+  },
+  "dark": {
+    "theme": "dark",
+    "scrollWidth": 1140,
+    "clientWidth": 1140,
+    "header": {
+      "className": "admin-header",
+      "rect": {
+        "top": -851,
+        "left": 32,
+        "width": 1076,
+        "height": 142,
+        "bottom": -709
+      },
+      "background-color": "rgb(22, 51, 48)",
+      "border-top-width": "1px",
+      "border-radius": "12px",
+      "box-shadow": "rgba(49, 67, 72, 0.55) 0px 1px 2px -1px",
+      "padding-top": "32px"
+    },
+    "panel": {
+      "rect": {
+        "top": 282.0625,
+        "left": 32,
+        "width": 1076,
+        "height": 551.84375,
+        "bottom": 833.90625
+      },
+      "layoutBottom": 258.0625,
+      "gapAbove": 24,
+      "h2TopInside": 21,
+      "margin-top": "24px",
+      "padding-top": "20px",
+      "padding-bottom": "24px",
+      "row-gap": "16px",
+      "column-gap": "16px",
+      "display": "grid"
+    },
+    "senders": [
+      {
+        "text": "Alexandra Maximiliana Featherstonehaugh <alexandra.featherstonehaugh@example-company.com>",
+        "rect": {
+          "top": -610,
+          "left": 51,
+          "width": 215,
+          "height": 64,
+          "bottom": -546
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      },
+      {
+        "text": "Fixture Person <person@example.com>",
+        "rect": {
+          "top": -463.25,
+          "left": 51,
+          "width": 215,
+          "height": 32,
+          "bottom": -431.25
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      },
+      {
+        "text": "Short Sender <short@example.com>",
+        "rect": {
+          "top": -345.875,
+          "left": 51,
+          "width": 215,
+          "height": 32,
+          "bottom": -313.875
+        },
+        "white-space": "normal",
+        "text-overflow": "clip",
+        "overflow": "visible",
+        "overflow-wrap": "anywhere",
+        "line-height": "normal"
+      }
+    ],
+    "fixtureSenderVisibleFull": true,
+    "textareas": [
+      {
+        "id": "newsletterRising",
+        "rows": 5,
+        "top": 431.40625,
+        "left": 57,
+        "width": 1026,
+        "height": 115.5,
+        "bottom": 546.90625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      },
+      {
+        "id": "newsletterDeals",
+        "rows": 3,
+        "top": 582.90625,
+        "left": 57,
+        "width": 1026,
+        "height": 76.5,
+        "bottom": 659.40625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      },
+      {
+        "id": "newsletterUnderdog",
+        "rows": 1,
+        "top": 695.40625,
+        "left": 57,
+        "width": 1026,
+        "height": 37.5,
+        "bottom": 732.90625,
+        "resize": "none",
+        "min-height": "0px",
+        "line-height": "19.5px"
+      }
+    ],
+    "buttons": {
+      "previewRect": {
+        "top": 748.90625,
+        "left": 57,
+        "width": 97.171875,
+        "height": 44,
+        "bottom": 792.90625
+      },
+      "armRect": {
+        "top": 748.90625,
+        "left": 166.171875,
+        "width": 150.4375,
+        "height": 44,
+        "bottom": 792.90625
+      },
+      "gapLastTextareaToPreview": 16,
+      "gapPreviewToArm": 12
+    },
+    "readerSubject": "A very long sender name should never be cut off in the list",
+    "pageerrors": []
+  }
+}
