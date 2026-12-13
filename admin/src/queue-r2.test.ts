@@ -75,16 +75,20 @@ describe('R2-68: data-table separators are the border token in both themes', () 
     })
 })
 
-// ---- SCR-68b: SITE cell clamp with full text kept in title ----
-describe('R2-68: site name/tagline are clamped, full text in title', () => {
-    it('pins name nowrap+ellipsis and tagline 2-line clamp in submissions.css', () => {
+// ---- SCR-68b (DELIBERATE R3-68 reversal, 13 Dec 2026): name/tagline wrap
+// WHOLE. The final re-score held SCR-68 at 5/10 for truncation-by-design:
+// the R2 clamp below hid the deciding text on every row (full text only in
+// title). R3 removes the clamp/ellipsis; rows grow. Full pins in
+// queue-r3.test.ts (R3-68a); this block keeps the retained title/cell pins.
+describe('R2-68 (updated R3-68): site name/tagline wrap whole, title as supplement', () => {
+    it('pins no ellipsis/one-line clamp on the name, no 2-line clamp on the tagline', () => {
         const nameBody = ruleBody(submissionsCss, /\.sub-site-name/)
-        assert.match(nameBody, /white-space:\s*nowrap/)
-        assert.match(nameBody, /text-overflow:\s*ellipsis/)
-        assert.match(nameBody, /overflow:\s*hidden/)
+        assert.doesNotMatch(nameBody, /text-overflow:\s*ellipsis/, 'R2 ellipsis is the reversed defect')
+        assert.doesNotMatch(nameBody, /white-space:\s*nowrap/)
+        assert.match(nameBody, /overflow-wrap:\s*(break-word|anywhere)/)
         const tagBody = ruleBody(submissionsCss, /\.sub-tagline/)
-        assert.match(tagBody, /-webkit-line-clamp:\s*2/)
-        assert.match(tagBody, /overflow:\s*hidden/)
+        assert.doesNotMatch(tagBody, /-webkit-line-clamp/, 'R2 2-line clamp is the reversed defect')
+        assert.match(tagBody, /overflow-wrap:\s*(break-word|anywhere)/)
         assert.match(ruleBody(submissionsCss, /\.sub-site-cell/), /min-width:/, 'site column gets a floor width')
     })
 
@@ -96,9 +100,11 @@ describe('R2-68: site name/tagline are clamped, full text in title', () => {
         assert.match(submissionsPage, /tagline\.title = sub\.tagline/)
     })
 
-    it('negative control: an unclamped tagline div fails', () => {
-        const fixture = ".cell-sub { max-width: 26ch; overflow-wrap: anywhere; }"
-        assert.doesNotMatch(ruleBody(fixture, /\.sub-tagline/), /-webkit-line-clamp/, 'old stacking tagline must not pass')
+    it('negative control: the R2 clamp rules fail the updated pins', () => {
+        const nameFixture = '.sub-site-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
+        assert.match(ruleBody(nameFixture, /\.sub-site-name/), /text-overflow:\s*ellipsis/, 'fixture sanity: R2 ellipsis present')
+        const tagFixture = '.cell-sub.sub-tagline { display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden; }'
+        assert.match(ruleBody(tagFixture, /\.sub-tagline/), /-webkit-line-clamp:\s*2/, 'fixture sanity: R2 clamp present')
     })
 })
 
@@ -143,23 +149,26 @@ describe('R2-68: result count sits grouped with Refresh in one pill', () => {
     })
 })
 
-// ---- SCR-68e: equal-width row-wrapped actions ----
-describe('R2-68: row actions are equal-width, nowrap, one deliberate column stack', () => {
-    it('pins .action-group as a single-column grid of full-width buttons', () => {
+// ---- SCR-68e (DELIBERATE R3-68 reversal, 13 Dec 2026): compact 2-row grid.
+// The R2 single-column stack made every row ~3×44px tall; the rescore flags
+// it noisy. R3 pins the compact grid in queue-r3.test.ts (R3-68c); this block
+// keeps the retained nowrap/44px/min-width pins and bans the stack again.
+describe('R2-68 (updated R3-68): row actions are compact, nowrap, 44px targets', () => {
+    it('pins .action-group as a 2-column grid with a spanning changes row', () => {
         const group = ruleBody(submissionsCss, /\.action-group/)
         assert.match(group, /display:\s*grid/)
-        assert.match(group, /grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+        assert.match(group, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/)
+        assert.doesNotMatch(group, /grid-template-columns:\s*minmax\(0,\s*1fr\);/, 'single-column stack is the reversed defect')
         const btn = ruleBody(submissionsCss, /\.action-btn(?![\w:-])/)
-        assert.match(btn, /width:\s*100%/)
         assert.match(btn, /white-space:\s*nowrap/)
         assert.match(btn, /min-height:\s*2\.75rem/, 'equal 44px targets, no 2-line wrap height')
-        assert.match(ruleBody(submissionsCss, /\.sub-actions-cell/), /min-width:/, 'actions column sized for the longest label')
+        assert.match(ruleBody(submissionsCss, /\.sub-actions-cell/), /min-width:/, 'actions column has a floor width')
         assert.match(submissionsPage, /actionsCell\.className = 'sub-actions-cell'/)
     })
 
-    it('negative control: the pre-fix flex-wrap group fails', () => {
-        const fixture = '.action-group { display: flex; flex-wrap: wrap; gap: 0.5rem; }'
-        assert.doesNotMatch(ruleBody(fixture, /\.action-group/), /display:\s*grid/, 'unequal natural-width wrap must not pass')
+    it('negative control: the R2 single-column stack fails the updated pin', () => {
+        const fixture = '.action-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }'
+        assert.doesNotMatch(ruleBody(fixture, /\.action-group/), /repeat\(2/, 'the tall stack must not pass')
     })
 })
 
