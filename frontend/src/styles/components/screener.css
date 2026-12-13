@@ -341,8 +341,8 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    opacity: 0.55;
-    transition: opacity 0.2s ease;
+    /* No opacity dimming while waiting (SCR-39): at 0.55 the muted step text
+       measured 3.39:1 in dark; undimmed it clears 4.5:1 in both themes. */
 }
 
 .scan-step.is-active {

@@ -2006,6 +2006,11 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 
 /* Cursor spotlight for cards. */
 .spot-card { position: relative; }
+
+/* Open sponsored slabs hug their content (SCR-21/24): the default card
+   padding made a label + two lines read as a tall empty panel. */
+.boost-slot,
+.sponsor-aside { padding: var(--space-4) var(--space-5); }
 .spot-card::after {
     content: "";
     position: absolute;

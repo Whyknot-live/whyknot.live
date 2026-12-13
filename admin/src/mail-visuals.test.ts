@@ -174,3 +174,21 @@ describe('B7: mail header is the shared solid slab, like every other admin page'
         assert.strictEqual(usesSlabHeader('<div class="mail-head"><h1>Mail</h1><p>x</p></div>'), false)
     })
 })
+
+describe('minors sweep: mail subject lines wrap in full, like senders (B7 follow-up)', () => {
+    const subjectBody = () => ruleForExact(mailCss, '.mail-row-subject')
+
+    it('subject row has no ellipsis/nowrap/hidden truncation and wraps anywhere', () => {
+        const body = subjectBody()
+        assert.ok(body, '.mail-row-subject rule exists')
+        assert.doesNotMatch(body, /text-overflow\s*:\s*ellipsis/)
+        assert.doesNotMatch(body, /white-space\s*:\s*nowrap/)
+        assert.doesNotMatch(body, /overflow\s*:\s*hidden/)
+        assert.match(body, /overflow-wrap\s*:\s*anywhere/)
+    })
+
+    it('negative control: the pre-fix ellipsis subject row fails the wrap predicate', () => {
+        const pre = 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'
+        assert.ok(/text-overflow\s*:\s*ellipsis/.test(pre) && !/overflow-wrap\s*:\s*anywhere/.test(pre))
+    })
+})
