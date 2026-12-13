@@ -37,9 +37,9 @@ const scheduled = launch.status === 'scheduled';
 const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
 ---
 
-<li class="launch-row spot-card" data-rank={rank}>
+<li class="launch-row spot-card" data-rank={rank} data-position={position}>
     {hasRank && <span class="launch-rank" aria-label={`Rank ${rank}`}>{leadNumeral}</span>}
-    {!hasRank && hasPosition && <span class="launch-rank" aria-label={`Position ${position}`}>{leadNumeral}</span>}
+    {!hasRank && hasPosition && <span class="launch-rank" aria-label={`Position ${position} of newest-first list`} title={`Position ${position} — newest first`}>{leadNumeral}</span>}
     <div class="launch-row-main">
         <div class="card-meta-row">
             {scheduled ? (
