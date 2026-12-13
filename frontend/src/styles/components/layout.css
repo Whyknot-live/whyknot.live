@@ -116,6 +116,21 @@ main.site-main:has(.stage-center) > .screener-wrap {
   flex-direction: column;
   justify-content: center;
 }
+/* Bounded centring zone (AUDIT-1213 SCR-50 R3): full-viewport centring
+   trades a top void for two voids on a tall viewport. A page that opts
+   in with .stage-center--bounded centres inside a capped zone anchored
+   at the top of the grown container instead of the whole viewport
+   height; min-height: min-content lets the zone grow past the cap on
+   short viewports, so content can never clip. Additive only — pages
+   without the modifier (careers, feedback, success…) keep the shared
+   rule above unchanged. */
+.stage-center--bounded {
+  flex: 0 1 auto;
+  height: min(58vh, 34rem);
+  max-height: min(58vh, 34rem);
+  min-height: min-content;
+  justify-content: center;
+}
 /* A stage is a column: direct-child buttons would stretch full width.
    Keep them at their natural pill width, left-aligned like the prose. */
 .stage-center > .btn {
