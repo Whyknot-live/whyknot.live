@@ -6,6 +6,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import EmptyState from '../../components/EmptyState.astro';
+import TimeStamp from '../../components/TimeStamp.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { getNewsletterIssues } from '../../lib/content';
 
@@ -21,7 +22,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"
-            description="5 fastest-rising · 3 editor deals · 1 underdog. Written from our data, every Sunday."
+            description="Written from our data, every Sunday."
         />
 
         <div data-archive-empty hidden={issues.length > 0}>
@@ -33,28 +34,42 @@ const canonical = 'https://www.whyknot.live/newsletter';
             />
         </div>
 
-        <div class="card-grid" data-cols="2" data-archive-grid hidden={issues.length === 0}>
+        {/* Single-issue seam (SCR-41 R4): with one issue the card is a
+            full-width feature on the container edge — the same edge as
+            the heading above and the subscribe block below; the R3
+            centred 36rem column was the designed void. Multi-issue
+            keeps the grid. Existing fields only; nothing invented. */}
+        <div
+            class="card-grid"
+            data-cols={issues.length === 1 ? '1' : '2'}
+            data-archive-grid
+            hidden={issues.length === 0}
+        >
             {issues.map((issue) => (
-                <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
-                    <div class="card-meta-row">
-                        <span class="eyebrow">Issue #{issue.number}</span>
-                        <span class="meta-sep" aria-hidden="true">·</span>
-                        <time datetime={issue.date}>{issue.date}</time>
-                    </div>
-                    <h3 class="issue-shell-subheading">{issue.subject}</h3>
-                    <p class="card-tagline">
-                        {issue.rising.length} rising · {issue.deals.length} deals · 1 underdog
-                    </p>
-                    {issue.intro && <p class="card-tagline">{issue.intro}</p>}
-                    <span class="btn btn-ghost issue-shell-actions">Read issue →</span>
+                <a
+                    class={`card spot-card newsletter-card${issues.length === 1 ? ' newsletter-feature-card' : ''}`}
+                    href={`/newsletter/${issue.slug}`}
+                >
+                    <span class="newsletter-card-main">
+                        <span class="card-meta-row">
+                            <span class="eyebrow">Issue #{issue.number}</span>
+                            <span class="meta-sep" aria-hidden="true">·</span>
+                            <TimeStamp date={issue.date} />
+                        </span>
+                        <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
+                        {issue.intro && <p class="card-tagline">{issue.intro}</p>}
+                    </span>
+                    <span class="card-read-link">Read issue →</span>
                 </a>
             ))}
         </div>
 
-        <div class="issue-shell-section" id="subscribe">
+        <div
+            style="margin-top: var(--space-8); max-width: 440px"
+            id="subscribe"
+        >
             <NewsletterSubscribe
                 variant="footer"
-                heading="Get next Sunday's 5-3-1"
                 description="One email a week. Unsubscribe in one click, no login."
             />
         </div>
@@ -71,53 +86,75 @@ const canonical = 'https://www.whyknot.live/newsletter';
     import { getApiBaseUrl } from '../../lib/api-base';
     import { ARCHIVE_PAGE_SIZE, mergeIssues, parseArchiveIssues, type ArchiveIssue } from '../../lib/newsletter-archive';
 
+    function formatIssueDate(raw: string): { datetime: string; readable: string } {
+        const parsed = new Date(raw);
+        if (Number.isNaN(parsed.getTime())) {
+            return { datetime: raw, readable: raw };
+        }
+        return {
+            datetime: parsed.toISOString(),
+            readable: parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+        };
+    }
+
     function renderArchiveGrid(grid: HTMLElement, issues: ArchiveIssue[]) {
+        const astroScopeAttr = Array.from(grid.attributes).find((attr) => attr.name.startsWith('data-astro-cid-'))?.name;
+        const el = <K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K] => {
+            const node = document.createElement(tag);
+            if (astroScopeAttr) node.setAttribute(astroScopeAttr, '');
+            return node;
+        };
+
+        const isSingle = issues.length === 1;
+        grid.dataset.cols = isSingle ? '1' : '2';
         grid.replaceChildren();
+
         for (const issue of issues) {
-            const card = document.createElement('a');
-            card.className = 'card spot-card';
+            const card = el('a');
+            card.className = `card spot-card newsletter-card${isSingle ? ' newsletter-feature-card' : ''}`;
             card.href = `/newsletter/${encodeURIComponent(issue.slug)}`;
 
-            const meta = document.createElement('div');
+            const main = el('span');
+            main.className = 'newsletter-card-main';
+
+            const meta = el('span');
             meta.className = 'card-meta-row';
 
-            const num = document.createElement('span');
+            const num = el('span');
             num.className = 'eyebrow';
             num.textContent = `Issue #${issue.number}`;
             meta.appendChild(num);
 
-            const sep = document.createElement('span');
+            const sep = el('span');
             sep.className = 'meta-sep';
             sep.setAttribute('aria-hidden', 'true');
             sep.textContent = '·';
             meta.appendChild(sep);
 
-            const time = document.createElement('time');
-            time.setAttribute('datetime', issue.date);
-            time.textContent = issue.date;
+            const formatted = formatIssueDate(issue.date);
+            const time = el('time');
+            time.setAttribute('datetime', formatted.datetime);
+            time.textContent = formatted.readable;
             meta.appendChild(time);
 
-            card.appendChild(meta);
+            main.appendChild(meta);
 
-            const heading = document.createElement('h3');
-            heading.className = 'issue-shell-subheading';
+            const heading = el('h3');
+            heading.style.margin = 'var(--space-2) 0 0';
             heading.textContent = issue.subject;
-            card.appendChild(heading);
-
-            const summary = document.createElement('p');
-            summary.className = 'card-tagline';
-            summary.textContent = `${issue.rising.length} rising · ${issue.deals.length} deals · 1 underdog`;
-            card.appendChild(summary);
+            main.appendChild(heading);
 
             if (issue.intro) {
-                const intro = document.createElement('p');
+                const intro = el('p');
                 intro.className = 'card-tagline';
                 intro.textContent = issue.intro;
-                card.appendChild(intro);
+                main.appendChild(intro);
             }
 
-            const cta = document.createElement('span');
-            cta.className = 'btn btn-ghost issue-shell-actions';
+            card.appendChild(main);
+
+            const cta = el('span');
+            cta.className = 'card-read-link';
             cta.textContent = 'Read issue →';
             card.appendChild(cta);
 
@@ -162,3 +199,57 @@ const canonical = 'https://www.whyknot.live/newsletter';
 
     void hydrateArchive();
 </script>
+
+<style>
+    /* Archive card hugs its lines (SCR-41 R3): the default card pad + gap
+       floated three short lines in a tall box. */
+    .newsletter-card {
+        padding: var(--space-5) var(--space-6);
+        gap: var(--space-3);
+    }
+    .newsletter-card p {
+        margin: 0;
+    }
+    /* Single-issue feature (SCR-41 R4): the one card spans the content
+       width on the container edge; meta/subject/intro lay out across the
+       main measure and the Read issue link sits at the trailing edge.
+       Narrow screens stack back to the archive card's column. */
+    .newsletter-feature-card {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-8);
+        padding: var(--space-6) var(--space-8);
+    }
+    .newsletter-feature-card .newsletter-card-main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .newsletter-feature-card .card-read-link {
+        align-self: center;
+        flex-shrink: 0;
+    }
+    @media (max-width: 640px) {
+        .newsletter-feature-card {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .newsletter-feature-card .card-read-link {
+            align-self: flex-start;
+        }
+    }
+    /* Read issue is a link, not a button slab (SCR-41 R3): accent text
+       with an underline offset, sized to its words. */
+    .card-read-link {
+        color: var(--color-accent-600, var(--color-accent-400));
+        font-weight: 600;
+        text-decoration-line: underline;
+        text-underline-offset: var(--space-1);
+        align-self: flex-start;
+    }
+    /* Dark twin (SCR-41 R4): accent-600 on the dark card surface computes
+       2.31:1; accent-400 computes 6.27:1 (fix-r4-final2.test.ts). */
+    :root[data-theme="dark"] .card-read-link {
+        color: var(--color-accent-400);
+    }
+</style>
