@@ -12,7 +12,7 @@
   line-height: 0;
   cursor: pointer;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -20,7 +20,7 @@
   display: block;
   width: 40px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-surface-container-highest);
   border: 1px solid var(--color-border);
   position: relative;

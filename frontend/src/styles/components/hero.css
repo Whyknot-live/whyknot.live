@@ -71,7 +71,7 @@
     gap: 0.35rem;
     position: relative;
     padding-left: var(--space-3);
-    border-left: 2px solid color-mix(in srgb, var(--color-accent-400) 45%, var(--color-outline-variant));
+    border-left: 1px solid color-mix(in srgb, var(--color-accent-400) 45%, var(--color-outline-variant));
 }
 .proof-tag {
     font-family: var(--font-mono);
@@ -334,10 +334,10 @@
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: color-mix(in srgb, var(--color-danger) 85%, var(--color-text));
-    border: 2px solid currentColor;
+    border: 1px solid currentColor;
     outline: 1px solid currentColor;
     outline-offset: 3px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 0.35rem 0.8rem 0.3rem;
     transform: rotate(-4deg);
     opacity: 0.9;
