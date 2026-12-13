@@ -79,7 +79,7 @@
 }
 
 .tool-hint code {
-    font-size: 0.9em;
+    font-size: var(--text-xs);
 }
 
 .tool-code-input {

@@ -104,7 +104,7 @@
 }
 
 .link-group-title {
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   font-weight: 600;
   color: var(--color-on-surface);
   margin: 0 0 0.5rem 0;
@@ -121,7 +121,7 @@
 .footer-link {
   color: var(--color-on-surface-variant);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   transition: color 0.3s ease;
   line-height: 1.4;
 }
@@ -138,7 +138,7 @@
   gap: 1rem;
   padding-top: 2rem;
   border-top: 1px solid var(--color-outline-variant);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   align-items: center;
   text-align: center;
 }
@@ -170,7 +170,7 @@
 .footer-meta-link {
   color: var(--color-on-surface-variant);
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   transition: color 0.3s ease;
 }
 
@@ -202,7 +202,7 @@
   background: none;
   border: none;
   color: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .theme-toggle:hover {
