@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=8f128d2cead62f90d42eaa4471a26bfe650df391
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/8f128d2cea-20261212T082210Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_loading_states=lane/captures/loading-states/verdict.md (thread pending line painted pre-fetch and cleared on all exits; boardstat pending past tripwire skeleton visible error hidden via 6s-delay probe)
+reviews=code b7db737677e88ef4b7ff2f1f3081194cc4f598ad APPROVE (lane/research/loading-states-review-2026-12-12.md in books, judge thread; J-23 pinned not-a-product-defect, re-runs 52/0)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-8f128d2cead62f90d42eaa4471a26bfe650df391.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — pending/resolved captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle exact refs, no push from VM3

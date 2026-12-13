@@ -56,6 +56,42 @@ describe('the thread and the form carry the hooks the client needs', () => {
     })
 })
 
+describe('the Report control', () => {
+    const client = read('../lib/comment-thread-client.ts')
+
+    // The one check both the real source and the negative-control fixtures go through:
+    // a Report button exists AND its click path calls reportComment().
+    const hasReportWiring = (source: string): boolean =>
+        source.includes("el('button'") &&
+        source.includes("'Report'") &&
+        source.includes('commentReport') &&
+        /reportComment\(/.test(source)
+
+    it('renders a Report button per comment wired to reportComment()', () => {
+        assert.strictEqual(hasReportWiring(client), true, 'comment-thread-client must render Report and call reportComment()')
+        assert.match(client, /import \{[^}]*reportComment[^}]*\} from '\.\/comments'/)
+    })
+
+    it('negative control: a Report-looking button with no reportComment() call fails the same check', () => {
+        const fixture = [
+            "const btn = el('button', 'btn btn-ghost', 'Report')",
+            'btn.dataset.commentReport = comment.id',
+            'main.append(btn)',
+        ].join('\n')
+        assert.strictEqual(fixture.includes("'Report'"), true, 'the fixture still shows a Report button')
+        assert.strictEqual(hasReportWiring(fixture), false, 'a button that reports nothing must fail the guard')
+
+        const callOnly = 'void reportComment({ apiBase, slug, commentId: id, token })'
+        assert.strictEqual(hasReportWiring(callOnly), false, 'a call with no rendered control must also fail')
+    })
+
+    it('the launch page publishes the moderation rule beside the thread', () => {
+        const page = read('../pages/launches/[slug].astro')
+        assert.match(page, /Report/)
+        assert.match(page, /moderator can hide/)
+    })
+})
+
 describe('the client never invents a comment', () => {
     const client = read('../lib/comment-thread-client.ts')
 
