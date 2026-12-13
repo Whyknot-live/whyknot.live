@@ -201,6 +201,95 @@ describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-
     })
 })
 
+describe('M13 (AUDIT-1213): card-tagline body role + ghost/outline buttons hold >= 4.5:1', () => {
+    // SCR-41/42/49 measured at HEAD: a whole-card anchor paints .card-tagline in the
+    // link-blue (generic `a` rule) — dark blue-300 on dark surface is 4.60:1, the
+    // audit's "near-invisible blue-on-dark-green". Body copy must take the muted
+    // role instead: 7.66:1 dark / 6.25:1 light on surface (token math below).
+    // SCR-47/48: ghost fg (accent-700 light) measures 8.38:1 and plain outline fg
+    // (--color-on-secondary, blue-700 light) 8.19:1 — pinned, not re-coloured.
+    // The featured pricing card (data-tone=accent) painted its outline buttons via
+    // the accent-card link rule at accent-600: 4.53:1 on the accent-100 gradient
+    // stop — too thin to ship; the light-scoped accent-700 step below restores margin.
+    const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+
+    // Button tokens live in their own :root blocks after the main/dark blocks;
+    // resolve in cascade order (same order note as the dark-CTA describe above).
+    const allRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const blockVal = (block: string | undefined, name: string) =>
+        block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
+    function btnRaw(name: string, theme: 'light' | 'dark'): string {
+        const [lightMain, darkMain, lightBtn, darkBtn] = [allRootBlocks[0], allRootBlocks[1], allRootBlocks[2], allRootBlocks[3]]
+        const value = theme === 'dark'
+            ? blockVal(darkBtn, name) ?? blockVal(darkMain, name) ?? blockVal(lightBtn, name) ?? blockVal(lightMain, name)
+            : blockVal(lightBtn, name) ?? blockVal(lightMain, name)
+        assert.ok(value, `button token ${name} (${theme}) not found`)
+        return value
+    }
+    const btnRgbM13 = (name: string, theme: 'light' | 'dark'): Rgb => resolveHex(btnRaw(name, theme), theme)
+    const mixPct = (name: string, theme: 'light' | 'dark'): number => {
+        const m = btnRaw(name, theme).match(/(\d+(?:\.\d+)?)%/)
+        assert.ok(m, `${name} should be a color-mix percentage, got: ${btnRaw(name, theme)}`)
+        return parseFloat(m[1]) / 100
+    }
+
+    it('card-tagline body text takes the muted role, >= 4.5:1 on surface and bg in both themes', () => {
+        const rule = primitivesCss.match(/^\.card-tagline\s*\{([^}]*)\}/m)?.[1] ?? ''
+        const painted = rule.match(/color:\s*([^;]+);/)?.[1]?.trim() ?? ''
+        assert.strictEqual(painted, 'var(--color-text-muted)', 'base .card-tagline rule must paint body copy muted, not inherited link-blue')
+        for (const theme of ['light', 'dark'] as const) {
+            const fg = tokenRgb('--color-text-muted', theme)
+            for (const behind of ['--color-surface', '--color-bg'] as const) {
+                const r = ratio(fg, tokenRgb(behind, theme))
+                assert.ok(r >= 4.5, `muted tagline (${theme}) on ${behind}: ${r.toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('ghost button text clears 4.5:1 in light at rest and hover (regression pin)', () => {
+        const fg = btnRgbM13('--btn-ghost-fg', 'light')
+        const accent500 = tokenRgb('--color-accent-500', 'light')
+        for (const stop of ['--btn-ghost-bg', '--btn-ghost-bg-hover'] as const) {
+            const a = mixPct(stop, 'light')
+            for (const behind of ['--color-surface', '--color-bg'] as const) {
+                const bg = over(accent500, a, tokenRgb(behind, 'light'))
+                assert.ok(ratio(fg, bg) >= 4.5, `${stop} over ${behind} (light): ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('plain outline button text (--color-on-secondary) clears 4.5:1 in both themes', () => {
+        const outlineRule = tokensCss.match(/^\.btn-outline\s*\{([^}]*)\}/m)?.[1] ?? ''
+        const fgToken = outlineRule.match(/--btn-fg:\s*var\((--[\w-]+)\)/)?.[1] ?? ''
+        assert.strictEqual(fgToken, '--color-on-secondary', 'outline buttons paint via the solid on-secondary token')
+        for (const theme of ['light', 'dark'] as const) {
+            const fg = tokenRgb('--color-on-secondary', theme)
+            for (const behind of ['--color-surface', '--color-bg'] as const) {
+                const r = ratio(fg, tokenRgb(behind, theme))
+                assert.ok(r >= 4.5, `outline fg (${theme}) on ${behind}: ${r.toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('featured accent-card outline buttons take the solid accent-700 step in light (>= 4.5 on both gradient stops), dark unchanged', () => {
+        const override = tokensCss.match(/:root:not\(\[data-theme=dark\]\)\s+\.card\[data-tone=accent\]\s+\.btn-outline\s*\{([^}]*)\}/)?.[1] ?? ''
+        const painted = override.match(/color:\s*var\((--[\w-]+)\)/)?.[1] ?? ''
+        assert.strictEqual(painted, '--color-accent-700', 'light accent-card outline buttons must override the accent-600 link rule with accent-700')
+        const fg = tokenRgb('--color-accent-700', 'light')
+        for (const stop of ['--color-accent-50', '--color-accent-100'] as const) {
+            const r = ratio(fg, tokenRgb(stop, 'light'))
+            assert.ok(r >= 4.5, `accent-700 on ${stop} (light gradient stop): ${r.toFixed(2)} must be >= 4.5`)
+        }
+        // Dark unchanged: scaffold pins the dark outline pair (white on surface) still holding.
+        assert.ok(ratio(tokenRgb('--color-on-secondary', 'dark'), tokenRgb('--color-surface', 'dark')) >= 4.5, 'dark outline fg on dark surface unchanged')
+    })
+
+    it('negative control: the pre-fix pale pair (accent-300 on accent-100, 1.32:1) fails the same predicate', () => {
+        assert.ok(ratio(tokenRgb('--color-accent-300', 'light'), tokenRgb('--color-accent-100', 'light')) < 4.5)
+        assert.ok(ratio(tokenRgb('--color-accent-600', 'light'), tokenRgb('--color-accent-100', 'light')) < 5.0, 'the thin 4.53:1 accent-600 margin must not pass as the fixed state')
+    })
+})
+
 describe('dark accent text does not regress', () => {
     it('dark nav active keeps the bright accent step over its pill wash', () => {
         const fg = paintedColor(navCss, /\.nav-link--active/, /:root:not\(\[data-theme=dark\]\)\s+\.nav-link--active/, 'dark')

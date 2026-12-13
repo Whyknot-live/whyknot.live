@@ -94,6 +94,41 @@
   padding-block: clamp(2rem, 6vw, 4rem);
 }
 
+/* Short-page stage (AUDIT-1213 M12): on tall viewports a short page used to
+   pin its block to the top under ~50% dead void (failure bottom 350px in a
+   1400px viewport, measured). When a page marks its root .stage-center, main
+   grows as a flex column and the block centres between the nav clearance
+   and the footer. Pages taller than the viewport are unaffected: flex:1
+   only grows, it never shrinks content. */
+main.site-main:has(.stage-center) {
+  display: flex;
+  flex-direction: column;
+}
+main.site-main:has(.stage-center) > .content-container,
+main.site-main:has(.stage-center) > .screener-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.stage-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+/* A stage is a column: direct-child buttons would stretch full width.
+   Keep them at their natural pill width, left-aligned like the prose. */
+.stage-center > .btn {
+  align-self: flex-start;
+}
+
+/* Reading measure for prose-led article pages (about/careers/contact/
+   feedback/status/stats): the element `section p` cap in tokens.css never
+   matched <article class="section">, leaving ~140ch lines. */
+article.section p {
+  max-width: 66ch;
+}
+
 /* Board right rail (decider #10 option B): single column by default (rail
    stacks below the rows); two columns at desktop widths. */
 .board-layout {
