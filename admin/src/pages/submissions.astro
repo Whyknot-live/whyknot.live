@@ -54,7 +54,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </div>
       </div>
 
-      <div class="control-actions">
+      <div class="control-actions queue-result-group">
         <span id="resultCount" class="result-count">&nbsp;</span>
         <button id="refreshBtn" class="control-button" type="button">Refresh</button>
       </div>
@@ -70,7 +70,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     <div id="tableContainer" style="display: none;">
       <div class="data-table-container">
-        <table class="data-table">
+        <table class="data-table submissions-table">
           <thead>
             <tr>
               <th>Site</th>
@@ -265,13 +265,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       row.dataset.slug = sub.slug;
 
       const siteCell = document.createElement('td');
+      siteCell.className = 'sub-site-cell';
       const nameStrong = document.createElement('strong');
+      nameStrong.className = 'sub-site-name';
       nameStrong.textContent = sub.name || sub.slug;
+      // Clamped in CSS; the full name stays available in the title.
+      nameStrong.title = sub.name || sub.slug;
       siteCell.appendChild(nameStrong);
       if (sub.tagline) {
         const tagline = document.createElement('div');
-        tagline.className = 'cell-sub';
+        tagline.className = 'cell-sub sub-tagline';
         tagline.textContent = sub.tagline;
+        tagline.title = sub.tagline;
         siteCell.appendChild(tagline);
       }
 
@@ -302,6 +307,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       makerCell.textContent = sub.makerHandle ? `@${sub.makerHandle}` : '-';
 
       const topicsCell = document.createElement('td');
+      topicsCell.className = 'sub-topics-cell';
       const topics = Array.isArray(sub.topics) ? sub.topics : [];
       topics.forEach((topic) => {
         const badge = document.createElement('span');
@@ -324,12 +330,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
 
       const slotCell = document.createElement('td');
+      slotCell.className = 'sub-date-cell';
       slotCell.textContent = sub.slotDate ?? '-';
 
       const dateCell = document.createElement('td');
+      dateCell.className = 'sub-date-cell';
       dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
       const actionsCell = document.createElement('td');
+      actionsCell.className = 'sub-actions-cell';
       const group = document.createElement('div');
       group.className = 'action-group';
       group.appendChild(makeActionButton('Approve', 'approve', 'approved', sub));

@@ -165,18 +165,27 @@ describe('M4-D4: submission URL host is never mangled mid-word', () => {
     })
 })
 
-// ---- D5: filter chips deliberate two-row grid, no orphan ----
-describe('M4-D5: submission filter chips form a deliberate even grid', () => {
-    const chipsGrid = (css: string) => {
+// ---- D5: filter chips wrap-even (DELIBERATE R2-68 change, 13 Dec 2026) ----
+// M4 pinned a repeat(3) grid (3+2). The step-6 re-score still flags the lone
+// second-row cell as an orphan: row 2 fills only 2 of 3 cells. R2 choice is
+// wrap-even: flex-wrap with flex-grow chips, so every row fills the full
+// width and no empty cell exists. This pin replaces the M4 grid pin on
+// purpose (same no-orphan intent, stronger geometry).
+describe('M4-D5 (updated R2-68): submission filter chips wrap even, no orphan cell', () => {
+    const chipsWrapEven = (css: string) => {
         const body = ruleBody(css, /\.status-filters/)
-        return /display:\s*grid/.test(body) && /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/.test(body)
+        const chip = ruleBody(css, /\.status-filter(?![\w:-])/)
+        return /display:\s*flex/.test(body) && /flex-wrap:\s*wrap/.test(body) &&
+            /flex:\s*1\s+1\s+(26%|28%|30%|0)/.test(chip) && /white-space:\s*nowrap/.test(chip)
     }
-    it('pins repeat(3, minmax(0,1fr)) — two deliberate rows of equal cells', () => {
-        assert.strictEqual(chipsGrid(submissionsCss), true)
+    it('pins flex-wrap rows whose chips grow to fill each row (wrap-even)', () => {
+        assert.strictEqual(chipsWrapEven(submissionsCss), true)
     })
-    it('negative control: the pre-fix flex-wrap rule fails', () => {
-        const fixture = '.status-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }'
-        assert.strictEqual(chipsGrid(fixture), false, 'flex wrap (orphan-prone) must not pass')
+    it('negative controls: the M4 repeat(3) grid and the pre-M4 flex-wrap both fail', () => {
+        const gridFixture = '.status-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; } .status-filter { padding: 0.5rem 1rem; }'
+        assert.strictEqual(chipsWrapEven(gridFixture), false, 'M4 3+2 grid (orphan cell) must not pass')
+        const flexFixture = '.status-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; } .status-filter { padding: 0.5rem 1rem; }'
+        assert.strictEqual(chipsWrapEven(flexFixture), false, 'natural-width wrap (orphan chip) must not pass')
     })
 })
 
