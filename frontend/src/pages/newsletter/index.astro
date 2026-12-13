@@ -6,6 +6,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import EmptyState from '../../components/EmptyState.astro';
+import TimeStamp from '../../components/TimeStamp.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { getNewsletterIssues } from '../../lib/content';
 
@@ -32,19 +33,23 @@ const canonical = 'https://www.whyknot.live/newsletter';
                     note="Initial dispatch initiates the archive."
                     punSeed="newsletter-empty"
                 />
-                <div style="margin-top: var(--space-6)">
+                <div style="margin-top: var(--space-6); max-width: 440px">
                     <NewsletterSubscribe variant="footer" />
                 </div>
             </>
         ) : (
             <>
-                <div class="card-grid" data-cols="2">
+                <div
+                    class="card-grid"
+                    data-cols={issues.length === 1 ? '1' : '2'}
+                    style={issues.length === 1 ? 'max-width: 36rem' : undefined}
+                >
                     {issues.map((issue) => (
                         <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
                             <div class="card-meta-row">
                                 <span class="eyebrow">Issue #{issue.number}</span>
                                 <span class="meta-sep" aria-hidden="true">·</span>
-                                <time datetime={issue.date}>{issue.date}</time>
+                                <TimeStamp date={issue.date} />
                             </div>
                             <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
                             <p class="card-tagline">
@@ -55,10 +60,9 @@ const canonical = 'https://www.whyknot.live/newsletter';
                         </a>
                     ))}
                 </div>
-                <div style="margin-top: var(--space-8)" id="subscribe">
+                <div style="margin-top: var(--space-8); max-width: 440px" id="subscribe">
                     <NewsletterSubscribe
                         variant="footer"
-                        heading="Get next Sunday's 5-3-1"
                         description="One email a week. Unsubscribe in one click, no login."
                     />
                 </div>

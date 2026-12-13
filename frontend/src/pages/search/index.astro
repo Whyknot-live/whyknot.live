@@ -75,6 +75,11 @@ const emptyNote = knotPun('search-empty');
         border-radius: var(--radius-sm);
         padding: 0 0.12em;
     }
+    /* The shared filter-label role measured pale at this size (SCR-37 minor);
+       the query label carries the field, so it takes the text role here. */
+    .filter-bar .filter-label {
+        color: var(--color-text);
+    }
 </style>
 
 <script>
@@ -126,6 +131,31 @@ const emptyNote = knotPun('search-empty');
             }
             // Every other tag is dropped; its text arrives as text tokens.
         }
+        // Excerpts are windows of the raw built-page text, so a window that
+        // opens at the top of a page leads with site chrome: the skip-link
+        // phrase (Layout) and the cookie banner's opening sentences. Strip
+        // those exact leads — and only exact leads — before painting; real
+        // opening words are never touched (SCR-37).
+        const chromeLeads = [
+            /^skip to main content\b[.\s…·—-]*/i,
+            // The excerpt window can open mid-phrase, leaving only the tail
+            // of the skip-link text ("main content Launch board…", measured
+            // in the capture build). That tail is never page content here.
+            /^main content\b[.\s…·—-]*/i,
+            // A window can open one word later still, leaving a bare
+            // lowercase "content" (measured: "content Makers Submit a…").
+            // Real sentences open with a capital; a lowercase lead is a cut.
+            /^content\s+/,
+            /^cookie and storage settings\.\s*no analytics or advertising tracking is enabled\.?\s*/i,
+        ];
+        while (segments.length > 0 && !segments[0].mark) {
+            const before = segments[0].text;
+            let cleaned = before;
+            for (const lead of chromeLeads) cleaned = cleaned.replace(lead, '');
+            if (cleaned === before) break;
+            segments[0].text = cleaned.replace(/^[\s·—…]+/, '');
+            if (!segments[0].text) segments.shift();
+        }
         return segments;
     }
     /* excerptSegments:end */
@@ -174,7 +204,24 @@ const emptyNote = knotPun('search-empty');
             const items = await Promise.all(answer.results.slice(0, 12).map((item) => item.data()));
             results.innerHTML = '';
             setEmpty(items.length === 0);
-            if (status) status.textContent = `${answer.results.length} result${answer.results.length === 1 ? '' : 's'} for “${query}”.`;
+            // Honest count (SCR-37): the full Pagefind total is named beside
+            // the 12-row cap so the line never promises rows that are not
+            // painted. When everything fits, the plain total reads as before.
+            const total = answer.results.length;
+            const shown = items.length;
+            if (status) {
+                status.textContent =
+                    total > shown
+                        ? `Showing ${shown} of ${total} results for “${query}”.`
+                        : `${total} result${total === 1 ? '' : 's'} for “${query}”.`;
+            }
+            // Pagefind meta carries only {title, image, image_alt} (verified in
+            // the built index), so three different pages can share one title.
+            // A colliding title is disambiguated with the result's own URL —
+            // real data from the index, never an invented label (SCR-37).
+            const titleOf = (entry) => entry.meta?.title ?? entry.url;
+            const titleCounts = new Map();
+            for (const entry of items) titleCounts.set(titleOf(entry), (titleCounts.get(titleOf(entry)) ?? 0) + 1);
             for (const item of items) {
                 const row = document.createElement('a');
                 row.className = 'leaderboard-row';
@@ -183,7 +230,8 @@ const emptyNote = knotPun('search-empty');
                 main.className = 'leaderboard-main';
                 const name = document.createElement('strong');
                 name.className = 'search-result-title';
-                name.textContent = item.meta?.title ?? item.url;
+                const baseTitle = titleOf(item);
+                name.textContent = (titleCounts.get(baseTitle) ?? 0) > 1 ? `${baseTitle} — ${item.url}` : baseTitle;
                 const excerpt = document.createElement('span');
                 excerpt.className = 'search-result-excerpt';
                 for (const seg of excerptSegments(item.excerpt ?? '')) {
