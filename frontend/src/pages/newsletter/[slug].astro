@@ -118,7 +118,7 @@ const schema = {
             <section aria-labelledby="issue-deals" style="margin-top: var(--space-8)">
                 <h2 id="issue-deals">3 editor deals</h2>
                 <p class="card-tagline">Sponsored deals are always labeled Sponsored.</p>
-                <div class="card-grid" data-cols="3">
+                <div class="card-grid" data-cols="3" style="align-items: start">
                     {issue.deals.map((entry) => (
                         <a class="card spot-card" href={entry.url}>
                             <div class="card-meta-row">
@@ -140,14 +140,18 @@ const schema = {
                     <h3 style="margin: 0">
                         <a href={issue.underdog.url}>{issue.underdog.name}</a>
                     </h3>
-                    <p class="callout-description">{issue.underdog.tagline}</p>
-                    {issue.underdog.blurb && <p class="card-tagline">{issue.underdog.blurb}</p>}
+                    <p class="callout-description" style="margin: var(--space-2) 0 0">{issue.underdog.tagline}</p>
+                    {issue.underdog.blurb && (
+                        <p class="card-tagline" style="margin: var(--space-2) 0 0">{issue.underdog.blurb}</p>
+                    )}
                 </div>
             </section>
 
             <section aria-labelledby="issue-subscribe" style="margin-top: var(--space-8)">
                 <h2 id="issue-subscribe">Get next Sunday's issue</h2>
-                <NewsletterSubscribe variant="footer" />
+                <div style="max-width: 440px">
+                    <NewsletterSubscribe variant="footer" />
+                </div>
             </section>
 
             {others.length > 0 && (
