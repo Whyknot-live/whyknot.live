@@ -73,7 +73,9 @@ describe('M12: short pages centre their block (shared stage-center seam)', () =>
             ['newsletter/confirm.astro', /class="container section stage-center"/],
             ['status.astro', /class="section stage-center"/],
             ['payment/success.astro', /class="container section stage-center"/],
-            ['payment/failure.astro', /class="container section stage-center"/],
+            // R3 deliberate: failure additionally opts into the bounded
+            // centring zone (SCR-50); it still carries stage-center.
+            ['payment/failure.astro', /class="container section stage-center stage-center--bounded"/],
             ['about.astro', /class="section stage-center"/],
             ['careers.astro', /class="section stage-center"/],
             ['contact.astro', /class="section stage-center"/],
