@@ -1,0 +1,60 @@
+{
+  "unit": "T-080 (26D) a-free receipt card + non-expiring report URL",
+  "commit": "cd7774d616b89a89523e31b147025a14d4c57c54",
+  "harness": "python3 playwright (chromium headless) against local astro dev server on built sources; fixture audit seeded via sessionStorage key whyknot_audit_index \u2014 the exact key+path frontend/src/pages/screener/scan.astro:140 writes and report/[id].astro:244-250 renders from. Seeding disclosed here and in verdict.md; nothing was persisted server-side by the harness.",
+  "probes": {
+    "report-1280-light": {
+      "canvasW": 1200,
+      "canvasH": 630,
+      "paintedSamples": 739,
+      "domainShown": "linear.app",
+      "bodyHidden": false,
+      "hOverflow": false,
+      "pageerrors": []
+    },
+    "report-1280-dark": {
+      "canvasW": 1200,
+      "canvasH": 630,
+      "paintedSamples": 739,
+      "domainShown": "linear.app",
+      "bodyHidden": false,
+      "hOverflow": false,
+      "pageerrors": []
+    },
+    "report-390-light": {
+      "canvasW": 1200,
+      "canvasH": 630,
+      "paintedSamples": 739,
+      "domainShown": "linear.app",
+      "bodyHidden": false,
+      "hOverflow": false,
+      "pageerrors": []
+    },
+    "report-390-dark": {
+      "canvasW": 1200,
+      "canvasH": 630,
+      "paintedSamples": 739,
+      "domainShown": "linear.app",
+      "bodyHidden": false,
+      "hOverflow": false,
+      "pageerrors": []
+    },
+    "download": {
+      "suggestedFilename": "whyknot-receipt-linear.app.png",
+      "pngMagicOk": true,
+      "statusText": "PNG downloaded. 78 KB, drawn in this tab."
+    }
+  },
+  "review_fix_addendum_2026-12-11": {
+    "commit": "419e08dde3eee198b7aa229918f35d9700ec2a61",
+    "note": "Appended key only; every original key/value above is unchanged. Original verdict/probe substance stands; citation corrections are in verdict.md addendum (m5).",
+    "corrections": {
+      "parent_of_cd7774d": "3368f400148dffbd6b4143090de9e8f7854b0e2a (verdict.md line 4 said 3121565...)",
+      "screener_reports_lines_at_cd7774d": "collection const :28, buildReportDocument :39, persistScreenerReport :60, isUsableAudit :90, loadScreenerReport :106",
+      "sessionStorage_read_at_cd7774d": "frontend/src/pages/screener/report/[id].astro:354-363 (this probe's harness line said :244-250)",
+      "sessionStorage_block_at_419e08d": "frontend/src/pages/screener/report/[id].astro:386-400 (getItem :387, isRenderableAudit :390, _persisted read :394)",
+      "screener_reports_lines_at_419e08d": "buildReportDocument :40, persistScreenerReport :61, isUsableAudit :95, ScreenerReportLoad :124, loadScreenerReport :133"
+    },
+    "review_fix_probe": "review-fix-probe.json (same dir): persisted/notpersisted copy branches in light+dark, wrong-shape empty state, stubbed-503 unavailable state; 0 pageerrors in all frames."
+  }
+}
