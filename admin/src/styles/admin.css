@@ -188,7 +188,7 @@ body {
 /* Login Titles */
 .login-card h1 {
   font-family: 'Bebas Neue', var(--font-sans);
-  font-size: clamp(2rem, 5vw, 2.5rem);
+  font-size: var(--text-display-sm);
   margin-bottom: 0.5rem;
   color: var(--color-text);
   text-align: center;
@@ -199,7 +199,7 @@ body {
   color: var(--color-text-muted);
   text-align: center;
   margin-bottom: 2rem;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 /* Gradient Text */
@@ -237,7 +237,7 @@ body {
 
 .form-label {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   font-weight: 600;
   margin-bottom: 0.5rem;
   color: var(--color-text);
@@ -254,7 +254,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 1rem;
   color: var(--color-text);
-  font-size: 1rem;
+  font-size: var(--text-base);
   font-family: inherit;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   outline: none;
@@ -290,7 +290,7 @@ body {
   border: none;
   border-radius: 1rem;
   color: #ffffff;
-  font-size: 1rem;
+  font-size: var(--text-base);
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -355,7 +355,7 @@ body {
   padding: 0.875rem 1rem;
   margin-bottom: 1.5rem;
   color: #ff877c;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   text-align: center;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -454,7 +454,7 @@ body {
 
 .admin-header h1 {
   font-family: 'Bebas Neue', var(--font-sans);
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-size: var(--text-section);
   margin-bottom: 0.5rem;
   letter-spacing: 0.02em;
   color: var(--color-text);
@@ -462,7 +462,7 @@ body {
 
 .admin-header p {
   opacity: 0.8;
-  font-size: 1rem;
+  font-size: var(--text-base);
   color: var(--color-text-muted);
 }
 
@@ -522,7 +522,7 @@ body {
 }
 
 .stat-label {
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   color: var(--color-text-muted);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
@@ -531,7 +531,7 @@ body {
 
 .stat-value {
   font-family: 'Bebas Neue', var(--font-sans);
-  font-size: 2.5rem;
+  font-size: var(--text-display-sm);
   font-weight: 700;
   background: linear-gradient(135deg, var(--color-accent-200), var(--color-accent-300), var(--color-blue-300));
   background-size: 200% 200%;
@@ -571,7 +571,7 @@ body {
 }
 
 .filter-label {
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: uppercase;
@@ -588,7 +588,7 @@ body {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: var(--color-text);
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   transition: all 0.3s ease;
   appearance: none;
 }
@@ -610,7 +610,7 @@ body {
 }
 
 .result-count {
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   color: var(--color-text-muted);
   min-width: 140px;
 }
@@ -665,12 +665,12 @@ body {
 .interest-card-header h2 {
   margin: 0;
   font-family: 'Bebas Neue', var(--font-sans);
-  font-size: 1.25rem;
+  font-size: var(--text-title-sm);
   letter-spacing: 0.02em;
 }
 
 .interest-summary {
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   color: var(--color-text-muted);
 }
 
@@ -692,7 +692,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   color: var(--color-text);
 }
 
@@ -748,7 +748,7 @@ body {
   padding: 1rem;
   text-align: left;
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-accent-300);
@@ -779,7 +779,7 @@ body {
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
   border: 1px solid rgba(32, 197, 181, 0.3);
   border-radius: var(--radius-full);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   margin-right: 0.375rem;
   margin-bottom: 0.375rem;
   color: var(--color-accent-200);
@@ -844,7 +844,7 @@ body {
 }
 
 .pagination-info {
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   color: var(--color-text-muted);
 }
 
@@ -854,7 +854,7 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 400px;
-  font-size: 1.125rem;
+  font-size: var(--text-lead);
   color: var(--color-text-muted);
   position: relative;
   z-index: 1;
@@ -871,7 +871,7 @@ body {
 
 .empty-state h3 {
   font-family: 'Bebas Neue', var(--font-sans);
-  font-size: 1.5rem;
+  font-size: var(--text-title);
   margin-bottom: 0.5rem;
   color: var(--color-text);
 }
@@ -898,7 +898,7 @@ body {
   }
   
   .data-table {
-    font-size: 0.875rem;
+    font-size: var(--text-ui);
   }
   
   .data-table th,
@@ -910,7 +910,7 @@ body {
     top: 1rem;
     right: 1rem;
     padding: 0.5rem 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-ui);
   }
 
   .login-container {
