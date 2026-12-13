@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=7dcf1ed2ce0fdfd81e6ecbc30038948223e27c8b
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/7dcf1ed2ce-20261213T010239Z.json (14 checks)
+visual=passed-at-land (stats error compact+retry, board stale timestamped, retry-success grid paints — judge-opened frames, route-stub labelled)
+pictures=~/work/to-mac/pictures/whyknot/b8stats-light.png + b8stats-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 8ffc7fee023829d6478a0ecfd8be686c008b901b APPROVE (lane/research/fix-b8-statsface-review-2026-12-13.md in books, judge thread; retry wiring harness-proved hits 1->2, J-23 intact, reruns 51/0; builder FE 1238/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-7dcf1ed2ce0fdfd81e6ecbc30038948223e27c8b.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - error/retry/stale captures passed audit at land (verdict lane/captures/fix-b8-statsface/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3
