@@ -155,9 +155,15 @@ const scannedCount = sites.length - reviewedCount;
                 <div class="feature-grid">
                     <article class="card spot-card feature-card" data-reveal>
                         <a class="site-card-link" href={`/sites/${feature.slug}`} aria-label={`${feature.name}: ${feature.tagline}`}>
-                            <div class="site-shot" data-accent={feature.accent} role="img" aria-label={`Preview placeholder for ${feature.name}`}>
-                                <span class="shot-mono" aria-hidden="true">{featureMono}</span>
-                            </div>
+                            {feature.screenshot ? (
+                                <div class="site-shot has-shot" data-accent={feature.accent} role="img" aria-label={`Screenshot of ${feature.name}`}>
+                                    <img src={feature.screenshot} alt="" loading="lazy" decoding="async" />
+                                </div>
+                            ) : (
+                                <div class="site-shot is-placeholder" data-accent={feature.accent} role="img" aria-label={`No screenshot yet: ${feature.name}`}>
+                                    <span class="shot-mono" aria-hidden="true">{featureMono}</span>
+                                </div>
+                            )}
                             <div class="card-meta-row">
                                 <span class="badge badge-pick">Editor's Pick</span>
                                 <VerifyBadge state={feature.verifyState ?? (feature.verified ? 'verified' : 'unverified')} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
