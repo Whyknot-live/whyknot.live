@@ -5,7 +5,7 @@
 .launch-board-tabs .tab {
     display: inline-flex;
     align-items: baseline;
-    gap: 0.35em;
+    gap: 0.5em;
     white-space: nowrap;
 }
 

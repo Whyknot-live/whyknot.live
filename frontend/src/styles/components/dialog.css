@@ -16,10 +16,6 @@
     transition: visibility 0s 180ms;
 }
 
-.wk-modal-root[hidden] {
-    display: none;
-}
-
 .wk-modal-root.open {
     visibility: visible;
     transition-delay: 0s;

@@ -47,3 +47,25 @@
     font-size: var(--text-xs);
     color: var(--color-text-muted);
 }
+
+/* Error state (B8): a compact centred panel, never the whole page face.
+   Visibility while hidden is owned by the global [hidden] !important rule. */
+.stats-error-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+    max-width: 34rem;
+    margin: var(--space-4) auto;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.stats-error-panel p {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
