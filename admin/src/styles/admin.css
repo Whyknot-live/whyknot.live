@@ -123,7 +123,7 @@ body {
   backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1.5rem, 3vw, 2.5rem);
+  border-radius: var(--radius-xl);
   padding: clamp(2rem, 4vw, 3rem);
   max-width: 440px;
   width: 100%;
@@ -171,7 +171,7 @@ body {
   margin: 0 auto 1.5rem;
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.2), rgba(47, 221, 204, 0.15));
   border: 1px solid rgba(32, 197, 181, 0.3);
-  border-radius: 1.25rem;
+  border-radius: var(--radius-lg);
   color: var(--color-accent-300);
   animation: logoPulse 3s ease-in-out infinite;
 }
@@ -252,7 +252,7 @@ body {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 1rem;
+  border-radius: var(--input-radius);
   color: var(--color-text);
   font-size: 1rem;
   font-family: inherit;
@@ -288,7 +288,7 @@ body {
   );
   background-size: 300% 300%;
   border: none;
-  border-radius: 1rem;
+  border-radius: var(--btn-radius);
   color: #ffffff;
   font-size: 1rem;
   font-weight: 600;
@@ -351,7 +351,7 @@ body {
 .error-message {
   background: rgba(239, 68, 68, 0.15);
   border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   padding: 0.875rem 1rem;
   margin-bottom: 1.5rem;
   color: #ff877c;
@@ -429,7 +429,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.15);
   padding: 2rem;
   margin-bottom: 2rem;
-  border-radius: clamp(1.2rem, 2vw, 1.5rem);
+  border-radius: var(--radius-lg);
   box-shadow: 
     0 8px 32px -8px rgba(0, 0, 0, 0.12),
     0 0 0 1px rgba(255, 255, 255, 0.05) inset,
@@ -481,7 +481,7 @@ body {
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  border-radius: var(--radius-lg);
   padding: 1.5rem;
   box-shadow: 
     0 8px 32px -8px rgba(0, 0, 0, 0.1),
@@ -558,7 +558,7 @@ body {
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  border-radius: var(--radius-lg);
   align-items: end;
   position: relative;
   z-index: 1;
@@ -582,7 +582,7 @@ body {
 .filter-field select {
   width: 100%;
   padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--input-radius);
   border: 1px solid rgba(255, 255, 255, 0.15);
   background: rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(12px);
@@ -617,7 +617,7 @@ body {
 
 .control-button {
   padding: 0.75rem 1.4rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   border: 1px solid rgba(32, 197, 181, 0.35);
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
   color: var(--color-accent-200);
@@ -644,7 +644,7 @@ body {
 .interest-card {
   margin-bottom: 2rem;
   padding: 1.5rem;
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(20px) saturate(180%);
@@ -728,7 +728,7 @@ body {
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: clamp(1rem, 2vw, 1.25rem);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.1);
   position: relative;
@@ -778,7 +778,7 @@ body {
   padding: 0.25rem 0.625rem;
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
   border: 1px solid rgba(32, 197, 181, 0.3);
-  border-radius: var(--radius-full);
+  border-radius: var(--chip-radius);
   font-size: 0.75rem;
   margin-right: 0.375rem;
   margin-bottom: 0.375rem;
@@ -826,7 +826,7 @@ body {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   color: var(--color-text);
   cursor: pointer;
   transition: all 0.3s ease;
