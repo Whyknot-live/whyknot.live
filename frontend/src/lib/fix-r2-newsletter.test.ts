@@ -69,9 +69,13 @@ describe('SCR-37 search: honest count and showing line', () => {
     })
 
     it('disambiguates duplicate titles with the real URL from the data', () => {
+        // R3 deliberate change (SCR-37 final re-score): R2 suffixed the URL
+        // into colliding titles AND printed it in the meta line — the URL
+        // twice per row. It now prints once, in the meta line; the title
+        // stays plain. The meta-line pin below carries the disambiguation.
         assert.match(search, /meta\?\.title \?\? entry\.url/, 'title comes from meta.title or the URL, never invented')
-        assert.match(search, /titleCounts|duplicate/, 'rows whose titles collide are detected')
-        assert.match(search, /item\.url/, 'the disambiguating suffix is the result URL itself')
+        assert.match(search, /name\.textContent = baseTitle/, 'title paints plain (no URL suffix)')
+        assert.doesNotMatch(search, /— \$\{item\.url\}/, 'no title suffix duplicates the meta-line URL')
     })
 
     it('keeps the mono URL line under every row', () => {
