@@ -21,16 +21,26 @@ const title = 'Embed badges — put WhyKnot on your site';
 const description =
     'Copy-paste badges that link back to your WhyKnot profile. Zero JavaScript, light and dark, three sizes. Score and rank only — never for sale.';
 
-const siteSlug = Astro.url.searchParams.get('slug') ?? '';
-const launchSlug = Astro.url.searchParams.get('launch') ?? '';
-
+// Static build (F2F3-1, SCR-50 pattern): frontmatter runs at prerender, so
+// ?slug= / ?launch= can never be read here — the server-rendered page below
+// is always the example gallery (the honest no-JS default), and the bundled
+// script at the foot of the page reads the params at runtime: an unknown
+// slug unhides its warning, a known slug swaps in its own cards. Only the
+// small entity descriptors travel to the client; snippets are rebuilt with
+// the same shared embed-badges builders the server-rendered cards use.
 const sites = await getFlatSites();
 const launches = await getFlatLaunches();
-const site = siteSlug ? sites.find((s) => s.slug === siteSlug) : undefined;
-const launch = launchSlug ? launches.find((l) => l.slug === launchSlug) : undefined;
 
 const exampleSite = sites[0];
 const exampleLaunch = launches.find((l) => l.badge === "Editor's Pick") ?? launches[0];
+
+const badgeEntities = {
+    sites: sites.map((s) => ({ slug: s.slug, name: s.name, score: s.score, currentlyVerified: isCurrentlyVerified(s) })),
+    launches: launches.map((l) => ({ slug: l.slug, name: l.name, rank: l.rank, badge: l.badge })),
+    exampleSiteSlug: exampleSite?.slug ?? null,
+    exampleLaunchSlug: exampleLaunch?.slug ?? null,
+};
+const badgeEntitiesJson = JSON.stringify(badgeEntities).replace(/</g, '\\u003c');
 
 const THEMES = ['light', 'dark', 'auto'] as const;
 const SIZES = ['sm', 'md', 'lg'] as const;
@@ -52,42 +62,11 @@ function cardSnippets(build: (opts: EmbedOptions) => string): Record<string, str
     return out
 }
 
+// Server-rendered cards are always the example gallery (see the runtime
+// swap note above); a known ?slug=/?launch= replaces them client-side.
 const cards: BadgeCard[] = []
-if (site) {
-    cards.push({
-        id: 'score',
-        title: 'Score badge',
-        blurb: `Your live WhyKnot score, linked back to your profile. Updates when the audit does.`,
-        snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.slug, name: site.name, score: site.score }, opts)),
-    })
-    if (isCurrentlyVerified(site)) {
-        cards.push({
-            id: 'verified',
-            title: 'Verified badge',
-            blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
-            snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.slug, name: site.name }, opts)),
-        })
-    }
-}
-if (launch) {
-    if (launch.badge === "Editor's Pick") {
-        cards.push({
-            id: 'editors-pick',
-            title: "Editor's Pick badge",
-            blurb: 'The editorial pick, linked back to your launch page.',
-            snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-        })
-    }
-    cards.push({
-        id: 'rank',
-        title: 'Rank badge',
-        blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
-        snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
-    })
-}
-
-const usingExample = cards.length === 0 && Boolean(exampleSite || exampleLaunch)
-if (usingExample && exampleSite) {
+const usingExample = Boolean(exampleSite || exampleLaunch)
+if (exampleSite) {
     cards.push({
         id: 'score',
         title: 'Score badge',
@@ -103,7 +82,7 @@ if (usingExample && exampleSite) {
         })
     }
 }
-if (usingExample && exampleLaunch) {
+if (exampleLaunch) {
     if (exampleLaunch) {
         if (exampleLaunch.badge === "Editor's Pick") {
             cards.push({
@@ -122,7 +101,6 @@ if (usingExample && exampleLaunch) {
     }
 }
 
-const contextName = site?.name ?? launch?.name ?? ''
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -134,29 +112,25 @@ const contextName = site?.name ?? launch?.name ?? ''
             aside="Zero JavaScript. Light and dark. Three sizes. Score and rank only, never for sale."
         />
 
-        {siteSlug && !site && (
-            <div class="empty-state" role="alert">
-                <h3>No site with that slug</h3>
-                <p>Check the link from your profile and try again.</p>
-            </div>
-        )}
-        {launchSlug && !launch && (
-            <div class="empty-state" role="alert">
-                <h3>No launch with that slug</h3>
-                <p>Check the link from your launch page and try again.</p>
-            </div>
-        )}
+        {/* Warnings ship hidden: the static build cannot know the slug, so
+            the runtime script below unhides the one it flags (F2F3-1). */}
+        <div class="empty-state" role="alert" data-unknown-site hidden>
+            <h3>No site with that slug</h3>
+            <p>Check the link from your profile and try again.</p>
+        </div>
+        <div class="empty-state" role="alert" data-unknown-launch hidden>
+            <h3>No launch with that slug</h3>
+            <p>Check the link from your launch page and try again.</p>
+        </div>
 
         {usingExample && (
-            <p class="badge-example-note">
+            <p class="badge-example-note" data-example-note>
                 Showing an <strong>example</strong> so you can see every variant. Add
                 <code>?slug=your-site-slug</code> (from your site profile) or
                 <code>?launch=your-launch-slug</code> (from your launch page) to see your own badges.
             </p>
         )}
-        {!usingExample && contextName && (
-            <p class="badge-example-note">Badges for <strong>{contextName}</strong>, each linked back to your profile with embed tracking.</p>
-        )}
+        <p class="badge-example-note" data-context-note hidden></p>
         {cards.length === 0 && (
             <EmptyState
                 title="No badges to show yet"
@@ -206,7 +180,7 @@ const contextName = site?.name ?? launch?.name ?? ''
             </section>
         ))}
 
-        <section aria-labelledby="badge-how">
+        <section aria-labelledby="badge-how" data-badge-how>
             <h2 id="badge-how">How embedding works</h2>
             <ol class="method-list">
                 <li>Pick a theme. <strong>Auto</strong> follows the reader's system theme — no script involved.</li>
@@ -217,16 +191,112 @@ const contextName = site?.name ?? launch?.name ?? ''
         </section>
     </div>
 
-    <script is:inline define:vars={{ cards }}>
-        // Variant picker: show/hide pre-rendered snippets, copy to clipboard.
-        // Snippets are pre-rendered server-side; this only toggles and copies.
-        document.querySelectorAll('[data-badge-card]').forEach((cardEl) => {
-            const card = cards.find((c) => c.id === cardEl.getAttribute('data-card-id'));
-            if (!card) return;
+    <script is:inline type="application/json" id="badge-entities" set:html={badgeEntitiesJson}></script>
 
+    <script>
+        import {
+            buildEditorsPickBadgeHtml,
+            buildRankBadgeHtml,
+            buildScoreBadgeHtml,
+            buildVerifiedBadgeHtml,
+            type EmbedOptions,
+        } from '../lib/embed-badges';
+
+        // Runtime slug swap (F2F3-1, SCR-50 pattern): the static page above
+        // bakes the example gallery, so a deep link (?slug=/ ?launch= from a
+        // profile) is resolved here against the shipped descriptors. Unknown
+        // slugs unhide their warning; known slugs swap in their own cards,
+        // built with the same shared builders. No params: the server-rendered
+        // example gallery and picker below stay exactly as shipped.
+        interface SiteDescriptor { slug: string; name: string; score: number; currentlyVerified: boolean }
+        interface LaunchDescriptor { slug: string; name: string; rank: number; badge?: string }
+        interface BadgePayload {
+            sites: SiteDescriptor[];
+            launches: LaunchDescriptor[];
+            exampleSiteSlug: string | null;
+            exampleLaunchSlug: string | null;
+        }
+        interface BadgeCardData {
+            id: string;
+            title: string;
+            blurb: string;
+            snippets: Record<string, string>;
+        }
+
+        const THEMES = ['light', 'dark', 'auto'] as const;
+        const SIZES = ['sm', 'md', 'lg'] as const;
+
+        function cardSnippets(build: (opts: EmbedOptions) => string): Record<string, string> {
+            const out: Record<string, string> = {};
+            for (const theme of THEMES) {
+                for (const size of SIZES) {
+                    out[`${theme}-${size}`] = build({ theme, size });
+                }
+            }
+            return out;
+        }
+
+        /* badgeSlugDecision:start */
+        function badgeSlugDecision(siteSlug, launchSlug, siteSlugs, launchSlugs) {
+            return {
+                siteUnknown: Boolean(siteSlug) && !(siteSlugs ?? []).includes(siteSlug),
+                launchUnknown: Boolean(launchSlug) && !(launchSlugs ?? []).includes(launchSlug),
+            };
+        }
+        /* badgeSlugDecision:end */
+
+        function siteCardsFor(site: SiteDescriptor): BadgeCardData[] {
+            const cards: BadgeCardData[] = [{
+                id: 'score',
+                title: 'Score badge',
+                blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
+                snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.slug, name: site.name, score: site.score }, opts)),
+            }];
+            if (site.currentlyVerified) {
+                cards.push({
+                    id: 'verified',
+                    title: 'Verified badge',
+                    blurb: 'Domain ownership, proven by our DNS check. Trust your visitors can see.',
+                    snippets: cardSnippets((opts) => buildVerifiedBadgeHtml({ slug: site.slug, name: site.name }, opts)),
+                });
+            }
+            return cards;
+        }
+
+        function launchCardsFor(launch: LaunchDescriptor): BadgeCardData[] {
+            const cards: BadgeCardData[] = [];
+            if (launch.badge === "Editor's Pick") {
+                cards.push({
+                    id: 'editors-pick',
+                    title: "Editor's Pick badge",
+                    blurb: 'The editorial pick, linked back to your launch page.',
+                    snippets: cardSnippets((opts) => buildEditorsPickBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
+                });
+            }
+            cards.push({
+                id: 'rank',
+                title: 'Rank badge',
+                blurb: `Your board rank (#${launch.rank}), linked back to your launch page.`,
+                snippets: cardSnippets((opts) => buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: launch.rank, badge: launch.badge }, opts)),
+            });
+            return cards;
+        }
+
+        function escapeText(value: string): string {
+            return value
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Variant picker: show/hide snippets, copy to clipboard. Wired per
+        // card section so the server-rendered example cards and the
+        // runtime-swapped known-entity cards share one behaviour.
+        function wireCard(cardEl: HTMLElement, card: BadgeCardData) {
             const preview = cardEl.querySelector('[data-preview]');
             const code = cardEl.querySelector('[data-code]');
-            const copyBtn = cardEl.querySelector('[data-copy]');
+            const copyBtn = cardEl.querySelector('[data-copy]') as HTMLElement | null;
             let theme = 'auto';
             let size = 'md';
 
@@ -271,6 +341,80 @@ const contextName = site?.name ?? launch?.name ?? ''
             }
 
             render();
-        });
+        }
+
+        const payloadEl = document.getElementById('badge-entities');
+        let payload: BadgePayload = { sites: [], launches: [], exampleSiteSlug: null, exampleLaunchSlug: null };
+        try {
+            if (payloadEl?.textContent) payload = JSON.parse(payloadEl.textContent) as BadgePayload;
+        } catch {
+            payload = { sites: [], launches: [], exampleSiteSlug: null, exampleLaunchSlug: null };
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const siteSlug = params.get('slug') ?? '';
+        const launchSlug = params.get('launch') ?? '';
+        const site = siteSlug ? payload.sites.find((s) => s.slug === siteSlug) : undefined;
+        const launch = launchSlug ? payload.launches.find((l) => l.slug === launchSlug) : undefined;
+
+        const decision = badgeSlugDecision(
+            siteSlug,
+            launchSlug,
+            payload.sites.map((s) => s.slug),
+            payload.launches.map((l) => l.slug),
+        );
+        if (decision.siteUnknown) {
+            const el = document.querySelector('[data-unknown-site]') as HTMLElement | null;
+            if (el) el.hidden = false;
+        }
+        if (decision.launchUnknown) {
+            const el = document.querySelector('[data-unknown-launch]') as HTMLElement | null;
+            if (el) el.hidden = false;
+        }
+
+        const selectedCards: BadgeCardData[] = [];
+        if (site) selectedCards.push(...siteCardsFor(site));
+        if (launch) selectedCards.push(...launchCardsFor(launch));
+        const contextName = site?.name ?? launch?.name ?? '';
+
+        const ssrCards = Array.from(document.querySelectorAll('[data-badge-card]')) as HTMLElement[];
+        if (selectedCards.length > 0 && ssrCards.length > 0) {
+            const template = ssrCards[0].cloneNode(true) as HTMLElement;
+            const how = document.querySelector('[data-badge-how]');
+            for (const el of ssrCards) el.remove();
+            for (const card of selectedCards) {
+                const section = template.cloneNode(true) as HTMLElement;
+                section.setAttribute('data-card-id', card.id);
+                section.setAttribute('aria-labelledby', `badge-${card.id}-title`);
+                const heading = section.querySelector('h2');
+                if (heading) {
+                    heading.id = `badge-${card.id}-title`;
+                    heading.textContent = card.title;
+                }
+                const blurb = section.querySelector(':scope > p');
+                if (blurb) blurb.textContent = card.blurb;
+                section.querySelectorAll('[data-variant-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-variant-theme') === 'auto')));
+                section.querySelectorAll('[data-variant-size]').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-variant-size') === 'md')));
+                how?.before(section);
+                wireCard(section, card);
+            }
+            const exampleNote = document.querySelector('[data-example-note]') as HTMLElement | null;
+            if (exampleNote) exampleNote.hidden = true;
+            const contextNote = document.querySelector('[data-context-note]') as HTMLElement | null;
+            if (contextNote && contextName) {
+                contextNote.innerHTML = `Badges for <strong>${escapeText(contextName)}</strong>, each linked back to your profile with embed tracking.`;
+                contextNote.hidden = false;
+            }
+        } else {
+            const exampleSite = payload.exampleSiteSlug ? payload.sites.find((s) => s.slug === payload.exampleSiteSlug) : undefined;
+            const exampleLaunch = payload.exampleLaunchSlug ? payload.launches.find((l) => l.slug === payload.exampleLaunchSlug) : undefined;
+            const exampleCards: BadgeCardData[] = [];
+            if (exampleSite) exampleCards.push(...siteCardsFor(exampleSite));
+            if (exampleLaunch) exampleCards.push(...launchCardsFor(exampleLaunch));
+            for (const cardEl of ssrCards) {
+                const card = exampleCards.find((c) => c.id === cardEl.getAttribute('data-card-id'));
+                if (card) wireCard(cardEl, card);
+            }
+        }
     </script>
 </Layout>
