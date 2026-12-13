@@ -9,6 +9,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Comments queue" description="WhyKnot comment moderation">
+  <style is:global>
+    /* M4 minor: empty state as a standard token panel like the table surfaces. */
+    #emptyState { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+  </style>
   <div class="admin-container">
 
     <div class="admin-header">
@@ -52,7 +56,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     <div id="emptyState" class="empty-state" style="display: none;">
       <h3>Nothing here</h3>
-      <p id="emptyBody">No comments are waiting for a moderator.</p>
+      <p id="emptyBody">No reported comments.</p>
     </div>
   </div>
 
@@ -177,7 +181,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         if (rows.length === 0) {
           emptyBody.textContent =
             status === 'reported'
-              ? 'No comments are waiting for a moderator.'
+              ? 'No reported comments.'
               : 'No hidden comments.';
           emptyState.style.display = 'block';
           return;

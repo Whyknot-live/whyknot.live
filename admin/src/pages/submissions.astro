@@ -74,7 +74,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           <thead>
             <tr>
               <th>Site</th>
-              <th>URL</th>
+              <th class="sub-url-cell">URL</th>
               <th>Maker</th>
               <th>Topics</th>
               <th>Status</th>
@@ -276,13 +276,22 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
 
       const urlCell = document.createElement('td');
+      urlCell.className = 'sub-url-cell';
       if (sub.url) {
         const link = document.createElement('a');
         link.className = 'sub-url';
         link.href = sub.url;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = hostOf(sub.url);
+        // Full host stays readable: wrap opportunities only after dots (<wbr>), never mid-label.
+        const hostLabels = hostOf(sub.url).split('.');
+        hostLabels.forEach((label, i) => {
+          link.appendChild(document.createTextNode(label));
+          if (i < hostLabels.length - 1) {
+            link.appendChild(document.createTextNode('.'));
+            link.appendChild(document.createElement('wbr'));
+          }
+        });
         link.title = sub.url;
         urlCell.appendChild(link);
       } else {

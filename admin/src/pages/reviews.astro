@@ -10,6 +10,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Reviews queue" description="WhyKnot review moderation">
+  <style is:global>
+    /* M4 queue rows: equal-width actions, danger Reject (same treatment as claims). */
+    .queue-actions { display: flex; gap: 0.5rem; min-width: 11rem; }
+    .queue-actions .control-button { flex: 1 1 0; min-width: 0; padding-left: 0.75rem; padding-right: 0.75rem; }
+    .control-button.is-danger { color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text)); border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); }
+    .control-button.is-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); border-color: var(--color-danger); }
+  </style>
   <div class="admin-container">
 
     <div class="admin-header">
@@ -142,6 +149,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
       const button = document.createElement('button');
       button.className = 'control-button';
+      if (label === 'Reject') button.classList.add('is-danger');
       button.type = 'button';
       button.textContent = label;
       button.disabled = disabled;
@@ -186,16 +194,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tr.append(cell(row.status));
 
         const actions = document.createElement('td');
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'queue-actions';
         if (row.status !== 'approved') {
           const approve = actionButton('Approve', () => {});
           approve.addEventListener('click', () => void moderateReply(row.id, 'approved', approve));
-          actions.append(approve);
+          actionsWrap.append(approve);
         }
         if (row.status !== 'rejected') {
           const reject = actionButton('Reject', () => {});
           reject.addEventListener('click', () => void moderateReply(row.id, 'rejected', reject));
-          actions.append(reject);
+          actionsWrap.append(reject);
         }
+        actions.append(actionsWrap);
         tr.append(actions);
 
         replyTableBody.append(tr);
@@ -239,16 +250,19 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tr.append(cell(row.status));
 
         const actions = document.createElement('td');
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'queue-actions';
         if (row.status !== 'approved') {
           const approve = actionButton('Approve', () => {});
           approve.addEventListener('click', () => void moderate(row.id, 'approved', approve));
-          actions.append(approve);
+          actionsWrap.append(approve);
         }
         if (row.status !== 'rejected') {
           const reject = actionButton('Reject', () => {});
           reject.addEventListener('click', () => void moderate(row.id, 'rejected', reject));
-          actions.append(reject);
+          actionsWrap.append(reject);
         }
+        actions.append(actionsWrap);
         tr.append(actions);
 
         tableBody.append(tr);
