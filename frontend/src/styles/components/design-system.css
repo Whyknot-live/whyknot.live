@@ -394,6 +394,8 @@
 .type-step[data-step="4xl"] { font-size: var(--text-4xl); }
 .type-step[data-step="section"] { font-size: var(--text-section); }
 .type-step[data-step="display"] { font-size: var(--text-display); }
+.type-step[data-step="hero"] { font-size: var(--text-hero); }
+.type-step[data-step="poster"] { font-size: var(--text-poster); }
 
 /* Showcase layout helpers (replace inline styles on this page) */
 .ds-mt-1 { margin-top: var(--space-1); }
