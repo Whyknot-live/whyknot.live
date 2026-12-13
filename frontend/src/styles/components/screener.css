@@ -444,9 +444,14 @@
     color: var(--color-text-muted);
 }
 
+/* Standard empty panel (AUDIT-1213 M12/SCR-40): same treatment as the shared
+   .empty-state surface — hairline, radius-lg, bg-alt — never three bare lines. */
 .report-empty {
     text-align: center;
-    padding: var(--space-16) 0;
+    padding: var(--space-10) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-alt);
 }
 
 .report-empty-title {
