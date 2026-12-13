@@ -49,7 +49,7 @@
   text-align: center;
   padding: 4rem 0 3rem;
   background: var(--gradient-radial-hero);
-  color: var(--color-on-accent);
+  color: var(--color-text);
   position: relative;
   overflow: hidden;
 }
