@@ -1,0 +1,80 @@
+{
+  "hops": [
+    {
+      "hop": 1,
+      "step": "profile before (baseline average)",
+      "summary": "5.0 from 1 review",
+      "cards": 1,
+      "bodies": [
+        "The quiet-hours digest changed how our whole team "
+      ],
+      "formVisible": true,
+      "note": ""
+    },
+    {
+      "hop": 2,
+      "step": "posted via UI -> pending copy",
+      "summary": "5.0 from 1 review",
+      "cards": 0,
+      "bodies": [],
+      "formVisible": true,
+      "note": "Your review was sent. An editor reads it before it appears."
+    },
+    {
+      "hop": 3,
+      "step": "reload: pending invisible, average unchanged",
+      "summary": "5.0 from 1 review",
+      "cards": 1,
+      "bodies": [
+        "The quiet-hours digest changed how our whole team "
+      ],
+      "formVisible": true,
+      "note": ""
+    },
+    {
+      "hop": 4,
+      "step": "admin queue row pictured (pending default filter)"
+    },
+    {
+      "hop": 5,
+      "step": "admin approve clicked, row left pending queue"
+    },
+    {
+      "hop": 6,
+      "step": "profile after approval (average delta)",
+      "summary": "4.5 from 2 reviews",
+      "cards": 2,
+      "bodies": [
+        "Four quiet weeks of use: the digest lands once, ea",
+        "The quiet-hours digest changed how our whole team "
+      ],
+      "formVisible": true,
+      "note": ""
+    },
+    {
+      "hop": 7,
+      "step": "dark 1140 after-approval",
+      "summary": "4.5 from 2 reviews",
+      "cards": 2,
+      "bodies": [
+        "Four quiet weeks of use: the digest lands once, ea",
+        "The quiet-hours digest changed how our whole team "
+      ],
+      "formVisible": true,
+      "note": ""
+    },
+    {
+      "hop": 8,
+      "step": "light 390 after-approval",
+      "summary": "4.5 from 2 reviews",
+      "cards": 2,
+      "bodies": [
+        "Four quiet weeks of use: the digest lands once, ea",
+        "The quiet-hours digest changed how our whole team "
+      ],
+      "formVisible": true,
+      "note": ""
+    }
+  ],
+  "pageerrors": []
+}

@@ -54,6 +54,98 @@ router.get('/payments/config', (c) => {
     })
 })
 
+// Gap 4 (money-gaps ruling, 12 Dec 2026): per-email recent-order dedupe + a stricter
+// create limit, in force before payments are ever configured. The window mirrors the
+// sponsor pending-hold (SLOT_PENDING_HOLD_MINUTES = 15): a checkout abandoned and
+// retried inside 15 minutes resumes the same Razorpay order instead of minting a new
+// pending row per call. The hourly cap (5/email across both create routes) sits far
+// under the global 100/min/IP bound. Constants live here like the sponsor hold, not env.
+export const ORDER_DEDUPE_WINDOW_MS = 15 * 60 * 1000
+export const ORDER_CREATE_LIMIT_PER_HOUR = 5
+export const ORDER_CREATE_LIMIT_WINDOW_MS = 60 * 60 * 1000
+
+export type RecentCreateRow = {
+    orderId?: string
+    subscriptionId?: string
+    amount?: number
+    currency?: string
+    status?: string
+}
+
+export type CreateOnceEffects<External, Doc> = {
+    now: () => Date
+    findRecent: (email: string, plan: string, since: Date) => Promise<RecentCreateRow | null>
+    countRecentHour: (email: string, since: Date) => Promise<{ count: number; oldestCreatedAt?: Date | string | null }>
+    createExternal: () => Promise<External>
+    insertCreate: (doc: Doc) => Promise<void>
+}
+
+/**
+ * One pending order per (email, plan) inside the dedupe window, fenced by the
+ * dedupeKey unique index (mongo.ts, the votes/sponsor fence pattern): the loser of a
+ * concurrent insert re-reads and returns the winner's order instead of a second row.
+ * A reuse never reaches Razorpay and never counts against the hourly limit; a limited
+ * caller gets the house 429 shape before any external create. Effects are injected so
+ * the decision, boundary and race are proved against a fake store (house pattern).
+ */
+export async function createOnceIdempotent<External, Doc>(input: {
+    email: string
+    plan: string
+    buildDoc: (external: External, dedupeKey: string, now: Date) => Doc
+    externalBody: (external: External) => Record<string, unknown>
+    existingBody: (existing: RecentCreateRow) => Record<string, unknown>
+    effects: CreateOnceEffects<External, Doc>
+}): Promise<{ status: 200 | 429; body: Record<string, unknown> }> {
+    const { email, plan, buildDoc, externalBody, existingBody, effects } = input
+    const now = effects.now()
+    const since = new Date(now.getTime() - ORDER_DEDUPE_WINDOW_MS)
+    const existing = await effects.findRecent(email, plan, since)
+    if (existing) {
+        return { status: 200, body: { ...existingBody(existing), deduped: true } }
+    }
+    const recent = await effects.countRecentHour(email, new Date(now.getTime() - ORDER_CREATE_LIMIT_WINDOW_MS))
+    if (recent.count >= ORDER_CREATE_LIMIT_PER_HOUR) {
+        const oldest = recent.oldestCreatedAt ? new Date(recent.oldestCreatedAt).getTime() : now.getTime()
+        const retryAfter = Math.max(1, Math.ceil((oldest + ORDER_CREATE_LIMIT_WINDOW_MS - now.getTime()) / 1000))
+        return {
+            status: 429,
+            body: { error: 'rate_limited', message: 'Too many requests, please try again later', retryAfter },
+        }
+    }
+    const external = await effects.createExternal()
+    const bucket = Math.floor(now.getTime() / ORDER_DEDUPE_WINDOW_MS)
+    const dedupeKey = `${email}|${plan}|${bucket}`
+    try {
+        await effects.insertCreate(buildDoc(external, dedupeKey, now))
+    } catch (err) {
+        const code = err && typeof err === 'object' && 'code' in err ? (err as { code?: unknown }).code : undefined
+        if (code !== 11000) throw err
+        const raced = await effects.findRecent(email, plan, since)
+        if (!raced) throw err
+        return { status: 200, body: { ...existingBody(raced), deduped: true } }
+    }
+    return { status: 200, body: externalBody(external) }
+}
+
+/** Hourly create count for one email across both pending collections, plus the oldest row. */
+async function countRecentCreatesHybrid(
+    db: ReturnType<typeof getDb>,
+    email: string,
+    since: Date,
+): Promise<{ count: number; oldestCreatedAt: Date | null }> {
+    const filter = { email, createdAt: { $gte: since } }
+    const [orders, subs] = await Promise.all([
+        db.collection('payment_orders').countDocuments(filter),
+        db.collection('subscriptions').countDocuments(filter),
+    ])
+    const oldestRows = await Promise.all([
+        db.collection('payment_orders').find(filter).sort({ createdAt: 1 }).limit(1).toArray(),
+        db.collection('subscriptions').find(filter).sort({ createdAt: 1 }).limit(1).toArray(),
+    ])
+    const times = oldestRows.flat().map((r) => new Date(r.createdAt as Date).getTime()).filter((n) => Number.isFinite(n))
+    return { count: orders + subs, oldestCreatedAt: times.length ? new Date(Math.min(...times)) : null }
+}
+
 const createOrderSchema = z.object({
     email: emailSchema,
     plan: z.literal('verified')
@@ -71,32 +163,44 @@ router.post('/payments/create-order', async (c) => {
     const env = validateEnv()
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     try {
-        const rzp = getRazorpay()
-        const currency = env.RAZORPAY_CURRENCY ?? 'INR'
-        const receipt = `vrf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const order = await (rzp.orders as any).create({
-            amount: PLANS.verified.amountPaise,
-            currency,
-            receipt,
-            notes: { email: parsed.data.email.toLowerCase(), plan: 'verified' }
-        })
         const db = getDb()
-        await db.collection('payment_orders').insertOne({
-            orderId: order.id,
-            email: parsed.data.email.toLowerCase(),
+        const email = parsed.data.email.toLowerCase()
+        const currency = env.RAZORPAY_CURRENCY ?? 'INR'
+        const result = await createOnceIdempotent({
+            email,
             plan: 'verified',
-            amount: order.amount,
-            currency: order.currency,
-            status: 'created',
-            createdAt: new Date()
+            buildDoc: (order, dedupeKey, now) => ({
+                orderId: order.id, email, plan: 'verified', amount: order.amount,
+                currency: order.currency, status: 'created', createdAt: now, dedupeKey,
+            }),
+            externalBody: (order) => ({
+                orderId: order.id, amount: order.amount, currency: order.currency, keyId: env.RAZORPAY_KEY_ID,
+            }),
+            existingBody: (row) => ({
+                orderId: row.orderId, amount: row.amount, currency: row.currency, keyId: env.RAZORPAY_KEY_ID,
+            }),
+            effects: {
+                now: () => new Date(),
+                findRecent: async (e, p, since) =>
+                    ((await db.collection('payment_orders')
+                        .find({ email: e, plan: p, status: 'created', createdAt: { $gte: since } })
+                        .sort({ createdAt: -1 }).limit(1).toArray())[0] ?? null) as RecentCreateRow | null,
+                countRecentHour: (e, since) => countRecentCreatesHybrid(db, e, since),
+                createExternal: async () => {
+                    const rzp = getRazorpay()
+                    const receipt = `vrf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    return (rzp.orders as any).create({
+                        amount: PLANS.verified.amountPaise,
+                        currency,
+                        receipt,
+                        notes: { email, plan: 'verified' }
+                    })
+                },
+                insertCreate: async (doc) => { await db.collection('payment_orders').insertOne(doc) },
+            },
         })
-        return c.json({
-            orderId: order.id,
-            amount: order.amount,
-            currency: order.currency,
-            keyId: env.RAZORPAY_KEY_ID
-        })
+        return c.json(result.body, result.status)
     } catch (err) {
         apiLogger.error('create-order failed', { error: err instanceof Error ? err.message : 'Unknown' })
         return c.json({ error: 'server_error' }, 500)
@@ -124,22 +228,38 @@ router.post('/payments/create-subscription', async (c) => {
     const env = validateEnv()
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     try {
-        const rzp = getRazorpay()
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sub = await (rzp.subscriptions as any).create({
-            plan_id: planId,
-            customer_notify: 1,
-            notes: { email: parsed.data.email.toLowerCase(), plan: parsed.data.plan }
-        })
         const db = getDb()
-        await db.collection('subscriptions').insertOne({
-            subscriptionId: sub.id,
-            email: parsed.data.email.toLowerCase(),
-            plan: parsed.data.plan,
-            status: sub.status ?? 'created',
-            createdAt: new Date()
+        const email = parsed.data.email.toLowerCase()
+        const plan = parsed.data.plan
+        const result = await createOnceIdempotent({
+            email,
+            plan,
+            buildDoc: (sub, dedupeKey, now) => ({
+                subscriptionId: sub.id, email, plan,
+                status: sub.status ?? 'created', createdAt: now, dedupeKey,
+            }),
+            externalBody: (sub) => ({ subscriptionId: sub.id, keyId: env.RAZORPAY_KEY_ID }),
+            existingBody: (row) => ({ subscriptionId: row.subscriptionId, keyId: env.RAZORPAY_KEY_ID }),
+            effects: {
+                now: () => new Date(),
+                findRecent: async (e, p, since) =>
+                    ((await db.collection('subscriptions')
+                        .find({ email: e, plan: p, createdAt: { $gte: since } })
+                        .sort({ createdAt: -1 }).limit(1).toArray())[0] ?? null) as RecentCreateRow | null,
+                countRecentHour: (e, since) => countRecentCreatesHybrid(db, e, since),
+                createExternal: async () => {
+                    const rzp = getRazorpay()
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    return (rzp.subscriptions as any).create({
+                        plan_id: planId,
+                        customer_notify: 1,
+                        notes: { email, plan }
+                    })
+                },
+                insertCreate: async (doc) => { await db.collection('subscriptions').insertOne(doc) },
+            },
         })
-        return c.json({ subscriptionId: sub.id, keyId: env.RAZORPAY_KEY_ID })
+        return c.json(result.body, result.status)
     } catch (err) {
         apiLogger.error('create-subscription failed', { error: err instanceof Error ? err.message : 'Unknown' })
         return c.json({ error: 'server_error' }, 500)
@@ -753,12 +873,16 @@ export async function processWebhook(input: {
         }
         // Only cancelled and completed are unambiguously terminal; halted has stopped billing, so it
         // revokes too and a later successful charge writes the tier back through the grant path. A
-        // pause still bills the period the buyer paid for, so it is left alone.
+        // pause still bills the period the buyer paid for, so it is left alone. 'subscription.expired'
+        // is handled defensively with the same revoke: whether or not Razorpay ever sends it as a
+        // distinct event, an expired subscription is terminal by name and revoking is parity, never
+        // a new behaviour (pinned in payments.test.ts).
         if (
             subscription?.id &&
             (event === 'subscription.cancelled' ||
                 event === 'subscription.completed' ||
-                event === 'subscription.halted')
+                event === 'subscription.halted' ||
+                event === 'subscription.expired')
         ) {
             if (!effects.revokeEntitlement) {
                 effects.logWarn('subscription_revoke_not_wired', { subscriptionId: subscription.id })

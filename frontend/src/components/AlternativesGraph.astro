@@ -2,13 +2,14 @@
 /* AlternativesGraph — the comparison block on a site profile (roadmap row 13).
 
    The rows are derived, never a fixture: `alternativeSites()` ranks peers by shared stack, then
-   same category, then score (frontend/src/lib/alternatives.ts). Every row says why it is there, so
+   same category, then slug — symmetrised so every displayed edge links back
+   (frontend/src/lib/alternatives.ts). Every row says why it is there, so
    a reader is never asked to guess what "alternative" was taken to mean. Deliberately not a
    ranking input and never sponsored: the rules do not read sponsorship (constraint C3). */
 import ScoreRing from './ScoreRing.astro';
 
 export interface AlternativeRow {
-    site: { slug: string; name: string; score: number };
+    site: { slug: string; name: string; score: number; category?: string | null };
     /** Tools shared with the subject, in the subject's own spelling. Empty when none. */
     shared: string[];
     sameCategory: boolean;
@@ -17,19 +18,24 @@ export interface AlternativeRow {
 interface Props {
     subjectName: string;
     rows: AlternativeRow[];
+    /** Panel hint naming the closeness rule. On by default (the profile block needs it);
+        the /alternatives page turns it off because its method note says it once. */
+    showHint?: boolean;
 }
 
-const { subjectName, rows } = Astro.props;
+const { subjectName, rows, showHint = true } = Astro.props;
 ---
 
 <div class="alt-graph-card">
     <div class="alt-graph-head">
         <div>
             <h3 style="margin: 0; font-size: var(--text-md);">Alternatives</h3>
-            <p class="field-hint" style="margin: var(--space-1) 0 0 0;">
-                Sites in the library closest to <strong style="color: var(--color-text);">{subjectName}</strong>,
-                by the tools they run and the category they sit in.
-            </p>
+            {showHint && (
+                <p class="field-hint" style="margin: var(--space-1) 0 0 0;">
+                    Sites in the library closest to <strong style="color: var(--color-text);">{subjectName}</strong>,
+                    by the tools they run and the category they sit in.
+                </p>
+            )}
         </div>
         <a href="/discover" class="btn btn-ghost" style="padding: var(--space-1) var(--space-2); font-size: var(--text-xs);">
             Browse all sites →
@@ -40,9 +46,15 @@ const { subjectName, rows } = Astro.props;
         {rows.map((row) => (
             <a class="alt-node alt-node-link" href={`/sites/${row.site.slug}`}>
                 <div class="alt-node-header">
-                    <span class="alt-node-name">{row.site.name}</span>
-                    <ScoreRing score={row.site.score} label={row.site.name} size="sm" />
+                    <span class="alt-node-name" title={row.site.name}>{row.site.name}</span>
+                    <ScoreRing score={row.site.score} label="WhyKnot score" size="sm" />
                 </div>
+                {(row.site.category || row.shared.length > 0) && (
+                    <span class="alt-node-features">
+                        {row.site.category && <span class="alt-node-chip">{row.site.category}</span>}
+                        {row.shared.slice(0, 2).map((tool) => <span class="alt-node-chip">{tool}</span>)}
+                    </span>
+                )}
                 <p class="field-hint alt-node-why">
                     {row.shared.length > 0
                         ? `Also built with ${row.shared.slice(0, 2).join(' and ')}${row.shared.length > 2 ? ` and ${row.shared.length - 2} more` : ''}.`
