@@ -53,10 +53,8 @@
 }
 
 .wk-radio-card:focus-visible {
-    outline: none;
-    border-color: var(--input-focus-border);
-    box-shadow: var(--input-focus-ring);
-    background: var(--color-surface);
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
 }
 
 .wk-radio-card.is-selected {
