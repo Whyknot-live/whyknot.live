@@ -7,6 +7,11 @@ executors:
       - image: oven/bun:1.4.4
     working_directory: ~/project
 
+  node-executor:
+    docker:
+      - image: cimg/node:lts
+    working_directory: ~/project
+
 # Define reusable commands
 commands:
   restore-backend-cache:
@@ -118,6 +123,16 @@ jobs:
           root: .
           paths:
             - frontend/node_modules
+
+  frontend-npm-peer-check:
+    executor: node-executor
+    steps:
+      - checkout
+      - run:
+          name: Verify frontend npm peer dependency compatibility
+          command: |
+            cd frontend
+            npm install --dry-run --no-audit --no-fund --ignore-scripts
 
   frontend-lint:
     executor: bun-executor
@@ -249,6 +264,14 @@ workflows:
                 - /feature\/.*/
                 - /fix\/.*/
 
+      - frontend-npm-peer-check:
+          filters:
+            branches:
+              only:
+                - develop
+                - /feature\/.*/
+                - /fix\/.*/
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -281,6 +304,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-npm-peer-check
 
   # Workflow 2: Staging Deployment
   staging-deployment:
@@ -296,6 +320,11 @@ workflows:
             branches:
               only: staging
 
+      - frontend-npm-peer-check:
+          filters:
+            branches:
+              only: staging
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -328,6 +357,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-npm-peer-check
 
       # Deploy to staging (requires build)
       - deploy-staging:
@@ -352,6 +382,11 @@ workflows:
             branches:
               only: main
 
+      - frontend-npm-peer-check:
+          filters:
+            branches:
+              only: main
+
       # Quality checks (parallel, requires install)
       - backend-lint:
           requires:
@@ -384,6 +419,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-npm-peer-check
 
       # Security scan (requires build)
       - security-scan:
@@ -436,6 +472,13 @@ workflows:
             branches:
               ignore: /.*/
 
+      - frontend-npm-peer-check:
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
       - backend-lint:
           requires:
             - backend-install
@@ -496,6 +539,7 @@ workflows:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-npm-peer-check
           filters:
             tags:
               only: /^v.*/
@@ -510,5 +554,5 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              ignore: /.*/.
+              ignore: /.*/
 

@@ -19,6 +19,7 @@
     "lint": "oxlint && bun scripts/check-tokens.mjs && bun test",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",
+    "check:npm-peers": "npm install --dry-run --no-audit --no-fund --ignore-scripts",
     "analyze": "bun --bun astro build --verbose"
   },
   "_lint": "2026-12-06: bun test stays in lint so frontend guards bite in the grade (l43 2064889); do not remove as stray (TASKS L124).",
