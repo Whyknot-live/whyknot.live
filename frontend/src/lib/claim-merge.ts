@@ -53,6 +53,55 @@ export interface ClaimableSite {
     verifyState?: ClaimVerifyState
 }
 
+/**
+ * The state a badge shows for a row: its `verifyState`, or the boolean fallback
+ * the badges themselves use (`SiteCard.astro`, `MakerCard` callers).
+ *
+ * `verified` alone is not that state: `applyVerifiedClaims` below sets it true
+ * for every approved claim, including a recheck-lapsed one whose badgeState is
+ * `expired`/`stale`/`failed`. Any surface that filters, ranks or pitches on the
+ * boolean alone therefore describes a lapsed profile as currently verified.
+ */
+export function effectiveVerifyState(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): ClaimVerifyState {
+    return row.verifyState ?? (row.verified ? 'verified' : 'unverified')
+}
+
+/** True only when the effective state is `verified` — the /verified directory's rule. */
+export function isCurrentlyVerified(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): boolean {
+    return effectiveVerifyState(row) === 'verified'
+}
+
+/** A verification that was real and has since lapsed: expired, stale or failed. */
+export function isLapsedVerification(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): boolean {
+    const state = effectiveVerifyState(row)
+    return state === 'expired' || state === 'stale' || state === 'failed'
+}
+
+/**
+ * Score order with lapsed-verification rows after every current row, so a ranked
+ * surface never podiums an expired/stale/failed profile above a current one.
+ * Score still decides inside each group; `tiebreak` decides equal scores.
+ */
+export function rankByScoreTrustFirst<
+    T extends { score: number; verified: boolean; verifyState?: ClaimVerifyState },
+>(rows: readonly T[], tiebreak?: (a: T, b: T) => number): T[] {
+    return [...rows].sort(
+        (a, b) =>
+            Number(isLapsedVerification(a)) - Number(isLapsedVerification(b)) ||
+            b.score - a.score ||
+            (tiebreak?.(a, b) ?? 0),
+    )
+}
+
 const HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const METHODS = new Set(['dns', 'file', 'meta'])
 

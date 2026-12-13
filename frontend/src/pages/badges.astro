@@ -8,6 +8,7 @@ import Breadcrumbs from '../components/Breadcrumbs.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import EmptyState from '../components/EmptyState.astro';
 import { getFlatSites, getFlatLaunches } from '../lib/content';
+import { isCurrentlyVerified } from '../lib/claim-merge';
 import {
     buildEditorsPickBadgeHtml,
     buildRankBadgeHtml,
@@ -59,7 +60,7 @@ if (site) {
         blurb: `Your live WhyKnot score, linked back to your profile. Updates when the audit does.`,
         snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: site.slug, name: site.name, score: site.score }, opts)),
     })
-    if (site.verified) {
+    if (isCurrentlyVerified(site)) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',
@@ -93,7 +94,7 @@ if (usingExample && exampleSite) {
         blurb: 'Your live WhyKnot score, linked back to your profile. Updates when the audit does.',
         snippets: cardSnippets((opts) => buildScoreBadgeHtml({ slug: exampleSite.slug, name: exampleSite.name, score: exampleSite.score }, opts)),
     })
-    if (exampleSite.verified) {
+    if (isCurrentlyVerified(exampleSite)) {
         cards.push({
             id: 'verified',
             title: 'Verified badge',

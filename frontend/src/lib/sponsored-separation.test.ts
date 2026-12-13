@@ -186,7 +186,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'trending score order (frontend/src/pages/trending/index.astro:12-14)',
         file: '../pages/trending/index.astro',
         from: 'const sites = await getFlatSites();',
-        to: 'const ranked = [...sites].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));',
+        to: 'const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.name));',
     },
     {
         label: 'sites index order (frontend/src/pages/sites/index.astro:17-19)',
@@ -198,7 +198,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'discover board order (frontend/src/lib/discover.ts:25-28)',
         file: './discover.ts',
         from: 'export async function loadDiscoverBoard',
-        to: 'return [...sites].sort((a, b) => b.score - a.score).slice(0, DISCOVER_CARD_LIMIT);',
+        to: 'return rankByScoreTrustFirst(sites).slice(0, DISCOVER_CARD_LIMIT);',
     },
     {
         label: 'alternatives order (frontend/src/lib/alternatives.ts:80-85)',
