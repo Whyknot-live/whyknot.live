@@ -8,8 +8,12 @@ const description = 'A transparent technical audit with the evidence behind ever
 // Static-only (owner: "keep it static or ssg but not ssr"). Report ids are
 // minted live at scan time and never known at build, so this route ships a
 // single prerendered shell; the real audit is fetched by id client-side and
-// unknown or expired ids show the empty state. getStaticPaths yields the one
-// literal path so the build has something to prerender.
+// unknown ids show the empty state. A persisted report link does not expire
+// (T-080): the backend persists each completed audit per scanId with no TTL, a
+// scan that could not persist is flagged as such, and a store outage at read
+// time answers temporarily-unavailable rather than the empty state. This page
+// draws a screenshot-ready receipt card from the same payload. getStaticPaths
+// yields the one literal path so the build has something to prerender.
 export async function getStaticPaths() {
     return [{ params: { id: 'index' } }];
 }
@@ -26,9 +30,20 @@ export async function getStaticPaths() {
             </div>
 
             <div class="report-empty" id="report-empty" hidden>
-                <h1 id="report-empty-title" class="report-empty-title">This report has expired</h1>
+                <h1 id="report-empty-title" class="report-empty-title">No report at this link</h1>
                 <p class="report-empty-desc">
-                    Reports are kept for a short window after a scan. Run the audit again to see fresh results.
+                    There is no saved scan with this link. Run the audit again to see fresh results.
+                </p>
+                <div class="cluster" style="justify-content: center">
+                    <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                    <a href="/discover" class="btn btn-ghost">Browse the library instead</a>
+                </div>
+            </div>
+
+            <div class="report-empty" id="report-unavailable" hidden>
+                <h1 class="report-empty-title">Report temporarily unavailable</h1>
+                <p class="report-empty-desc">
+                    We could not reach the saved reports just now. Try this link again in a little while, or run the audit again to see fresh results.
                 </p>
                 <a href="/screener" class="btn btn-primary">Run a new scan</a>
             </div>
@@ -57,6 +72,33 @@ export async function getStaticPaths() {
                         </div>
                     </div>
                 </header>
+
+                <section class="report-receipt" aria-labelledby="report-receipt-heading">
+                    <h2 id="report-receipt-heading" class="report-section-title">Receipt</h2>
+                    <p class="report-receipt-desc" id="report-receipt-desc">
+                        A screenshot-ready card drawn from this scan, in your browser. This report link
+                        does not expire — share the link, or download the card and post the PNG.
+                    </p>
+                    <canvas
+                        class="report-receipt-canvas"
+                        data-receipt-canvas
+                        width="1200"
+                        height="630"
+                        role="img"
+                        aria-label="Receipt card for this scan: domain, date, scores and the report link"
+                    ></canvas>
+                    <div class="report-receipt-actions">
+                        <div class="tool-seg" role="group" aria-label="Card theme">
+                            <button type="button" data-receipt-theme="light" aria-pressed="true">Light</button>
+                            <button type="button" data-receipt-theme="dark" aria-pressed="false">Dark</button>
+                        </div>
+                        <button type="button" class="btn btn-primary" data-receipt-download>Download PNG</button>
+                        <p class="report-receipt-status" data-receipt-status role="status" aria-live="polite"></p>
+                    </div>
+                    <noscript>
+                        <p class="report-receipt-desc">The receipt card is drawn with JavaScript. The scores below do not need it.</p>
+                    </noscript>
+                </section>
 
                 <div class="report-overview">
                     <section class="report-scores" aria-labelledby="report-scores-heading">
@@ -111,12 +153,16 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import { CARD_PALETTES, isPng, type CardThemeName, type Measure } from '../../../lib/og-card';
+    import { buildReceiptInput, clampScore, drawReceiptCard, isRenderableAudit, layoutReceiptCard, receiptFilename } from '../../../lib/screener-receipt';
 
     const scanId = window.location.pathname.split('/').filter(Boolean).pop() ?? '';
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
+    const unavailableEl = document.getElementById('report-unavailable');
     const bodyEl = document.getElementById('report-body');
+    const receiptDescEl = document.getElementById('report-receipt-desc');
 
     const domainEl = document.getElementById('report-domain');
     const urlEl = document.getElementById('report-url');
@@ -133,6 +179,10 @@ export async function getStaticPaths() {
     const downloadBtn = document.getElementById('report-download-btn') as HTMLButtonElement | null;
     const rescanLink = document.getElementById('report-rescan-link') as HTMLAnchorElement | null;
     const submitLink = document.getElementById('report-submit-link') as HTMLAnchorElement | null;
+    const receiptCanvas = document.querySelector('[data-receipt-canvas]');
+    const receiptDownload = document.querySelector('[data-receipt-download]');
+    const receiptStatus = document.querySelector('[data-receipt-status]');
+    const receiptThemeButtons = document.querySelectorAll('[data-receipt-theme]');
 
     type Audit = {
         scanId: string;
@@ -180,7 +230,15 @@ export async function getStaticPaths() {
     function showEmpty() {
         if (loadingEl) loadingEl.hidden = true;
         if (bodyEl) bodyEl.hidden = true;
+        if (unavailableEl) unavailableEl.hidden = true;
         if (emptyEl) emptyEl.hidden = false;
+    }
+
+    function showUnavailable() {
+        if (loadingEl) loadingEl.hidden = true;
+        if (bodyEl) bodyEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (unavailableEl) unavailableEl.hidden = false;
     }
 
     copyBtn?.addEventListener('click', async () => {
@@ -233,15 +291,20 @@ export async function getStaticPaths() {
         window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     });
 
-    function render(audit: Audit) {
+    function render(audit: Audit, persisted: boolean) {
         if (!loadingEl || !bodyEl) return;
         currentAudit = audit;
         loadingEl.hidden = true;
         bodyEl.hidden = false;
 
+        // M1: the non-expiring promise is only made for a scan the backend
+        // actually persisted; anything else says plainly that it may vanish.
+        if (receiptDescEl) {
+            receiptDescEl.textContent = persisted ? 'A screenshot-ready card drawn from this scan, in your browser. This report link does not expire — share the link, or download the card and post the PNG.' : 'A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish — download the card or copy these results to keep them.';
+        }
+
         if (domainEl) domainEl.textContent = audit.domain;
         if (urlEl) urlEl.textContent = audit.url;
-
         const formattedTimestamp = formatScanTimestamp(audit.timestamp);
         if (timestampEl && timestampSepEl) {
             if (formattedTimestamp) {
@@ -259,13 +322,15 @@ export async function getStaticPaths() {
         if (rescanLink) rescanLink.href = `/screener/scan?url=${encodedUrl}`;
         if (submitLink) submitLink.href = `/submit?url=${encodedUrl}`;
 
-        if (overallEl) overallEl.textContent = String(audit.scores.overall);
+        // m3: print and ring the overall with the card's clamp, never raw.
+        const overall = clampScore(audit.scores.overall);
+        if (overallEl) overallEl.textContent = String(overall);
 
         if (ringFill) {
             const r = 52;
             const c = 2 * Math.PI * r;
             ringFill.style.strokeDasharray = `${c}`;
-            ringFill.style.strokeDashoffset = `${c * (1 - audit.scores.overall / 100)}`;
+            ringFill.style.strokeDashoffset = `${c * (1 - overall / 100)}`;
         }
 
         const bars: Array<[string, number]> = [
@@ -280,10 +345,11 @@ export async function getStaticPaths() {
                 row.appendChild(el('span', 'report-bar-label', label));
                 const track = el('div', 'report-bar-track');
                 const fill = el('div', 'report-bar-fill');
-                fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+                const clamped = clampScore(value);
+                fill.style.width = `${clamped}%`;
                 track.appendChild(fill);
                 row.appendChild(track);
-                row.appendChild(el('span', 'report-bar-value', String(value)));
+                row.appendChild(el('span', 'report-bar-value', String(clamped)));
                 barsEl.appendChild(row);
             }
         }
@@ -346,6 +412,81 @@ export async function getStaticPaths() {
                 }
             }
         }
+
+        receiptAudit = audit;
+        renderReceipt();
+        // Brand type first, then repaint: fillText on an unloaded face falls back
+        // to the system stack, and the card would keep that face (house pattern).
+        if ('fonts' in document) {
+            document.fonts.ready.then(() => renderReceipt());
+        }
+    }
+
+    // Receipt card (T-080): drawn from the same audit payload, in this tab, on the
+    // shared 1200x630 frame. The card's own light/dark theme is independent of the
+    // page theme, exactly as on /tools/og-card.
+    const RECEIPT_SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const RECEIPT_MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace';
+    let receiptTheme: CardThemeName = 'light';
+    let receiptAudit: Audit | null = null;
+
+    function renderReceipt() {
+        if (!receiptAudit || !(receiptCanvas instanceof HTMLCanvasElement)) return;
+        const ctx = receiptCanvas.getContext('2d');
+        if (!ctx) return;
+        const measure: Measure = (text, size, weight) => {
+            ctx.font = `${weight} ${size}px ${RECEIPT_SANS}`;
+            return ctx.measureText(text).width;
+        };
+        const reportUrl = `${window.location.host}${window.location.pathname}`;
+        const input = buildReceiptInput(receiptAudit, reportUrl);
+        const layout = layoutReceiptCard(input, measure);
+        drawReceiptCard(ctx, layout, CARD_PALETTES[receiptTheme], { fonts: { sans: RECEIPT_SANS, mono: RECEIPT_MONO } });
+    }
+
+    function setReceiptStatus(text: string) {
+        if (receiptStatus instanceof HTMLElement) receiptStatus.textContent = text;
+    }
+
+    receiptThemeButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            const next = button.getAttribute('data-receipt-theme');
+            if (next !== 'light' && next !== 'dark') return;
+            receiptTheme = next;
+            receiptThemeButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+            renderReceipt();
+        });
+    });
+
+    if (receiptDownload instanceof HTMLButtonElement) {
+        receiptDownload.addEventListener('click', () => {
+            if (!(receiptCanvas instanceof HTMLCanvasElement) || !receiptAudit) return;
+            receiptCanvas.toBlob(async (blob) => {
+                if (!blob) {
+                    setReceiptStatus('This browser could not encode the PNG. Try another browser.');
+                    return;
+                }
+                try {
+                    const bytes = new Uint8Array(await blob.arrayBuffer());
+                    if (!isPng(bytes)) {
+                        setReceiptStatus('The browser handed back something that is not a PNG. Nothing was downloaded.');
+                        return;
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = receiptFilename(receiptAudit.domain);
+                    document.body.append(link);
+                    link.click();
+                    link.remove();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+                    const kilobytes = Math.max(1, Math.round(bytes.length / 1024));
+                    setReceiptStatus(`PNG downloaded. ${kilobytes} KB, drawn in this tab.`);
+                } catch {
+                    setReceiptStatus('The PNG could not be read back from this canvas. Nothing was downloaded.');
+                }
+            }, 'image/png');
+        });
     }
 
     async function load() {
@@ -354,22 +495,30 @@ export async function getStaticPaths() {
             return;
         }
 
-        // Prefer the audit cached by the scan page (freshest, same tab).
+        // Prefer the audit cached by the scan page (freshest, same tab). The
+        // parsed value is shape-checked before any cast (m4): a wrong-shape
+        // cached audit shows the empty state instead of throwing in render.
         try {
             const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
             if (cached) {
-                render(JSON.parse(cached) as Audit);
+                const parsed: unknown = JSON.parse(cached);
+                if (!isRenderableAudit(parsed, scanId)) {
+                    showEmpty();
+                    return;
+                }
+                const persisted = sessionStorage.getItem('whyknot_audit_' + scanId + '_persisted') === '1';
+                render(parsed as Audit, persisted);
                 return;
             }
         } catch {
-            // ignore malformed cache
+            // ignore malformed cache (unparseable falls through to the fetch)
         }
 
         let apiBase = '';
         try {
             apiBase = getApiBaseUrl();
         } catch {
-            showEmpty();
+            showUnavailable();
             return;
         }
 
@@ -377,12 +526,19 @@ export async function getStaticPaths() {
             const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.audit) {
-                render(data.audit as Audit);
+                if (!isRenderableAudit(data.audit, scanId)) {
+                    showEmpty();
+                    return;
+                }
+                render(data.audit as Audit, data.persisted === true);
+            } else if (res.status === 503 || res.status === 429 || (data && data.error === 'report_unavailable')) {
+                // A store outage (or miss-limit) is not "no such report" (M1).
+                showUnavailable();
             } else {
                 showEmpty();
             }
         } catch {
-            showEmpty();
+            showUnavailable();
         }
     }
 

@@ -1,7 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { generateScanId, type ScreenerAuditResult } from '../utils/screener'
-import { createScreenerRouter, type ScreenerDb } from '../routes/screener'
+import { createScreenerRouter, type ScreenerCollections } from '../routes/screener'
+import type { ScreenerReportsCollection } from '../utils/screener-reports'
+import type { SiteScansCollection } from '../utils/sites'
 
 function sampleAudit(overrides: Partial<ScreenerAuditResult> = {}): ScreenerAuditResult {
     return {
@@ -61,61 +64,85 @@ function sampleAudit(overrides: Partial<ScreenerAuditResult> = {}): ScreenerAudi
     }
 }
 
-function createFakeScreenerDb() {
+function createFakeScreenerCollections() {
     const rows: Record<string, unknown>[] = []
-    let findOneCalls = 0
-    const db: ScreenerDb = {
-        collection: () => ({
-            updateOne: async (filter, update) => {
-                const index = rows.findIndex((row) => row.host === filter.host)
-                if (index === -1) {
-                    rows.push({ ...update.$setOnInsert, ...update.$set })
-                } else {
-                    rows[index] = { ...rows[index], ...update.$set }
-                }
-                return { matchedCount: index === -1 ? 0 : 1 }
-            },
-            findOne: async (filter) => {
-                findOneCalls += 1
-                const match = rows.find((row) => {
-                    if ('scanId' in filter) return row.scanId === filter.scanId
-                    if ('host' in filter) return row.host === filter.host
-                    return false
-                })
-                return match ? { latestAudit: match.latestAudit } : null
-            },
-        }),
+    let siteScanFindOneCalls = 0
+    const siteScans: SiteScansCollection & {
+        findOne(
+            filter: Record<string, unknown>,
+            options?: { projection?: Record<string, 0 | 1> }
+        ): Promise<Record<string, unknown> | null>
+    } = {
+        updateOne: async (filter, update) => {
+            const index = rows.findIndex((row) => row.host === filter.host)
+            if (index === -1) {
+                rows.push({ ...update.$setOnInsert, ...update.$set })
+            } else {
+                rows[index] = { ...rows[index], ...update.$set }
+            }
+            return { matchedCount: index === -1 ? 0 : 1 }
+        },
+        findOne: async (filter) => {
+            siteScanFindOneCalls += 1
+            const match = rows.find((row) => {
+                if ('scanId' in filter) return row.scanId === filter.scanId
+                if ('host' in filter) return row.host === filter.host
+                return false
+            })
+            return match ? { latestAudit: match.latestAudit } : null
+        },
     }
-    return { db, rows, getFindOneCalls: () => findOneCalls }
+    const reports: ScreenerReportsCollection = {
+        updateOne: async () => ({ matchedCount: 0, upsertedCount: 1 }),
+        findOne: async () => null,
+    }
+    const collections: ScreenerCollections = { siteScans, reports }
+    return { collections, rows, getFindOneCalls: () => siteScanFindOneCalls }
 }
 
 describe('screener utilities', () => {
-    it('generates unique scan IDs with prefix scan_', () => {
+    // M2 (T-080 review): a report link is public-by-link and now permanent, so the
+    // id minted for a NEW scan must carry at least 128 bits from a CSPRNG. Old
+    // 12-char ids already stored must still resolve on GET (back-compat read);
+    // nothing here may validate the id format on the read path.
+    it('generates unique scan IDs with prefix scan_ and 128-bit CSPRNG suffix', () => {
         const id1 = generateScanId()
         const id2 = generateScanId()
         assert.ok(id1.startsWith('scan_'))
         assert.ok(id2.startsWith('scan_'))
         assert.notStrictEqual(id1, id2)
-        assert.strictEqual(id1.length, 17)
+        assert.strictEqual(id1.length, 5 + 32, 'scan_ + 32 hex chars (16 bytes = 128 bits)')
+        assert.match(id1, /^scan_[0-9a-f]{32}$/)
+        assert.match(id2, /^scan_[0-9a-f]{32}$/)
+    })
+
+    it('never mints colliding ids across a run', () => {
+        const seen = new Set<string>()
+        for (let i = 0; i < 200; i++) seen.add(generateScanId())
+        assert.strictEqual(seen.size, 200)
+    })
+
+    it('mints ids from node:crypto randomBytes, never Math.random', () => {
+        const source = readFileSync(new URL('../utils/screener.ts', import.meta.url), 'utf8')
+        const at = source.indexOf('export function generateScanId')
+        assert.ok(at > 0, 'generateScanId located')
+        const region = source.slice(at, source.indexOf('\n}', at) + 2)
+        assert.ok(region.includes('randomBytes'), 'CSPRNG randomBytes in generateScanId')
+        assert.strictEqual(region.includes('Math.random'), false, 'no Math.random in generateScanId')
     })
 })
 
 describe('screener report and domain persistence fallback', () => {
     it('loads full latestAudit from site_scans on report cache miss and warms the cache', async () => {
-        const store = createFakeScreenerDb()
-        const scanCache = new Map<string, ScreenerAuditResult>()
-        const domainLatestScan = new Map<string, string>()
+        const store = createFakeScreenerCollections()
         const audit = sampleAudit()
 
-        const router = createScreenerRouter({
-            db: async () => store.db,
+        // First router runs the scan and persists latestAudit into site_scans
+        const writer = createScreenerRouter({
+            collections: async () => store.collections,
             runAudit: async () => audit,
-            scanCache,
-            domainLatestScan,
         })
-
-        // Run a scan so it persists to site_scans
-        const scanRes = await router.request('/screener/scan', {
+        const scanRes = await writer.request('/screener/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: 'https://astro.build/' }),
@@ -123,64 +150,66 @@ describe('screener report and domain persistence fallback', () => {
         assert.strictEqual(scanRes.status, 200)
         assert.strictEqual(store.rows.length, 1)
 
-        // Simulate backend restart / cache eviction
-        scanCache.clear()
-        domainLatestScan.clear()
+        // Fresh router simulates backend restart / cache eviction
+        const reader = createScreenerRouter({
+            collections: async () => store.collections,
+            runAudit: async () => audit,
+        })
+        const callsBefore = store.getFindOneCalls()
 
-        const reportRes = await router.request(`/screener/report/${audit.scanId}`)
+        const reportRes = await reader.request(`/screener/report/${audit.scanId}`)
         assert.strictEqual(reportRes.status, 200)
         const reportBody = (await reportRes.json()) as { ok: boolean; audit: ScreenerAuditResult }
         assert.strictEqual(reportBody.ok, true)
         assert.deepStrictEqual(reportBody.audit, audit)
-        assert.strictEqual(store.getFindOneCalls(), 1)
+        assert.strictEqual(store.getFindOneCalls(), callsBefore + 1)
 
         // Second request should hit the warmed cache without hitting MongoDB again
-        const cachedRes = await router.request(`/screener/report/${audit.scanId}`)
+        const cachedRes = await reader.request(`/screener/report/${audit.scanId}`)
         assert.strictEqual(cachedRes.status, 200)
-        assert.strictEqual(store.getFindOneCalls(), 1)
+        assert.strictEqual(store.getFindOneCalls(), callsBefore + 1)
     })
 
     it('loads latestAudit from site_scans on domain cache miss and warms the cache', async () => {
-        const store = createFakeScreenerDb()
-        const scanCache = new Map<string, ScreenerAuditResult>()
-        const domainLatestScan = new Map<string, string>()
+        const store = createFakeScreenerCollections()
         const audit = sampleAudit({ scanId: 'scan_domainfallback' })
 
-        const router = createScreenerRouter({
-            db: async () => store.db,
+        const writer = createScreenerRouter({
+            collections: async () => store.collections,
             runAudit: async () => audit,
-            scanCache,
-            domainLatestScan,
         })
-
-        await router.request('/screener/scan', {
+        await writer.request('/screener/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: 'https://astro.build/' }),
         })
 
-        scanCache.clear()
-        domainLatestScan.clear()
+        // Fresh router simulates backend restart / cache eviction
+        const reader = createScreenerRouter({
+            collections: async () => store.collections,
+            runAudit: async () => audit,
+        })
+        const callsBefore = store.getFindOneCalls()
 
-        const domainRes = await router.request('/screener/domain/Astro.Build.')
+        const domainRes = await reader.request('/screener/domain/Astro.Build.')
         assert.strictEqual(domainRes.status, 200)
         const body = (await domainRes.json()) as { ok: boolean; audit: ScreenerAuditResult }
         assert.strictEqual(body.ok, true)
         assert.deepStrictEqual(body.audit, audit)
-        assert.strictEqual(store.getFindOneCalls(), 1)
+        assert.strictEqual(store.getFindOneCalls(), callsBefore + 1)
 
         // Warmed cache serves subsequent domain request
-        const cachedRes = await router.request('/screener/domain/astro.build')
+        const cachedRes = await reader.request('/screener/domain/astro.build')
         assert.strictEqual(cachedRes.status, 200)
-        assert.strictEqual(store.getFindOneCalls(), 1)
+        assert.strictEqual(store.getFindOneCalls(), callsBefore + 1)
     })
 
     it('returns 404 when site_scans row is missing or lacks latestAudit', async () => {
-        const store = createFakeScreenerDb()
+        const store = createFakeScreenerCollections()
         store.rows.push({ host: 'legacy.example', scanId: 'scan_legacyrow123' })
 
         const router = createScreenerRouter({
-            db: async () => store.db,
+            collections: async () => store.collections,
             runAudit: async () => sampleAudit(),
         })
 

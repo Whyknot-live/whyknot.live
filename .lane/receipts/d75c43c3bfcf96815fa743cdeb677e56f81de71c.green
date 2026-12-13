@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=d75c43c3bfcf96815fa743cdeb677e56f81de71c
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/d75c43c3bf-20261213T015202Z.json (14 checks)
+visual=passed-at-land (launches rail distinct slot-named chips + rising live-only judge-opened)
+pictures=~/work/to-mac/pictures/whyknot/m5rail-light.png + m5rail-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 2ded78177ae2 APPROVE (lane/research/fix-m5-railrising-review-2026-12-13.md in books, judge thread; SLOT_PREFIX parity by construction, anchor all-live byte-identical pinned, reruns 141/0; builder FE lint 1272/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-d75c43c3bfcf96815fa743cdeb677e56f81de71c.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - rail/rising captures passed audit at land (verdict lane/captures/fix-m5-railrising/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

@@ -6,11 +6,12 @@ import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
-import { SITE_SCANS_COLLECTION, persistSiteScan, type SiteScansCollection } from '../utils/sites'
+import { SITE_SCANS_COLLECTION, buildSiteScanDocument, persistSiteScan, type SiteScansCollection } from '../utils/sites'
+import { queueScoreChangedAlerts, type WatchAlertsDb } from '../jobs/send-watch-alerts'
+import { SCREENER_REPORTS_COLLECTION, loadScreenerReport, persistScreenerReport, type ScreenerReportsCollection } from '../utils/screener-reports'
 
 /** A scan is a 5-second answer; a store that hangs must not hold it longer than this. */
 const STORE_TIMEOUT_MS = 5000
-const MAX_CACHE_ENTRIES = 500
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -20,33 +21,6 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
     return Promise.race([work, timeout]).finally(() => {
         if (timer) clearTimeout(timer)
     })
-}
-
-export interface ScreenerCollection extends SiteScansCollection {
-    findOne(
-        filter: Record<string, unknown>,
-        options?: { projection?: Record<string, 0 | 1> }
-    ): Promise<{ latestAudit?: unknown } | null>
-}
-
-export interface ScreenerDb {
-    collection(name: string): ScreenerCollection
-}
-
-export interface ScreenerDeps {
-    db: () => Promise<ScreenerDb>
-    runAudit?: (url: string) => Promise<ScreenerAuditResult>
-    scanCache?: Map<string, ScreenerAuditResult>
-    domainLatestScan?: Map<string, string>
-}
-
-const defaultDeps: ScreenerDeps = {
-    db: async () => {
-        const env = validateEnv()
-        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-        return getDb() as unknown as ScreenerDb
-    },
-    runAudit: runScreenerAudit,
 }
 
 function isStoredAudit(value: unknown): value is ScreenerAuditResult {
@@ -68,93 +42,215 @@ function isStoredAudit(value: unknown): value is ScreenerAuditResult {
     )
 }
 
+/** The slice of the driver the store calls need, resolved per use (production connects lazily, a test hands over fakes). */
+export interface ScreenerCollections {
+    siteScans: SiteScansCollection
+    reports: ScreenerReportsCollection
+}
+
+export interface ScreenerDeps {
+    runAudit: (url: string) => Promise<ScreenerAuditResult>
+    collections: () => Promise<ScreenerCollections>
+    /** Clock for the rate-limit windows; production uses Date.now, a test hands over a fake. */
+    now?: () => number
+    /** In-memory scan cache cap; production 500, a test can shrink it to force eviction. */
+    cacheLimit?: number
+}
+
+const defaultDeps: ScreenerDeps = {
+    runAudit: runScreenerAudit,
+    collections: async () => {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        const db = getDb()
+        return {
+            siteScans: db.collection(SITE_SCANS_COLLECTION),
+            reports: db.collection(SCREENER_REPORTS_COLLECTION),
+        }
+    },
+}
+
+/**
+ * A completed scan becomes one stored listing (backend/src/utils/sites.ts).
+ *
+ * Failure is logged and swallowed on purpose: the visitor's audit is already real, and a
+ * database outage is not a reason to answer a scan with an error. The returned flag says
+ * whether the report itself persisted (M1): when it is false the scan still answers 200,
+ * but the client is told the report link is not saved, so the report page can say so
+ * instead of promising a link that does not expire.
+ */
+async function storeCompletedScan(deps: ScreenerDeps, audit: ScreenerAuditResult): Promise<boolean> {
+    try {
+        const { siteScans, reports } = await deps.collections()
+        // Score-change slice (gap 4): read the stored score before the upsert overwrites
+        // it, so a rescan that actually moved the score can claim watch alerts. A fake
+        // collection without findOne simply yields no previous score (no claim).
+        const doc = buildSiteScanDocument(audit, new Date())
+        let previousScore: number | undefined
+        try {
+            const finder = siteScans as unknown as { findOne?: (f: Record<string, unknown>) => Promise<Record<string, unknown> | null> }
+            const prev = await finder.findOne?.({ host: doc.host })
+            if (prev && typeof prev.score === 'number' && Number.isFinite(prev.score)) previousScore = prev.score
+        } catch {
+            previousScore = undefined
+        }
+        const stored = await withTimeout(
+            persistSiteScan(siteScans, audit, new Date()),
+            STORE_TIMEOUT_MS
+        )
+        if (stored && previousScore !== undefined && previousScore !== doc.score) {
+            // Fire-and-forget like the reviews fan-out (F3): the scan answer never waits
+            // on mail, and a claim failure is logged, never surfaced to the scanner.
+            void queueScoreChangedAlerts(getDb() as unknown as WatchAlertsDb, {
+                slug: doc.slug,
+                scanId: audit.scanId,
+                previousScore,
+                score: doc.score,
+                scannedAt: new Date(),
+            }).catch((err) => {
+                apiLogger.warn('score alert claim failed; scan unaffected', {
+                    slug: doc.slug,
+                    error: err instanceof Error ? err.message : 'unknown_error',
+                })
+            })
+        }
+        // The report link must outlive this process (T-080): persist the whole
+        // audit per scanId, with no expiry, beside the one-per-host site summary.
+        const reportStored = await withTimeout(
+            persistScreenerReport(reports, audit, new Date()),
+            STORE_TIMEOUT_MS
+        )
+        if (!stored || !reportStored) {
+            apiLogger.warn('Screener scan not stored', { scanId: audit.scanId })
+        }
+        return reportStored === true
+    } catch (err: unknown) {
+        apiLogger.warn('Screener scan not stored', {
+            scanId: audit.scanId,
+            error: err instanceof Error ? err.message : 'unknown_error',
+        })
+        return false
+    }
+}
+
+async function loadSiteScanAudit(
+    siteScans: SiteScansCollection,
+    filter: Record<string, unknown>,
+    context: Record<string, unknown>
+): Promise<ScreenerAuditResult | null> {
+    const finder = siteScans as unknown as {
+        findOne?: (
+            query: Record<string, unknown>,
+            options?: { projection?: Record<string, 0 | 1> }
+        ) => Promise<{ latestAudit?: unknown } | null>
+    }
+    if (typeof finder.findOne !== 'function') return null
+    try {
+        const doc = await withTimeout(
+            finder.findOne(filter, { projection: { latestAudit: 1 } }),
+            STORE_TIMEOUT_MS
+        )
+        if (!doc || !isStoredAudit(doc.latestAudit)) {
+            return null
+        }
+        return doc.latestAudit
+    } catch (err: unknown) {
+        apiLogger.warn('Screener report fallback query failed', {
+            ...context,
+            error: err instanceof Error ? err.message : 'unknown_error',
+        })
+        return null
+    }
+}
+
 const scanSchema = z.object({
     url: z.string().trim().min(1).max(2048)
 })
 
-// Rate limiting (10 scans per 5 minutes per IP)
+// Rate limiting: scans 10 per 5 minutes per IP (unchanged house limit). Report
+// misses get their own budget (M2): a cache miss followed by a store miss is
+// the enumeration shape, so it is counted, while hits are never limited.
 type RateEntry = { count: number; expiresAt: number }
-const RATE_WINDOW_MS = 5 * 60 * 1000
-const MAX_SCANS_PER_WINDOW = 10
+export const RATE_WINDOW_MS = 5 * 60 * 1000
+export const MAX_SCANS_PER_WINDOW = 10
+/** 30 unknown links / 5 min / IP: headroom for mistyped or retried shared links behind one NAT address, while bounding store probing to ~8.6k misses/day/IP. */
+export const MAX_REPORT_MISSES_PER_WINDOW = 30
+export const REPORT_MISS_WINDOW_MS = RATE_WINDOW_MS
+/** In-memory scan cache cap (production; the persisted store is the source of truth past it). */
+export const SCAN_CACHE_LIMIT = 500
+
+function recordRateHit(
+    map: Map<string, RateEntry>,
+    ip: string,
+    max: number,
+    windowMs: number,
+    now: number
+): { allowed: boolean; remaining: number; resetAt: number } {
+    const entry = map.get(ip)
+    if (!entry || entry.expiresAt <= now) {
+        map.set(ip, { count: 1, expiresAt: now + windowMs })
+        return { allowed: true, remaining: max - 1, resetAt: now + windowMs }
+    }
+    entry.count += 1
+    return {
+        allowed: entry.count <= max,
+        remaining: Math.max(0, max - entry.count),
+        resetAt: entry.expiresAt
+    }
+}
+
+/** Reads the budget without spending it: a hit must never be charged as a miss. */
+function peekRateLimit(
+    map: Map<string, RateEntry>,
+    ip: string,
+    max: number,
+    windowMs: number,
+    now: number
+): { allowed: boolean; remaining: number; resetAt: number } {
+    const entry = map.get(ip)
+    if (!entry || entry.expiresAt <= now) {
+        return { allowed: true, remaining: max, resetAt: now + windowMs }
+    }
+    return {
+        allowed: entry.count < max,
+        remaining: Math.max(0, max - entry.count),
+        resetAt: entry.expiresAt
+    }
+}
 
 export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
     const router = new Hono()
-    const runAudit = deps.runAudit ?? runScreenerAudit
-    const scanCache = deps.scanCache ?? new Map<string, ScreenerAuditResult>()
-    const domainLatestScan = deps.domainLatestScan ?? new Map<string, string>()
-    const rateMap = new Map<string, RateEntry>()
+    const cacheLimit = deps.cacheLimit ?? SCAN_CACHE_LIMIT
+    const nowMs = () => (deps.now ?? Date.now)()
 
-    function cacheAudit(audit: ScreenerAuditResult) {
-        scanCache.set(audit.scanId, audit)
-        domainLatestScan.set(audit.domain.toLowerCase().replace(/\.+$/, ''), audit.scanId)
-        if (scanCache.size > MAX_CACHE_ENTRIES) {
+    // In-memory cache for recent scans (keyed by scanId and by domain)
+    const scanCache = new Map<string, ScreenerAuditResult>()
+    const domainLatestScan = new Map<string, string>() // domain -> scanId
+    // ScanIds whose report reached the store in this process, so a cache hit can
+    // still answer the persisted flag honestly. Pruned together with the cache.
+    const persistedScanIds = new Set<string>()
+    const scanRateMap = new Map<string, RateEntry>()
+    const reportMissRateMap = new Map<string, RateEntry>()
+
+    // One prune for every insert (POST and the GET fallback, m6): while over the
+    // cap, drop the oldest entry. Before, only the POST path pruned (and only
+    // one entry), so fallback reads could grow the cache past its cap.
+    function pruneScanCache() {
+        while (scanCache.size > cacheLimit) {
             const firstKey = scanCache.keys().next().value
-            if (firstKey) scanCache.delete(firstKey)
+            if (!firstKey) break
+            scanCache.delete(firstKey)
+            persistedScanIds.delete(firstKey)
         }
     }
 
-    /**
-     * A completed scan becomes one stored listing (backend/src/utils/sites.ts).
-     *
-     * Failure is logged and swallowed on purpose: the visitor's audit is already real, and a
-     * database outage is not a reason to answer a scan with an error.
-     */
-    async function storeCompletedScan(audit: ScreenerAuditResult): Promise<void> {
-        try {
-            const db = await deps.db()
-            const stored = await withTimeout(
-                persistSiteScan(db.collection(SITE_SCANS_COLLECTION), audit, new Date()),
-                STORE_TIMEOUT_MS
-            )
-            if (!stored) {
-                apiLogger.warn('Screener scan not stored', { scanId: audit.scanId })
-            }
-        } catch (err: unknown) {
-            apiLogger.warn('Screener scan not stored', {
-                scanId: audit.scanId,
-                error: err instanceof Error ? err.message : 'unknown_error',
-            })
+    function rememberScan(audit: ScreenerAuditResult, latestForDomain: boolean) {
+        scanCache.set(audit.scanId, audit)
+        if (latestForDomain) {
+            domainLatestScan.set(audit.domain.toLowerCase().replace(/\.+$/, ''), audit.scanId)
         }
+        pruneScanCache()
     }
-
-    async function loadStoredAudit(
-        filter: Record<string, unknown>,
-        context: Record<string, unknown>
-    ): Promise<ScreenerAuditResult | null> {
-        try {
-            const db = await deps.db()
-            const doc = await withTimeout(
-                db.collection(SITE_SCANS_COLLECTION).findOne(filter, { projection: { latestAudit: 1 } }),
-                STORE_TIMEOUT_MS
-            )
-            if (!doc || !isStoredAudit(doc.latestAudit)) {
-                return null
-            }
-            return doc.latestAudit
-        } catch (err: unknown) {
-            apiLogger.warn('Screener report fallback query failed', {
-                ...context,
-                error: err instanceof Error ? err.message : 'unknown_error',
-            })
-            return null
-        }
-    }
-
-    function checkRateLimit(ip: string): { allowed: boolean; remaining: number; resetAt: number } {
-        const now = Date.now()
-        const entry = rateMap.get(ip)
-        if (!entry || entry.expiresAt <= now) {
-            rateMap.set(ip, { count: 1, expiresAt: now + RATE_WINDOW_MS })
-            return { allowed: true, remaining: MAX_SCANS_PER_WINDOW - 1, resetAt: now + RATE_WINDOW_MS }
-        }
-        entry.count += 1
-        return {
-            allowed: entry.count <= MAX_SCANS_PER_WINDOW,
-            remaining: Math.max(0, MAX_SCANS_PER_WINDOW - entry.count),
-            resetAt: entry.expiresAt
-        }
-    }
-
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
     /**
@@ -169,7 +265,7 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
         }
 
         const ip = getClientAddress(c)
-        const rate = checkRateLimit(ip)
+        const rate = recordRateHit(scanRateMap, ip, MAX_SCANS_PER_WINDOW, RATE_WINDOW_MS, nowMs())
         c.header('X-RateLimit-Limit', String(MAX_SCANS_PER_WINDOW))
         c.header('X-RateLimit-Remaining', String(rate.remaining))
         c.header('X-RateLimit-Reset', String(rate.resetAt))
@@ -183,10 +279,12 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
         }
 
         try {
-            const audit = await runAudit(parsed.data.url)
+            const audit = await deps.runAudit(parsed.data.url)
 
-            cacheAudit(audit)
-            await storeCompletedScan(audit)
+            rememberScan(audit, true)
+
+            const persisted = await storeCompletedScan(deps, audit)
+            if (persisted) persistedScanIds.add(audit.scanId)
 
             apiLogger.info('Screener scan completed', {
                 scanId: audit.scanId,
@@ -195,7 +293,7 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
                 durationMs: audit.durationMs
             })
 
-            return c.json({ ok: true, audit }, 200)
+            return c.json({ ok: true, audit, persisted }, 200)
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'unknown_error'
             apiLogger.warn('Screener scan failed', { url: parsed.data.url, error: message })
@@ -223,26 +321,56 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     /**
      * GET /api/screener/report/:id
-     * Retrieves a previously completed scan by scan ID, falling back to site_scans on cache miss
+     * Retrieves a previously completed scan by scan ID
      */
     router.get('/screener/report/:id', async (c) => {
         const id = c.req.param('id').trim()
         if (!id) {
-            return c.json({ error: 'not_found', message: 'Scan report not found or expired.' }, 404)
+            return c.json({ error: 'not_found', message: 'Scan report not found.' }, 404)
         }
-
         const cached = scanCache.get(id)
         if (cached) {
-            return c.json({ ok: true, audit: cached }, 200)
+            return c.json({ ok: true, audit: cached, persisted: persistedScanIds.has(id) }, 200)
         }
-
-        const stored = await loadStoredAudit({ scanId: id }, { scanId: id })
-        if (stored && stored.scanId === id) {
-            cacheAudit(stored)
-            return c.json({ ok: true, audit: stored }, 200)
+        // Cache miss is not expiry (T-080): the scan persisted its whole audit at scan
+        // time, so an old link resolves from the store at any age. A store hit re-seeds
+        // the cache; a store outage answers unavailable (503), distinct from the
+        // unknown-id 404 (M1). Confirmed misses spend the miss budget (M2, peeked
+        // before the store so an exhausted budget never reaches it); hits are free.
+        const ip = getClientAddress(c)
+        const missPeek = peekRateLimit(reportMissRateMap, ip, MAX_REPORT_MISSES_PER_WINDOW, REPORT_MISS_WINDOW_MS, nowMs())
+        if (!missPeek.allowed) {
+            c.header('X-RateLimit-Limit', String(MAX_REPORT_MISSES_PER_WINDOW))
+            c.header('X-RateLimit-Remaining', '0')
+            c.header('X-RateLimit-Reset', String(missPeek.resetAt))
+            apiLogger.warn('Screener report miss rate limited', { ip })
+            return c.json({
+                error: 'rate_limited',
+                message: 'Too many unknown report links from this address. Please wait a few minutes and try again.'
+            }, 429)
         }
-
-        return c.json({ error: 'not_found', message: 'Scan report not found or expired.' }, 404)
+        try {
+            const { siteScans, reports } = await deps.collections()
+            const loaded = await withTimeout(loadScreenerReport(reports, id), STORE_TIMEOUT_MS)
+            if (loaded === null || loaded.kind === 'unavailable') {
+                return c.json({ error: 'report_unavailable', message: 'Saved reports are temporarily unavailable. Please try again later.' }, 503)
+            }
+            if (loaded.kind === 'hit') {
+                persistedScanIds.add(id)
+                rememberScan(loaded.audit, false)
+                return c.json({ ok: true, audit: loaded.audit, persisted: true }, 200)
+            }
+            const stored = await loadSiteScanAudit(siteScans, { scanId: id }, { scanId: id })
+            if (stored && stored.scanId === id) {
+                persistedScanIds.add(id)
+                rememberScan(stored, false)
+                return c.json({ ok: true, audit: stored, persisted: true }, 200)
+            }
+            recordRateHit(reportMissRateMap, ip, MAX_REPORT_MISSES_PER_WINDOW, REPORT_MISS_WINDOW_MS, nowMs())
+        } catch {
+            return c.json({ error: 'report_unavailable', message: 'Saved reports are temporarily unavailable. Please try again later.' }, 503)
+        }
+        return c.json({ error: 'not_found', message: 'Scan report not found.' }, 404)
     })
 
     /**
@@ -254,7 +382,6 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
         if (!domain) {
             return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
         }
-
         const scanId = domainLatestScan.get(domain)
         if (scanId) {
             const cached = scanCache.get(scanId)
@@ -262,14 +389,17 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
                 return c.json({ ok: true, audit: cached }, 200)
             }
         }
-
-        const stored = await loadStoredAudit({ host: domain }, { domain })
-        if (stored) {
-            cacheAudit(stored)
-            domainLatestScan.set(domain, stored.scanId)
-            return c.json({ ok: true, audit: stored }, 200)
+        try {
+            const { siteScans } = await deps.collections()
+            const stored = await loadSiteScanAudit(siteScans, { host: domain }, { domain })
+            if (stored) {
+                rememberScan(stored, true)
+                domainLatestScan.set(domain, stored.scanId)
+                return c.json({ ok: true, audit: stored }, 200)
+            }
+        } catch {
+            // Fall through to 404 when the store is unreachable for domain lookup
         }
-
         return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
     })
 

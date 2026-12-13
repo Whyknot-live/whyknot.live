@@ -8,6 +8,13 @@
     padding: var(--space-8) var(--space-4) var(--space-16);
 }
 
+/* The report shell is not a .card, so the shared breadcrumb sibling steps
+   never applied and the crumb line sat flush on the panel border in both
+   states (SCR-40). Same 16px step as .breadcrumbs + .card. */
+.screener-wrap .breadcrumbs + .report-shell {
+    margin-top: var(--space-4);
+}
+
 /* ---- Landing hero ---- */
 .screener-hero {
     text-align: center;
@@ -341,8 +348,8 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    opacity: 0.55;
-    transition: opacity 0.2s ease;
+    /* No opacity dimming while waiting (SCR-39): at 0.55 the muted step text
+       measured 3.39:1 in dark; undimmed it clears 4.5:1 in both themes. */
 }
 
 .scan-step.is-active {
@@ -496,9 +503,14 @@
     color: var(--color-text-muted);
 }
 
+/* Standard empty panel (AUDIT-1213 M12/SCR-40): same treatment as the shared
+   .empty-state surface — hairline, radius-lg, bg-alt — never three bare lines. */
 .report-empty {
     text-align: center;
-    padding: var(--space-16) 0;
+    padding: var(--space-10) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-alt);
 }
 
 .report-empty-title {
@@ -527,6 +539,10 @@
 }
 
 .report-header-main {
+    /* Claim a readable measure first: the flex header wraps the score ring
+       below before this cell is squeezed narrow enough to break the domain
+       mid-word (SCR-40). */
+    flex: 1 1 16rem;
     min-width: 0;
 }
 
@@ -536,7 +552,8 @@
     font-weight: 400;
     color: var(--color-text);
     margin: var(--space-3) 0 var(--space-1);
-    word-break: break-word;
+    /* Break only when no layout alternative remains, never by default. */
+    overflow-wrap: anywhere;
 }
 
 .report-url {
@@ -548,7 +565,7 @@
     font-size: var(--text-sm);
     color: var(--color-text-muted);
     margin: 0;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .report-timestamp-sep {
@@ -620,6 +637,43 @@
     margin: 0 0 var(--space-4);
 }
 
+.report-receipt {
+    margin-top: var(--space-10);
+}
+
+.report-receipt-desc {
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+    margin: 0 0 var(--space-4);
+    max-width: 42rem;
+}
+
+.report-receipt-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.report-receipt-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+}
+
+.report-receipt-status {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
 .report-overview {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -632,11 +686,6 @@
     .report-overview {
         grid-template-columns: 1fr;
     }
-}
-
-.report-overview .report-scores,
-.report-overview .report-meta-grid {
-    margin-top: 0;
 }
 
 .report-scores-card {
@@ -683,10 +732,17 @@
     color: var(--color-text);
 }
 
+.report-scores,
+.report-meta-grid,
 .report-security,
 .report-tech,
 .report-findings {
     margin-top: var(--space-8);
+}
+
+.report-overview .report-scores,
+.report-overview .report-meta-grid {
+    margin-top: 0;
 }
 
 .report-bars {
@@ -778,6 +834,9 @@
     gap: var(--space-2);
 }
 
+/* Scoped to the headers list: this class name is shared with the page
+   <header class="report-header"> above, and the unscoped grid rule won the
+   cascade, shredding the audited domain into the 5rem first column (SCR-40). */
 .report-headers .report-header {
     display: grid;
     grid-template-columns: 5rem 1fr auto;
@@ -815,6 +874,10 @@
     font-family: var(--font-sans);
     font-size: var(--text-base);
     color: var(--color-text);
+    /* Long header names (Content-Security-Policy) wrap inside their grid
+       cell instead of forcing the row wider than the panel (SCR-40). */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .report-header-value {

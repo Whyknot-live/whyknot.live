@@ -57,6 +57,35 @@ describe('the thread takes its state from that decision', () => {
     })
 })
 
+describe('the thread is never blank while its fetch is in flight (J-22)', () => {
+    const client = readFileSync(new URL('./comment-thread-client.ts', import.meta.url), 'utf8')
+
+    const mountAt = (src: string) => src.indexOf('mountCommentThread')
+    const pendingAt = (src: string) => {
+        const mount = mountAt(src)
+        return mount > -1 && src.indexOf('dataset.commentLoading') > mount ? src.indexOf('thread.replaceChildren(', mount) : -1
+    }
+    const fetchAt = (src: string) => src.indexOf('await listComments')
+
+    it('paints a pending line into the thread before the fetch resolves', () => {
+        assert.match(client, /Loading the discussion/, 'pending copy exists in the client')
+        assert.match(client, /dataset\.commentLoading/, 'pending node is marked (data-comment-loading) for guards/probes')
+        assert.ok(pendingAt(client) > -1 && fetchAt(client) > pendingAt(client), 'the pending paint precedes the listComments await')
+    })
+
+    it('clears the pending line on the paths that say nothing (unconfigured / not found)', () => {
+        const unconfigured = client.slice(client.indexOf("loaded.kind === 'unconfigured'"))
+        assert.match(unconfigured, /thread\.replaceChildren\(\)/, 'unconfigured clears pending before returning')
+        assert.match(client, /loaded\.kind === 'not_found'\) \{[^}]*thread\.replaceChildren\(\)/, 'not-found clears pending before returning')
+    })
+
+    it('negative control: a client with no pending paint fails the ordering check', () => {
+        const bare = 'const loaded = await listComments({ apiBase, slug })'
+        assert.strictEqual(pendingAt(bare), -1, 'the bare fixture has no pending paint to order')
+        assert.ok(fetchAt(client) > -1 && pendingAt(client) > -1, 'the real client paints pending')
+    })
+})
+
 describe('one source of truth for the sentence', () => {
     it('the client prints the same constant the component does', () => {
         const client = readFileSync(new URL('./comment-thread-client.ts', import.meta.url), 'utf8')
