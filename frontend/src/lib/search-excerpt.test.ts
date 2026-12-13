@@ -156,3 +156,171 @@ describe('search page wiring pins (AUDIT-1213 B1)', () => {
         assert.match(source, /\.search-mark\s*\{[^}]*color:\s*inherit/, 'mark text keeps the row text colour')
     })
 })
+
+describe('search excerpts R5: spaced badge joins + measured non-pilcrow chrome (rescore4 corpus)', () => {
+    const marksOf = (segments: Segment[]) => segments.filter((seg) => seg.mark).map((seg) => seg.text)
+
+    // Verbatim raw Pagefind excerpts for q=Acme on the rescore4 seeded corpus
+    // (12 of 38). rescore4 measured: badges join SPACED ("Website · Design ·
+    // Verified · 2026-12-10") while the R4 matchers required tight joins, so
+    // 9/12 rows painted the run. Expectations are the hand-derived paint.
+    const CORPUS: Array<{ raw: string; painted: string; marks: string[] }> = [
+        {
+            raw: 'yet Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. Detected by WhyKnot 2026-12-10 Visit website Watch WhyKnot score. Overall',
+            painted: 'Acme Studio. A tiny studio site for makers who ship on weekends.',
+            marks: ['Acme'],
+        },
+        {
+            raw: 'main content Alternatives <mark>Acme</mark> Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.',
+            painted:
+                'Alternatives Acme Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.',
+            marks: ['Acme'],
+        },
+        {
+            raw: 'screenshot captured yet New Dec 13, 2026 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. +1 12 3 comments Visit website J jayson Verified · 2026-12-10',
+            painted: 'Acme Studio. A tiny studio site for makers who ship on weekends.',
+            marks: ['Acme'],
+        },
+        {
+            raw: '@jayson Verified · 2026-12-10 Maker-owned — domain <mark>acme.test</mark> verified 2026-12-10. Claim this profile → Owner of <mark>acme.test.</mark> Launches (2). New by jayson <mark>Acme</mark> Studio. A tiny studio site for makers',
+            painted:
+                'Maker-owned — domain acme.test verified 2026-12-10. Claim this profile → Owner of acme.test. Launches (2). Acme Studio. A tiny studio site for makers',
+            marks: ['acme.test', 'acme.test.', 'Acme'],
+        },
+        {
+            raw: 'Skip to main content Topic Design. Curated websites and tools for people shaping how things feel. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio',
+            painted:
+                'Topic Design. Curated websites and tools for people shaping how things feel. A acme.test Acme Studio. A tiny studio',
+            marks: ['acme.test', 'Acme'],
+        },
+        {
+            raw: 'Skip to main content Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio.',
+            painted:
+                'Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A acme.test Acme Studio.',
+            marks: ['acme.test', 'Acme'],
+        },
+        {
+            raw: 'Verified means controlled by its owner: nothing more, nothing less. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on',
+            painted:
+                'Verified means controlled by its owner: nothing more, nothing less. A acme.test Acme Studio. A tiny studio site for makers who ship on',
+            marks: ['acme.test', 'Acme'],
+        },
+        {
+            raw: 'editors\' highest recommendation. Written by editor Bar: 90+ overall score A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on',
+            painted:
+                'editors\' highest recommendation. Written by editor Bar: 90+ overall score A acme.test Acme Studio. A tiny studio site for makers who ship on',
+            marks: ['acme.test', 'Acme'],
+        },
+        {
+            raw: 'WhyKnot. Stack detection is heuristic; confidence is shown per profile. A <mark>acme.test</mark> Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on',
+            painted:
+                'WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Acme Studio. A tiny studio site for makers who ship on',
+            marks: ['acme.test', 'Acme'],
+        },
+        {
+            raw: 'the web was fun. All picks A No screenshot yet Editor\'s Pick Verified · 2026-12-10 <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. Overall Perf PulseboardBoards',
+            painted: 'the web was fun. All picks A Acme Studio. A tiny studio site for makers who ship on weekends.',
+            marks: ['Acme'],
+        },
+        {
+            raw: 'backers faster than any launch this week. +1 30 6 comments 2 New by jayson <mark>Acme</mark> Studio. A tiny studio site for makers who ship on weekends. +1 12 3',
+            painted: 'backers faster than any launch this week. Acme Studio. A tiny studio site for makers who ship on weekends.',
+            marks: ['Acme'],
+        },
+    ]
+
+    it('paints the rescore4 corpus rows with no badge run or measured chrome left', () => {
+        for (const row of CORPUS) {
+            const segments = excerptSegments(row.raw)
+            assert.equal(paintedText(segments), row.painted, `corpus paint for: ${row.raw.slice(0, 60)}…`)
+            assert.deepEqual(marksOf(segments), row.marks, 'marks intact on corpus rows')
+            assert.ok(!/Verified\s*·\s*\d{4}-\d{2}-\d{2}/.test(row.painted), 'expectation itself carries no badge run')
+        }
+    })
+
+    it('strips spaced joins at the lead and mid-window, tight joins still stripped', () => {
+        assert.equal(
+            paintedText(excerptSegments('Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio')),
+            'Acme Studio',
+            'leading spaced badge run',
+        )
+        assert.equal(
+            paintedText(excerptSegments('…A acme.test Website · Design · Verified · 2026-12-10 <mark>Acme</mark> Studio')),
+            '…A acme.test Acme Studio',
+            'mid-window spaced badge run',
+        )
+        assert.equal(
+            paintedText(excerptSegments('…A acme.test Website·Design·Verified·2026-12-10 <mark>Acme</mark> Studio')),
+            '…A acme.test Acme Studio',
+            'tight join still stripped (R4 behaviour kept)',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Editor\'s Pick Verified · 2026-12-10 <mark>Acme</mark> Studio')),
+            'Acme Studio',
+            'leading Editor\'s Pick + spaced Verified run',
+        )
+    })
+
+    it('keeps genuine prose survivors: spaced verified/date prose, marker-free pilcrow runs, chrome words in sentences', () => {
+        assert.equal(
+            paintedText(excerptSegments('Independent checks <mark>verified</mark> this studio on 2026-12-10 and rated it highly')),
+            'Independent checks verified this studio on 2026-12-10 and rated it highly',
+            'spaced "verified" + bare ISO date in prose is content (no pilcrow join)',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Filed under Picks · Design · Illustration for <mark>makers</mark> everywhere')),
+            'Filed under Picks · Design · Illustration for makers everywhere',
+            'spaced pilcrow run without Verified/date/Editor marker survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Our editors say no screenshot yet for brand-new sites, which is fine')),
+            'Our editors say no screenshot yet for brand-new sites, which is fine',
+            '"no screenshot yet" into lowercase prose survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Readers added 12 votes and 3 comments in a single day')),
+            'Readers added 12 votes and 3 comments in a single day',
+            'prose numbers + "comments" without the +1 count-run form survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('The final tally was +1 12 3 points after review')),
+            'The final tally was +1 12 3 points after review',
+            'trailing-count form needs the segment end; words after the digits survive',
+        )
+        assert.equal(
+            paintedText(excerptSegments('The Editor\'s Pick section lists favourite tools every week')),
+            'The Editor\'s Pick section lists favourite tools every week',
+            '"Editor\'s Pick" into prose survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Detected by WhyKnot on 2026-12-10, the Visit website guide explains every scan')),
+            'Detected by WhyKnot on 2026-12-10, the Visit website guide explains every scan',
+            'detected-by prose without the measured chrome tail survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Visit website today for the full pricing table')),
+            'Visit website today for the full pricing table',
+            '"Visit website" + prose survives (maker tail needs initial/handle form at segment end)',
+        )
+        assert.equal(
+            paintedText(excerptSegments('New by popular demand, the little studio returned')),
+            'New by popular demand, the little studio returned',
+            '"New by" into lowercase prose survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('The Overall Perf score ranked highly this week')),
+            'The Overall Perf score ranked highly this week',
+            '"Overall Perf" with prose following survives',
+        )
+        assert.equal(
+            paintedText(excerptSegments('Overall performance is strong on this little site')),
+            'Overall performance is strong on this little site',
+            '"Overall performance" is never the clipped "Perf" label',
+        )
+        assert.equal(
+            paintedText(excerptSegments('@jayson ships weekly, verified by readers since 2026-12-10')),
+            '@jayson ships weekly, verified by readers since 2026-12-10',
+            'handle lead without the Verified · ISO chrome form survives',
+        )
+    })
+})
