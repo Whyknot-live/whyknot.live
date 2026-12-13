@@ -126,6 +126,47 @@ describe('launchFromPublic', () => {
         assert.ok(parsed)
         assert.throws(() => launchFromPublic(parsed!, 1, now))
     })
+
+    // AUDIT-1213 M3: 'New' only inside the current ISO week (Monday 00:00 UTC
+    // inclusive to now) — the calendar week the Week board and weekly winners
+    // use (launch-boards.ts CLOCKS.week). `now` here is Thu 2026-12-03, so
+    // this week's Monday is 2026-11-30.
+    it('badges only launches from this ISO week as New', () => {
+        const fresh = (slotDate: string) => launchFromPublic(parsePublicLaunch(row({ slotDate }))!, 1, now).badge
+        assert.strictEqual(fresh('2026-12-03'), 'New')
+        assert.strictEqual(fresh('2026-12-01'), 'New')
+        // Boundary (inclusive): exactly this week's Monday 00:00 UTC.
+        assert.strictEqual(fresh('2026-11-30'), 'New')
+        // One day before the boundary: last Sunday. A trailing-7-day window
+        // would still badge this 4-day-old row; the calendar week must not,
+        // because last week's winner is already a past winner on Thursday.
+        assert.strictEqual(fresh('2026-11-29'), null)
+        // A spring archive row is never New.
+        assert.strictEqual(fresh('2026-03-16'), null)
+    })
+
+    it('pins the boundary at millisecond precision on the publishedAt fallback', () => {
+        const at = (publishedAt: string) =>
+            launchFromPublic(parsePublicLaunch(row({ slotDate: null, publishedAt }))!, 1, now).badge
+        assert.strictEqual(at('2026-11-30T00:00:00.000Z'), 'New')
+        assert.strictEqual(at('2026-11-29T23:59:59.999Z'), null)
+        assert.strictEqual(at('2026-12-03T12:00:00.000Z'), 'New')
+    })
+
+    it('never badges a future slot as New', () => {
+        const launch = launchFromPublic(parsePublicLaunch(row({ slotDate: '2026-12-20' }))!, 1, now)
+        assert.strictEqual(launch.status, 'scheduled')
+        assert.strictEqual(launch.badge, null)
+    })
+
+    // Negative control: no usable date is a throw (the row is dropped by
+    // mergeLaunches), never a default-on 'New'.
+    it('never defaults a dateless or invalid-date row to New', () => {
+        const parsed = parsePublicLaunch(row({ slotDate: null, publishedAt: 'not-a-date' }))
+        assert.ok(parsed)
+        assert.strictEqual(parsed.publishedAt, null)
+        assert.throws(() => launchFromPublic(parsed!, 1, now))
+    })
 })
 
 describe('mergeLaunches', () => {
@@ -167,6 +208,18 @@ describe('mergeLaunches', () => {
             mergeLaunches(staticList, [row({ slug: '' }), null, row({ status: 'queued' })], now),
             staticList
         )
+    })
+
+    // AUDIT-1213 M3: an old store row appended after the curated list keeps
+    // no badge at all — the default-on 'New' is gone at merge level too.
+    it('appends an old store launch with no New badge', () => {
+        const merged = mergeLaunches(
+            [staticLaunch()],
+            [row({ slug: 'spring-archive', name: 'Spring Archive', slotDate: '2026-03-16' })],
+            now
+        )
+        assert.deepStrictEqual(merged.map((launch) => launch.slug), ['static-one', 'spring-archive'])
+        assert.strictEqual(merged[1].badge, null)
     })
 
     it('drops a row with no date instead of leading the board with it', () => {
