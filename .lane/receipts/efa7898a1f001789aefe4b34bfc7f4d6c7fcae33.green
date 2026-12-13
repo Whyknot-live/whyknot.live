@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=efa7898a1f001789aefe4b34bfc7f4d6c7fcae33
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/efa7898a1f-20261212T042746Z.json
+visual=passed-at-land (see verdicts; disclosed partials stand in those files)
+visual_reconcile=lane/captures/2026-12-11-reconcile/verdict.md (19 before/after light+dark PNGs; item9 fixture FAIL disclosed, item11 motion NOT RUN)
+visual_q6=lane/captures/q6-moderation/verdict.md (launch thread + admin queue light/dark; item9 fixture FAIL disclosed)
+reviews=903076e APPROVE (lane/research/reconcile-review-2026-12-11.md in books) ; 24a5794 round-2 APPROVE (lane/research/q6-moderation-review-2026-12-11.md in books)
+landed_local=2026-12-12T04:29Z via landing tool (retro receipt per Jay GATE E 12 Dec, lead relay 04:50Z)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-efa7898a1f001789aefe4b34bfc7f4d6c7fcae33.bundle
+SKILL USED: build-boxes — exact-sha grade on pinned VM box devin-6ab387c5 at landing
+SKILL USED: visual-proof-delivery — before/after light+dark captures existed and passed audit at land (verdicts above)
+SKILL USED: git-hygiene — receipt written retro for pre-grant local landing; no push made
