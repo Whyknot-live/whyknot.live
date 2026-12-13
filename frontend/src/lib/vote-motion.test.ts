@@ -54,7 +54,10 @@ describe('motion tokens (§10.2)', () => {
 describe('vote anatomy (§6.2)', () => {
     const buttonMarkup = button.slice(button.indexOf('<button'), button.indexOf('</button>'))
 
-    it('is a vertical chip over an odometer count, with reward layers', () => {
+    // Deliberate pin update (AUDIT-1213 M6-5, FIXES M8): the §6.2 vertical chip-over-count
+    // oval is replaced by a horizontal pill (arrow + count) matching the other controls.
+    // Markup order and reward layers are unchanged; only the layout direction moved.
+    it('is a chip then an odometer count in one row, with reward layers', () => {
         assert.match(buttonMarkup, /class="boost-chip"/)
         assert.match(buttonMarkup, /class="boost-arrow"/)
         assert.match(buttonMarkup, /class="boost-count"[^>]*data-boost-count-wrap/)
@@ -102,10 +105,13 @@ describe('vote anatomy (§6.2)', () => {
 })
 
 describe('vote beats (§6.2 timings)', () => {
-    it('keeps the pill on this CTA only, column anatomy at reference size', () => {
+    // Deliberate pin update (AUDIT-1213 M6-5): row anatomy at pill height replaces the
+    // column anatomy (min-height 4.125rem) this pin held from §6.2.
+    it('keeps the pill on this CTA only, horizontal anatomy at reference size', () => {
         const btn = rule(primitives, '.boost-button')
-        assert.match(btn, /flex-direction:\s*column/)
+        assert.match(btn, /flex-direction:\s*row/)
         assert.match(btn, /min-width:\s*3\.5rem/)
+        assert.match(btn, /min-height:\s*2\.75rem/)
         assert.match(btn, /border-radius:\s*var\(--radius-full\)/)
         assert.match(btn, /position:\s*relative/)
     })
