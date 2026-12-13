@@ -1,0 +1,16 @@
+/* AlertPrefs — extracted from AlertPrefs.astro inline styles */
+
+.alert-prefs-card .pref-list {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.alert-prefs-card .pref-hint {
+    margin-top: var(--space-1);
+}
+
+.alert-prefs-card .prefs-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}

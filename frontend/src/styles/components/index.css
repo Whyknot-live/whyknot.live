@@ -25,6 +25,11 @@
 @import './badges.css';
 @import './screener.css';
 @import './tools.css';
+@import './alert-prefs.css';
+@import './launch-board-tabs.css';
+@import './site-reviews.css';
+@import './watch-button.css';
+@import './stats.css';
 
 /* Note: This file is imported after tokens.css in the main layout
    to ensure design system tokens are available to all components */

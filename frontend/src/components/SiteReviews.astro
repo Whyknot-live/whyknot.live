@@ -9,6 +9,7 @@
    testimonial nobody wrote. */
 import ReviewStars from './ReviewStars.astro';
 import ReviewCard from './ReviewCard.astro';
+import Select from './Select.astro';
 import { MIN_BODY, MAX_BODY } from '../lib/reviews';
 
 interface Props {
@@ -18,6 +19,14 @@ interface Props {
 }
 
 const { slug, siteName } = Astro.props;
+const ratingOptions = [
+    { value: '', label: 'Choose' },
+    { value: '5', label: '5 stars' },
+    { value: '4', label: '4 stars' },
+    { value: '3', label: '3 stars' },
+    { value: '2', label: '2 stars' },
+    { value: '1', label: '1 star' },
+];
 ---
 
 <section class="site-reviews" data-reviews-wrap data-slug={slug} aria-labelledby="profile-reviews">
@@ -31,15 +40,14 @@ const { slug, siteName } = Astro.props;
     <form class="reviews-form" data-reviews-form hidden>
         <h3 class="reviews-form-title">Write a review</h3>
         <div class="reviews-form-row">
-            <label class="reviews-label" for={`reviews-rating-${slug}`}>Rating</label>
-            <select class="reviews-select" id={`reviews-rating-${slug}`} data-reviews-rating required>
-                <option value="">Choose</option>
-                <option value="5">5 stars</option>
-                <option value="4">4 stars</option>
-                <option value="3">3 stars</option>
-                <option value="2">2 stars</option>
-                <option value="1">1 star</option>
-            </select>
+            <Select
+                id={`reviews-rating-${slug}`}
+                label="Rating"
+                showLabel={true}
+                name="rating"
+                value=""
+                options={ratingOptions}
+            />
         </div>
         <label class="reviews-label" for={`reviews-body-${slug}`}>Your review</label>
         <textarea
@@ -64,86 +72,6 @@ const { slug, siteName } = Astro.props;
         session it creates in this browser is the one used here.
     </p>
 </section>
-
-<style>
-    .site-reviews {
-        margin-top: var(--space-8);
-    }
-    .reviews-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: var(--space-2);
-        justify-content: space-between;
-    }
-    .reviews-summary {
-        margin: 0;
-        font-family: var(--font-mono);
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-    }
-    .reviews-list {
-        display: grid;
-        gap: var(--space-3);
-        margin-top: var(--space-4);
-    }
-    .reviews-form {
-        margin-top: var(--space-5);
-        padding: var(--space-4);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
-        display: grid;
-        gap: var(--space-2);
-    }
-    .reviews-form-title {
-        margin: 0;
-        font-size: var(--text-md);
-    }
-    .reviews-form-row {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-    }
-    .reviews-label {
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-    }
-    .reviews-select,
-    .reviews-textarea {
-        font: inherit;
-        color: var(--color-text);
-        background: var(--color-bg);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        padding: var(--space-2);
-        max-width: 100%;
-    }
-    .reviews-textarea {
-        width: 100%;
-        resize: vertical;
-        line-height: 1.5;
-    }
-    .reviews-form-foot {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-    }
-    .reviews-count,
-    .reviews-note,
-    .reviews-gate {
-        font-size: var(--text-xs);
-        color: var(--color-text-muted);
-        margin: 0;
-    }
-    .reviews-note:empty {
-        display: none;
-    }
-    .reviews-gate a {
-        color: var(--color-accent);
-    }
-</style>
 
 <script>
     import { readSiteReviews, averageLabel, reviewFormProblem, writeReview, MAX_BODY } from '../lib/reviews';
@@ -202,9 +130,29 @@ const { slug, siteName } = Astro.props;
         const note = el<HTMLElement>(wrap, '[data-reviews-note]');
         const count = el<HTMLElement>(wrap, '[data-reviews-count]');
         const bodyField = el<HTMLTextAreaElement>(wrap, '[data-reviews-body]');
-        const ratingField = el<HTMLSelectElement>(wrap, '[data-reviews-rating]');
+        const ratingField = el<HTMLElement>(wrap, '[data-select][data-name="rating"]');
         const submit = el<HTMLButtonElement>(wrap, '[data-reviews-submit]');
         if (!slug || !list || !summary || !form || !gate) continue;
+
+        let selectedRating = ratingField?.getAttribute('data-value') ?? '';
+
+        function resetRatingSelect(): void {
+            selectedRating = '';
+            if (!ratingField) return;
+            ratingField.setAttribute('data-value', '');
+            const valueSlot = ratingField.querySelector<HTMLElement>('[data-select-value]');
+            const defaultOption = ratingField.querySelector<HTMLElement>('[data-select-option][data-value=""]');
+            const defaultLabel = defaultOption?.getAttribute('data-label') ?? 'Choose';
+            if (valueSlot) valueSlot.textContent = defaultLabel;
+            ratingField.querySelectorAll<HTMLElement>('[data-select-option]').forEach((option) => {
+                option.setAttribute('aria-selected', String(option.getAttribute('data-value') === ''));
+            });
+        }
+
+        ratingField?.addEventListener('wk-select-change', (event) => {
+            const detail = (event as CustomEvent<{ name?: string; value?: string }>).detail;
+            selectedRating = detail?.value ?? ratingField.getAttribute('data-value') ?? '';
+        });
 
         function say(message: string): void {
             if (!note) return;
@@ -233,7 +181,8 @@ const { slug, siteName } = Astro.props;
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (!bodyField || !ratingField || !submit) return;
-            const rating = ratingField.value === '' ? null : Number(ratingField.value);
+            const rawRating = selectedRating || ratingField.getAttribute('data-value') || '';
+            const rating = rawRating === '' ? null : Number(rawRating);
             const problem = reviewFormProblem(rating, bodyField.value);
             if (problem) {
                 say(problem);
@@ -267,7 +216,7 @@ const { slug, siteName } = Astro.props;
                           : 'Your review was updated.',
                 );
                 bodyField.value = '';
-                ratingField.value = '';
+                resetRatingSelect();
                 if (count) count.textContent = `0 / ${MAX_BODY}`;
                 return;
             }

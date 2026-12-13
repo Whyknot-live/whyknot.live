@@ -1,0 +1,49 @@
+/* Stats page — extracted from stats.astro inline styles */
+
+/* Five figures: a 2-up grid on a phone, one row on a desktop. Every value is a token, so
+   light and dark come from the same block and no colour is invented here. */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-block: var(--space-4);
+}
+
+@media (min-width: 720px) {
+    .stats-grid {
+        /* Five cells, so the row does not divide evenly: the first cell keeps the extra width
+           and the view total reads as the newest figure, set apart by position, not colour. */
+        grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
+    }
+}
+
+.stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+/* Numbers are mono, and they are the one loud thing on the page (taste core rule 7). */
+.stat-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.stat-note {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}

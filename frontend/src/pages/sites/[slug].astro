@@ -18,6 +18,7 @@ import ScoreBars from '../../components/ScoreBars.astro';
 import SiteReviews from '../../components/SiteReviews.astro';
 import WatchButton from '../../components/WatchButton.astro';
 import AlertPrefs from '../../components/AlertPrefs.astro';
+import AccordionItem from '../../components/AccordionItem.astro';
 import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import {
     getFlatSites,
@@ -197,10 +198,9 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <h2 id="profile-questions">Questions</h2>
                 <div class="faq-list">
                     {faq.map((pair) => (
-                        <details class="faq-item">
-                            <summary class="faq-question">{pair.question}</summary>
+                        <AccordionItem title={pair.question} className="faq-item">
                             <p class="faq-answer">{pair.answer}</p>
-                        </details>
+                        </AccordionItem>
                     ))}
                 </div>
             </section>
