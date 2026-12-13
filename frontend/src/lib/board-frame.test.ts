@@ -128,6 +128,80 @@ describe('board stat frame (§10 step 3)', () => {
         assert.doesNotMatch(fixture, /dailyViewsSeries\(body\.stats\.viewsByDay\)/)
     })
 
+    // B8 (M5): the error sentence was a dead terminal face — no retry, forced
+    // permanently by BundleFallback when the bundle never set its flag. The
+    // frame now carries a working retry on both failure faces: never-loaded
+    // (honest error, no figures) and stale (previously loaded figures kept,
+    // labelled with their read timestamp, never old-as-fresh).
+    it('ships a Try again button inside the hidden error panel, plus a hidden stale notice', () => {
+        assert.match(frame, /id="board-stats-error"[^>]*class="[^"]*board-stats-notice[^"]*"[^>]*hidden/, 'error ships as a hidden notice panel')
+        const errorAt = frame.indexOf('id="board-stats-error"')
+        const errorEnd = frame.indexOf('</div>', errorAt)
+        assert.ok(errorEnd > errorAt, 'error panel closes')
+        const errorPanel = frame.slice(errorAt, errorEnd)
+        assert.match(errorPanel, /<button[^>]*type="button"[^>]*class="[^"]*board-stats-retry/, 'error panel carries the retry button')
+        assert.match(errorPanel, /Try again/, 'retry is labelled Try again')
+        assert.match(errorPanel, /The totals could not be read just now/, 'honest error copy is kept verbatim')
+        assert.match(frame, /id="board-stats-stale"[^>]*hidden/, 'stale notice ships hidden')
+        assert.match(frame, /id="board-stats-stale"[^>]*role="status"/, 'stale notice is its own live region')
+        assert.match(frame, /id="board-stats-stale-text"/, 'stale notice has a text span the catch can timestamp')
+        const staleAt = frame.indexOf('id="board-stats-stale"')
+        const staleEnd = frame.indexOf('</p>', staleAt)
+        assert.match(frame.slice(staleAt, staleEnd), /board-stats-retry/, 'stale notice carries a retry too (never a dead stale face)')
+    })
+
+    it('wires every retry button to re-invoke loadBoardStats, with a dead-bundle reload guard (B8)', () => {
+        assert.match(frame, /querySelectorAll\('\.board-stats-retry'\)/, 'script collects both retry buttons')
+        assert.match(frame, /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadBoardStats\(\);\s*\}\)/, 'click re-invokes the real fetcher (not a fake button)')
+        // BundleFallback forced path: if the bundle never ran, no listener was
+        // ever attached and a plain button would be dead. Each button therefore
+        // reloads inline ONLY when the alive flag is unset; on the healthy path
+        // the flag is set pre-DCL and the bundled listener refetches instead.
+        const buttons = [...frame.matchAll(/<button[^>]*board-stats-retry[^>]*>/g)].map((m) => m[0])
+        assert.strictEqual(buttons.length, 2, 'error and stale buttons both ship')
+        for (const button of buttons) {
+            assert.match(button, /onclick="if \(!window\.wkBoardStatsAlive\) location\.reload\(\)"/, 'dead-bundle guard: reload only when the bundle never set its flag')
+        }
+    })
+
+    it('negative control: a button with only bundled wiring (no dead-bundle guard) fails the B8 pin', () => {
+        const fixture = '<button type="button" class="board-stats-retry">Try again</button>'
+        assert.doesNotMatch(fixture, /onclick="if \(!window\.wkBoardStatsAlive\) location\.reload\(\)"/, 'the fixture would be dead on the BundleFallback forced path')
+    })
+
+    it('stale path keeps loaded figures + timestamp labelled stale; never-loaded path keeps the honest error (B8/J-23)', () => {
+        const caught = frame.slice(frame.indexOf('} catch {'))
+        assert.match(frame, /let hasLoaded = false/, 'loaded state is tracked across attempts')
+        assert.match(frame, /lastReadAtLabel/, 'the last honest read timestamp is remembered')
+        // Success settles both: timestamp stored, figures marked loaded.
+        const okAt = frame.indexOf('hasLoaded = true')
+        assert.ok(okAt > -1, 'success marks figures loaded')
+        assert.match(frame.slice(okAt, okAt + 400), /lastReadAtLabel\s*=\s*readAtLabel\(body\.readAt\)/, 'success stores the read-at label for the stale face')
+        // Catch branches on hasLoaded FIRST: stale keeps figures + timestamp,
+        // labelled stale, and invents nothing; the never-loaded branch is the
+        // only one that clears readAt / unhides the error (J-23: exactly one
+        // error unhide, still inside the catch — pinned above too).
+        const branchAt = caught.indexOf('if (hasLoaded)')
+        assert.ok(branchAt > -1, 'catch branches on previously loaded figures')
+        assert.match(caught.slice(branchAt), /stale\.hidden\s*=\s*false/, 'stale branch shows the labelled stale notice')
+        assert.match(caught.slice(branchAt), /Showing the last totals we could read/, 'stale copy names the figures as last-read, never current')
+        assert.match(caught, /lastReadAtLabel\.replace/, 'stale copy carries the remembered timestamp')
+        assert.ok(caught.indexOf("readAt.textContent = ''") > branchAt, 'readAt is cleared only in the never-loaded branch, after the stale branch')
+        assert.doesNotMatch(caught.slice(branchAt, caught.indexOf("readAt.textContent = ''")), /formatCount\(|textContent\s*=\s*['"`][0-9—]/, 'stale branch invents no figure (F7: no fake zeros, no redrawn counts)')
+        assert.doesNotMatch(caught.slice(branchAt), /grid\.hidden\s*=\s*true/, 'stale branch never hides the loaded figures it labels')
+    })
+
+    it('retry start leaves error/stale before fetching and returns only a never-loaded frame to pending (B8)', () => {
+        const loadAt = frame.indexOf('async function loadBoardStats()')
+        const fetchAt = frame.indexOf("fetch(`${getApiBaseUrl()}/api/stats`", loadAt)
+        const prologue = frame.slice(loadAt, fetchAt)
+        assert.match(prologue, /error\.hidden\s*=\s*true/, 'retry start hides the error before fetching')
+        assert.match(prologue, /stale\.hidden\s*=\s*true/, 'retry start hides the stale notice before fetching')
+        assert.match(prologue, /if \(!hasLoaded\)/, 'pending reset is gated on never-loaded (loaded figures + timestamp stay during a refetch)')
+        assert.match(prologue, /skeleton\.hidden\s*=\s*false/, 'never-loaded retry shows the skeleton pending face again')
+        assert.match(prologue, /readAt\.textContent\s*=\s*'Reading the numbers…'/, 'never-loaded retry restores the reading line')
+    })
+
     it('holds the F15 hidden rule: grid display comes from a class the global rule beats', () => {
         assert.match(globalCss, /\[hidden\]\s*\{\s*display:\s*none !important;/, 'global [hidden] !important rule present')
         assert.match(rule(primitives, '.board-stats-grid'), /display:\s*grid/)
