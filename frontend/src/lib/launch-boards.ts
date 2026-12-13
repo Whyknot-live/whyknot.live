@@ -14,11 +14,13 @@
  * never sees a count change under them.
  *
  * Current behaviour is reproduced exactly, including the asymmetry that makes it
- * look wrong on purpose: scheduled (not-yet-live) entries appear on Rising and
- * Upcoming but never on Today, This week, Month or Winners (B1, 2026-12-11:
- * Winners is live-only, like the launch-page week rank it must agree with).
- * `liveOnly` lives inside the day/week/month builders and `weeklyWinners`,
- * and the clock anchors differ per board — see `CLOCKS`.
+ * look wrong on purpose: scheduled (not-yet-live) entries appear on Upcoming
+ * only, never on Today, This week, Month, Rising or Winners (B1, 2026-12-11:
+ * Winners is live-only, like the launch-page week rank it must agree with;
+ * M5/SCR-27, 2026-12-13: Rising is live-only too — it is sold as gaining
+ * fastest backing, and a scheduled entry has no backing to gain yet).
+ * `liveOnly` lives inside the day/week/rising/month builders and
+ * `weeklyWinners`, and the clock anchors differ per board — see `CLOCKS`.
  *
  * Astro-free on purpose: the row builders and the counts are unit-tested, and a
  * page cannot import `astro:content` here.
@@ -102,9 +104,9 @@ export function nextWeekKey(nowMs: number = Date.now()): string {
  * Each board's clock, in one table.
  *
  * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Winners anchors on the newest LIVE launch (B1 alignment), Rising
- * anchors on the newest launch of any status (it includes scheduled entries),
- * and Today, Week, Month and Upcoming count from the real clock. Today
+ * board: Winners and Rising anchor on the newest LIVE launch (B1 alignment;
+ * Rising live-only since M5, so a scheduled slot anchors neither its rows nor
+ * its clock), and Today, Week, Month and Upcoming count from the real clock. Today
  * (ruling #7), Week (ruling #6a) and Month (F13) are the exceptions that prove
  * the copy: their windows are the UTC calendar day / calendar week / last
  * thirty days of the clock, and a quiet day, week or month shows the dated
@@ -120,8 +122,8 @@ const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[]) => number> = {
     week: () => calendarWeekStart(Date.now()),
     /** Month counts from the real clock; see monthFallback for the quiet-month case. */
     month: () => Date.now(),
-    /** Rising includes every launch, so a scheduled slot still anchors it. */
-    rising: (launches) => newestTime(launches),
+    /** Rising is live-only (M5), so it anchors on the newest LIVE launch. */
+    rising: (launches) => newestLive(launches),
     /** Upcoming counts from the real clock, as Month now does. */
     upcoming: () => Date.now(),
     /** Winners anchors on the newest LIVE launch (weeklyWinners' own default since B1). */
@@ -210,12 +212,12 @@ export function monthFallback<T extends BoardLaunch>(launches: T[]): T | null {
     );
 }
 
-/** Rising: every launch (scheduled included), ranked by decayed backing velocity. */
+/** Rising: live launches only, ranked by decayed backing velocity (M5/SCR-27: a scheduled entry takes no ranked position; Upcoming owns those rows). */
 function risingRows<T extends BoardLaunch>(launches: T[]): T[] {
     const now = CLOCKS.rising(launches);
     const velocity = (launch: T) =>
         decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
-    return [...launches].sort((a, b) => velocity(b) - velocity(a));
+    return [...liveOnly(launches)].sort((a, b) => velocity(b) - velocity(a));
 }
 
 /** Upcoming: every launch scheduled after the real clock, soonest first. */
