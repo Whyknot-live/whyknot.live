@@ -316,8 +316,8 @@
     --color-text: #c5efe9;
     --color-text-muted: #7bd2c6;
     --color-text-inverse: #061716;
-    --color-link: var(--color-blue-300);
-    --color-link-hover: var(--color-blue-200);
+    --color-link: var(--color-blue-100);
+    --color-link-hover: var(--color-blue-50);
 
     --color-accent: var(--color-accent-300);
     --color-accent-emphasis: var(--color-accent-200);
@@ -359,7 +359,7 @@
     --color-error-container: var(--color-danger-bg);
     --color-on-error-container: #ffcec9;
 
-    --color-info: var(--color-blue-300);
+    --color-info: var(--color-blue-100);
     --color-info-bg: color-mix(in srgb, var(--color-blue-800) 45%, transparent);
     --color-info-border: var(--color-blue-500);
     --color-success: #20c5b5;
@@ -940,8 +940,8 @@ select {
     --btn-danger-bg-hover: var(--color-danger);
     --btn-danger-border: color-mix(in srgb, var(--btn-danger-bg) 50%, transparent);
 
-    --btn-info-bg: color-mix(in srgb, var(--color-info) 55%, #0d2532);
-    --btn-info-bg-hover: var(--color-info);
+    --btn-info-bg: var(--color-blue-800);
+    --btn-info-bg-hover: var(--color-blue-700);
     --btn-info-border: color-mix(in srgb, var(--btn-info-bg) 48%, transparent);
 
     /* Dark Form Control Tokens */

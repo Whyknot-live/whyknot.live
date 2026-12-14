@@ -125,15 +125,60 @@ describe('J-2: light accent text clears 4.5:1 (nav pill + admin headers)', () =>
     })
 })
 
-describe('J-5/J-15: dark link token holds >= 4.5:1 on bg and surface (measured blue-300 chain)', () => {
-    it('dark --color-link clears 4.5:1 on --color-bg and on --color-surface', () => {
+describe('J-5/J-15: dark link and info tokens hold >= 4.5:1 across all dark surface tiers', () => {
+    const DARK_SURFACES = [
+        '--color-bg',
+        '--color-surface',
+        '--color-surface-alt',
+        '--color-surface-container-high',
+        '--color-surface-container-highest',
+    ] as const
+
+    const infoBgRaw = tokenRaw('--color-info-bg', 'dark')
+    const infoBgMatch = infoBgRaw.match(/color-mix\(in srgb,\s*var\((--[\w-]+)\)\s*(\d+(?:\.\d+)?)%,\s*transparent\)/)
+    const compositeInfoBg = (surface: (typeof DARK_SURFACES)[number]): Rgb => {
+        assert.ok(infoBgMatch, `expected color-mix token for dark --color-info-bg, got: ${infoBgRaw}`)
+        return over(tokenRgb(infoBgMatch[1], 'dark'), parseFloat(infoBgMatch[2]) / 100, tokenRgb(surface, 'dark'))
+    }
+
+    const adminHoverRowBg = (): Rgb => {
+        const hoverAlpha = alphaOf(adminCss, /\.data-table tbody tr:hover\s*\{\s*background:\s*rgba\(32,\s*197,\s*181,\s*([0-9.]+)\)/)
+        return over(TEAL, hoverAlpha, tokenRgb('--color-surface', 'dark'))
+    }
+
+    it('dark --color-link and --color-link-hover clear 4.5:1 on every dark surface tier and hovered admin rows', () => {
         const link = tokenRgb('--color-link', 'dark')
-        assert.ok(ratio(link, tokenRgb('--color-bg', 'dark')) >= 4.5, 'dark link on dark bg')
-        assert.ok(ratio(link, tokenRgb('--color-surface', 'dark')) >= 4.5, 'dark link on dark surface (admin table / FAQ card)')
+        const linkHover = tokenRgb('--color-link-hover', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = tokenRgb(surface, 'dark')
+            assert.ok(ratio(link, bg) >= 4.5, `dark --color-link on ${surface}: ${ratio(link, bg).toFixed(2)} must be >= 4.5`)
+            assert.ok(ratio(linkHover, bg) >= 4.5, `dark --color-link-hover on ${surface}: ${ratio(linkHover, bg).toFixed(2)} must be >= 4.5`)
+        }
+        const hoveredRow = adminHoverRowBg()
+        assert.ok(ratio(link, hoveredRow) >= 4.5, `dark --color-link on hovered admin row: ${ratio(link, hoveredRow).toFixed(2)} must be >= 4.5`)
+        assert.ok(ratio(linkHover, hoveredRow) >= 4.5, `dark --color-link-hover on hovered admin row: ${ratio(linkHover, hoveredRow).toFixed(2)} must be >= 4.5`)
+    })
+
+    it('dark --color-info clears 4.5:1 over composited --color-info-bg on every dark surface tier', () => {
+        const info = tokenRgb('--color-info', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = compositeInfoBg(surface)
+            assert.ok(ratio(info, bg) >= 4.5, `dark --color-info on --color-info-bg over ${surface}: ${ratio(info, bg).toFixed(2)} must be >= 4.5`)
+        }
     })
 
     it('light --color-link regression pin: still clears 4.5:1 on light bg', () => {
         assert.ok(ratio(tokenRgb('--color-link', 'light'), tokenRgb('--color-bg', 'light')) >= 4.5)
+    })
+
+    it('negative control: previous --color-blue-300 (#3a9fd8) fails on elevated dark surfaces, hovered admin rows, and composited --color-info-bg', () => {
+        const prevBlue300 = tokenRgb('--color-blue-300', 'dark')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-alt', 'dark')) < 4.5, 'blue-300 fails on --color-surface-alt')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-container-highest', 'dark')) < 4.5, 'blue-300 fails on --color-surface-container-highest')
+        assert.ok(ratio(prevBlue300, adminHoverRowBg()) < 4.5, 'blue-300 fails on hovered admin table row')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-alt')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-alt')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-container-highest')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-container-highest')
     })
 
     it('negative control: the judge’s assumed anchor pair (#0B72B0 on dark bg, 3.29:1) fails the same predicate', () => {
@@ -188,6 +233,18 @@ describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-
                 assert.ok(ratio(fg, bg) >= 4.5, `${stop} over ${behind}: ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
             }
         }
+    })
+
+    it('dark info button text clears 4.5:1 on its rest and hover fills', () => {
+        const fg = btnRgb('--btn-info-fg', 'dark')
+        assert.ok(
+            ratio(fg, btnRgb('--btn-info-bg', 'dark')) >= 4.5,
+            `dark info rest ratio ${ratio(fg, btnRgb('--btn-info-bg', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
+        assert.ok(
+            ratio(fg, btnRgb('--btn-info-bg-hover', 'dark')) >= 4.5,
+            `dark info hover ratio ${ratio(fg, btnRgb('--btn-info-bg-hover', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
     })
 
     it('light primary button pairs stay >= 4.5:1 (regression pin)', () => {
