@@ -1,7 +1,7 @@
 import { Resend } from 'resend'
 import { generateWaitlistWelcomeEmail, generateWaitlistWelcomeText } from '../templates/waitlist-welcome'
 import { emailLogger } from './logger'
-import { escapeHtml } from '../templates/newsletter-531'
+import { escapeHtml } from '../templates/email-layout'
 import { buildExpectedValue, verificationFilePath, type ClaimMethod } from './verify-checks'
 
 /**
