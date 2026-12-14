@@ -1,9 +1,9 @@
 import { getCollection } from 'astro:content';
-import { getFlatSites, getFlatCollections, getFlatTopics } from '../lib/content';
+import { getIndexableSites, getFlatCollections, getFlatTopics } from '../lib/content';
 
 export async function GET() {
     const [sites, collections, topics, entries] = await Promise.all([
-        getFlatSites(),
+        getIndexableSites(),
         getFlatCollections(),
         getFlatTopics(),
         // The report route is built from the checked-in collection only, so a scanned row has no

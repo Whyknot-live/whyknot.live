@@ -1,4 +1,4 @@
-import { getFlatSites, formatDate } from '../lib/content';
+import { getIndexableSites, formatDate } from '../lib/content';
 import { effectiveVerifyState, type ClaimVerifyState } from '../lib/claim-merge';
 
 /** Machine-readable verification line, derived from the same state the badge shows. */
@@ -8,7 +8,7 @@ function verificationLine(site: { verified: boolean; verifyState?: ClaimVerifySt
 }
 
 export async function GET() {
-    const sites = await getFlatSites();
+    const sites = await getIndexableSites();
     const sections = sites.map((site) => {
         const facts = [
             `# ${site.name} (https://www.whyknot.live/sites/${site.slug})`,

@@ -221,7 +221,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
     {
         label: 'rss order (frontend/src/pages/rss.xml.ts:9)',
         file: '../pages/rss.xml.ts',
-        from: 'const sites = [...await getFlatSites()].sort',
+        from: 'const sites = [...await getIndexableSites()].sort',
         to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {

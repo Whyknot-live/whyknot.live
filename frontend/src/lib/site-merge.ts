@@ -104,6 +104,16 @@ export interface SiteLike {
     [key: string]: unknown
 }
 
+/**
+ * Whether a site may appear in search indexes, sitemaps, alternatives pages, and public feeds.
+ *
+ * An automated store scan stays out until an editor marks `reviewed: true`. Checked-in editorial
+ * rows (and any row without `origin: 'scan'`) are always indexable.
+ */
+export function isIndexableSite(site: Pick<SiteLike, 'origin' | 'reviewed'>): boolean {
+    return !(site.origin === 'scan' && site.reviewed !== true)
+}
+
 function text(value: unknown): string | null {
     return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 }

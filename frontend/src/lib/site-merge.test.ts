@@ -4,6 +4,7 @@ import {
     MAX_SITE_PAGES,
     SITE_PAGE_SIZE,
     fetchSiteRows,
+    isIndexableSite,
     loadSiteRows,
     mergeSiteRows,
     onceLogger,
@@ -378,5 +379,32 @@ describe('onceLogger', () => {
         announce('[sites] no API base is set')
         announce('[sites] the store did not answer')
         assert.deepStrictEqual(lines, ['[sites] no API base is set'])
+    })
+})
+
+describe('isIndexableSite', () => {
+    it('blocks unreviewed automated scans and admits reviewed scans and editor rows', () => {
+        assert.strictEqual(isIndexableSite({ origin: 'scan', reviewed: false }), false)
+        assert.strictEqual(isIndexableSite({ origin: 'scan' }), false)
+        assert.strictEqual(isIndexableSite({ origin: 'scan', reviewed: true }), true)
+        assert.strictEqual(isIndexableSite({ origin: 'editor', reviewed: false }), true)
+        assert.strictEqual(isIndexableSite({ origin: 'editor' }), true)
+        assert.strictEqual(isIndexableSite({}), true)
+    })
+
+    it('filters unreviewed scans out of mergeSiteRows output while keeping reviewed scans and editor rows', () => {
+        const merged = mergeSiteRows(
+            [curated({ slug: 'linear', url: 'https://linear.app', origin: 'editor' })],
+            [
+                row({ slug: 'linear.app', url: 'https://linear.app/', reviewed: false }),
+                row({ slug: 'unreviewed.example', url: 'https://unreviewed.example/', reviewed: false }),
+                row({ slug: 'reviewed.example', url: 'https://reviewed.example/', reviewed: true }),
+            ],
+        )
+        const indexable = merged.filter(isIndexableSite)
+        assert.deepStrictEqual(
+            indexable.map((site) => site.slug),
+            ['linear', 'reviewed.example'],
+        )
     })
 })

@@ -1,4 +1,4 @@
-import { getFlatSites } from '../lib/content';
+import { getIndexableSites } from '../lib/content';
 
 const escapeXml = (value: string) => value.replace(/[<>&"']/g, (character) => ({
     '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;',
@@ -6,7 +6,7 @@ const escapeXml = (value: string) => value.replace(/[<>&"']/g, (character) => ({
 
 export async function GET({ site }: { site?: URL }) {
     const origin = site?.origin ?? 'https://www.whyknot.live';
-    const sites = [...await getFlatSites()].sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+    const sites = [...await getIndexableSites()].sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
     const items = sites.map((entry) => {
         const link = escapeXml(new URL(`/sites/${entry.slug}/`, origin).href);
         return `<item><title>${escapeXml(entry.name)}</title><link>${link}</link><guid isPermaLink="true">${link}</guid><description>${escapeXml(entry.tagline)}</description><pubDate>${entry.publishedAt.toUTCString()}</pubDate></item>`;
