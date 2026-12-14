@@ -3,6 +3,163 @@ import { generateWaitlistWelcomeEmail, generateWaitlistWelcomeText } from '../te
 import { emailLogger } from './logger'
 import { escapeHtml } from '../templates/newsletter-531'
 import { buildExpectedValue, verificationFilePath, type ClaimMethod } from './verify-checks'
+import { connectRedis, rateLimitCheck } from './redis'
+
+/** Per-recipient outbound email throttle defaults (protects the 100/day Resend free tier). */
+export const EMAIL_COOLDOWN_WINDOW_SECONDS = 5 * 60 // 5 minutes
+export const EMAIL_COOLDOWN_MAX_PER_WINDOW = 1
+export const EMAIL_DAILY_WINDOW_SECONDS = 24 * 60 * 60 // 24 hours
+export const EMAIL_DAILY_MAX_PER_WINDOW = 3
+export const MAX_EMAIL_THROTTLE_KEYS = 5_000
+
+type LocalEmailThrottleEntry = {
+  count: number
+  expiresAt: number
+}
+
+const localEmailThrottleMap = new Map<string, LocalEmailThrottleEntry>()
+
+/** Normalize recipient addresses so mixed-case or padded variants cannot bypass the throttle. */
+export function normalizeEmailRecipient(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+function pruneLocalEmailThrottle(now: number): void {
+  for (const [key, entry] of localEmailThrottleMap) {
+    if (entry.expiresAt <= now) {
+      localEmailThrottleMap.delete(key)
+    }
+  }
+  if (localEmailThrottleMap.size <= MAX_EMAIL_THROTTLE_KEYS) {
+    return
+  }
+  const snapshot = Array.from(localEmailThrottleMap.entries())
+  snapshot.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
+  for (const [key] of snapshot) {
+    localEmailThrottleMap.delete(key)
+    if (localEmailThrottleMap.size <= MAX_EMAIL_THROTTLE_KEYS) {
+      break
+    }
+  }
+}
+
+function applyLocalEmailThrottle(
+  key: string,
+  maxRequests: number,
+  windowSeconds: number,
+  now: number,
+): { allowed: boolean; resetAt: number } {
+  pruneLocalEmailThrottle(now)
+  const entry = localEmailThrottleMap.get(key)
+  const windowMs = windowSeconds * 1000
+  if (!entry || entry.expiresAt <= now) {
+    const expiresAt = now + windowMs
+    localEmailThrottleMap.set(key, { count: 1, expiresAt })
+    return { allowed: true, resetAt: expiresAt }
+  }
+  entry.count += 1
+  return {
+    allowed: entry.count <= maxRequests,
+    resetAt: entry.expiresAt,
+  }
+}
+
+export interface OutboundEmailThrottleResult {
+  allowed: boolean
+  retryAfter?: number
+}
+
+/**
+ * Shared per-recipient outbound email throttle.
+ * Enforces a short cooldown (1 email / 5 min) and a daily cap (3 emails / 24h) per normalized
+ * recipient address. Backed by Redis when USE_REDIS_RATE_LIMIT === '1' and REDIS_URL is set,
+ * with a bounded in-memory Map fallback matching middleware/security.ts.
+ */
+export async function checkOutboundEmailThrottle(
+  recipient: string,
+  options: { now?: number } = {},
+): Promise<OutboundEmailThrottleResult> {
+  const normalized = normalizeEmailRecipient(recipient)
+  if (!normalized) {
+    return { allowed: false, retryAfter: EMAIL_COOLDOWN_WINDOW_SECONDS }
+  }
+
+  const now = options.now ?? Date.now()
+  const cooldownKey = `email:cooldown:${normalized}`
+  const dailyKey = `email:daily:${normalized}`
+  const useRedis = process.env.USE_REDIS_RATE_LIMIT === '1' && Boolean(process.env.REDIS_URL)
+
+  if (useRedis && process.env.REDIS_URL) {
+    try {
+      await connectRedis(process.env.REDIS_URL)
+      const cooldown = await rateLimitCheck(
+        cooldownKey,
+        EMAIL_COOLDOWN_MAX_PER_WINDOW,
+        EMAIL_COOLDOWN_WINDOW_SECONDS,
+      )
+      if (!cooldown.allowed) {
+        return {
+          allowed: false,
+          retryAfter: Math.max(1, Math.ceil((cooldown.resetAt - now) / 1000)),
+        }
+      }
+      const daily = await rateLimitCheck(
+        dailyKey,
+        EMAIL_DAILY_MAX_PER_WINDOW,
+        EMAIL_DAILY_WINDOW_SECONDS,
+      )
+      if (!daily.allowed) {
+        return {
+          allowed: false,
+          retryAfter: Math.max(1, Math.ceil((daily.resetAt - now) / 1000)),
+        }
+      }
+      return { allowed: true }
+    } catch (error) {
+      emailLogger.error('Redis outbound email throttle error, falling back to in-memory', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      })
+    }
+  }
+
+  const cooldown = applyLocalEmailThrottle(
+    cooldownKey,
+    EMAIL_COOLDOWN_MAX_PER_WINDOW,
+    EMAIL_COOLDOWN_WINDOW_SECONDS,
+    now,
+  )
+  if (!cooldown.allowed) {
+    return {
+      allowed: false,
+      retryAfter: Math.max(1, Math.ceil((cooldown.resetAt - now) / 1000)),
+    }
+  }
+
+  const daily = applyLocalEmailThrottle(
+    dailyKey,
+    EMAIL_DAILY_MAX_PER_WINDOW,
+    EMAIL_DAILY_WINDOW_SECONDS,
+    now,
+  )
+  if (!daily.allowed) {
+    return {
+      allowed: false,
+      retryAfter: Math.max(1, Math.ceil((daily.resetAt - now) / 1000)),
+    }
+  }
+
+  return { allowed: true }
+}
+
+/** Reset the in-memory outbound email throttle map (for unit test isolation). */
+export function resetOutboundEmailThrottle(): void {
+  localEmailThrottleMap.clear()
+}
+
+/** Expose current in-memory key count for bounded-memory tests. */
+export function getOutboundEmailThrottleSize(): number {
+  return localEmailThrottleMap.size
+}
 
 /**
  * Send welcome email to new waitlist subscriber using Resend
@@ -21,6 +178,15 @@ export async function sendWaitlistWelcomeEmail(email: string, position?: number)
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) {
     emailLogger.warn('RESEND_API_KEY not configured, skipping email send')
+    return
+  }
+
+  const throttle = await checkOutboundEmailThrottle(email)
+  if (!throttle.allowed) {
+    emailLogger.warn('Waitlist welcome email throttled', {
+      email: normalizeEmailRecipient(email),
+      retryAfter: throttle.retryAfter,
+    })
     return
   }
 
@@ -90,7 +256,7 @@ export function getSiteBase(): string {
 
 export interface NewsletterEmailResult {
     ok: boolean
-    reason?: 'disabled' | 'no_key' | 'rejected' | 'error'
+    reason?: 'disabled' | 'no_key' | 'rate_limited' | 'rejected' | 'error'
     error?: string
 }
 
@@ -129,6 +295,8 @@ export interface NewsletterSendDeps {
     /** Injectable for tests; production builds it from RESEND_API_KEY. */
     send?: EmailSend
     timeoutMs?: number
+    /** Internal: set when the caller already enforced checkOutboundEmailThrottle. */
+    skipThrottle?: boolean
 }
 
 /**
@@ -155,6 +323,16 @@ export async function sendNewsletterEmail(
     if (!apiKey) {
         emailLogger.warn('RESEND_API_KEY not configured, skipping newsletter send', { to: args.to })
         return { ok: false, reason: 'no_key' }
+    }
+    if (!deps.skipThrottle) {
+        const throttle = await checkOutboundEmailThrottle(args.to)
+        if (!throttle.allowed) {
+            emailLogger.warn('Outbound email throttled', {
+                to: normalizeEmailRecipient(args.to),
+                retryAfter: throttle.retryAfter,
+            })
+            return { ok: false, reason: 'rate_limited' }
+        }
     }
     const payload = {
         from: process.env.EMAIL_FROM || 'whyknot.live <noreply@whyknot.live>',
@@ -193,6 +371,7 @@ export async function sendNewsletterEmail(
 export async function sendClaimVerificationEmail(
     to: string,
     claim: { makerHandle: string; domain: string; method: ClaimMethod; token: string },
+    deps: NewsletterSendDeps = {},
 ): Promise<NewsletterEmailResult> {
     const expected = buildExpectedValue(claim.token)
     const instruction = claim.method === 'dns'
@@ -207,7 +386,7 @@ export async function sendClaimVerificationEmail(
         html: `<html lang="en"><body><h1>Domain verification instructions</h1><pre>${escapeHtml(text)}</pre></body></html>`,
         text,
         tags: [{ name: 'category', value: 'claim' }, { name: 'type', value: 'verification' }],
-    })
+    }, deps)
 }
 
 /**
@@ -215,7 +394,11 @@ export async function sendClaimVerificationEmail(
  * the page can say "check your inbox" only when a mail actually left, and say "we could not send
  * it — ask again" when it did not. A failure never fails the subscription.
  */
-export async function sendConfirmEmailIfEnabled(email: string, confirmUrl: string): Promise<NewsletterEmailResult> {
+export async function sendConfirmEmailIfEnabled(
+    email: string,
+    confirmUrl: string,
+    deps: NewsletterSendDeps = {},
+): Promise<NewsletterEmailResult> {
     const { buildConfirmEmailHtml, buildConfirmEmailText } = await import('../templates/newsletter-confirm')
     const result = await sendNewsletterEmail({
         to: email,
@@ -226,7 +409,7 @@ export async function sendConfirmEmailIfEnabled(email: string, confirmUrl: strin
             { name: 'category', value: 'newsletter' },
             { name: 'type', value: 'confirm' },
         ],
-    })
+    }, deps)
     if (!result.ok) {
         emailLogger.warn('Confirm email not delivered', { email, reason: result.reason })
     }

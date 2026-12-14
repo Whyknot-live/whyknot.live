@@ -7,7 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { sendClaimVerificationEmail } from '../utils/email'
+import { checkOutboundEmailThrottle, sendClaimVerificationEmail } from '../utils/email'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -174,7 +174,7 @@ let truncationAnnounced = false
 export function createClaimRouter(deps: ClaimDeps = {}): Hono {
 const router = new Hono()
 const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
-const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
+const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc, { skipThrottle: true }))
 
 const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
@@ -319,7 +319,17 @@ router.post('/claim/start', async (c) => {
     method: doc.method,
   })
 
-  const emailResult = await sendEmail(doc.ownerEmail, doc)
+  const throttle = await checkOutboundEmailThrottle(doc.ownerEmail)
+  const emailResult = throttle.allowed
+    ? await sendEmail(doc.ownerEmail, doc)
+    : { ok: false, reason: 'rate_limited' as const }
+
+  if (!throttle.allowed) {
+    apiLogger.warn('Claim verification email throttled', {
+      claimId,
+      retryAfter: throttle.retryAfter,
+    })
+  }
 
   return c.json(
     {

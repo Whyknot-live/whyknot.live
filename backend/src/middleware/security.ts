@@ -9,10 +9,9 @@ type LocalRateLimitEntry = {
    limit: number
 }
 
-const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
 const MAX_LOCAL_RATE_KEYS = 2000
 
-function pruneLocalRateLimiter(now: number) {
+function pruneLocalRateLimiter(localRateLimitMap: Map<string, LocalRateLimitEntry>, now: number) {
    for (const [key, entry] of localRateLimitMap) {
       if (entry.expiresAt <= now) {
          localRateLimitMap.delete(key)
@@ -31,9 +30,14 @@ function pruneLocalRateLimiter(now: number) {
    }
 }
 
-function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
+function applyLocalRateLimit(
+   localRateLimitMap: Map<string, LocalRateLimitEntry>,
+   key: string,
+   maxRequests: number,
+   windowSeconds: number
+) {
    const now = Date.now()
-   pruneLocalRateLimiter(now)
+   pruneLocalRateLimiter(localRateLimitMap, now)
    const entry = localRateLimitMap.get(key)
    const windowMs = windowSeconds * 1000
    if (!entry || entry.expiresAt <= now) {
@@ -84,6 +88,7 @@ export function rateLimitMiddleware(options: {
       windowSeconds = 60,
       keyPrefix = 'global'
    } = options
+   const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
 
    return createMiddleware(async (c, next) => {
       // Skip rate limiting for health checks
@@ -131,7 +136,7 @@ export function rateLimitMiddleware(options: {
       }
 
       if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds)
+         const fallback = applyLocalRateLimit(localRateLimitMap, rateLimitKey, maxRequests, windowSeconds)
          c.header('X-RateLimit-Limit', String(maxRequests))
          c.header('X-RateLimit-Remaining', String(fallback.remaining))
          c.header('X-RateLimit-Reset', String(fallback.resetAt))
