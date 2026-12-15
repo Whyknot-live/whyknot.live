@@ -1975,7 +1975,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     height: auto;
     font-size: var(--input-font-size);
 }
-.scan-bar input::placeholder { font-size: var(--text-sm); color: var(--color-text-muted); opacity: .8; }
+.scan-bar input::placeholder { font-size: var(--text-sm); color: var(--color-text-muted); }
 .scan-bar input:focus { border: 0; box-shadow: none; background: transparent; }
 .scan-kbd {
     font-family: var(--font-mono);

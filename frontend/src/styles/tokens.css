@@ -699,7 +699,7 @@ select:focus {
 input::placeholder,
 textarea::placeholder {
     color: var(--color-text-muted);
-    opacity: 0.75;
+    opacity: 1;
 }
 
 /* Disabled state */
@@ -3546,7 +3546,6 @@ select {
     color: var(--color-text-muted);
     margin: 1rem 0 0;
     text-align: center;
-    opacity: 0.9;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -5387,7 +5386,6 @@ select {
 
 .form-note {
     font-size: var(--text-ui);
-    opacity: 0.8;
     text-align: center;
     margin: 1rem 0 0;
     display: flex;

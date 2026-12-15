@@ -148,7 +148,6 @@ body {
 
 .form-input::placeholder {
   color: var(--color-text-muted);
-  opacity: 0.7;
 }
 
 /* Primary Button */
@@ -250,7 +249,6 @@ body {
 }
 
 .admin-header p {
-  opacity: 0.8;
   font-size: 1rem;
   color: var(--color-text-muted);
 }

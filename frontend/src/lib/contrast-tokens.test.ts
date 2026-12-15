@@ -299,3 +299,113 @@ describe('dark accent text does not regress', () => {
         assert.ok(ratio(fg, bg) >= 4.5, `dark nav active ratio ${ratio(fg, bg).toFixed(2)} must stay >= 4.5`)
     })
 })
+
+describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 both themes)', () => {
+    const footerCss = readFileSync(new URL('../styles/components/footer.css', import.meta.url), 'utf8')
+    const blogCss = readFileSync(new URL('../styles/components/blog.css', import.meta.url), 'utf8')
+    const waitlistCss = readFileSync(new URL('../styles/components/waitlist.css', import.meta.url), 'utf8')
+    const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+    const adminTokensCss = readFileSync(new URL('../../../admin/src/styles/tokens.css', import.meta.url), 'utf8')
+
+    const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+    /** All numeric opacity declarations found inside rules whose selector matches `selector`. */
+    function opacitiesFor(css: string, selector: RegExp): number[] {
+        const clean = stripComments(css)
+        const ruleRe = new RegExp(`${selector.source}\\s*\\{([^}]*)\\}`, 'gm')
+        const values: number[] = []
+        for (const match of clean.matchAll(ruleRe)) {
+            for (const op of match[1].matchAll(/(?<![\w-])opacity:\s*([0-9]*\.?[0-9]+)/g)) {
+                values.push(parseFloat(op[1]))
+            }
+        }
+        return values
+    }
+
+    const hasExplicitFullPlaceholderOpacity = (css: string): boolean => {
+        const values = opacitiesFor(css, /input::placeholder,\s*\n?\s*textarea::placeholder/)
+        return values.length > 0 && values.every((v) => v >= 1)
+    }
+
+    const hasDimmedOpacity = (css: string, selector: RegExp): boolean =>
+        opacitiesFor(css, selector).some((v) => v < 1)
+
+    it('global input::placeholder and textarea::placeholder explicitly declare opacity: 1 in frontend and admin tokens', () => {
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(tokensCss),
+            true,
+            'frontend/src/styles/tokens.css must set opacity: 1 on input::placeholder, textarea::placeholder (overrides Firefox 0.54 default)',
+        )
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(adminTokensCss),
+            true,
+            'admin/src/styles/tokens.css must stay synced with opacity: 1 on global placeholders',
+        )
+    })
+
+    it('blocks opacity < 1 on steady-state muted text and placeholder rules across frontend and admin', () => {
+        const guarded: Array<[string, string, RegExp]> = [
+            ['footer.css .footer-tagline-small', footerCss, /\.footer-tagline-small/],
+            ['tokens.css .form-note', tokensCss, /^\.form-note/],
+            ['waitlist.css .form-note', waitlistCss, /^\.form-note/],
+            ['blog.css .blog-card-readtime', blogCss, /\.blog-card-readtime/],
+            ['waitlist.css .waitlist-form .form-input::placeholder', waitlistCss, /\.waitlist-form\s+\.form-input::placeholder/],
+            ['primitives.css .scan-bar input::placeholder', primitivesCss, /\.scan-bar\s+input::placeholder/],
+            ['admin.css .form-input::placeholder', adminCss, /\.form-input::placeholder/],
+            ['admin.css .admin-header p', adminCss, /\.admin-header\s+p/],
+        ]
+        for (const [label, css, selector] of guarded) {
+            assert.strictEqual(
+                hasDimmedOpacity(css, selector),
+                false,
+                `${label} must not apply opacity < 1 (dimming muted text drops light-mode contrast below 4.5:1)`,
+            )
+        }
+    })
+
+    it('alpha-composited contrast of muted text tokens clears 4.5:1 on light and dark surfaces at opacity 1', () => {
+        const placeholderAlpha = opacitiesFor(tokensCss, /input::placeholder,\s*\n?\s*textarea::placeholder/)[0] ?? 0
+        assert.strictEqual(placeholderAlpha, 1, 'placeholder alpha must be 1')
+        for (const theme of ['light', 'dark'] as const) {
+            for (const fgToken of ['--color-text-muted', '--color-on-surface-variant'] as const) {
+                const fg = tokenRgb(fgToken, theme)
+                for (const bgToken of ['--color-bg', '--color-surface', '--color-surface-container-low'] as const) {
+                    const bg = tokenRgb(bgToken, theme)
+                    const composited = over(fg, placeholderAlpha, bg)
+                    const r = ratio(composited, bg)
+                    assert.ok(
+                        r >= 4.5,
+                        `${fgToken} at opacity ${placeholderAlpha} over ${bgToken} (${theme}): ${r.toFixed(2)}:1 must be >= 4.5:1`,
+                    )
+                }
+            }
+        }
+    })
+
+    it('negative control: reintroducing opacity: 0.75 on ::placeholder or opacity: 0.8 on .footer-tagline-small fails the guard', () => {
+        const regressedPlaceholder = 'input::placeholder,\ntextarea::placeholder {\n  color: var(--color-text-muted);\n  opacity: 0.75;\n}'
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(regressedPlaceholder),
+            false,
+            'opacity: 0.75 on global ::placeholder must fail the explicit full-opacity guard',
+        )
+        const mutedLight = tokenRgb('--color-text-muted', 'light')
+        const surfaceLight = tokenRgb('--color-surface', 'light')
+        assert.ok(
+            ratio(over(mutedLight, 0.75, surfaceLight), surfaceLight) < 4.5,
+            'opacity: 0.75 on light --color-text-muted over --color-surface drops below 4.5:1',
+        )
+
+        const regressedFooterTagline = '.footer-tagline-small {\n  opacity: 0.8;\n  font-style: italic;\n}'
+        assert.strictEqual(
+            hasDimmedOpacity(regressedFooterTagline, /\.footer-tagline-small/),
+            true,
+            'opacity: 0.8 on .footer-tagline-small must trip the dimmed-opacity guard',
+        )
+        const bgLight = tokenRgb('--color-bg', 'light')
+        assert.ok(
+            ratio(over(mutedLight, 0.8, bgLight), bgLight) < 4.5,
+            'opacity: 0.8 on light --color-text-muted over --color-bg drops below 4.5:1',
+        )
+    })
+})
