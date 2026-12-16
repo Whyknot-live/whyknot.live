@@ -32,6 +32,10 @@ jobs:
         if: matrix.package != 'admin'
         run: bun run test
         working-directory: ${{ matrix.package }}
+      - name: Mail worker tests
+        if: matrix.package == 'backend'
+        run: bun run test
+        working-directory: mail-worker
       - name: Build
         run: bun run build
         working-directory: ${{ matrix.package }}
