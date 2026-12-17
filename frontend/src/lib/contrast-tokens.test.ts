@@ -125,15 +125,60 @@ describe('J-2: light accent text clears 4.5:1 (nav pill + admin headers)', () =>
     })
 })
 
-describe('J-5/J-15: dark link token holds >= 4.5:1 on bg and surface (measured blue-300 chain)', () => {
-    it('dark --color-link clears 4.5:1 on --color-bg and on --color-surface', () => {
+describe('J-5/J-15: dark link and info tokens hold >= 4.5:1 across all dark surface tiers', () => {
+    const DARK_SURFACES = [
+        '--color-bg',
+        '--color-surface',
+        '--color-surface-alt',
+        '--color-surface-container-high',
+        '--color-surface-container-highest',
+    ] as const
+
+    const infoBgRaw = tokenRaw('--color-info-bg', 'dark')
+    const infoBgMatch = infoBgRaw.match(/color-mix\(in srgb,\s*var\((--[\w-]+)\)\s*(\d+(?:\.\d+)?)%,\s*transparent\)/)
+    const compositeInfoBg = (surface: (typeof DARK_SURFACES)[number]): Rgb => {
+        assert.ok(infoBgMatch, `expected color-mix token for dark --color-info-bg, got: ${infoBgRaw}`)
+        return over(tokenRgb(infoBgMatch[1], 'dark'), parseFloat(infoBgMatch[2]) / 100, tokenRgb(surface, 'dark'))
+    }
+
+    const adminHoverRowBg = (): Rgb => {
+        const hoverAlpha = alphaOf(adminCss, /\.data-table tbody tr:hover\s*\{\s*background:\s*rgba\(32,\s*197,\s*181,\s*([0-9.]+)\)/)
+        return over(TEAL, hoverAlpha, tokenRgb('--color-surface', 'dark'))
+    }
+
+    it('dark --color-link and --color-link-hover clear 4.5:1 on every dark surface tier and hovered admin rows', () => {
         const link = tokenRgb('--color-link', 'dark')
-        assert.ok(ratio(link, tokenRgb('--color-bg', 'dark')) >= 4.5, 'dark link on dark bg')
-        assert.ok(ratio(link, tokenRgb('--color-surface', 'dark')) >= 4.5, 'dark link on dark surface (admin table / FAQ card)')
+        const linkHover = tokenRgb('--color-link-hover', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = tokenRgb(surface, 'dark')
+            assert.ok(ratio(link, bg) >= 4.5, `dark --color-link on ${surface}: ${ratio(link, bg).toFixed(2)} must be >= 4.5`)
+            assert.ok(ratio(linkHover, bg) >= 4.5, `dark --color-link-hover on ${surface}: ${ratio(linkHover, bg).toFixed(2)} must be >= 4.5`)
+        }
+        const hoveredRow = adminHoverRowBg()
+        assert.ok(ratio(link, hoveredRow) >= 4.5, `dark --color-link on hovered admin row: ${ratio(link, hoveredRow).toFixed(2)} must be >= 4.5`)
+        assert.ok(ratio(linkHover, hoveredRow) >= 4.5, `dark --color-link-hover on hovered admin row: ${ratio(linkHover, hoveredRow).toFixed(2)} must be >= 4.5`)
+    })
+
+    it('dark --color-info clears 4.5:1 over composited --color-info-bg on every dark surface tier', () => {
+        const info = tokenRgb('--color-info', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = compositeInfoBg(surface)
+            assert.ok(ratio(info, bg) >= 4.5, `dark --color-info on --color-info-bg over ${surface}: ${ratio(info, bg).toFixed(2)} must be >= 4.5`)
+        }
     })
 
     it('light --color-link regression pin: still clears 4.5:1 on light bg', () => {
         assert.ok(ratio(tokenRgb('--color-link', 'light'), tokenRgb('--color-bg', 'light')) >= 4.5)
+    })
+
+    it('negative control: previous --color-blue-300 (#3a9fd8) fails on elevated dark surfaces, hovered admin rows, and composited --color-info-bg', () => {
+        const prevBlue300 = tokenRgb('--color-blue-300', 'dark')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-alt', 'dark')) < 4.5, 'blue-300 fails on --color-surface-alt')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-container-highest', 'dark')) < 4.5, 'blue-300 fails on --color-surface-container-highest')
+        assert.ok(ratio(prevBlue300, adminHoverRowBg()) < 4.5, 'blue-300 fails on hovered admin table row')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-alt')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-alt')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-container-highest')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-container-highest')
     })
 
     it('negative control: the judge’s assumed anchor pair (#0B72B0 on dark bg, 3.29:1) fails the same predicate', () => {
@@ -188,6 +233,18 @@ describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-
                 assert.ok(ratio(fg, bg) >= 4.5, `${stop} over ${behind}: ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
             }
         }
+    })
+
+    it('dark info button text clears 4.5:1 on its rest and hover fills', () => {
+        const fg = btnRgb('--btn-info-fg', 'dark')
+        assert.ok(
+            ratio(fg, btnRgb('--btn-info-bg', 'dark')) >= 4.5,
+            `dark info rest ratio ${ratio(fg, btnRgb('--btn-info-bg', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
+        assert.ok(
+            ratio(fg, btnRgb('--btn-info-bg-hover', 'dark')) >= 4.5,
+            `dark info hover ratio ${ratio(fg, btnRgb('--btn-info-bg-hover', 'dark')).toFixed(2)} must be >= 4.5`,
+        )
     })
 
     it('light primary button pairs stay >= 4.5:1 (regression pin)', () => {
@@ -297,5 +354,115 @@ describe('dark accent text does not regress', () => {
         const alphas = [...activeRule.matchAll(/rgba\(32,\s*197,\s*181,\s*([0-9.]+)\)/g)].map((m) => parseFloat(m[1]))
         const bg = over(TEAL, alphas.reduce((a, b) => a + b, 0) / alphas.length, tokenRgb('--color-bg', 'dark'))
         assert.ok(ratio(fg, bg) >= 4.5, `dark nav active ratio ${ratio(fg, bg).toFixed(2)} must stay >= 4.5`)
+    })
+})
+
+describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 both themes)', () => {
+    const footerCss = readFileSync(new URL('../styles/components/footer.css', import.meta.url), 'utf8')
+    const blogCss = readFileSync(new URL('../styles/components/blog.css', import.meta.url), 'utf8')
+    const waitlistCss = readFileSync(new URL('../styles/components/waitlist.css', import.meta.url), 'utf8')
+    const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+    const adminTokensCss = readFileSync(new URL('../../../admin/src/styles/tokens.css', import.meta.url), 'utf8')
+
+    const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+    /** All numeric opacity declarations found inside rules whose selector matches `selector`. */
+    function opacitiesFor(css: string, selector: RegExp): number[] {
+        const clean = stripComments(css)
+        const ruleRe = new RegExp(`${selector.source}\\s*\\{([^}]*)\\}`, 'gm')
+        const values: number[] = []
+        for (const match of clean.matchAll(ruleRe)) {
+            for (const op of match[1].matchAll(/(?<![\w-])opacity:\s*([0-9]*\.?[0-9]+)/g)) {
+                values.push(parseFloat(op[1]))
+            }
+        }
+        return values
+    }
+
+    const hasExplicitFullPlaceholderOpacity = (css: string): boolean => {
+        const values = opacitiesFor(css, /input::placeholder,\s*\n?\s*textarea::placeholder/)
+        return values.length > 0 && values.every((v) => v >= 1)
+    }
+
+    const hasDimmedOpacity = (css: string, selector: RegExp): boolean =>
+        opacitiesFor(css, selector).some((v) => v < 1)
+
+    it('global input::placeholder and textarea::placeholder explicitly declare opacity: 1 in frontend and admin tokens', () => {
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(tokensCss),
+            true,
+            'frontend/src/styles/tokens.css must set opacity: 1 on input::placeholder, textarea::placeholder (overrides Firefox 0.54 default)',
+        )
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(adminTokensCss),
+            true,
+            'admin/src/styles/tokens.css must stay synced with opacity: 1 on global placeholders',
+        )
+    })
+
+    it('blocks opacity < 1 on steady-state muted text and placeholder rules across frontend and admin', () => {
+        const guarded: Array<[string, string, RegExp]> = [
+            ['footer.css .footer-tagline-small', footerCss, /\.footer-tagline-small/],
+            ['tokens.css .form-note', tokensCss, /^\.form-note/],
+            ['waitlist.css .form-note', waitlistCss, /^\.form-note/],
+            ['blog.css .blog-card-readtime', blogCss, /\.blog-card-readtime/],
+            ['waitlist.css .waitlist-form .form-input::placeholder', waitlistCss, /\.waitlist-form\s+\.form-input::placeholder/],
+            ['primitives.css .scan-bar input::placeholder', primitivesCss, /\.scan-bar\s+input::placeholder/],
+            ['admin.css .form-input::placeholder', adminCss, /\.form-input::placeholder/],
+            ['admin.css .admin-header p', adminCss, /\.admin-header\s+p/],
+        ]
+        for (const [label, css, selector] of guarded) {
+            assert.strictEqual(
+                hasDimmedOpacity(css, selector),
+                false,
+                `${label} must not apply opacity < 1 (dimming muted text drops light-mode contrast below 4.5:1)`,
+            )
+        }
+    })
+
+    it('alpha-composited contrast of muted text tokens clears 4.5:1 on light and dark surfaces at opacity 1', () => {
+        const placeholderAlpha = opacitiesFor(tokensCss, /input::placeholder,\s*\n?\s*textarea::placeholder/)[0] ?? 0
+        assert.strictEqual(placeholderAlpha, 1, 'placeholder alpha must be 1')
+        for (const theme of ['light', 'dark'] as const) {
+            for (const fgToken of ['--color-text-muted', '--color-on-surface-variant'] as const) {
+                const fg = tokenRgb(fgToken, theme)
+                for (const bgToken of ['--color-bg', '--color-surface', '--color-surface-container-low'] as const) {
+                    const bg = tokenRgb(bgToken, theme)
+                    const composited = over(fg, placeholderAlpha, bg)
+                    const r = ratio(composited, bg)
+                    assert.ok(
+                        r >= 4.5,
+                        `${fgToken} at opacity ${placeholderAlpha} over ${bgToken} (${theme}): ${r.toFixed(2)}:1 must be >= 4.5:1`,
+                    )
+                }
+            }
+        }
+    })
+
+    it('negative control: reintroducing opacity: 0.75 on ::placeholder or opacity: 0.8 on .footer-tagline-small fails the guard', () => {
+        const regressedPlaceholder = 'input::placeholder,\ntextarea::placeholder {\n  color: var(--color-text-muted);\n  opacity: 0.75;\n}'
+        assert.strictEqual(
+            hasExplicitFullPlaceholderOpacity(regressedPlaceholder),
+            false,
+            'opacity: 0.75 on global ::placeholder must fail the explicit full-opacity guard',
+        )
+        const mutedLight = tokenRgb('--color-text-muted', 'light')
+        const surfaceLight = tokenRgb('--color-surface', 'light')
+        assert.ok(
+            ratio(over(mutedLight, 0.75, surfaceLight), surfaceLight) < 4.5,
+            'opacity: 0.75 on light --color-text-muted over --color-surface drops below 4.5:1',
+        )
+
+        const regressedFooterTagline = '.footer-tagline-small {\n  opacity: 0.8;\n  font-style: italic;\n}'
+        assert.strictEqual(
+            hasDimmedOpacity(regressedFooterTagline, /\.footer-tagline-small/),
+            true,
+            'opacity: 0.8 on .footer-tagline-small must trip the dimmed-opacity guard',
+        )
+        const bgLight = tokenRgb('--color-bg', 'light')
+        assert.ok(
+            ratio(over(mutedLight, 0.8, bgLight), bgLight) < 4.5,
+            'opacity: 0.8 on light --color-text-muted over --color-bg drops below 4.5:1',
+        )
     })
 })

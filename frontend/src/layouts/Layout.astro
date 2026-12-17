@@ -12,6 +12,7 @@ export interface Props {
  description?: string;
  keywords?: string;
  image?: string;
+ imageAlt?: string;
  type?: 'website' | 'article' | 'product';
  publishedTime?: string;
  modifiedTime?: string;
@@ -34,6 +35,7 @@ const {
  description,
  keywords,
  image,
+ imageAlt,
  type,
  publishedTime,
  modifiedTime,
@@ -59,6 +61,7 @@ const currentYear = new Date().getFullYear();
  description={description}
  keywords={keywords}
  image={image}
+ imageAlt={imageAlt}
  type={type}
  publishedTime={publishedTime}
  modifiedTime={modifiedTime}
@@ -123,7 +126,7 @@ const currentYear = new Date().getFullYear();
   				<p class="footer-tagline">
 					Hand-curated discovery, honest technical screening, and verified launches.
 				</p>
-				<p class="hand-note footer-hand">Tied together by curious humans. Knot another corporate directory.</p>
+				<p class="hand-note footer-hand">Curated by humans. Independent of ad networks.</p>
 				<NewsletterSubscribe variant="footer" />
   <div class="footer-social">
  <a href="https://twitter.com/whyknot_live" aria-label="Follow us on Twitter" target="_blank" rel="noopener noreferrer">
@@ -199,7 +202,7 @@ const currentYear = new Date().getFullYear();
  <div class="footer-copyright">
  <p>© {currentYear} WhyKnot Live. All rights reserved.</p>
  <p class="footer-tagline-small">
- Tied together by curious humans
+ Independent editorial directory.
  </p>
  </div>
  
