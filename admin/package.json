@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "happy-dom": "^21.0.4",
     "oxlint": "^1.93.0",
     "typescript": "^7.0.2"
   },
