@@ -220,15 +220,16 @@ describe('board stat frame: skeleton only during the real fetch', () => {
     })
 
     it('hides the skeleton on success and on error; gate and status pair unchanged', () => {
-        assert.strictEqual((frame.match(/board-stats-skeleton[^;]*hidden = true|getElementById\('board-stats-skeleton'\)/g) ?? []).length >= 1, true, 'script finds the skeleton wrapper')
-        const success = frame.slice(frame.indexOf('grid.hidden = false') - 400, frame.indexOf('grid.hidden = false'))
-        assert.match(success, /skeleton[^;]*hidden = true/, 'skeleton hides before the grid reveals')
+        assert.strictEqual((frame.match(/getElementById\('board-stats-skeleton'\)/g) ?? []).length >= 1, true, 'script finds the skeleton wrapper')
+        assert.match(frame, /createAsyncState\(\{[\s\S]*?loading:\s*skeleton/, 'asyncState owns skeleton visibility transitions')
+        const revealAt = frame.indexOf('asyncState.setReady(')
+        assert.ok(revealAt > -1, 'success path calls asyncState.setReady')
         const caught = frame.slice(frame.indexOf('} catch {'))
-        assert.match(caught, /skeleton[^;]*hidden = true/, 'skeleton hides in the catch too (no stuck skeleton)')
+        assert.match(caught, /asyncState\.setError\(/, 'catch path calls asyncState.setError (hides skeleton, no stuck loader)')
         const gate = frame.indexOf('isReadableCount(stats[key])')
-        assert.ok(gate > -1 && gate < frame.indexOf('grid.hidden = false'), 'readability gate still precedes the reveal')
+        assert.ok(gate > -1 && gate < revealAt, 'readability gate still precedes the reveal')
         assert.match(frame, /id="board-stats-readat"[^>]*role="status"/)
-        assert.match(frame, /id="board-stats-error"[^>]*role="status"/)
+        assert.match(frame, /id="board-stats-error"[\s\S]*?role="status"/)
     })
 
     it('noscript hides the skeleton (no JS means no fetch means no fake loading)', () => {
@@ -342,7 +343,7 @@ describe('bundle-failure fallback: a dead bundle cannot strand the skeleton (sta
 })
 
 describe('no fake loading anywhere else', () => {
-    it('SSG boards, search and newsletter render no skeleton', () => {
+    it('pure SSG boards and newsletter render no skeleton', () => {
         for (const rel of [
             'pages/launches/index.astro',
             'pages/launches/week.astro',
@@ -350,17 +351,28 @@ describe('no fake loading anywhere else', () => {
             'pages/launches/rising.astro',
             'pages/launches/upcoming.astro',
             'pages/launches/winners/index.astro',
-            'pages/search/index.astro',
             'pages/newsletter/index.astro',
-            'pages/stats.astro',
         ]) {
-            assert.doesNotMatch(read(rel), /KnotSkeleton/, `${rel} carries no skeleton (SSG or named remainder)`)
+            assert.doesNotMatch(read(rel), /KnotSkeleton/, `${rel} carries no skeleton (pure SSG page)`)
         }
     })
 
-    it('design-system showcases the knot skeleton', () => {
+    it('verified client-fetch routes (stats, search) are separated from pure SSG pages', () => {
+        const statsPage = read('pages/stats.astro')
+        const searchPage = read('pages/search/index.astro')
+        assert.match(statsPage, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/, 'stats.astro performs a real client fetch')
+        assert.match(statsPage, /import KnotSkeleton from/, 'stats.astro uses KnotSkeleton while fetching')
+        assert.match(statsPage, /<KnotSkeleton id="stats-skeleton"/, 'stats.astro renders KnotSkeleton with direct id toggle')
+        assert.match(statsPage, /<noscript>[\s\S]*?#stats-skeleton\{display:none\}/, 'stats.astro hides skeleton when JS is disabled')
+        assert.match(statsPage, /<BundleFallback[\s\S]*?flag="wkStatsAlive"/, 'stats.astro protects skeleton with BundleFallback')
+        assert.match(searchPage, /pagefind\.search\(/, 'search/index.astro performs a real client-side Pagefind query')
+    })
+
+    it('design-system showcases the knot skeleton and upgraded ErrorState variants', () => {
         assert.match(designSystem, /import KnotSkeleton from/)
         assert.match(designSystem, /<KnotSkeleton variant="lines"/)
         assert.match(designSystem, /<KnotSkeleton variant="cells"/)
+        assert.match(designSystem, /<ErrorState[\s\S]*?retryType="button"/)
+        assert.match(designSystem, /<ErrorState[\s\S]*?compact/)
     })
 })
