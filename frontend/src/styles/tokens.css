@@ -5802,30 +5802,30 @@ html.snap-scroll-container {
     --color-sponsored-border: var(--color-border);
 }
 
-/* Existing illustration colors, centralized without introducing a new palette. */
+/* Dual-theme note and shot tokens mapped to existing WhyKnot palette scales. */
 :root {
-    --shot-coral-start: #f2796b;
-    --shot-coral-end: #8f352b;
-    --shot-blue-end: #0b4f7a;
-    --shot-green-end: #0d5f56;
-    --shot-yellow-start: #e8b93e;
-    --shot-yellow-end: #7d560d;
-    --note-paper: #e8d9a8;
-    --note-paper-ink: #5c4a1f;
-    --note-paper-ink-muted: #6b5830;
-    --note-tape: #efe3b8;
-    --note-tape-border: #8a6f3f;
+    --shot-coral-start: var(--color-secondary-300);
+    --shot-coral-end: var(--color-blue-700);
+    --shot-blue-end: var(--color-blue-700);
+    --shot-green-end: var(--color-accent-700);
+    --shot-yellow-start: var(--color-neutral-400);
+    --shot-yellow-end: var(--color-accent-600);
+    --note-paper: var(--color-surface-container-highest);
+    --note-paper-ink: var(--note-ink);
+    --note-paper-ink-muted: var(--color-text-muted);
+    --note-tape: var(--color-accent-100);
+    --note-tape-border: var(--color-accent-500);
 }
 :root[data-theme="dark"] {
-    --shot-coral-start: #f2796b;
-    --shot-coral-end: #8f352b;
-    --shot-blue-end: #0b4f7a;
-    --shot-green-end: #0d5f56;
-    --shot-yellow-start: #e8b93e;
-    --shot-yellow-end: #7d560d;
-    --note-paper: #e8d9a8;
-    --note-paper-ink: #5c4a1f;
-    --note-paper-ink-muted: #6b5830;
-    --note-tape: #efe3b8;
-    --note-tape-border: #8a6f3f;
+    --shot-coral-start: var(--color-secondary-200);
+    --shot-coral-end: var(--color-blue-500);
+    --shot-blue-end: var(--color-blue-500);
+    --shot-green-end: var(--color-accent-500);
+    --shot-yellow-start: var(--color-neutral-300);
+    --shot-yellow-end: var(--color-accent-400);
+    --note-paper: var(--color-surface-container-highest);
+    --note-paper-ink: var(--note-ink);
+    --note-paper-ink-muted: var(--color-text-muted);
+    --note-tape: var(--color-accent-800);
+    --note-tape-border: var(--color-accent-400);
 }
