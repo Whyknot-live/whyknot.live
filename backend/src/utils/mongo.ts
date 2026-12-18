@@ -226,13 +226,18 @@ export async function connectMongo(uri: string, dbName: string) {
             { receivedAt: -1 },
             { background: true }
         )
-        // Scanned sites: one row per host (a rescan updates), newest first for the public list.
+        // Scanned sites: one row per host (a rescan updates), newest first for the public list,
+        // and scanId lookup for persistent Screener report links.
         await db.collection('site_scans').createIndex(
             { host: 1 },
             { unique: true, background: true }
         )
         await db.collection('site_scans').createIndex(
             { scannedAt: -1 },
+            { background: true }
+        )
+        await db.collection('site_scans').createIndex(
+            { scanId: 1 },
             { background: true }
         )
         // Screener reports: one full audit per scanId (utils/screener-reports.ts).

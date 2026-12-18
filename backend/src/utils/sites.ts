@@ -49,6 +49,7 @@ export interface SiteScanDocument {
     bestPractices: number
     scanId: string
     scannedAt: Date
+    latestAudit: ScreenerAuditResult
     verified: false
     reviewed: false
 }
@@ -153,6 +154,7 @@ export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): Si
         bestPractices: score(audit.scores.bestPractices),
         scanId: audit.scanId,
         scannedAt: now,
+        latestAudit: audit,
         verified: false,
         reviewed: false,
     }
@@ -194,6 +196,7 @@ export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
                 bestPractices: doc.bestPractices,
                 scanId: doc.scanId,
                 scannedAt: doc.scannedAt,
+                latestAudit: doc.latestAudit,
             },
             $setOnInsert: {
                 host: doc.host,

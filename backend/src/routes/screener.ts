@@ -23,6 +23,25 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
     })
 }
 
+function isStoredAudit(value: unknown): value is ScreenerAuditResult {
+    if (!value || typeof value !== 'object') return false
+    const candidate = value as Record<string, unknown>
+    return (
+        typeof candidate.scanId === 'string' &&
+        candidate.scanId.length > 0 &&
+        typeof candidate.url === 'string' &&
+        typeof candidate.domain === 'string' &&
+        typeof candidate.scores === 'object' &&
+        candidate.scores !== null &&
+        typeof candidate.metrics === 'object' &&
+        candidate.metrics !== null &&
+        typeof candidate.security === 'object' &&
+        candidate.security !== null &&
+        Array.isArray(candidate.techStack) &&
+        Array.isArray(candidate.findings)
+    )
+}
+
 /** The slice of the driver the store calls need, resolved per use (production connects lazily, a test hands over fakes). */
 export interface ScreenerCollections {
     siteScans: SiteScansCollection
@@ -119,6 +138,36 @@ async function storeCompletedScan(deps: ScreenerDeps, audit: ScreenerAuditResult
     }
 }
 
+async function loadSiteScanAudit(
+    siteScans: SiteScansCollection,
+    filter: Record<string, unknown>,
+    context: Record<string, unknown>
+): Promise<ScreenerAuditResult | null> {
+    const finder = siteScans as unknown as {
+        findOne?: (
+            query: Record<string, unknown>,
+            options?: { projection?: Record<string, 0 | 1> }
+        ) => Promise<{ latestAudit?: unknown } | null>
+    }
+    if (typeof finder.findOne !== 'function') return null
+    try {
+        const doc = await withTimeout(
+            finder.findOne(filter, { projection: { latestAudit: 1 } }),
+            STORE_TIMEOUT_MS
+        )
+        if (!doc || !isStoredAudit(doc.latestAudit)) {
+            return null
+        }
+        return doc.latestAudit
+    } catch (err: unknown) {
+        apiLogger.warn('Screener report fallback query failed', {
+            ...context,
+            error: err instanceof Error ? err.message : 'unknown_error',
+        })
+        return null
+    }
+}
+
 const scanSchema = z.object({
     url: z.string().trim().min(1).max(2048)
 })
@@ -202,10 +251,11 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     function rememberScan(audit: ScreenerAuditResult, latestForDomain: boolean) {
         scanCache.set(audit.scanId, audit)
-        if (latestForDomain) domainLatestScan.set(audit.domain, audit.scanId)
+        if (latestForDomain) {
+            domainLatestScan.set(audit.domain.toLowerCase().replace(/\.+$/, ''), audit.scanId)
+        }
         pruneScanCache()
     }
-
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
     /**
@@ -279,7 +329,10 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
      * Retrieves a previously completed scan by scan ID
      */
     router.get('/screener/report/:id', async (c) => {
-        const id = c.req.param('id')
+        const id = c.req.param('id').trim()
+        if (!id) {
+            return c.json({ error: 'not_found', message: 'Scan report not found.' }, 404)
+        }
         const cached = scanCache.get(id)
         if (cached) {
             return c.json({ ok: true, audit: cached, persisted: persistedScanIds.has(id) }, 200)
@@ -302,7 +355,7 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
             }, 429)
         }
         try {
-            const { reports } = await deps.collections()
+            const { siteScans, reports } = await deps.collections()
             const loaded = await withTimeout(loadScreenerReport(reports, id), STORE_TIMEOUT_MS)
             if (loaded === null || loaded.kind === 'unavailable') {
                 return c.json({ error: 'report_unavailable', message: 'Saved reports are temporarily unavailable. Please try again later.' }, 503)
@@ -311,6 +364,12 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
                 persistedScanIds.add(id)
                 rememberScan(loaded.audit, false)
                 return c.json({ ok: true, audit: loaded.audit, persisted: true }, 200)
+            }
+            const stored = await loadSiteScanAudit(siteScans, { scanId: id }, { scanId: id })
+            if (stored && stored.scanId === id) {
+                persistedScanIds.add(id)
+                rememberScan(stored, false)
+                return c.json({ ok: true, audit: stored, persisted: true }, 200)
             }
             recordRateHit(reportMissRateMap, ip, MAX_REPORT_MISSES_PER_WINDOW, REPORT_MISS_WINDOW_MS, nowMs())
         } catch {
@@ -321,16 +380,30 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     /**
      * GET /api/screener/domain/:domain
-     * Retrieves the latest scan for a domain if cached
+     * Retrieves the latest scan for a domain, falling back to site_scans on cache miss
      */
     router.get('/screener/domain/:domain', async (c) => {
-        const domain = c.req.param('domain').toLowerCase().trim()
+        const domain = c.req.param('domain').toLowerCase().trim().replace(/\.+$/, '')
+        if (!domain) {
+            return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
+        }
         const scanId = domainLatestScan.get(domain)
         if (scanId) {
             const cached = scanCache.get(scanId)
             if (cached) {
                 return c.json({ ok: true, audit: cached }, 200)
             }
+        }
+        try {
+            const { siteScans } = await deps.collections()
+            const stored = await loadSiteScanAudit(siteScans, { host: domain }, { domain })
+            if (stored) {
+                rememberScan(stored, true)
+                domainLatestScan.set(domain, stored.scanId)
+                return c.json({ ok: true, audit: stored }, 200)
+            }
+        } catch {
+            // Fall through to 404 when the store is unreachable for domain lookup
         }
         return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
     })
