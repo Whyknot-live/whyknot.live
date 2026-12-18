@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Window, type HTMLElement as HappyHTMLElement } from 'happy-dom';
 
 export type AdminPageName =
@@ -112,7 +112,7 @@ function extractLayoutParts(): { bodyMarkup: string; inlineScripts: string[] } {
   return { bodyMarkup: markup, inlineScripts: scripts };
 }
 
-function extractPageParts(page: AdminPageName): { markup: string; scripts: string[] } {
+function extractPageParts(page: AdminPageName): { pagePath: string; markup: string; scripts: string[] } {
   const pagePath = fileURLToPath(new URL(`../pages/${page}.astro`, import.meta.url));
   const raw = stripFrontmatter(readFileSync(pagePath, 'utf8'));
   const layoutMatch = raw.match(/<AdminLayout\b[^>]*>([\s\S]*?)<\/AdminLayout>/i);
@@ -120,7 +120,56 @@ function extractPageParts(page: AdminPageName): { markup: string; scripts: strin
     throw new Error(`Could not find <AdminLayout> wrapper in ${page}.astro`);
   }
   const withoutStyles = layoutMatch[1].replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
-  return extractScripts(withoutStyles);
+  return { pagePath, ...extractScripts(withoutStyles) };
+}
+
+function resolveLocalModulePath(fromPath: string, specifier: string): string {
+  const baseUrl = pathToFileURL(fromPath);
+  const candidates = [
+    specifier,
+    `${specifier}.ts`,
+    `${specifier}.js`,
+    `${specifier}/index.ts`,
+    `${specifier}/index.js`,
+  ];
+  for (const candidate of candidates) {
+    const resolved = fileURLToPath(new URL(candidate, baseUrl));
+    if (existsSync(resolved)) {
+      return resolved;
+    }
+  }
+  throw new Error(`Could not resolve module '${specifier}' from '${fromPath}'`);
+}
+
+function transformModuleExports(jsCode: string): string {
+  const exported: string[] = [];
+  let transformed = jsCode.replace(
+    /^export\s+(async\s+)?function\s+([A-Za-z_$][\w$]*)/gm,
+    (_match, asyncKw: string | undefined, name: string) => {
+      exported.push(name);
+      return `${asyncKw ?? ''}function ${name}`;
+    },
+  );
+  transformed = transformed.replace(
+    /^export\s+(const|let|var)\s+([A-Za-z_$][\w$]*)/gm,
+    (_match, decl: string, name: string) => {
+      exported.push(name);
+      return `${decl} ${name}`;
+    },
+  );
+  transformed = transformed.replace(
+    /^export\s*\{([^}]+)\}\s*;?/gm,
+    (_match, body: string) => {
+      for (const part of body.split(',')) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const [local, alias] = trimmed.split(/\s+as\s+/);
+        exported.push(alias ? `${alias.trim()}: ${local.trim()}` : local.trim());
+      }
+      return '';
+    },
+  );
+  return `${transformed}\nreturn { ${exported.join(', ')} };`;
 }
 
 export function jsonResponse(data: unknown, status = 200): Response {
@@ -270,7 +319,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
   }
 
   const layoutParts = extractLayoutParts();
-  const pageParts = options.page ? extractPageParts(options.page) : { markup: '', scripts: [] };
+  const pageParts = options.page ? extractPageParts(options.page) : { pagePath: '', markup: '', scripts: [] };
 
   document.body.innerHTML = layoutParts.bodyMarkup.replace(/<slot\s*\/>/, pageParts.markup);
 
@@ -410,7 +459,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
     },
   });
 
-  function runScript(code: string): void {
+  function runScript(code: string, imports: Record<string, Record<string, unknown>> = {}): unknown {
     const runner = new Function(
       'window',
       'document',
@@ -424,9 +473,10 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
       'clearInterval',
       'alert',
       'console',
+      '__imports',
       code,
     );
-    runner(
+    return runner(
       windowProxy,
       document,
       localStorage,
@@ -439,6 +489,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
       fakeTimers.clearInterval,
       mockAlert,
       mockConsole,
+      imports,
     );
   }
 
@@ -447,9 +498,48 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
   }
 
   const transpiler = getTypeScriptTranspiler();
+  const moduleCache = new Map<string, Record<string, unknown>>();
+
+  function loadLocalModule(fromPath: string, specifier: string): Record<string, unknown> {
+    const resolvedPath = resolveLocalModulePath(fromPath, specifier);
+    const cached = moduleCache.get(resolvedPath);
+    if (cached) return cached;
+    const rawModule = readFileSync(resolvedPath, 'utf8');
+    const jsModule = transpiler.transformSync(rawModule);
+    const { code: rewritten, imports } = rewriteStaticImports(resolvedPath, jsModule);
+    const exportsObj = (runScript(transformModuleExports(rewritten), imports) ?? {}) as Record<string, unknown>;
+    moduleCache.set(resolvedPath, exportsObj);
+    return exportsObj;
+  }
+
+  function rewriteStaticImports(
+    fromPath: string,
+    jsCode: string,
+  ): { code: string; imports: Record<string, Record<string, unknown>> } {
+    const imports: Record<string, Record<string, unknown>> = {};
+    const code = jsCode.replace(
+      /import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"]\s*;?/g,
+      (_match, specifiers: string, source: string) => {
+        imports[source] = loadLocalModule(fromPath, source);
+        const bindings = specifiers
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .map((item) => {
+            const [orig, alias] = item.split(/\s+as\s+/);
+            return alias ? `${orig.trim()}: ${alias.trim()}` : orig.trim();
+          })
+          .join(', ');
+        return `const { ${bindings} } = __imports[${JSON.stringify(source)}];`;
+      },
+    );
+    return { code, imports };
+  }
+
   for (const pageScript of pageParts.scripts) {
     const jsCode = transpiler.transformSync(pageScript);
-    runScript(jsCode);
+    const { code, imports } = rewriteStaticImports(pageParts.pagePath, jsCode);
+    runScript(code, imports);
   }
 
   if (!adminApiRef) {

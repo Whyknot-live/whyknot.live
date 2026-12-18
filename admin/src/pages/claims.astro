@@ -115,10 +115,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-      return undefined;
-    });
+    import {
+      bindLogoutButton,
+      createPaginationController,
+      formatAdminDate,
+      formatResultRange,
+      requireAdminAuth,
+    } from '../lib/admin-queue';
+
+    void requireAdminAuth();
 
     interface AdminClaimRow {
       claimId?: string;
@@ -132,10 +137,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       checks?: number;
       createdAt?: string;
     }
-
-    let currentPage = 1;
     const limit = 50;
-    let totalPages = 1;
     let currentSearch = '';
     let currentMethod = '';
     // Default = the awaiting scope the "All awaiting review" stat counts
@@ -143,7 +145,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     let currentStatus = 'awaiting';
     let searchTimeout: number | undefined;
 
-    const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const statsContainer = document.getElementById('statsContainer') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
@@ -158,15 +159,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
 
-    logoutBtn.addEventListener('click', async () => {
-      await window.adminAPI.logout();
-    });
+    bindLogoutButton();
 
-    function formatDate(dateString: string): string {
-      return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-    }
+    const pagination = createPaginationController({
+      prevBtn,
+      nextBtn,
+      pageInfo,
+      onPageChange: (nextPage) => loadClaims(nextPage),
+    });
 
     function formatDuration(ms: number | null | undefined): string {
       if (ms === null || ms === undefined || !Number.isFinite(ms)) return '-';
@@ -180,9 +180,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     function updateResultCount(total: number, currentRows: number) {
-      if (total === 0 || currentRows === 0) { resultCount.textContent = '0 results'; return; }
-      const start = (currentPage - 1) * limit + 1;
-      resultCount.textContent = `${start.toLocaleString()}-${(start + currentRows - 1).toLocaleString()} of ${total.toLocaleString()}`;
+      resultCount.textContent = formatResultRange({
+        page: pagination.getPage(),
+        limit,
+        rowCount: currentRows,
+        total,
+      });
     }
 
     async function loadStats() {
@@ -219,11 +222,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const data = await response.json();
         if (!data.ok) throw new Error('Failed to load claims');
 
-        currentPage = data.pagination.page;
-        totalPages = data.pagination.pages;
-        pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
-        prevBtn.disabled = currentPage <= 1;
-        nextBtn.disabled = currentPage >= totalPages;
+        pagination.update(data.pagination.page, data.pagination.pages);
         tableBody.innerHTML = '';
         controlPanel.style.display = 'grid';
 
@@ -263,7 +262,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
           const dateCell = document.createElement('td');
           dateCell.className = 'cell-num';
-          dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
+          dateCell.textContent = claim.createdAt ? formatAdminDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');
           const actions = document.createElement('div');
@@ -309,7 +308,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
-        await Promise.all([loadStats(), loadClaims(currentPage)]);
+        await Promise.all([loadStats(), loadClaims(pagination.getPage())]);
       } catch (error) {
         console.error('Claim decision failed:', error);
         alert('Unable to save the decision. Please try again.');
@@ -317,9 +316,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         btn.textContent = original;
       }
     }
-
-    prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
-    nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });
 
     searchInput.addEventListener('input', () => {
       currentSearch = searchInput.value.trim();
