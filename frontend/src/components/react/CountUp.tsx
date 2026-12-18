@@ -19,7 +19,7 @@ export const CountUp: React.FC<CountUpProps> = ({
     prefix = '',
     suffix = '',
     separator = ',',
-    className = ''
+    className = '',
 }) => {
     const [count, setCount] = useState(from);
     const elementRef = useRef<HTMLSpanElement>(null);
@@ -51,7 +51,7 @@ export const CountUp: React.FC<CountUpProps> = ({
                     requestAnimationFrame(animate);
                 }
             },
-            { threshold: 0.2 }
+            { threshold: 0.2 },
         );
 
         if (elementRef.current) {
@@ -70,7 +70,9 @@ export const CountUp: React.FC<CountUpProps> = ({
 
     return (
         <span ref={elementRef} className={`count-up-val ${className}`}>
-            {prefix}{formatNumber(count)}{suffix}
+            {prefix}
+            {formatNumber(count)}
+            {suffix}
         </span>
     );
 };

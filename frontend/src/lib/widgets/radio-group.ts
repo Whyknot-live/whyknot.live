@@ -23,7 +23,7 @@ export function initRadioGroups(): void {
             root.setAttribute('data-value', nextValue);
             const controlName = root.getAttribute('data-name') ?? '';
             root.dispatchEvent(
-                new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: controlName, value: nextValue } })
+                new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: controlName, value: nextValue } }),
             );
             if (moveFocus && document.activeElement !== next) next.focus();
         };

@@ -30,7 +30,8 @@ export function reportVerificationLine(site: { verified: boolean; verifyState?: 
 }
 
 export function buildSiteReportMarkdown(site: SiteReportInput): string {
-    const published = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
+    const published =
+        site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
     return [
         `# ${site.name}`,
         '',

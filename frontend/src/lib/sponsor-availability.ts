@@ -10,15 +10,15 @@
  * drift from the source that books the slot.
  */
 
-export type SponsorSlotId = 'launch-boost' | 'newsletter'
+export type SponsorSlotId = 'launch-boost' | 'newsletter';
 
 export interface SponsorAvailabilitySummary {
-    openDays: number
-    windowDays: number
+    openDays: number;
+    windowDays: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null
+    return typeof value === 'object' && value !== null;
 }
 
 /**
@@ -30,36 +30,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * backend/src/routes/sponsor.ts) — a mismatched or duplicated payload is
  * unknown, never a printed count over a trusted declaration.
  */
-export function summariseSponsorAvailability(
-    payload: unknown,
-    slot: SponsorSlotId,
-): SponsorAvailabilitySummary | null {
-    if (!isRecord(payload) || !Array.isArray(payload.days) || payload.days.length === 0) return null
-    const declared = payload.windowDays
-    if (typeof declared !== 'number' || !Number.isInteger(declared) || declared !== payload.days.length) return null
-    const seenDates = new Set<string>()
-    let openDays = 0
+export function summariseSponsorAvailability(payload: unknown, slot: SponsorSlotId): SponsorAvailabilitySummary | null {
+    if (!isRecord(payload) || !Array.isArray(payload.days) || payload.days.length === 0) return null;
+    const declared = payload.windowDays;
+    if (typeof declared !== 'number' || !Number.isInteger(declared) || declared !== payload.days.length) return null;
+    const seenDates = new Set<string>();
+    let openDays = 0;
     for (const day of payload.days) {
-        if (!isRecord(day) || !isRecord(day.slots)) return null
-        if (typeof day.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)) return null
-        const parsed = new Date(`${day.date}T00:00:00.000Z`)
-        if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== day.date) return null
-        if (seenDates.has(day.date)) return null
-        seenDates.add(day.date)
-        const info = day.slots[slot]
-        if (!isRecord(info) || typeof info.available !== 'boolean') return null
-        if (info.available) openDays += 1
+        if (!isRecord(day) || !isRecord(day.slots)) return null;
+        if (typeof day.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)) return null;
+        const parsed = new Date(`${day.date}T00:00:00.000Z`);
+        if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== day.date) return null;
+        if (seenDates.has(day.date)) return null;
+        seenDates.add(day.date);
+        const info = day.slots[slot];
+        if (!isRecord(info) || typeof info.available !== 'boolean') return null;
+        if (info.available) openDays += 1;
     }
-    return { openDays, windowDays: declared }
+    return { openDays, windowDays: declared };
 }
 
 /** The one availability sentence a slot card may show, per switch + source state. */
 export function sponsorSlotAvailabilityLabel(input: {
-    checkoutOpen: boolean
-    summary: SponsorAvailabilitySummary | null
+    checkoutOpen: boolean;
+    summary: SponsorAvailabilitySummary | null;
 }): string {
-    if (!input.checkoutOpen) return 'Booking opens at launch. Availability is not shown yet.'
-    if (!input.summary) return 'Availability is not shown yet.'
-    if (input.summary.openDays === 0) return `No days open in the next ${input.summary.windowDays} days.`
-    return `${input.summary.openDays} of ${input.summary.windowDays} days open`
+    if (!input.checkoutOpen) return 'Booking opens at launch. Availability is not shown yet.';
+    if (!input.summary) return 'Availability is not shown yet.';
+    if (input.summary.openDays === 0) return `No days open in the next ${input.summary.windowDays} days.`;
+    return `${input.summary.openDays} of ${input.summary.windowDays} days open`;
 }

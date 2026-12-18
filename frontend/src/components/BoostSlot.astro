@@ -25,19 +25,27 @@ const heading = hasHeader ? title : 'Sponsor this board';
 const body = hasHeader
     ? blurb
     : 'The boost slot above the board: one paid placement a day, labeled Sponsored, never ranked.';
-const linkHref = disabled ? null : hasHeader ? href ?? null : '/sponsor';
+const linkHref = disabled ? null : hasHeader ? (href ?? null) : '/sponsor';
 const showHeader = Boolean(heading ?? body);
 ---
-<aside class="card launch-card spot-card boost-slot" data-ad-slot="launch-boost" data-boost-render={hasHeader ? 'props' : 'open'} aria-label="Sponsored placement (does not affect rank)">
+
+<aside
+    class="card launch-card spot-card boost-slot"
+    data-ad-slot="launch-boost"
+    data-boost-render={hasHeader ? 'props' : 'open'}
+    aria-label="Sponsored placement (does not affect rank)"
+>
     <div class="card-meta-row">
         <SponsoredTag showWhy />
     </div>
     {showHeader && (
         <div class="boost-slot-body">
-            {heading && linkHref && <h3><a href={linkHref}>{heading}</a></h3>}
-            {heading && !linkHref && (
-                <h3>{disabled ? <a aria-disabled="true">{heading}</a> : heading}</h3>
+            {heading && linkHref && (
+                <h3>
+                    <a href={linkHref}>{heading}</a>
+                </h3>
             )}
+            {heading && !linkHref && <h3>{disabled ? <a aria-disabled="true">{heading}</a> : heading}</h3>}
             {body && <p class="card-tagline">{body}</p>}
         </div>
     )}
@@ -86,8 +94,7 @@ const showHeader = Boolean(heading ?? body);
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ slot, kind }),
                 keepalive,
-            })
-                .catch(() => undefined);
+            }).catch(() => undefined);
         } catch {
             // Beacons are best-effort; they never block the page.
         }
@@ -104,7 +111,7 @@ const showHeader = Boolean(heading ?? body);
                         sendSlotEvent(name, 'impression');
                     }
                 },
-                { threshold: 0.5 }
+                { threshold: 0.5 },
             );
             observer.observe(slot);
         }
@@ -121,14 +128,12 @@ const showHeader = Boolean(heading ?? body);
     async function initBoostSlots() {
         if (!SPONSOR_TRACKING_ENABLED) return;
         const pending: HTMLElement[] = [];
-        document
-            .querySelectorAll<HTMLElement>('[data-ad-slot]:not([data-boost-wired])')
-            .forEach((slot) => {
-                // Claim BEFORE awaiting the campaign read so a concurrent init
-                // (DOMContentLoaded + astro:page-load) cannot double-arm.
-                slot.setAttribute('data-boost-wired', 'true');
-                if (slot.dataset.adSlot) pending.push(slot);
-            });
+        document.querySelectorAll<HTMLElement>('[data-ad-slot]:not([data-boost-wired])').forEach((slot) => {
+            // Claim BEFORE awaiting the campaign read so a concurrent init
+            // (DOMContentLoaded + astro:page-load) cannot double-arm.
+            slot.setAttribute('data-boost-wired', 'true');
+            if (slot.dataset.adSlot) pending.push(slot);
+        });
         if (pending.length === 0) return;
 
         const campaign = await readBoostCampaign();

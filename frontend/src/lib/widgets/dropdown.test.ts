@@ -111,7 +111,7 @@ describe('Dropdown controller', () => {
         document.addEventListener = ((
             type: string,
             listener: EventListenerOrEventListenerObject,
-            options?: boolean | AddEventListenerOptions
+            options?: boolean | AddEventListenerOptions,
         ) => {
             if (type === 'click') docClickAdds += 1;
             if (type === 'keydown') docKeydownAdds += 1;

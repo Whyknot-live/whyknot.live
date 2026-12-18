@@ -1,22 +1,39 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import {
-    readSource,
-    stripAstroComments,
-    stripCssComments,
-    stripJsComments,
-} from '../src/lib/guard-helpers';
+import { readSource, stripAstroComments, stripCssComments, stripJsComments } from '../src/lib/guard-helpers';
 
 const read = (path: string) => readSource(import.meta.url, `../${path}`);
 
 const titlePages = [
-    'sites/index', 'new/index', 'trending/index', 'collections/index', 'discover/index',
-    'verified/index', 'editors-picks/index', 'rising/index', 'topics/index', 'search/index',
-    'submit/index', 'verify/index', 'maker/claim/index', 'newsletter/index', 'pricing/index',
-    'sponsor/index', 'launches/index', 'launches/week', 'launches/month', 'launches/rising',
-    'launches/upcoming', 'launches/winners/index', 'launches/winners/[week]',
-    'collections/[slug]', 'legal/methodology', 'badges', 'payment/success', 'payment/failure',
+    'sites/index',
+    'new/index',
+    'trending/index',
+    'collections/index',
+    'discover/index',
+    'verified/index',
+    'editors-picks/index',
+    'rising/index',
+    'topics/index',
+    'search/index',
+    'submit/index',
+    'verify/index',
+    'maker/claim/index',
+    'newsletter/index',
+    'pricing/index',
+    'sponsor/index',
+    'launches/index',
+    'launches/week',
+    'launches/month',
+    'launches/rising',
+    'launches/upcoming',
+    'launches/winners/index',
+    'launches/winners/[week]',
+    'collections/[slug]',
+    'legal/methodology',
+    'badges',
+    'payment/success',
+    'payment/failure',
 ];
 
 const hasPageLevelHeading = (source: string): boolean =>
@@ -126,7 +143,11 @@ describe('public repair contracts', () => {
 
     it('negative control: fixed-position cookie bar or tracking toggle fails the cookie guard', () => {
         assert.strictEqual(
-            hasSafeCookieConsent('<Modal><input id="cookie-analytics" /></Modal>', '.c {}', 'data-modal-open="cookie-settings"'),
+            hasSafeCookieConsent(
+                '<Modal><input id="cookie-analytics" /></Modal>',
+                '.c {}',
+                'data-modal-open="cookie-settings"',
+            ),
             false,
         );
         assert.strictEqual(

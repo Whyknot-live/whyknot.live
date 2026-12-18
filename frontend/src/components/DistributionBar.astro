@@ -16,11 +16,13 @@ const { title, segments } = Astro.props;
 const total = segments.reduce((sum, seg) => sum + seg.percentage, 0);
 ---
 
-<div class="dist-bar-wrapper" role="region" aria-label={title || "Distribution breakdown"}>
+<div class="dist-bar-wrapper" role="region" aria-label={title || 'Distribution breakdown'}>
     {title && (
         <div class="cluster" style="justify-content: space-between; align-items: baseline;">
             <h4 style="margin: 0; font-size: var(--text-sm); font-weight: 600;">{title}</h4>
-            <span class="field-hint" style="font-family: var(--font-mono)">100% total</span>
+            <span class="field-hint" style="font-family: var(--font-mono)">
+                100% total
+            </span>
         </div>
     )}
 

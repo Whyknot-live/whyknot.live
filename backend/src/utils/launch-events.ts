@@ -127,9 +127,7 @@ export function launchEventVelocity(
 export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
     const live = liveOnly(launches);
     const anchor: number =
-        now !== undefined
-            ? toTime(now)
-            : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
+        now !== undefined ? toTime(now) : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
     const groups = new Map<string, T[]>();
     for (const launch of live) {
         const key = weekKey(launch.publishedAt);
@@ -149,8 +147,7 @@ export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: 
                 best === undefined ||
                 score > bestScore ||
                 (score === bestScore &&
-                    (launch.votes > best.votes ||
-                        (launch.votes === best.votes && launch.slug < best.slug)))
+                    (launch.votes > best.votes || (launch.votes === best.votes && launch.slug < best.slug)))
             ) {
                 best = launch;
                 bestScore = score;

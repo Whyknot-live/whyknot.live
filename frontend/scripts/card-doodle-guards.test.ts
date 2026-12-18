@@ -23,8 +23,8 @@ function rule(css: string, selector: string): string | null {
 }
 
 /** Every rule in a stylesheet whose selector part contains a fragment. */
-function rulesMatching(css: string, fragment: string): { selector: string, body: string }[] {
-    const out: { selector: string, body: string }[] = [];
+function rulesMatching(css: string, fragment: string): { selector: string; body: string }[] {
+    const out: { selector: string; body: string }[] = [];
     const pattern = /(?:^|\n)([^{}@;]+?)\{([\s\S]*?)\s*\}/g;
     let found: RegExpExecArray | null = pattern.exec(css);
     while (found) {

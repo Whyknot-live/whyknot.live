@@ -66,6 +66,10 @@ describe('Switch controller', () => {
         assert.strictEqual(swA.getAttribute('aria-checked'), 'true', 'original switch toggles once');
 
         swB.click();
-        assert.strictEqual(swB.getAttribute('aria-checked'), 'true', 'newly added switch toggles after astro:page-load');
+        assert.strictEqual(
+            swB.getAttribute('aria-checked'),
+            'true',
+            'newly added switch toggles after astro:page-load',
+        );
     });
 });

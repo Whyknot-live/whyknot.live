@@ -27,7 +27,14 @@ export interface Props {
 const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, domain } = Astro.props;
 ---
 
-<div class="claim-status" data-claim-status={makerHandle} data-poll-ms={pollMs} data-initial-state={initialState} data-initial-date={initialDate ?? ''} data-domain={domain ?? ''}>
+<div
+    class="claim-status"
+    data-claim-status={makerHandle}
+    data-poll-ms={pollMs}
+    data-initial-state={initialState}
+    data-initial-date={initialDate ?? ''}
+    data-domain={domain ?? ''}
+>
     <span data-claim-badge>
         <VerifyBadge state={initialState} />
     </span>
@@ -38,27 +45,27 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
     const CLAIM_BADGES: Record<string, { svg: string; label: string }> = {
         verified: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
-            label: 'Verified'
+            label: 'Verified',
         },
         pending: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
-            label: 'Pending'
+            label: 'Pending',
         },
         unverified: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle></svg>',
-            label: 'Unverified'
+            label: 'Unverified',
         },
         expired: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
-            label: 'Expired'
+            label: 'Expired',
         },
         stale: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
-            label: 'Stale'
+            label: 'Stale',
         },
         failed: {
             svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
-            label: 'Failed'
+            label: 'Failed',
         },
     };
 
@@ -72,7 +79,11 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
 
     function claimLabel(status: string | null, dateText?: string, dom?: string): string {
         if (status === 'approved') {
-            return dom && dateText ? `Domain ${dom} · approved ${dateText}` : dom ? `Domain ${dom} · approved` : 'Maker-owned: claim approved.';
+            return dom && dateText
+                ? `Domain ${dom} · approved ${dateText}`
+                : dom
+                  ? `Domain ${dom} · approved`
+                  : 'Maker-owned: claim approved.';
         }
         if (status === 'rejected') return 'Claim not approved.';
         if (status === 'verified') return 'Token verified: in manual review (within 48 hours).';
@@ -170,10 +181,18 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
             };
 
             const load = async () => {
-                if (!apiBase || !handle) { render(null, true); return; }
+                if (!apiBase || !handle) {
+                    render(null, true);
+                    return;
+                }
                 try {
-                    const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    if (!response.ok) { render(null, true); return; }
+                    const response = await fetch(
+                        `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
+                    );
+                    if (!response.ok) {
+                        render(null, true);
+                        return;
+                    }
                     const data = await response.json();
                     liveDate = fmtDate(data.claim?.updatedAt);
                     liveDomain = typeof data.claim?.domain === 'string' ? data.claim.domain : undefined;
@@ -184,14 +203,20 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
             };
 
             await load();
-            window.setInterval(() => { void load(); }, pollMs);
+            window.setInterval(() => {
+                void load();
+            }, pollMs);
         }
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { void initClaimStatus(); });
+        document.addEventListener('DOMContentLoaded', () => {
+            void initClaimStatus();
+        });
     } else {
         void initClaimStatus();
     }
-    document.addEventListener('astro:page-load', () => { void initClaimStatus(); });
+    document.addEventListener('astro:page-load', () => {
+        void initClaimStatus();
+    });
 </script>

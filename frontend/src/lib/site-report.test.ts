@@ -32,7 +32,10 @@ function makeSite(overrides: Partial<SiteReportInput> = {}): SiteReportInput {
 
 describe('reportVerificationLine', () => {
     it('reports verified (domain ownership) when currently verified', () => {
-        assert.equal(reportVerificationLine({ verified: true, verifyState: 'verified' }), 'verified (domain ownership)');
+        assert.equal(
+            reportVerificationLine({ verified: true, verifyState: 'verified' }),
+            'verified (domain ownership)',
+        );
         assert.equal(reportVerificationLine({ verified: true }), 'verified (domain ownership)');
     });
 
@@ -106,10 +109,7 @@ describe('buildSiteReportResponse', () => {
         const response = buildSiteReportResponse(makeSite());
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'text/markdown; charset=utf-8');
-        assert.equal(
-            response.headers.get('Cache-Control'),
-            'public, max-age=3600, stale-while-revalidate=86400',
-        );
+        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3600, stale-while-revalidate=86400');
         assert.ok((await response.text()).startsWith('# Linear\n'));
     });
 });

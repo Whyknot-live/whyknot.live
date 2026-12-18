@@ -49,7 +49,7 @@ export function initDrawers(): void {
 
     const trapTab = (event: KeyboardEvent, drawer: HTMLElement) => {
         const items = Array.from(drawer.querySelectorAll(FOCUSABLE)).filter(
-            (el): el is HTMLElement => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0
+            (el): el is HTMLElement => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0,
         );
         if (items.length === 0) {
             event.preventDefault();

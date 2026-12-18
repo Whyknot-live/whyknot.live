@@ -48,9 +48,13 @@ const schema = launchSchemaGraph(launch, origin, { week, category: site?.categor
 const faq = launchFaqPairs(launch, week);
 // The rank badge carries the same derived week rank the facts row shows,
 // scoped to its week so an embedded "#2 of 3" can never read as a global rank.
-const embedSnippet = week.rank !== undefined
-    ? buildRankBadgeHtml({ slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge }, { week: { total: week.total, week: week.key } })
-    : '';
+const embedSnippet =
+    week.rank !== undefined
+        ? buildRankBadgeHtml(
+              { slug: launch.slug, name: launch.name, rank: week.rank, badge: launch.badge },
+              { week: { total: week.total, week: week.key } },
+          )
+        : '';
 // AUDIT-1213 M3: a stored 'New' shows only inside its ISO week, same window as
 // the cards (launch-badge.ts); every other badge renders as stored.
 const shownBadge = launch.badge === 'New' && !isNewBadgeFresh(launch.publishedAt) ? null : launch.badge;
@@ -70,21 +74,23 @@ const facts = launchFacts(launch, site, formatDate, {
 // The week rank is a decayed backing-velocity order (launch-events), while the
 // week board numeral is newest-first position — label the measure so the two
 // numbers never read as a contradiction (SCR-33).
-const honestFacts = facts.map((fact) =>
-    fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact,
-);
+const honestFacts = facts.map((fact) => (fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact));
 const ogImage = validHttpsImageUrl(site?.screenshot);
 const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undefined;
 ---
 
-<Layout title={title} description={description} image={ogImage} imageAlt={ogImageAlt} type="product" publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()} schema={schema} constrainContent>
+<Layout
+    title={title}
+    description={description}
+    image={ogImage}
+    imageAlt={ogImageAlt}
+    type="product"
+    publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()}
+    schema={schema}
+    constrainContent
+>
     <div class="container section">
-        <Breadcrumbs
-            trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: launch.name },
-            ]}
-        />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: launch.name }]} />
         <article>
             <div class="launch-hero">
                 <div class="launch-media">
@@ -99,7 +105,9 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         {launch.status === 'scheduled' ? (
                             <span class="badge badge-info">Scheduled</span>
                         ) : shownBadge ? (
-                            <span class={`badge${shownBadge === "Editor's Pick" ? ' badge-pick' : shownBadge === 'Verified' ? ' badge-success' : shownBadge === 'Screened' ? ' badge-info' : ''}`}>
+                            <span
+                                class={`badge${shownBadge === "Editor's Pick" ? ' badge-pick' : shownBadge === 'Verified' ? ' badge-success' : shownBadge === 'Screened' ? ' badge-info' : ''}`}
+                            >
                                 {shownBadge}
                             </span>
                         ) : null}
@@ -110,20 +118,30 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                     <p class="profile-tagline">{launch.tagline}</p>
                     {launch.status === 'scheduled' && (
                         <p class="card-tagline">
-                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Backing and discussion open on launch day.
+                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Backing and discussion
+                            open on launch day.
                         </p>
                     )}
                     <div class="launch-actions">
                         <BoostButton boosts={launch.votes} slug={launch.slug} />
                         <a class="launch-action-link" href="#comments">
-                            {launch.comments === 0 ? 'Join the discussion' : plural(launch.comments, 'comment', 'comments')}
+                            {launch.comments === 0
+                                ? 'Join the discussion'
+                                : plural(launch.comments, 'comment', 'comments')}
                         </a>
-                        {launch.url && <a class="btn" href={launch.url}>Visit website</a>}
+                        {launch.url && (
+                            <a class="btn" href={launch.url}>
+                                Visit website
+                            </a>
+                        )}
                         {maker && (
                             <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
                                 <strong>{maker.name}</strong>
-                                <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
+                                <VerifyBadge
+                                    state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                                    date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
+                                />
                             </a>
                         )}
                     </div>
@@ -131,9 +149,7 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         {honestFacts.map((fact) => (
                             <div class="launch-fact">
                                 <dt>{fact.label}</dt>
-                                <dd>
-                                    {fact.href ? <a href={fact.href}>{fact.value}</a> : fact.value}
-                                </dd>
+                                <dd>{fact.href ? <a href={fact.href}>{fact.value}</a> : fact.value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -143,7 +159,9 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
             {hasStory({ makerStory }) && (
                 <section aria-labelledby="launch-story" style="margin-top: var(--space-8)">
                     <h2 id="launch-story">Maker story</h2>
-                    <div class="card"><p>{makerStory}</p></div>
+                    <div class="card">
+                        <p>{makerStory}</p>
+                    </div>
                 </section>
             )}
 
@@ -154,10 +172,13 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         <div class="card-meta-row">
                             <ScoreRing score={site.score} label="WhyKnot" size="sm" />
                             <ScoreRing score={site.performance} label="Perf" size="sm" />
-                            <a class="btn btn-ghost" href={`/sites/${site.slug}`}>Full profile</a>
+                            <a class="btn btn-ghost" href={`/sites/${site.slug}`}>
+                                Full profile
+                            </a>
                         </div>
                         <p class="card-tagline" style="margin-top: var(--space-3)">
-                            Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the profile.
+                            Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the
+                            profile.
                         </p>
                     </div>
                 </section>
@@ -205,7 +226,10 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                     GET /api/launches/:slug/comments by lib/comment-thread-client.ts. What is
                     rendered at build time is true: no comments exist in this HTML. */}
                 <CommentThread comments={[]} slug={launch.slug} />
-                <p class="card-tagline">Comments go live as posted. Use Report on any comment and a person will review it; a moderator can hide a comment that breaks the rules.</p>
+                <p class="card-tagline">
+                    Comments go live as posted. Use Report on any comment and a person will review it; a moderator can
+                    hide a comment that breaks the rules.
+                </p>
                 <div style="margin-top: var(--space-4)">
                     <CommentForm />
                 </div>
@@ -215,7 +239,9 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                 <section aria-labelledby="launch-more" style="margin-top: var(--space-8)">
                     <h2 id="launch-more">More from week {week.key}</h2>
                     <div class="card-grid" data-cols="2">
-                        {week.siblings.map((entry) => <LaunchCard launch={entry} />)}
+                        {week.siblings.map((entry) => (
+                            <LaunchCard launch={entry} />
+                        ))}
                     </div>
                 </section>
             )}
@@ -224,22 +250,33 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                 <h2 id="launch-embed">Share your rank</h2>
                 {embedSnippet ? (
                     <>
-                        <p>Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.</p>
+                        <p>
+                            Copy a zero-JS badge that links back here. Rank and editorial state only — never for sale.
+                        </p>
                         <div class="badge-preview" style="margin-bottom: var(--space-4)" set:html={embedSnippet} />
                         <details class="embed-code-details">
                             <summary class="faq-question">View snippet HTML</summary>
                             <pre class="badge-code"><code data-launch-embed-snippet>{embedSnippet}</code></pre>
                         </details>
                         <div class="cluster" style="margin-top: var(--space-4)">
-                            <button type="button" class="btn badge-copy" data-launch-copy>Copy snippet</button>
-                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                            <button type="button" class="btn badge-copy" data-launch-copy>
+                                Copy snippet
+                            </button>
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>
+                                Get embed badges
+                            </a>
                         </div>
                     </>
                 ) : (
                     <>
-                        <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
+                        <p>
+                            The rank badge appears here once this launch's week is live. Until then there is no rank to
+                            share.
+                        </p>
                         <div class="cluster" style="margin-top: var(--space-4)">
-                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                            <a class="btn" href={`/badges?launch=${launch.slug}`}>
+                                Get embed badges
+                            </a>
                         </div>
                     </>
                 )}
@@ -282,7 +319,9 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                 ta.remove();
                 copyBtn.textContent = 'Copied';
             }
-            setTimeout(() => { copyBtn.textContent = 'Copy snippet'; }, 2000);
+            setTimeout(() => {
+                copyBtn.textContent = 'Copy snippet';
+            }, 2000);
         });
     }
 </script>

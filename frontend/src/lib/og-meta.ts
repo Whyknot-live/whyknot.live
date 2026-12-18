@@ -8,8 +8,7 @@
 export const DEFAULT_OG_IMAGE = '/images/og-image.png';
 export const DEFAULT_OG_IMAGE_WIDTH = 1200;
 export const DEFAULT_OG_IMAGE_HEIGHT = 630;
-export const DEFAULT_OG_IMAGE_ALT =
-    'WhyKnot — Curated directory of websites and tools, scored and verified.';
+export const DEFAULT_OG_IMAGE_ALT = 'WhyKnot — Curated directory of websites and tools, scored and verified.';
 
 export interface OgMetaInput {
     site: string;

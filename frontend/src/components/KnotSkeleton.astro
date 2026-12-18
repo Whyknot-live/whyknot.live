@@ -9,27 +9,36 @@
    Rendered only inside a fetching host (BoardStatFrame, launch-status);
    never on SSG content. Under reduced motion every family is killed and
    the knot poster rests static (styles/components/primitives.css). */
-import HeroKnot from "./HeroKnot.astro";
+import HeroKnot from './HeroKnot.astro';
 
 export interface Props {
     id?: string;
     hidden?: boolean;
-    variant?: "cells" | "lines";
+    variant?: 'cells' | 'lines';
     count?: number;
     punSeed?: string;
 }
 
-const { id, hidden, variant = "lines", count = 3, punSeed = "knot-skeleton" } = Astro.props;
+const { id, hidden, variant = 'lines', count = 3, punSeed = 'knot-skeleton' } = Astro.props;
 const isCells = variant === 'cells';
 const cells = Array.from({ length: count }, (_, i) => i);
-const lineWidths = ["long", "mid", "short"] as const;
+const lineWidths = ['long', 'mid', 'short'] as const;
 ---
 
-<div id={id} class="knot-skeleton" data-variant={variant} data-cells={isCells ? count : undefined} aria-hidden="true" hidden={hidden}>
+<div
+    id={id}
+    class="knot-skeleton"
+    data-variant={variant}
+    data-cells={isCells ? count : undefined}
+    aria-hidden="true"
+    hidden={hidden}
+>
     <span class="knot-skeleton-mark">
-        <HeroKnot size={isCells ? "xs" : "sm"} static tone="ghost" caption={null} punSeed={punSeed} />
+        <HeroKnot size={isCells ? 'xs' : 'sm'} static tone="ghost" caption={null} punSeed={punSeed} />
     </span>
-    <span class="knot-skeleton-bar-track"><span class="knot-skeleton-bar"></span></span>
+    <span class="knot-skeleton-bar-track">
+        <span class="knot-skeleton-bar"></span>
+    </span>
     {isCells ? (
         <span class="knot-skeleton-cells" style={`grid-template-columns: repeat(${count}, minmax(0, 1fr));`}>
             {cells.map(() => (

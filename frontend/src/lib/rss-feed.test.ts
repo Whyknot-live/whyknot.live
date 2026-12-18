@@ -54,7 +54,9 @@ describe('buildRssXml', () => {
         );
 
         assert.ok(xml.includes('<title>AT&amp;T &lt;Studio&gt; &quot;One&quot; &apos;Two&apos;</title>'));
-        assert.ok(xml.includes('<description>Fast &amp; &lt;clean&gt; &quot;web&quot; &apos;craft&apos;</description>'));
+        assert.ok(
+            xml.includes('<description>Fast &amp; &lt;clean&gt; &quot;web&quot; &apos;craft&apos;</description>'),
+        );
         assert.ok(xml.includes('<link>https://example.com/sites/a&amp;b&apos;c/</link>'));
         assert.ok(xml.includes('<guid isPermaLink="true">https://example.com/sites/a&amp;b&apos;c/</guid>'));
     });

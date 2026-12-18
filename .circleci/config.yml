@@ -55,6 +55,20 @@ jobs:
           paths:
             - backend/node_modules
 
+  backend-format:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check backend and scripts formatting (Prettier)
+          command: |
+            cd backend
+            bun run format:check
+            cd ..
+            ./backend/node_modules/.bin/prettier --check --ignore-path .prettierignore "scripts/**/*.{ts,js,mjs}"
+
   backend-lint:
     executor: bun-executor
     steps:
@@ -130,6 +144,18 @@ jobs:
           root: .
           paths:
             - frontend/node_modules
+
+  frontend-format:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check frontend formatting (Prettier)
+          command: |
+            cd frontend
+            bun run format:check
 
   frontend-lint:
     executor: bun-executor
@@ -383,6 +409,10 @@ workflows:
                 - /fix\/.*/
 
       # Quality checks (parallel, requires install)
+      - backend-format:
+          requires:
+            - backend-install
+
       - backend-lint:
           requires:
             - backend-install
@@ -394,6 +424,10 @@ workflows:
       - backend-test:
           requires:
             - backend-install
+
+      - frontend-format:
+          requires:
+            - frontend-install
 
       - frontend-lint:
           requires:
@@ -422,12 +456,14 @@ workflows:
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - backend-format
             - backend-lint
             - backend-typecheck
             - backend-test
 
       - frontend-build:
           requires:
+            - frontend-format
             - frontend-lint
             - frontend-typecheck
             - frontend-test
@@ -463,6 +499,10 @@ workflows:
               only: staging
 
       # Quality checks (parallel, requires install)
+      - backend-format:
+          requires:
+            - backend-install
+
       - backend-lint:
           requires:
             - backend-install
@@ -474,6 +514,10 @@ workflows:
       - backend-test:
           requires:
             - backend-install
+
+      - frontend-format:
+          requires:
+            - frontend-install
 
       - frontend-lint:
           requires:
@@ -502,12 +546,14 @@ workflows:
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - backend-format
             - backend-lint
             - backend-typecheck
             - backend-test
 
       - frontend-build:
           requires:
+            - frontend-format
             - frontend-lint
             - frontend-typecheck
             - frontend-test
@@ -554,6 +600,10 @@ workflows:
               only: main
 
       # Quality checks (parallel, requires install)
+      - backend-format:
+          requires:
+            - backend-install
+
       - backend-lint:
           requires:
             - backend-install
@@ -565,6 +615,10 @@ workflows:
       - backend-test:
           requires:
             - backend-install
+
+      - frontend-format:
+          requires:
+            - frontend-install
 
       - frontend-lint:
           requires:
@@ -593,12 +647,14 @@ workflows:
       # Build (requires all checks pass)
       - backend-build:
           requires:
+            - backend-format
             - backend-lint
             - backend-typecheck
             - backend-test
 
       - frontend-build:
           requires:
+            - frontend-format
             - frontend-lint
             - frontend-typecheck
             - frontend-test
@@ -676,6 +732,15 @@ workflows:
             branches:
               ignore: /.*/
 
+      - backend-format:
+          requires:
+            - backend-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
       - backend-lint:
           requires:
             - backend-install
@@ -697,6 +762,15 @@ workflows:
       - backend-test:
           requires:
             - backend-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - frontend-format:
+          requires:
+            - frontend-install
           filters:
             tags:
               only: /^v.*/
@@ -759,6 +833,7 @@ workflows:
 
       - backend-build:
           requires:
+            - backend-format
             - backend-lint
             - backend-typecheck
             - backend-test
@@ -770,6 +845,7 @@ workflows:
 
       - frontend-build:
           requires:
+            - frontend-format
             - frontend-lint
             - frontend-typecheck
             - frontend-test

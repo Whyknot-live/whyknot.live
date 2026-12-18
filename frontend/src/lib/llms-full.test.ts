@@ -1,11 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildLlmsFullResponse,
-    buildLlmsFullTxt,
-    verificationLine,
-    type LlmsFullSite,
-} from './llms-full';
+import { buildLlmsFullResponse, buildLlmsFullTxt, verificationLine, type LlmsFullSite } from './llms-full';
 
 function makeSite(overrides: Partial<LlmsFullSite> = {}): LlmsFullSite {
     return {
@@ -85,10 +80,7 @@ describe('buildLlmsFullResponse', () => {
         const response = buildLlmsFullResponse([makeSite()]);
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'text/plain; charset=utf-8');
-        assert.equal(
-            response.headers.get('Cache-Control'),
-            'public, max-age=3600, stale-while-revalidate=86400',
-        );
+        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3600, stale-while-revalidate=86400');
         assert.ok((await response.text()).includes('# Linear'));
     });
 });

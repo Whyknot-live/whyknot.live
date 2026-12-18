@@ -35,8 +35,8 @@ describe('SpotlightCard React component', () => {
                         spotlightSize: 200,
                         className: 'demo-card',
                     } as Parameters<typeof SpotlightCard>[0],
-                    React.createElement('p', null, 'Card body')
-                )
+                    React.createElement('p', null, 'Card body'),
+                ),
             );
         });
 
@@ -49,7 +49,17 @@ describe('SpotlightCard React component', () => {
         assert.strictEqual(overlay.style.opacity, '0');
 
         card.getBoundingClientRect = () =>
-            ({ left: 100, top: 50, right: 400, bottom: 250, width: 300, height: 200, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
+            ({
+                left: 100,
+                top: 50,
+                right: 400,
+                bottom: 250,
+                width: 300,
+                height: 200,
+                x: 100,
+                y: 50,
+                toJSON: () => ({}),
+            }) as DOMRect;
 
         await act(async () => {
             card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));

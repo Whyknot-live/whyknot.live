@@ -10,7 +10,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { launchFacts, hasStory, plural } from './launch-facts';
 
-const formatDate = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString().slice(0, 10);
+const formatDate = (value: Date | string) =>
+    (value instanceof Date ? value : new Date(value)).toISOString().slice(0, 10);
 const launch = { votes: 7, comments: 2, publishedAt: new Date('2026-11-28T00:00:00Z') };
 const site = { slug: 'context-canvas', category: 'Design tools', score: 82 };
 
@@ -34,11 +35,17 @@ describe('launch facts', () => {
         assert.strictEqual(score.href, '/sites/context-canvas');
 
         const withoutSite = launchFacts(launch, undefined, formatDate);
-        assert.strictEqual(withoutSite.find((row) => row.label === 'WhyKnot score'), undefined);
+        assert.strictEqual(
+            withoutSite.find((row) => row.label === 'WhyKnot score'),
+            undefined,
+        );
     });
 
     it('never prints an empty or placeholder value', () => {
-        for (const rows of [launchFacts(launch, site, formatDate), launchFacts({ ...launch, votes: 0, comments: 0 }, undefined, formatDate)]) {
+        for (const rows of [
+            launchFacts(launch, site, formatDate),
+            launchFacts({ ...launch, votes: 0, comments: 0 }, undefined, formatDate),
+        ]) {
             for (const row of rows) {
                 assert.ok(row.value.trim().length > 0, `${row.label} has no value`);
                 assert.ok(!/[-\u2014]\s*$/.test(row.value), `${row.label} ends in a dash instead of a fact`);

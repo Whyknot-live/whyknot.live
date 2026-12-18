@@ -3,123 +3,130 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Login">
-  <div class="login-container">
-    <div class="login-card">
-      <!-- Logo/Brand -->
-      <div class="login-logo">
-        <img src="/images/logo-y-knot-transparent.png" width="48" height="48" alt="WhyKnot" />
-      </div>
+    <div class="login-container">
+        <div class="login-card">
+            <!-- Logo/Brand -->
+            <div class="login-logo">
+                <img src="/images/logo-y-knot-transparent.png" width="48" height="48" alt="WhyKnot" />
+            </div>
 
-      <h1>Admin Login</h1>
-      <p>Enter your admin password to access the dashboard</p>
+            <h1>Admin Login</h1>
+            <p>Enter your admin password to access the dashboard</p>
 
-      <div id="error" class="error-message" style="display: none;"></div>
+            <div id="error" class="error-message" style="display: none;"></div>
 
-      <form id="loginForm">
-        <div class="form-group">
-          <label for="password" class="form-label">Password</label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            class="form-input"
-            placeholder="Enter admin password"
-            required
-            autocomplete="current-password"
-          />
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="password" class="form-label">
+                        Password
+                    </label>
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        class="form-input"
+                        placeholder="Enter admin password"
+                        required
+                        autocomplete="current-password"
+                    />
+                </div>
+
+                <button type="submit" class="btn-primary" id="submitBtn">
+                    <span class="btn-text">Sign In</span>
+                    <span class="btn-loader" style="display: none;">
+                        <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25" />
+                            <path
+                                d="M12 2a10 10 0 0 1 10 10"
+                                stroke="currentColor"
+                                stroke-width="3"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+                    </span>
+                </button>
+            </form>
         </div>
-
-        <button type="submit" class="btn-primary" id="submitBtn">
-          <span class="btn-text">Sign In</span>
-          <span class="btn-loader" style="display: none;">
-            <svg class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-            </svg>
-          </span>
-        </button>
-      </form>
     </div>
-  </div>
 
-  <script>
-    const form = document.getElementById('loginForm') as HTMLFormElement;
-    const errorDiv = document.getElementById('error') as HTMLDivElement;
-    const submitBtn = document.getElementById('submitBtn') as HTMLButtonElement;
-    const btnText = submitBtn.querySelector('.btn-text') as HTMLSpanElement;
-    const btnLoader = submitBtn.querySelector('.btn-loader') as HTMLSpanElement;
-    const passwordInput = document.getElementById('password') as HTMLInputElement;
+    <script>
+        const form = document.getElementById('loginForm') as HTMLFormElement;
+        const errorDiv = document.getElementById('error') as HTMLDivElement;
+        const submitBtn = document.getElementById('submitBtn') as HTMLButtonElement;
+        const btnText = submitBtn.querySelector('.btn-text') as HTMLSpanElement;
+        const btnLoader = submitBtn.querySelector('.btn-loader') as HTMLSpanElement;
+        const passwordInput = document.getElementById('password') as HTMLInputElement;
 
-    // Check if already logged in
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (isAuth) {
-        window.location.href = '/dashboard';
-      }
-      return undefined;
-    });
-
-    function showError(message: string) {
-      errorDiv.textContent = message;
-      errorDiv.style.display = 'block';
-    }
-
-    function hideError() {
-      errorDiv.style.display = 'none';
-    }
-
-    function setLoading(loading: boolean) {
-      submitBtn.disabled = loading;
-      btnText.style.display = loading ? 'none' : 'inline';
-      btnLoader.style.display = loading ? 'inline-flex' : 'none';
-    }
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      hideError();
-
-      const password = passwordInput.value;
-
-      if (!password) {
-        showError('Please enter a password');
-        return;
-      }
-
-      setLoading(true);
-
-      try {
-        const response = await fetch(`${window.adminAPI.baseURL}/admin/login`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include', // Include cookies
-          body: JSON.stringify({ password }),
+        // Check if already logged in
+        window.adminAPI.isAuthenticated().then((isAuth) => {
+            if (isAuth) {
+                window.location.href = '/dashboard';
+            }
+            return undefined;
         });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || 'Login failed');
+        function showError(message: string) {
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
         }
 
-        // Cookie is set automatically by browser
-        // Redirect to dashboard
-        window.location.href = '/dashboard';
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === 'invalid_credentials') {
-            showError('Invalid password. Please try again.');
-          } else {
-            showError('Login failed. Please try again.');
-          }
-        } else {
-          showError('An unexpected error occurred.');
+        function hideError() {
+            errorDiv.style.display = 'none';
         }
-        
-        setLoading(false);
-        passwordInput.value = '';
-        passwordInput.focus();
-      }
-    });
-  </script>
+
+        function setLoading(loading: boolean) {
+            submitBtn.disabled = loading;
+            btnText.style.display = loading ? 'none' : 'inline';
+            btnLoader.style.display = loading ? 'inline-flex' : 'none';
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideError();
+
+            const password = passwordInput.value;
+
+            if (!password) {
+                showError('Please enter a password');
+                return;
+            }
+
+            setLoading(true);
+
+            try {
+                const response = await fetch(`${window.adminAPI.baseURL}/admin/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    credentials: 'include', // Include cookies
+                    body: JSON.stringify({ password }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Login failed');
+                }
+
+                // Cookie is set automatically by browser
+                // Redirect to dashboard
+                window.location.href = '/dashboard';
+            } catch (error) {
+                if (error instanceof Error) {
+                    if (error.message === 'invalid_credentials') {
+                        showError('Invalid password. Please try again.');
+                    } else {
+                        showError('Login failed. Please try again.');
+                    }
+                } else {
+                    showError('An unexpected error occurred.');
+                }
+
+                setLoading(false);
+                passwordInput.value = '';
+                passwordInput.focus();
+            }
+        });
+    </script>
 </AdminLayout>

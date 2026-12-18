@@ -9,195 +9,207 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 ---
 
 <AdminLayout title="Comments queue" description="WhyKnot comment moderation">
-  <style is:global>
-    /* M4 minor: empty state as a standard token panel like the table surfaces. */
-    #emptyState { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
-  </style>
-  <div class="admin-container">
-
-    <div class="admin-header">
-      <h1>Comments queue</h1>
-      <p>Live on post, reported by makers, hidden or restored by a person</p>
-    </div>
-
-    <div id="controlPanel" class="dashboard-controls" style="display: none;">
-      <div class="filter-group">
-        <label class="filter-label" for="statusFilter">Show</label>
-        <div class="filter-field">
-          <select id="statusFilter">
-            <option value="reported" selected>Reported</option>
-            <option value="hidden">Hidden</option>
-          </select>
+    <style is:global>
+        /* M4 minor: empty state as a standard token panel like the table surfaces. */
+        #emptyState {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg);
+        }
+    </style>
+    <div class="admin-container">
+        <div class="admin-header">
+            <h1>Comments queue</h1>
+            <p>Live on post, reported by makers, hidden or restored by a person</p>
         </div>
-      </div>
-      <span id="resultCount" class="result-count">&nbsp;</span>
+
+        <div id="controlPanel" class="dashboard-controls" style="display: none;">
+            <div class="filter-group">
+                <label class="filter-label" for="statusFilter">
+                    Show
+                </label>
+                <div class="filter-field">
+                    <select id="statusFilter">
+                        <option value="reported" selected>
+                            Reported
+                        </option>
+                        <option value="hidden">Hidden</option>
+                    </select>
+                </div>
+            </div>
+            <span id="resultCount" class="result-count">
+                &nbsp;
+            </span>
+        </div>
+
+        <div id="loadingState" class="loading">
+            Loading comments…
+        </div>
+
+        <div id="tableContainer" style="display: none;">
+            <div class="data-table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Launch</th>
+                            <th>Author</th>
+                            <th>Comment</th>
+                            <th>Reports</th>
+                            <th>Written</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="emptyState" class="empty-state" style="display: none;">
+            <h3>Nothing here</h3>
+            <p id="emptyBody">No reported comments.</p>
+        </div>
     </div>
 
-    <div id="loadingState" class="loading">Loading comments…</div>
-
-    <div id="tableContainer" style="display: none;">
-      <div class="data-table-container">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Launch</th>
-              <th>Author</th>
-              <th>Comment</th>
-              <th>Reports</th>
-              <th>Written</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="tableBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="emptyState" class="empty-state" style="display: none;">
-      <h3>Nothing here</h3>
-      <p id="emptyBody">No reported comments.</p>
-    </div>
-  </div>
-
-  <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-    });
-
-    const loadingState = document.getElementById('loadingState') as HTMLDivElement;
-    const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
-    const emptyState = document.getElementById('emptyState') as HTMLDivElement;
-    const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
-    const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
-    const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
-    const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
-    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
-
-    (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
-      void window.adminAPI.logout();
-    });
-
-    type QueueRow = {
-      id: string;
-      slug: string;
-      author: string;
-      handle: string;
-      body: string;
-      status: string;
-      reportCount: number;
-      createdAt: string;
-      moderatedAt: string | null;
-    };
-
-    function formatDate(value: string): string {
-      if (!value) return '-';
-      const when = new Date(value);
-      if (Number.isNaN(when.valueOf())) return '-';
-      return when.toLocaleDateString('en-GB', {
-        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-    }
-
-    function cell(text: string): HTMLTableCellElement {
-      const td = document.createElement('td');
-      td.textContent = text;
-      return td;
-    }
-
-    function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
-      const button = document.createElement('button');
-      button.className = 'control-button';
-      button.type = 'button';
-      button.textContent = label;
-      button.disabled = disabled;
-      button.addEventListener('click', onClick);
-      return button;
-    }
-
-    async function moderate(id: string, action: 'hide' | 'restore', button: HTMLButtonElement) {
-      button.disabled = true;
-      try {
-        const response = await window.adminAPI.fetch(`/admin/comments/${encodeURIComponent(id)}/${action}`, {
-          method: 'POST',
+    <script>
+        window.adminAPI.isAuthenticated().then((isAuth) => {
+            if (!isAuth) window.location.href = '/';
         });
-        if (!response.ok) throw new Error(`status ${response.status}`);
-        await load();
-      } catch (error) {
-        console.error('Could not moderate the comment', error);
-        button.disabled = false;
-        window.alert('That comment was not saved. Nothing changed.');
-      }
-    }
 
-    function render(rows: QueueRow[]) {
-      tableBody.replaceChildren();
-      for (const row of rows) {
-        const tr = document.createElement('tr');
+        const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+        const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
+        const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+        const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
+        const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
+        const statusFilter = document.getElementById('statusFilter') as HTMLSelectElement;
+        const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
+        const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
 
-        const launch = document.createElement('td');
-        const link = document.createElement('a');
-        link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.textContent = row.slug;
-        launch.append(link);
-        tr.append(launch);
+        (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
+            void window.adminAPI.logout();
+        });
 
-        tr.append(cell(row.author || row.handle || '-'));
-        tr.append(cell(row.body));
-        tr.append(cell(String(row.reportCount)));
-        tr.append(cell(formatDate(row.createdAt)));
-        tr.append(cell(row.status));
+        type QueueRow = {
+            id: string;
+            slug: string;
+            author: string;
+            handle: string;
+            body: string;
+            status: string;
+            reportCount: number;
+            createdAt: string;
+            moderatedAt: string | null;
+        };
 
-        const actions = document.createElement('td');
-        if (row.status === 'hidden') {
-          const restore = actionButton('Restore', () => {});
-          restore.addEventListener('click', () => void moderate(row.id, 'restore', restore));
-          actions.append(restore);
-        } else {
-          const hide = actionButton('Hide', () => {});
-          hide.addEventListener('click', () => void moderate(row.id, 'hide', hide));
-          actions.append(hide);
+        function formatDate(value: string): string {
+            if (!value) return '-';
+            const when = new Date(value);
+            if (Number.isNaN(when.valueOf())) return '-';
+            return when.toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+            });
         }
-        tr.append(actions);
 
-        tableBody.append(tr);
-      }
-    }
-
-    async function load() {
-      const status = statusFilter.value;
-      loadingState.style.display = 'flex';
-      tableContainer.style.display = 'none';
-      emptyState.style.display = 'none';
-      try {
-        const response = await window.adminAPI.fetch(`/admin/comments?status=${encodeURIComponent(status)}`);
-        const data = (await response.json()) as { ok?: boolean; count?: number; comments?: QueueRow[] };
-        if (!data.ok || !Array.isArray(data.comments)) throw new Error('bad answer');
-        const rows = data.comments;
-        resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'comment' : 'comments'}`;
-        controlPanel.style.display = 'grid';
-        if (rows.length === 0) {
-          emptyBody.textContent =
-            status === 'reported'
-              ? 'No reported comments.'
-              : 'No hidden comments.';
-          emptyState.style.display = 'block';
-          return;
+        function cell(text: string): HTMLTableCellElement {
+            const td = document.createElement('td');
+            td.textContent = text;
+            return td;
         }
-        render(rows);
-        tableContainer.style.display = 'block';
-      } catch (error) {
-        console.error('Could not load the comment queue', error);
-        emptyBody.textContent = 'The queue could not be read just now. Nothing was changed.';
-        emptyState.style.display = 'block';
-      } finally {
-        loadingState.style.display = 'none';
-      }
-    }
 
-    statusFilter.addEventListener('change', () => void load());
-    void load();
-  </script>
+        function actionButton(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
+            const button = document.createElement('button');
+            button.className = 'control-button';
+            button.type = 'button';
+            button.textContent = label;
+            button.disabled = disabled;
+            button.addEventListener('click', onClick);
+            return button;
+        }
+
+        async function moderate(id: string, action: 'hide' | 'restore', button: HTMLButtonElement) {
+            button.disabled = true;
+            try {
+                const response = await window.adminAPI.fetch(`/admin/comments/${encodeURIComponent(id)}/${action}`, {
+                    method: 'POST',
+                });
+                if (!response.ok) throw new Error(`status ${response.status}`);
+                await load();
+            } catch (error) {
+                console.error('Could not moderate the comment', error);
+                button.disabled = false;
+                window.alert('That comment was not saved. Nothing changed.');
+            }
+        }
+
+        function render(rows: QueueRow[]) {
+            tableBody.replaceChildren();
+            for (const row of rows) {
+                const tr = document.createElement('tr');
+
+                const launch = document.createElement('td');
+                const link = document.createElement('a');
+                link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = row.slug;
+                launch.append(link);
+                tr.append(launch);
+
+                tr.append(cell(row.author || row.handle || '-'));
+                tr.append(cell(row.body));
+                tr.append(cell(String(row.reportCount)));
+                tr.append(cell(formatDate(row.createdAt)));
+                tr.append(cell(row.status));
+
+                const actions = document.createElement('td');
+                if (row.status === 'hidden') {
+                    const restore = actionButton('Restore', () => {});
+                    restore.addEventListener('click', () => void moderate(row.id, 'restore', restore));
+                    actions.append(restore);
+                } else {
+                    const hide = actionButton('Hide', () => {});
+                    hide.addEventListener('click', () => void moderate(row.id, 'hide', hide));
+                    actions.append(hide);
+                }
+                tr.append(actions);
+
+                tableBody.append(tr);
+            }
+        }
+
+        async function load() {
+            const status = statusFilter.value;
+            loadingState.style.display = 'flex';
+            tableContainer.style.display = 'none';
+            emptyState.style.display = 'none';
+            try {
+                const response = await window.adminAPI.fetch(`/admin/comments?status=${encodeURIComponent(status)}`);
+                const data = (await response.json()) as { ok?: boolean; count?: number; comments?: QueueRow[] };
+                if (!data.ok || !Array.isArray(data.comments)) throw new Error('bad answer');
+                const rows = data.comments;
+                resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'comment' : 'comments'}`;
+                controlPanel.style.display = 'grid';
+                if (rows.length === 0) {
+                    emptyBody.textContent = status === 'reported' ? 'No reported comments.' : 'No hidden comments.';
+                    emptyState.style.display = 'block';
+                    return;
+                }
+                render(rows);
+                tableContainer.style.display = 'block';
+            } catch (error) {
+                console.error('Could not load the comment queue', error);
+                emptyBody.textContent = 'The queue could not be read just now. Nothing was changed.';
+                emptyState.style.display = 'block';
+            } finally {
+                loadingState.style.display = 'none';
+            }
+        }
+
+        statusFilter.addEventListener('change', () => void load());
+        void load();
+    </script>
 </AdminLayout>

@@ -18,9 +18,22 @@ const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
 <div class="field" data-field>
     <label class="field-label" for={inputId}>
         {label}
-        {required && <span class="field-required" aria-hidden="true"> *</span>}
+        {required && (
+            <span class="field-required" aria-hidden="true">
+                {' '}
+                *
+            </span>
+        )}
     </label>
-    {hint && <p class="field-hint" id={hintId}>{hint}</p>}
+    {hint && (
+        <p class="field-hint" id={hintId}>
+            {hint}
+        </p>
+    )}
     <slot data-describedby={describedBy} />
-    {error && <p class="field-error" id={errorId} role="alert">{error}</p>}
+    {error && (
+        <p class="field-error" id={errorId} role="alert">
+            {error}
+        </p>
+    )}
 </div>

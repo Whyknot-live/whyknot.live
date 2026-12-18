@@ -1,12 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { facetTerms, sitesForFacet } from './facet-terms';
-import {
-    FACET_CONFIGS,
-    buildFacetPaths,
-    buildStackFacetPaths,
-    buildTopicFacetPaths,
-} from './facets-config';
+import { FACET_CONFIGS, buildFacetPaths, buildStackFacetPaths, buildTopicFacetPaths } from './facets-config';
 
 interface SampleSite {
     slug: string;
@@ -49,9 +44,7 @@ describe('facetTerms and sitesForFacet', () => {
             { value: 'Developer Tools', slug: 'developer-tools', count: 1 },
             { value: 'Project Tools', slug: 'project-tools', count: 2 },
         ]);
-        assert.deepEqual(facetTerms(SAMPLE_SITES, 'industry'), [
-            { value: 'SaaS', slug: 'saas', count: 2 },
-        ]);
+        assert.deepEqual(facetTerms(SAMPLE_SITES, 'industry'), [{ value: 'SaaS', slug: 'saas', count: 2 }]);
     });
 
     it('matches sites by normalized facet slug', () => {

@@ -42,7 +42,9 @@ const initialValue = options.some((option) => option.value === value && option.d
     data-name={name}
     data-value={initialValue}
 >
-    <p class={showLabel ? 'wk-radio-label' : 'wk-radio-label sr-only'} data-radio-label>{label}</p>
+    <p class={showLabel ? 'wk-radio-label' : 'wk-radio-label sr-only'} data-radio-label>
+        {label}
+    </p>
     <div class="wk-radio-options" data-radio-options>
         {options.map((option) => {
             const selected = option.value === initialValue;
@@ -55,7 +57,9 @@ const initialValue = options.some((option) => option.value === value && option.d
                     aria-disabled={disabled ? 'true' : undefined}
                     disabled={disabled}
                     tabindex={selected ? '0' : '-1'}
-                    class={['wk-radio-card', selected ? 'is-selected' : '', disabled ? 'is-disabled' : ''].filter(Boolean).join(' ')}
+                    class={['wk-radio-card', selected ? 'is-selected' : '', disabled ? 'is-disabled' : '']
+                        .filter(Boolean)
+                        .join(' ')}
                     data-radio-option
                     data-radio-value={option.value}
                     id={`${groupId}-opt-${option.value}`}

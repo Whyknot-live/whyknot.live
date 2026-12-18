@@ -26,8 +26,19 @@ const { boosts, slug, boosted = false } = Astro.props;
         title="Back this launch"
     >
         <span class="boost-ring" aria-hidden="true"></span>
-        <span class="boost-plus" aria-hidden="true">+1</span>
-        <span class="boost-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="boost-plus" aria-hidden="true">
+            +1
+        </span>
+        <span class="boost-sparks" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+        </span>
         <span class="boost-chip">
             <svg class="boost-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
                 <path d="M8 2.5 14 10H2 Z" fill="currentColor"></path>
@@ -35,7 +46,11 @@ const { boosts, slug, boosted = false } = Astro.props;
             </svg>
             <span class="boost-shine" aria-hidden="true"></span>
         </span>
-        <span class="boost-count" data-boost-count-wrap><span class="boost-count-inner" data-boost-count>{boosts.toLocaleString('en-US')}</span></span>
+        <span class="boost-count" data-boost-count-wrap>
+            <span class="boost-count-inner" data-boost-count>
+                {boosts.toLocaleString('en-US')}
+            </span>
+        </span>
     </button>
     <p class="boost-note" data-boost-note role="status" aria-live="polite" hidden></p>
 </div>
@@ -44,7 +59,9 @@ const { boosts, slug, boosted = false } = Astro.props;
     import { boostLaunch } from '../lib/boost';
     import { clearMakerSession, readAnyMakerSession } from '../lib/maker-session';
 
-    const apiBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
+    const apiBase = (
+        (import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? ''
+    ).trim();
 
     function noteFor(button: HTMLElement): HTMLElement | null {
         const wrap = button.closest('[data-boost-wrap]');
@@ -77,7 +94,10 @@ const { boosts, slug, boosted = false } = Astro.props;
         }
         button.setAttribute('data-boosted', String(boosted));
         button.setAttribute('aria-pressed', boosted ? 'true' : 'false');
-        button.setAttribute('aria-label', `Boost ${button.dataset.launch ?? ''}, ${votes.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`);
+        button.setAttribute(
+            'aria-label',
+            `Boost ${button.dataset.launch ?? ''}, ${votes.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`,
+        );
         // Mirror beat, ready but honest: the arrow drops only when a served count went down.
         // The vote route is add-only today, so this never fires until a toggle is ruled.
         if (direction < 0) {
@@ -98,10 +118,13 @@ const { boosts, slug, boosted = false } = Astro.props;
         button.classList.remove('is-celebrating');
         void button.offsetWidth;
         button.classList.add('is-celebrating');
-        celebrateTimers.set(button, setTimeout(() => {
-            button.classList.remove('is-celebrating');
-            celebrateTimers.delete(button);
-        }, 800));
+        celebrateTimers.set(
+            button,
+            setTimeout(() => {
+                button.classList.remove('is-celebrating');
+                celebrateTimers.delete(button);
+            }, 800),
+        );
     }
 
     /** The 5% overshoot after a press, restarted from scratch so a second press is not ignored. */
@@ -139,7 +162,10 @@ const { boosts, slug, boosted = false } = Astro.props;
 
             const session = readAnyMakerSession(undefined, slug);
             if (!session) {
-                say(button, 'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.');
+                say(
+                    button,
+                    'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.',
+                );
                 return;
             }
 
@@ -155,7 +181,10 @@ const { boosts, slug, boosted = false } = Astro.props;
             if (result.kind === 'ok') {
                 paint(button, result.votes, true);
                 if (result.created) celebrate(button);
-                say(button, result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.');
+                say(
+                    button,
+                    result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.',
+                );
                 return;
             }
             if (result.kind === 'unauthorized') {
@@ -173,7 +202,12 @@ const { boosts, slug, boosted = false } = Astro.props;
                 say(button, 'Backing is not connected on this build.');
                 return;
             }
-            say(button, result.kind === 'unavailable' ? 'Backing is unavailable right now. Nothing was counted.' : 'That did not go through. Nothing was counted.');
+            say(
+                button,
+                result.kind === 'unavailable'
+                    ? 'Backing is unavailable right now. Nothing was counted.'
+                    : 'That did not go through. Nothing was counted.',
+            );
         });
     }
 </script>

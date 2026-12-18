@@ -23,7 +23,9 @@ const { slug, siteName } = Astro.props;
 <section class="site-reviews" data-reviews-wrap data-slug={slug} aria-labelledby="profile-reviews">
     <div class="reviews-head">
         <h2 id="profile-reviews">Reviews{siteName ? ` of ${siteName}` : ''}</h2>
-        <p class="reviews-summary" data-reviews-summary>No reviews yet</p>
+        <p class="reviews-summary" data-reviews-summary>
+            No reviews yet
+        </p>
     </div>
 
     <div class="reviews-list" data-reviews-list aria-live="polite"></div>
@@ -31,7 +33,9 @@ const { slug, siteName } = Astro.props;
     <form class="reviews-form" data-reviews-form hidden>
         <h3 class="reviews-form-title">Write a review</h3>
         <div class="reviews-form-row">
-            <label class="reviews-label" for={`reviews-rating-${slug}`}>Rating</label>
+            <label class="reviews-label" for={`reviews-rating-${slug}`}>
+                Rating
+            </label>
             <select class="reviews-select" id={`reviews-rating-${slug}`} data-reviews-rating required>
                 <option value="">Choose</option>
                 <option value="5">5 stars</option>
@@ -41,7 +45,9 @@ const { slug, siteName } = Astro.props;
                 <option value="1">1 star</option>
             </select>
         </div>
-        <label class="reviews-label" for={`reviews-body-${slug}`}>Your review</label>
+        <label class="reviews-label" for={`reviews-body-${slug}`}>
+            Your review
+        </label>
         <textarea
             class="reviews-textarea"
             id={`reviews-body-${slug}`}
@@ -53,15 +59,19 @@ const { slug, siteName } = Astro.props;
             placeholder={`Between ${MIN_BODY} and ${MAX_BODY} characters.`}
         ></textarea>
         <div class="reviews-form-foot">
-            <span class="reviews-count" data-reviews-count>0 / {MAX_BODY}</span>
-            <button class="btn" type="submit" data-reviews-submit>Post review</button>
+            <span class="reviews-count" data-reviews-count>
+                0 / {MAX_BODY}
+            </span>
+            <button class="btn" type="submit" data-reviews-submit>
+                Post review
+            </button>
         </div>
         <p class="reviews-note" data-reviews-note role="status" aria-live="polite"></p>
     </form>
 
     <p class="reviews-gate" data-reviews-gate hidden>
-        Reviews are written by makers. <a href="/submit">Submit a launch</a> to write one; the
-        session it creates in this browser is the one used here.
+        Reviews are written by makers. <a href="/submit">Submit a launch</a> to write one; the session it creates in
+        this browser is the one used here.
     </p>
 </section>
 
@@ -175,7 +185,17 @@ const { slug, siteName } = Astro.props;
 </style>
 
 <script>
-    import { readSiteReviews, averageLabel, replyFormProblem, reviewFormProblem, writeHelpfulVote, writeMakerReply, writeReview, MAX_BODY, MAX_REPLY_BODY } from '../lib/reviews';
+    import {
+        readSiteReviews,
+        averageLabel,
+        replyFormProblem,
+        reviewFormProblem,
+        writeHelpfulVote,
+        writeMakerReply,
+        writeReview,
+        MAX_BODY,
+        MAX_REPLY_BODY,
+    } from '../lib/reviews';
     import { readAnyMakerSession } from '../lib/maker-session';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
@@ -185,7 +205,19 @@ const { slug, siteName } = Astro.props;
         return root.querySelector<T>(selector);
     }
 
-    function cardHtml(review: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number; replies?: { author: string; handle: string; date: string; body: string }[] }, canReply: boolean): string {
+    function cardHtml(
+        review: {
+            id?: string;
+            author: string;
+            handle: string;
+            rating: number;
+            date: string;
+            body: string;
+            helpfulCount?: number;
+            replies?: { author: string; handle: string; date: string; body: string }[];
+        },
+        canReply: boolean,
+    ): string {
         // Built by hand so the island stays dependency-free; every field is text, never markup.
         const when = new Date(review.date);
         const readable = Number.isNaN(when.getTime())
@@ -312,7 +344,20 @@ const { slug, siteName } = Astro.props;
             note.textContent = message;
         }
 
-        function paint(served: { average: number | null; count: number; reviews: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number; replies?: { author: string; handle: string; date: string; body: string }[] }[] }): void {
+        function paint(served: {
+            average: number | null;
+            count: number;
+            reviews: {
+                id?: string;
+                author: string;
+                handle: string;
+                rating: number;
+                date: string;
+                body: string;
+                helpfulCount?: number;
+                replies?: { author: string; handle: string; date: string; body: string }[];
+            }[];
+        }): void {
             if (!list || !summary) return;
             summary.textContent = averageLabel(served.average, served.count);
             const canReply = readAnyMakerSession() !== null;
@@ -345,7 +390,9 @@ const { slug, siteName } = Astro.props;
             if (!btn || btn.disabled) return;
             const held = readAnyMakerSession();
             if (!held) {
-                say('Submit a launch to mark reviews helpful — the session it creates in this browser is the one used here.');
+                say(
+                    'Submit a launch to mark reviews helpful — the session it creates in this browser is the one used here.',
+                );
                 return;
             }
             const reviewId = btn.dataset.helpfulReview ?? '';
@@ -393,7 +440,9 @@ const { slug, siteName } = Astro.props;
                 say('Your reply was sent. An editor reads it before it appears.');
                 field.value = '';
                 form.hidden = true;
-                form.parentElement?.querySelector<HTMLButtonElement>('[data-maker-reply-toggle]')?.setAttribute('aria-expanded', 'false');
+                form.parentElement
+                    ?.querySelector<HTMLButtonElement>('[data-maker-reply-toggle]')
+                    ?.setAttribute('aria-expanded', 'false');
                 return;
             }
             if (result.kind === 'forbidden') {

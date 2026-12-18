@@ -8,41 +8,41 @@
  */
 
 /** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-export const BUILD_FETCH_TIMEOUT_MS = 5_000
+export const BUILD_FETCH_TIMEOUT_MS = 5_000;
 
-export type BuildFetchLog = (line: string) => void
+export type BuildFetchLog = (line: string) => void;
 
 export interface JsonArrayMessages {
-    httpError: (status: number) => string
-    okFalse?: string
-    invalidBody: string
-    pageFull: (pageSize: number) => string
-    requestFailed: (reason: string) => string
+    httpError: (status: number) => string;
+    okFalse?: string;
+    invalidBody: string;
+    pageFull: (pageSize: number) => string;
+    requestFailed: (reason: string) => string;
 }
 
 export interface JsonArrayLoadOptions {
-    path: string
-    field: string
-    pageSize: number
-    rejectOkFalse?: boolean
-    messages: JsonArrayMessages
+    path: string;
+    field: string;
+    pageSize: number;
+    rejectOkFalse?: boolean;
+    messages: JsonArrayMessages;
 }
 
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
+const implIds = new WeakMap<typeof fetch, number>();
+let nextImplId = 1;
 
 function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
+    const existing = implIds.get(fetchImpl);
+    if (existing !== undefined) return existing;
+    const id = nextImplId;
+    nextImplId += 1;
+    implIds.set(fetchImpl, id);
+    return id;
 }
 
 /** Trim surrounding whitespace and trailing slashes from an API base URL. */
 export function normalizeApiBase(apiBase: string): string {
-    return apiBase.trim().replace(/\/+$/, '')
+    return apiBase.trim().replace(/\/+$/, '');
 }
 
 /**
@@ -51,24 +51,20 @@ export function normalizeApiBase(apiBase: string): string {
  */
 export function createCachedBuildFetcher<T>(
     loader: (base: string, fetchImpl: typeof fetch, log: BuildFetchLog) => Promise<T | null>,
-    defaultLog: BuildFetchLog = (line) => console.warn(line)
+    defaultLog: BuildFetchLog = (line) => console.warn(line),
 ): (apiBase: string, fetchImpl?: typeof fetch, log?: BuildFetchLog) => Promise<T | null> {
-    const requests = new Map<string, Promise<T | null>>()
-    return (
-        apiBase: string,
-        fetchImpl: typeof fetch = fetch,
-        log: BuildFetchLog = defaultLog
-    ): Promise<T | null> => {
-        const base = normalizeApiBase(apiBase)
-        if (!base) return Promise.resolve(null)
-        const key = `${base}#${implId(fetchImpl)}`
-        let pending = requests.get(key)
+    const requests = new Map<string, Promise<T | null>>();
+    return (apiBase: string, fetchImpl: typeof fetch = fetch, log: BuildFetchLog = defaultLog): Promise<T | null> => {
+        const base = normalizeApiBase(apiBase);
+        if (!base) return Promise.resolve(null);
+        const key = `${base}#${implId(fetchImpl)}`;
+        let pending = requests.get(key);
         if (!pending) {
-            pending = loader(base, fetchImpl, log)
-            requests.set(key, pending)
+            pending = loader(base, fetchImpl, log);
+            requests.set(key, pending);
         }
-        return pending
-    }
+        return pending;
+    };
 }
 
 /**
@@ -79,36 +75,36 @@ export async function loadJsonArrayPage(
     base: string,
     fetchImpl: typeof fetch,
     log: BuildFetchLog,
-    options: JsonArrayLoadOptions
+    options: JsonArrayLoadOptions,
 ): Promise<unknown[] | null> {
-    const { path, field, pageSize, rejectOkFalse = false, messages } = options
+    const { path, field, pageSize, rejectOkFalse = false, messages } = options;
     try {
         const response = await fetchImpl(`${base}${path}?limit=${pageSize}`, {
             headers: { accept: 'application/json' },
             signal: AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS),
-        })
+        });
         if (!response.ok) {
-            log(messages.httpError(response.status))
-            return null
+            log(messages.httpError(response.status));
+            return null;
         }
-        const parsed: unknown = await response.json()
-        const body = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+        const parsed: unknown = await response.json();
+        const body = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
         if (rejectOkFalse && body?.ok === false) {
-            if (messages.okFalse) log(messages.okFalse)
-            return null
+            if (messages.okFalse) log(messages.okFalse);
+            return null;
         }
-        const rows = body?.[field]
+        const rows = body?.[field];
         if (!Array.isArray(rows)) {
-            log(messages.invalidBody)
-            return null
+            log(messages.invalidBody);
+            return null;
         }
         if (rows.length >= pageSize) {
-            log(messages.pageFull(pageSize))
+            log(messages.pageFull(pageSize));
         }
-        return rows
+        return rows;
     } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(messages.requestFailed(reason))
-        return null
+        const reason = err instanceof Error ? err.message : 'unknown error';
+        log(messages.requestFailed(reason));
+        return null;
     }
 }

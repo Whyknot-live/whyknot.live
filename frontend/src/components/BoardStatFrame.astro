@@ -18,8 +18,12 @@ import ErrorState from './ErrorState.astro';
 <section class="board-stats" aria-label="Site totals">
     <div class="board-stats-head">
         <h2 class="board-stats-title">Site totals</h2>
-        <p id="board-stats-readat" class="method-note" role="status">Reading the numbers…</p>
-        <a class="board-stats-link" href="/stats">All figures</a>
+        <p id="board-stats-readat" class="method-note" role="status">
+            Reading the numbers…
+        </p>
+        <a class="board-stats-link" href="/stats">
+            All figures
+        </a>
     </div>
 
     <div id="board-stats-skeleton">
@@ -28,21 +32,33 @@ import ErrorState from './ErrorState.astro';
 
     <div class="board-stats-grid" id="board-stats-grid" hidden>
         <div class="board-stat-cell">
-            <span class="board-stat-value" data-board-stat="launches">—</span>
+            <span class="board-stat-value" data-board-stat="launches">
+                —
+            </span>
             <span class="board-stat-label">Launches live</span>
         </div>
         <div class="board-stat-cell">
-            <span class="board-stat-value" data-board-stat="votes">—</span>
+            <span class="board-stat-value" data-board-stat="votes">
+                —
+            </span>
             <span class="board-stat-label">Maker votes cast</span>
         </div>
         <div class="board-stat-cell">
-            <span class="board-stat-value" data-board-stat="views">—</span>
+            <span class="board-stat-value" data-board-stat="views">
+                —
+            </span>
             <span class="board-stat-label">Page views</span>
         </div>
     </div>
 
     <div id="board-stats-spark" class="board-stats-spark-box" hidden>
-        <svg id="board-stats-spark-svg" class="spark" viewBox="0 0 280 72" role="img" aria-label="Daily page views, last 14 days">
+        <svg
+            id="board-stats-spark-svg"
+            class="spark"
+            viewBox="0 0 280 72"
+            role="img"
+            aria-label="Daily page views, last 14 days"
+        >
             <polygon id="board-stats-spark-area" points=""></polygon>
             <polyline id="board-stats-spark-line" fill="none" points=""></polyline>
             <circle id="board-stats-spark-dot" r="3.5" cx="0" cy="0"></circle>
@@ -66,10 +82,23 @@ import ErrorState from './ErrorState.astro';
 
     <p id="board-stats-stale" class="board-stats-notice" role="status" hidden>
         <span id="board-stats-stale-text">Showing the last totals we could read. They may no longer be current.</span>
-        <button type="button" class="btn btn-secondary board-stats-retry" onclick="if (!window.wkBoardStatsAlive) location.reload()">Try again</button>
+        <button
+            type="button"
+            class="btn btn-secondary board-stats-retry"
+            onclick="if (!window.wkBoardStatsAlive) location.reload()"
+        >
+            Try again
+        </button>
     </p>
 
-    <noscript><p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p><style>#board-stats-skeleton{display:none}</style></noscript>
+    <noscript>
+        <p class="method-note">The totals are read from our API in your browser. JavaScript is needed to show them.</p>
+        <style>
+            #board-stats-skeleton {
+                display: none;
+            }
+        </style>
+    </noscript>
 </section>
 
 <BundleFallback
@@ -104,7 +133,14 @@ import ErrorState from './ErrorState.astro';
         status: readAt,
     });
 
-    type Stats = { launches: number; sites: number; votes: number; claims: number; views: number; viewsByDay?: unknown };
+    type Stats = {
+        launches: number;
+        sites: number;
+        votes: number;
+        claims: number;
+        views: number;
+        viewsByDay?: unknown;
+    };
     type Payload = { ok?: boolean; readAt?: string; stats?: Stats };
 
     let hasLoaded = false;
@@ -122,7 +158,8 @@ import ErrorState from './ErrorState.astro';
             });
             try {
                 const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
-                    cache: 'no-store', signal: AbortSignal.timeout(10000),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(10000),
                 });
                 const body = (await response.json()) as Payload;
                 if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
@@ -170,7 +207,10 @@ import ErrorState from './ErrorState.astro';
                     const dot = document.getElementById('board-stats-spark-dot');
                     if (area) area.setAttribute('points', areaPoints);
                     if (line) line.setAttribute('points', points);
-                    if (dot) { dot.setAttribute('cx', last[0].toFixed(1)); dot.setAttribute('cy', last[1].toFixed(1)); }
+                    if (dot) {
+                        dot.setAttribute('cx', last[0].toFixed(1));
+                        dot.setAttribute('cy', last[1].toFixed(1));
+                    }
                     spark.hidden = false;
                 }
             } catch {
@@ -190,7 +230,9 @@ import ErrorState from './ErrorState.astro';
     }
 
     for (const retry of document.querySelectorAll('.board-stats-retry')) {
-        retry.addEventListener('click', () => { void loadBoardStats(); });
+        retry.addEventListener('click', () => {
+            void loadBoardStats();
+        });
     }
 
     loadBoardStats();

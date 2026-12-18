@@ -15,7 +15,11 @@ describe('buildLlmsTxt', () => {
         });
 
         assert.ok(body.includes('- [Linear](https://www.whyknot.live/sites/linear): Issue tracking. (score 94)'));
-        assert.ok(body.includes('- [Scanned Site](https://www.whyknot.live/sites/scanned.example): Auto-scanned row. (score 78)'));
+        assert.ok(
+            body.includes(
+                '- [Scanned Site](https://www.whyknot.live/sites/scanned.example): Auto-scanned row. (score 78)',
+            ),
+        );
         assert.ok(body.includes('- [Craft](https://www.whyknot.live/collections/craft): Hand-built web tools.'));
         assert.ok(body.includes('- [Devtools](https://www.whyknot.live/topics/devtools): Developer utilities.'));
         assert.ok(body.includes('- [Linear report](https://www.whyknot.live/sites/linear/report.md)'));
@@ -37,10 +41,7 @@ describe('buildLlmsTxtResponse', () => {
         });
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'text/plain; charset=utf-8');
-        assert.equal(
-            response.headers.get('Cache-Control'),
-            'public, max-age=3600, stale-while-revalidate=86400',
-        );
+        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3600, stale-while-revalidate=86400');
         assert.ok((await response.text()).startsWith('# WhyKnot\n'));
     });
 });

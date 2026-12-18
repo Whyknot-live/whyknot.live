@@ -131,7 +131,7 @@ describe('Select controller', () => {
         document.addEventListener = ((
             type: string,
             listener: EventListenerOrEventListenerObject,
-            options?: boolean | AddEventListenerOptions
+            options?: boolean | AddEventListenerOptions,
         ) => {
             if (type === 'click') docClickAdds += 1;
             return origAdd(type, listener, options);

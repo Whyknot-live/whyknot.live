@@ -39,7 +39,7 @@ describe('CountUp React component', () => {
                     decimals: 1,
                     prefix: '$',
                     suffix: '+',
-                })
+                }),
             );
         });
 

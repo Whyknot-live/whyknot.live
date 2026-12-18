@@ -28,90 +28,90 @@
  *   says so in exactly one line. A database outage never fails a build.
  */
 
-import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher } from './build-fetch'
-import { score, text } from './coerce'
-import { siteHost } from './domain-claim'
+import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher } from './build-fetch';
+import { score, text } from './coerce';
+import { siteHost } from './domain-claim';
 
 /** One row as `GET /api/sites` returns it, before validation. */
 export interface ApiSiteRow {
-    slug?: unknown
-    name?: unknown
-    url?: unknown
-    tagline?: unknown
-    category?: unknown
-    stack?: unknown
-    score?: unknown
-    performance?: unknown
-    accessibility?: unknown
-    seo?: unknown
-    bestPractices?: unknown
-    screenshot?: unknown
-    scannedAt?: unknown
-    verified?: unknown
-    reviewed?: unknown
-    intent?: unknown
-    industry?: unknown
-    style?: unknown
+    slug?: unknown;
+    name?: unknown;
+    url?: unknown;
+    tagline?: unknown;
+    category?: unknown;
+    stack?: unknown;
+    score?: unknown;
+    performance?: unknown;
+    accessibility?: unknown;
+    seo?: unknown;
+    bestPractices?: unknown;
+    screenshot?: unknown;
+    scannedAt?: unknown;
+    verified?: unknown;
+    reviewed?: unknown;
+    intent?: unknown;
+    industry?: unknown;
+    style?: unknown;
 }
 
 /** A validated row. Mirrors the server projection (backend/src/utils/sites.ts). */
 export interface PublicSite {
-    slug: string
-    name: string
-    url: string
-    tagline: string | null
-    category: string | null
-    stack: string[]
-    score: number
-    performance: number
-    accessibility: number | null
-    seo: number | null
-    bestPractices: number | null
-    screenshot: string | null
-    scannedAt: Date
-    verified: boolean
-    reviewed: boolean
-    intent: string | null
-    industry: string | null
-    style: string | null
+    slug: string;
+    name: string;
+    url: string;
+    tagline: string | null;
+    category: string | null;
+    stack: string[];
+    score: number;
+    performance: number;
+    accessibility: number | null;
+    seo: number | null;
+    bestPractices: number | null;
+    screenshot: string | null;
+    scannedAt: Date;
+    verified: boolean;
+    reviewed: boolean;
+    intent: string | null;
+    industry: string | null;
+    style: string | null;
 }
 
 /** The shape the site pages already read. Structural so this file does not import Astro. */
 export interface SiteLike {
-    slug: string
-    name: string
-    url: string
-    tagline: string
-    type: string
-    category: string
-    accent: 'coral' | 'blue' | 'green' | 'yellow'
-    score: number
-    performance: number
-    accessibility?: number | null
-    seo?: number | null
-    bestPractices?: number | null
-    stack: string[]
-    scannedAt?: Date
-    publishedAt: Date
-    verified: boolean
-    verifiedAt?: Date
-    screenshot?: string | null
+    slug: string;
+    name: string;
+    url: string;
+    tagline: string;
+    type: string;
+    category: string;
+    accent: 'coral' | 'blue' | 'green' | 'yellow';
+    score: number;
+    performance: number;
+    accessibility?: number | null;
+    seo?: number | null;
+    bestPractices?: number | null;
+    stack: string[];
+    scannedAt?: Date;
+    publishedAt: Date;
+    verified: boolean;
+    verifiedAt?: Date;
+    screenshot?: string | null;
     /** `editor` for a checked-in row, `scan` for a store row. */
-    origin?: 'editor' | 'scan'
+    origin?: 'editor' | 'scan';
     /** The editorial gate; only meaningful for a scan. */
-    reviewed?: boolean
-    intent?: string | null
-    industry?: string | null
-    style?: string | null
-    [key: string]: unknown
+    reviewed?: boolean;
+    intent?: string | null;
+    industry?: string | null;
+    style?: string | null;
+    [key: string]: unknown;
 }
 
 function day(value: unknown): Date | null {
-    if (value instanceof Date) return Number.isNaN(value.valueOf()) ? null : value
-    const asText = text(value)
-    if (!asText) return null
-    const parsed = new Date(asText)
-    return Number.isNaN(parsed.valueOf()) ? null : parsed
+    if (value instanceof Date) return Number.isNaN(value.valueOf()) ? null : value;
+    const asText = text(value);
+    if (!asText) return null;
+    const parsed = new Date(asText);
+    return Number.isNaN(parsed.valueOf()) ? null : parsed;
 }
 
 /**
@@ -121,19 +121,19 @@ function day(value: unknown): Date | null {
  * state it is refused: a page with no score would have to invent one.
  */
 export function parseSiteRow(raw: unknown): PublicSite | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as ApiSiteRow
-    const slug = text(row.slug)
-    const name = text(row.name)
-    const url = text(row.url)
-    const overall = score(row.score)
-    const performance = score(row.performance)
-    const scannedAt = day(row.scannedAt)
-    if (!slug || !name || !url || overall === null || performance === null || !scannedAt) return null
-    if (!URL.canParse(url)) return null
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as ApiSiteRow;
+    const slug = text(row.slug);
+    const name = text(row.name);
+    const url = text(row.url);
+    const overall = score(row.score);
+    const performance = score(row.performance);
+    const scannedAt = day(row.scannedAt);
+    if (!slug || !name || !url || overall === null || performance === null || !scannedAt) return null;
+    if (!URL.canParse(url)) return null;
     const stack = Array.isArray(row.stack)
         ? row.stack.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        : []
+        : [];
     return {
         slug,
         name,
@@ -155,7 +155,7 @@ export function parseSiteRow(raw: unknown): PublicSite | null {
         intent: text(row.intent),
         industry: text(row.industry),
         style: text(row.style),
-    }
+    };
 }
 
 /**
@@ -189,7 +189,7 @@ export function siteFromRow(row: PublicSite): SiteLike {
         intent: row.intent,
         industry: row.industry,
         style: row.style,
-    }
+    };
 }
 
 /**
@@ -200,26 +200,26 @@ export function siteFromRow(row: PublicSite): SiteLike {
  * produces no second page.
  */
 export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] {
-    const incoming: PublicSite[] = []
-    const seen = new Set<string>()
+    const incoming: PublicSite[] = [];
+    const seen = new Set<string>();
     for (const raw of rows) {
-        const row = parseSiteRow(raw)
-        if (!row || seen.has(row.slug)) continue
-        seen.add(row.slug)
-        incoming.push(row)
+        const row = parseSiteRow(raw);
+        if (!row || seen.has(row.slug)) continue;
+        seen.add(row.slug);
+        incoming.push(row);
     }
 
-    const byHost = new Map<string, PublicSite>()
+    const byHost = new Map<string, PublicSite>();
     for (const row of incoming) {
-        const host = siteHost(row.url)
-        if (host && !byHost.has(host)) byHost.set(host, row)
+        const host = siteHost(row.url);
+        if (host && !byHost.has(host)) byHost.set(host, row);
     }
 
     const merged: SiteLike[] = curated.map((entry) => {
-        const host = siteHost(entry.url)
-        const row = host ? byHost.get(host) : undefined
-        if (!row) return entry
-        byHost.delete(host)
+        const host = siteHost(entry.url);
+        const row = host ? byHost.get(host) : undefined;
+        if (!row) return entry;
+        byHost.delete(host);
         return {
             ...entry,
             score: row.score,
@@ -237,21 +237,21 @@ export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] 
             style: entry.style ?? row.style,
             // A matched row is still the editor's page: the store only refreshes measurements.
             origin: entry.origin ?? 'editor',
-        }
-    })
+        };
+    });
 
-    const slugs = new Set(curated.map((entry) => entry.slug))
+    const slugs = new Set(curated.map((entry) => entry.slug));
     for (const row of byHost.values()) {
-        if (slugs.has(row.slug)) continue
-        slugs.add(row.slug)
-        merged.push(siteFromRow(row))
+        if (slugs.has(row.slug)) continue;
+        slugs.add(row.slug);
+        merged.push(siteFromRow(row));
     }
-    return merged
+    return merged;
 }
 
 /** One page the store accepts; ten pages bound a build's worst case. */
-export const SITE_PAGE_SIZE = 60
-export const MAX_SITE_PAGES = 10
+export const SITE_PAGE_SIZE = 60;
+export const MAX_SITE_PAGES = 10;
 
 /**
  * One endpoint, one request per build. `getFlatSites` is called from every page that shows the
@@ -261,7 +261,7 @@ export const MAX_SITE_PAGES = 10
  * The cache lives for one process: a production build starts clean, and a dev server is restarted
  * after the store returns, so a failed read is never served to a later build.
  */
-const cachedSiteRows = createCachedBuildFetcher(loadSiteRowsFromStore, () => {})
+const cachedSiteRows = createCachedBuildFetcher(loadSiteRowsFromStore, () => {});
 
 /**
  * Fetch every stored site. Returns null - never throws - when the store cannot answer, so a
@@ -272,7 +272,7 @@ export function fetchSiteRows(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = () => {},
 ): Promise<unknown[] | null> {
-    return cachedSiteRows(apiBase, fetchImpl, log)
+    return cachedSiteRows(apiBase, fetchImpl, log);
 }
 
 async function loadSiteRowsFromStore(
@@ -280,36 +280,36 @@ async function loadSiteRowsFromStore(
     fetchImpl: typeof fetch,
     log: (line: string) => void,
 ): Promise<unknown[] | null> {
-    const rows: unknown[] = []
-    let offset = 0
+    const rows: unknown[] = [];
+    let offset = 0;
     for (let page = 0; page < MAX_SITE_PAGES; page += 1) {
-        let body: { ok?: unknown; sites?: unknown; received?: unknown }
+        let body: { ok?: unknown; sites?: unknown; received?: unknown };
         try {
             const response = await fetchImpl(`${base}/api/sites?limit=${SITE_PAGE_SIZE}&offset=${offset}`, {
                 headers: { accept: 'application/json' },
                 signal: AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS),
-            })
-            if (!response.ok) return null
-            body = (await response.json()) as typeof body
+            });
+            if (!response.ok) return null;
+            body = (await response.json()) as typeof body;
         } catch {
-            return null
+            return null;
         }
-        if (body?.ok === false || !Array.isArray(body?.sites)) return null
-        const sites = body.sites
+        if (body?.ok === false || !Array.isArray(body?.sites)) return null;
+        const sites = body.sites;
         // `received` is the raw rows before the server dropped any that cannot be a page. Paging
         // must end on `received < limit`: ending on the filtered length would read a dropped row as
         // the end of the library.
-        const received = typeof body.received === 'number' ? body.received : sites.length
-        rows.push(...sites)
-        if (received < SITE_PAGE_SIZE) return rows
-        offset += received
+        const received = typeof body.received === 'number' ? body.received : sites.length;
+        rows.push(...sites);
+        if (received < SITE_PAGE_SIZE) return rows;
+        offset += received;
     }
     // Ten full pages is the budget. Hitting it silently would truncate the library with nothing in
     // the build log, so it says so in one line, the way the other merges announce a fallback.
     log(
         `[sites] the store answered ${MAX_SITE_PAGES} full pages (${rows.length} rows); the library may be larger than this build publishes`,
-    )
-    return rows
+    );
+    return rows;
 }
 
 /**
@@ -319,12 +319,12 @@ async function loadSiteRowsFromStore(
  * fallback would otherwise print the same line a dozen times. One build gets one line.
  */
 export function onceLogger(log: (line: string) => void = console.info): (line: string) => void {
-    let announced = false
+    let announced = false;
     return (line: string) => {
-        if (announced) return
-        announced = true
-        log(line)
-    }
+        if (announced) return;
+        announced = true;
+        log(line);
+    };
 }
 
 /**
@@ -345,17 +345,17 @@ export async function loadSiteRows(
             curatedIsEmpty
                 ? '[sites] no API base is set and no sites are checked in; this build publishes an empty library'
                 : '[sites] no API base is set; the library is the checked-in collection',
-        )
-        return null
+        );
+        return null;
     }
-    const rows = await fetchSiteRows(apiBase, fetchImpl, log)
+    const rows = await fetchSiteRows(apiBase, fetchImpl, log);
     if (!rows) {
         log(
             curatedIsEmpty
                 ? '[sites] the store did not answer and no sites are checked in; this build publishes an empty library'
                 : '[sites] the store did not answer; the library is the checked-in collection',
-        )
-        return null
+        );
+        return null;
     }
-    return rows
+    return rows;
 }

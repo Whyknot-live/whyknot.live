@@ -6,12 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildBaseline, evaluateBaseline, formatReport } from './baseline.mjs';
 import { runTokenLinter } from './cli.mjs';
-import {
-    extractAstroStyleBlocks,
-    scanAstroLinks,
-    scanCssChunk,
-    scanDirectory,
-} from './rules.mjs';
+import { extractAstroStyleBlocks, scanAstroLinks, scanCssChunk, scanDirectory } from './rules.mjs';
 
 export function registerSharedTokenLinterTests(packageLabel) {
     describe(`design-token rule engine (${packageLabel})`, () => {
@@ -28,10 +23,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
             `;
             const hits = scanCssChunk(css, 'src/styles/card.css');
             const rootHits = hits.filter((h) => h.rule === 'guarded-root-tokens');
-            assert.deepEqual(
-                rootHits.map((h) => h.value).sort(),
-                ['--color-accent', '--color-bg', '--font-sans'],
-            );
+            assert.deepEqual(rootHits.map((h) => h.value).sort(), ['--color-accent', '--color-bg', '--font-sans']);
         });
 
         it('exempts tokens.css from guarded-root, hex, color-fn, font-size, spacing, and radius rules', () => {
@@ -96,9 +88,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
                 .bad-1 { font-family: 'Inter', var(--font-sans); }
                 .bad-2 { font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif); }
             `;
-            const hits = scanCssChunk(css, 'src/styles/type.css').filter(
-                (h) => h.rule === 'disallowed-font-family',
-            );
+            const hits = scanCssChunk(css, 'src/styles/type.css').filter((h) => h.rule === 'disallowed-font-family');
             assert.equal(hits.length, 2);
             assert.equal(hits[0].value, 'inter');
             assert.equal(hits[1].value, 'plus jakarta sans');
@@ -128,9 +118,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
                 .bad-2 { font-size: 14px; }
                 .bad-3 { font-size: clamp(1rem, 2vw, 1.5rem); }
             `;
-            const hits = scanCssChunk(css, 'src/styles/type.css').filter(
-                (h) => h.rule === 'literal-font-size',
-            );
+            const hits = scanCssChunk(css, 'src/styles/type.css').filter((h) => h.rule === 'literal-font-size');
             assert.equal(hits.length, 3);
         });
 
@@ -144,9 +132,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
                 .bad-2 { gap: 0.35rem; }
                 .bad-3 { margin-top: 10px; }
             `;
-            const hits = scanCssChunk(css, 'src/styles/layout.css').filter(
-                (h) => h.rule === 'off-grid-spacing',
-            );
+            const hits = scanCssChunk(css, 'src/styles/layout.css').filter((h) => h.rule === 'off-grid-spacing');
             assert.equal(hits.length, 3);
         });
 
@@ -162,9 +148,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
                 .bad-2 { border-radius: 0 0 1.5rem 1.5rem; }
                 .bad-3 { border-top-left-radius: 0.75rem; }
             `;
-            const hits = scanCssChunk(css, 'src/styles/card.css').filter(
-                (h) => h.rule === 'raw-border-radius',
-            );
+            const hits = scanCssChunk(css, 'src/styles/card.css').filter((h) => h.rule === 'raw-border-radius');
             assert.equal(hits.length, 3);
         });
 
@@ -176,10 +160,7 @@ export function registerSharedTokenLinterTests(packageLabel) {
             const hits = scanCssChunk(blocks[0].text, 'src/components/Box.astro', {
                 lineOffset: blocks[0].lineOffset,
             });
-            assert.deepEqual(
-                hits.map((h) => h.rule).sort(),
-                ['off-grid-spacing', 'raw-border-radius'],
-            );
+            assert.deepEqual(hits.map((h) => h.rule).sort(), ['off-grid-spacing', 'raw-border-radius']);
             assert.equal(hits[0].line, 6);
         });
     });

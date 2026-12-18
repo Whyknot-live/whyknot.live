@@ -24,7 +24,10 @@ const withCounts = topics.map((topic) => ({
             {withCounts.map((topic) => (
                 <article class="card">
                     <a class="collection-card-link" href={`/topics/${topic.slug}`}>
-                        <span class="collection-count"><span class="collection-num">{topic.live}</span><span>site{topic.live === 1 ? '' : 's'}</span></span>
+                        <span class="collection-count">
+                            <span class="collection-num">{topic.live}</span>
+                            <span>site{topic.live === 1 ? '' : 's'}</span>
+                        </span>
                         <h3>{topic.name}</h3>
                         <p class="card-tagline">{topic.description}</p>
                         <span aria-hidden="true">→</span>

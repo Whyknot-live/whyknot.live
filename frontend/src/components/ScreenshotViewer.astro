@@ -22,11 +22,20 @@ const hasBothFrames = Boolean(desktopSrc && mobileSrc);
 <div class={hasCapture ? 'shot-viewer' : 'shot-viewer shot-viewer-empty'} data-frame="desktop" data-shot-viewer>
     {hasBothFrames && (
         <div class="seg-group" role="group" aria-label={`Preview size for ${name}`}>
-            <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">Desktop</button>
-            <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">Mobile</button>
+            <button type="button" class="seg" aria-pressed="true" data-frame-button="desktop">
+                Desktop
+            </button>
+            <button type="button" class="seg" aria-pressed="false" data-frame-button="mobile">
+                Mobile
+            </button>
         </div>
     )}
-    <div class={hasCapture ? 'site-shot' : 'site-shot is-placeholder'} data-accent={accent} role="img" aria-label={hasCapture ? `Preview of ${name}` : `No screenshot captured yet for ${name}`}>
+    <div
+        class={hasCapture ? 'site-shot' : 'site-shot is-placeholder'}
+        data-accent={accent}
+        role="img"
+        aria-label={hasCapture ? `Preview of ${name}` : `No screenshot captured yet for ${name}`}
+    >
         {hasCapture ? (
             <>
                 {desktopSrc && <img src={desktopSrc} alt={`${name} on desktop`} data-frame-img="desktop" />}
@@ -35,7 +44,9 @@ const hasBothFrames = Boolean(desktopSrc && mobileSrc);
             </>
         ) : (
             <>
-                <span class="shot-mono" aria-hidden="true">{mono}</span>
+                <span class="shot-mono" aria-hidden="true">
+                    {mono}
+                </span>
                 <span class="shot-empty-note">No screenshot captured yet</span>
             </>
         )}

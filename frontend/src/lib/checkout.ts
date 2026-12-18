@@ -13,39 +13,43 @@
  * `pages/sponsor/index.astro` renders the same `isCheckoutOpen` as its `data-checkout-available`.
  */
 
-export type PaidPlan = 'verified' | 'pro' | 'team'
+export type PaidPlan = 'verified' | 'pro' | 'team';
 
 /** The deploy's one lever. `render.yaml` sets it; nothing else should. */
-export const CHECKOUT_OPEN_ENV = 'PUBLIC_CHECKOUT_OPEN'
+export const CHECKOUT_OPEN_ENV = 'PUBLIC_CHECKOUT_OPEN';
 
 /** The label each paid tier uses, kept here so the page and the button cannot drift apart. */
 export const PLAN_CTA: Record<PaidPlan, string> = {
     verified: 'Claim your site',
     pro: 'Start Pro',
     team: 'Start Team',
-}
+};
 
 /** Where a sponsor buys a slot, once money is for sale. */
-export const SPONSOR_LINK = { href: '/sponsor', label: 'Sponsor a launch' } as const
+export const SPONSOR_LINK = { href: '/sponsor', label: 'Sponsor a launch' } as const;
 
 /** What a paid card offers: a checkout button, or the launch-update link while money is closed. */
 export type PlanCta =
     | { kind: 'checkout'; plan: PaidPlan; label: string; href: undefined }
-    | { kind: 'updates'; label: string; href: string; plan: undefined }
+    | { kind: 'updates'; label: string; href: string; plan: undefined };
 
 /**
  * True only on an explicit `true`. Anything else — unset, empty, `false`, `0`, `yes` — is closed,
  * so a typo in a deploy variable can never open checkout by accident.
  */
 export function isCheckoutOpen(env: Record<string, unknown> | undefined): boolean {
-    const raw = env?.[CHECKOUT_OPEN_ENV]
-    return String(raw ?? '').trim().toLowerCase() === 'true'
+    const raw = env?.[CHECKOUT_OPEN_ENV];
+    return (
+        String(raw ?? '')
+            .trim()
+            .toLowerCase() === 'true'
+    );
 }
 
 /** The CTA for one paid tier, in the state money is actually in. */
 export function planCta(plan: PaidPlan, open: boolean): PlanCta {
-    if (open) return { kind: 'checkout', plan, label: PLAN_CTA[plan], href: undefined }
-    return { kind: 'updates', label: 'Follow launch updates', href: '/newsletter#subscribe', plan: undefined }
+    if (open) return { kind: 'checkout', plan, label: PLAN_CTA[plan], href: undefined };
+    return { kind: 'updates', label: 'Follow launch updates', href: '/newsletter#subscribe', plan: undefined };
 }
 
 /**
@@ -53,6 +57,6 @@ export function planCta(plan: PaidPlan, open: boolean): PlanCta {
  * While closed it is the sentence on the page today (`pages/pricing/index.astro:83`).
  */
 export function checkoutNote(open: boolean): string | null {
-    if (open) return null
-    return 'Checkout opens at launch. Plans below describe the intended offering. Paid features are not available to purchase yet.'
+    if (open) return null;
+    return 'Checkout opens at launch. Plans below describe the intended offering. Paid features are not available to purchase yet.';
 }

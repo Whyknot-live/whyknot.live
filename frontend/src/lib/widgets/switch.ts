@@ -7,7 +7,7 @@ export function initSwitches(): void {
             const next = btn.getAttribute('aria-checked') !== 'true';
             btn.setAttribute('aria-checked', String(next));
             btn.dispatchEvent(
-                new CustomEvent('wk-switch-change', { bubbles: true, detail: { id: btn.id, checked: next } })
+                new CustomEvent('wk-switch-change', { bubbles: true, detail: { id: btn.id, checked: next } }),
             );
         });
     });

@@ -16,18 +16,16 @@ const sites = (await getFlatSites()).filter((site) => site.score >= 90);
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: "Editor's picks" }]} />
-        <SectionHeader level={1}
-            eyebrow="Editorial"
-            title="Editor's picks"
-            description={description}
-        />
+        <SectionHeader level={1} eyebrow="Editorial" title="Editor's picks" description={description} />
         <div class="card-meta-row" style="margin-bottom: var(--space-5)">
             <SourceLine source="editor" />
             <span>Bar: 90+ overall score</span>
         </div>
         {sites.length > 0 ? (
             <div class="card-grid" data-cols="3">
-                {sites.map((site) => <SiteCard site={site} />)}
+                {sites.map((site) => (
+                    <SiteCard site={site} />
+                ))}
             </div>
         ) : (
             <EmptyState

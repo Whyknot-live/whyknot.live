@@ -11,7 +11,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
     children,
     className = '',
     spotlightColor = 'rgba(32, 197, 181, 0.15)',
-    spotlightSize = 350
+    spotlightSize = 350,
 }) => {
     const cardRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -22,7 +22,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
         const rect = cardRef.current.getBoundingClientRect();
         setPosition({
             x: e.clientX - rect.left,
-            y: e.clientY - rect.top
+            y: e.clientY - rect.top,
         });
     }, []);
 
@@ -43,7 +43,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
             className={`spotlight-card-root ${className}`}
             style={{
                 position: 'relative',
-                overflow: 'hidden'
+                overflow: 'hidden',
             }}
         >
             <div
@@ -54,13 +54,11 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
                     opacity,
                     transition: 'opacity 0.3s ease',
                     background: `radial-gradient(${spotlightSize}px circle at ${position.x}px ${position.y}px, ${spotlightColor}, transparent 80%)`,
-                    zIndex: 0
+                    zIndex: 0,
                 }}
                 aria-hidden="true"
             />
-            <div style={{ position: 'relative', zIndex: 1 }}>
-                {children}
-            </div>
+            <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
         </div>
     );
 };

@@ -47,7 +47,8 @@ export const FACET_CONFIGS: Record<FacetKey, FacetMeta> = {
         parentHref: '/discover',
         heading: (v) => `${v} websites`,
         pageTitle: (v) => `${v} websites worth exploring | WhyKnot`,
-        description: (v) => `Exceptional ${v.toLowerCase()} websites, tools, and digital experiences: curated and scored by WhyKnot.`,
+        description: (v) =>
+            `Exceptional ${v.toLowerCase()} websites, tools, and digital experiences: curated and scored by WhyKnot.`,
         crumb: (v) => v,
         emptyTitle: (v) => `No ${v.toLowerCase()} sites yet`,
     },
@@ -91,7 +92,8 @@ export const FACET_CONFIGS: Record<FacetKey, FacetMeta> = {
         parentHref: '/discover',
         heading: (v) => `Built with ${v}`,
         pageTitle: (v) => `Websites built with ${v} | WhyKnot`,
-        description: (v) => `Exceptional websites detected running ${v}: curated and scored by WhyKnot. Stack detection is heuristic; confidence is shown per profile.`,
+        description: (v) =>
+            `Exceptional websites detected running ${v}: curated and scored by WhyKnot. Stack detection is heuristic; confidence is shown per profile.`,
         crumb: (v) => `Stack: ${v}`,
         emptyTitle: () => 'Nothing here yet',
     },

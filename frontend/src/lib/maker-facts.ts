@@ -63,7 +63,9 @@ export function makerFacts(
         upvotesSub: 'Across all launches',
         verifiedClaims: maker.verified ? 1 : 0,
         claimsSub: maker.verified
-            ? maker.domain ? `${maker.domain} domain` : 'Verified domain'
+            ? maker.domain
+                ? `${maker.domain} domain`
+                : 'Verified domain'
             : 'No verified domain',
     };
 }

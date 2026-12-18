@@ -9,7 +9,8 @@ import { getFlatSites } from '../../lib/content';
 import { isCurrentlyVerified } from '../../lib/claim-merge';
 
 const title = 'Verified profiles | WhyKnot';
-const description = 'Every website with proven domain ownership. Verified means controlled by its owner: nothing more, nothing less.';
+const description =
+    'Every website with proven domain ownership. Verified means controlled by its owner: nothing more, nothing less.';
 
 // The boolean alone also admits recheck-lapsed claims (verified=true beside an
 // expired/stale/failed badge), so the directory keeps only effective `verified`.
@@ -19,14 +20,12 @@ const sites = (await getFlatSites()).filter((site) => isCurrentlyVerified(site))
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Verified' }]} />
-        <SectionHeader level={1}
-            eyebrow="Trust"
-            title="Verified profiles"
-            description={description}
-        />
+        <SectionHeader level={1} eyebrow="Trust" title="Verified profiles" description={description} />
         {sites.length > 0 ? (
             <div class="card-grid" data-cols="3">
-                {sites.map((site) => <SiteCard site={site} />)}
+                {sites.map((site) => (
+                    <SiteCard site={site} />
+                ))}
             </div>
         ) : (
             <EmptyState

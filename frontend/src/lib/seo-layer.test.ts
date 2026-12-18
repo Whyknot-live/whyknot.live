@@ -18,7 +18,8 @@ import { launchFacts } from './launch-facts';
 import { launchFaqPairs, launchSchemaGraph } from './launch-schema';
 import { buildRankBadgeHtml, embedProfileUrl } from './embed-badges';
 
-const formatDate = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString().slice(0, 10);
+const formatDate = (value: Date | string) =>
+    (value instanceof Date ? value : new Date(value)).toISOString().slice(0, 10);
 
 // 2026-W48 runs Mon 23 Nov – Sun 29 Nov 2026 (UTC). `next` anchors the clock.
 const alpha = { slug: 'alpha', votes: 10, comments: 0, status: 'live', publishedAt: '2026-11-23T12:00:00Z' };
@@ -52,7 +53,11 @@ describe('isoWeekBounds', () => {
             assert.strictEqual(formatDate(bounds.sunday), sunday, `${input} sunday`);
             assert.strictEqual(bounds.monday.getUTCDay(), 1, `${input} monday is a Monday`);
             assert.strictEqual(bounds.sunday.getUTCDay(), 0, `${input} sunday is a Sunday`);
-            assert.strictEqual(bounds.sunday.valueOf() - bounds.monday.valueOf(), 6 * 24 * 60 * 60 * 1000, `${input} span`);
+            assert.strictEqual(
+                bounds.sunday.valueOf() - bounds.monday.valueOf(),
+                6 * 24 * 60 * 60 * 1000,
+                `${input} span`,
+            );
             assert.strictEqual(weekKey(bounds.monday), key, `${input} monday in same week`);
             assert.strictEqual(weekKey(bounds.sunday), key, `${input} sunday in same week`);
         }
@@ -66,7 +71,10 @@ describe('launchWeekContext', () => {
         assert.strictEqual(ctx.key, '2026-W48');
         assert.strictEqual(ctx.rank, 2);
         assert.strictEqual(ctx.total, 3, 'scheduled same-week row must not count toward M');
-        assert.deepStrictEqual(ctx.siblings.map((s) => s.slug), ['beta', 'alpha']);
+        assert.deepStrictEqual(
+            ctx.siblings.map((s) => s.slug),
+            ['beta', 'alpha'],
+        );
     });
 
     it('never lists the subject itself or another week in the strip', () => {
@@ -80,7 +88,10 @@ describe('launchWeekContext', () => {
         const ctx = launchWeekContext(library, sched);
         assert.strictEqual(ctx.rank, undefined);
         assert.strictEqual(ctx.total, 3);
-        assert.deepStrictEqual(ctx.siblings.map((s) => s.slug), ['beta', 'gamma', 'alpha']);
+        assert.deepStrictEqual(
+            ctx.siblings.map((s) => s.slug),
+            ['beta', 'gamma', 'alpha'],
+        );
     });
 
     it('B1: the rank-1 launch is the weeklyWinners winner for the same week (scheduled row at 99 votes never wins)', () => {
@@ -94,7 +105,13 @@ describe('launchWeekContext', () => {
             .find((l) => launchWeekContext(library, l).rank === 1);
         assert.strictEqual(rank1?.slug, winner?.slug, 'facts rank-1 and winners archive must agree');
         // A scheduled row in a later week creates no winner week of its own.
-        const futureSched = { slug: 'future-sched', votes: 999, comments: 0, status: 'scheduled', publishedAt: '2027-01-05T12:00:00Z' };
+        const futureSched = {
+            slug: 'future-sched',
+            votes: 999,
+            comments: 0,
+            status: 'scheduled',
+            publishedAt: '2027-01-05T12:00:00Z',
+        };
         const winners = weeklyWinners([...library, futureSched]);
         assert.strictEqual(winners.has(weekKey(futureSched.publishedAt)), false);
         assert.strictEqual(winners.get('2026-W48')?.slug, 'beta');
@@ -103,7 +120,10 @@ describe('launchWeekContext', () => {
     it('m2: velocity ties break by slug ascending, whatever the input order', () => {
         const tieA = { slug: 'tie-a', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
         const tieB = { slug: 'tie-b', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        for (const order of [[tieA, tieB], [tieB, tieA]]) {
+        for (const order of [
+            [tieA, tieB],
+            [tieB, tieA],
+        ]) {
             assert.strictEqual(launchWeekContext(order, tieA).rank, 1, 'tie-a must win the tie in both orders');
             assert.strictEqual(launchWeekContext(order, tieB).rank, 2);
             assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'tie-a');
@@ -117,13 +137,16 @@ describe('launchWeekContext', () => {
         // archive board order must carry the same votes tie-break.
         const aaa = { slug: 'aaa', votes: 4, comments: 2, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
         const bbb = { slug: 'bbb', votes: 10, comments: 0, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        for (const order of [[aaa, bbb], [bbb, aaa]]) {
+        for (const order of [
+            [aaa, bbb],
+            [bbb, aaa],
+        ]) {
             assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'bbb');
             assert.strictEqual(launchWeekContext(order, bbb).rank, 1, 'bbb must rank #1 on the votes tie-break');
             assert.strictEqual(launchWeekContext(order, aaa).rank, 2);
         }
         const winnersPage = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8');
-        assert.match(winnersPage, /launchVelocity\(b, now\) - launchVelocity\(a, now\) \|\| b\.votes - a\.votes/);
+        assert.match(winnersPage, /launchVelocity\(b, now\) - launchVelocity\(a, now\)\s*\|\|\s*b\.votes - a\.votes/);
     });
 
     it('negative control: fixture mutations flip rank and total', () => {
@@ -165,11 +188,20 @@ describe('launchFacts with week context', () => {
             weekRange: '23 Nov – 29 Nov',
             makerName: 'Ada Lovelace',
         });
-        assert.strictEqual(rows.find((r) => r.label === 'Week rank'), undefined);
+        assert.strictEqual(
+            rows.find((r) => r.label === 'Week rank'),
+            undefined,
+        );
         assert.strictEqual(rows.find((r) => r.label === 'Maker')?.href, undefined);
         const noMaker = launchFacts(subject, undefined, formatDate, {});
-        assert.strictEqual(noMaker.find((r) => r.label === 'Maker'), undefined);
-        assert.strictEqual(noMaker.find((r) => r.label === 'Week'), undefined);
+        assert.strictEqual(
+            noMaker.find((r) => r.label === 'Maker'),
+            undefined,
+        );
+        assert.strictEqual(
+            noMaker.find((r) => r.label === 'Week'),
+            undefined,
+        );
     });
 });
 
@@ -186,7 +218,7 @@ describe('launch embed snippet', () => {
         assert.match(page, /data-launch-embed-snippet/);
         assert.match(page, /buildRankBadgeHtml\(/);
         // m7: the call site passes the derived week rank + its week scope, not a stored rank.
-        assert.match(page, /buildRankBadgeHtml\(\{ slug: launch\.slug, name: launch\.name, rank: week\.rank/);
+        assert.match(page, /buildRankBadgeHtml\(\s*\{\s*slug: launch\.slug,\s*name: launch\.name,\s*rank: week\.rank/);
         assert.match(page, /week: \{ total: week\.total, week: week\.key \}/);
         // Scheduled omission path: runtime rank is undefined for a scheduled
         // subject, and the page ternary turns exactly that into an empty snippet.
@@ -264,7 +296,14 @@ describe('launch schema graph', () => {
 
     it('a scheduled launch gets no rank claim and no datePublished anywhere in the graph', () => {
         // m7 pairing fix: the scheduled fixture IS `sched`, paired with sched's own week context.
-        const scheduled = { slug: 'sched', name: 'Sched', status: 'scheduled', votes: 99, comments: 9, publishedAt: '2026-11-26T12:00:00Z' };
+        const scheduled = {
+            slug: 'sched',
+            name: 'Sched',
+            status: 'scheduled',
+            votes: 99,
+            comments: 9,
+            publishedAt: '2026-11-26T12:00:00Z',
+        };
         const schedWeek = launchWeekContext(library, sched);
         const graph2 = launchSchemaGraph(scheduled, 'https://www.whyknot.live', { week: schedWeek });
         const text = JSON.stringify(graph2);
@@ -272,13 +311,16 @@ describe('launch schema graph', () => {
         assert.match(text, /scheduled/);
         // m3: a launch that has not opened carries no publication date claim.
         assert.doesNotMatch(text, /datePublished/);
-        const app = ((graph2['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication'));
+        const app = (graph2['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication');
         assert.strictEqual('datePublished' in app!, false);
     });
 
     it('omits author and url fallback honestly when the fields are absent', () => {
-        const bare = launchSchemaGraph({ slug: 'gamma', name: 'Gamma', publishedAt: '2026-11-27T12:00:00Z' }, 'https://www.whyknot.live');
-        const app = ((bare['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication'));
+        const bare = launchSchemaGraph(
+            { slug: 'gamma', name: 'Gamma', publishedAt: '2026-11-27T12:00:00Z' },
+            'https://www.whyknot.live',
+        );
+        const app = (bare['@graph'] as Array<Record<string, unknown>>).find((n) => n['@type'] === 'WebApplication');
         assert.strictEqual(app?.url, 'https://www.whyknot.live/launches/gamma');
         assert.strictEqual('author' in app!, false);
         assert.strictEqual('description' in app!, false);

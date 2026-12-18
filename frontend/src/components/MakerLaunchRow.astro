@@ -35,11 +35,13 @@ const dayLabel = published.toLocaleDateString('en-GB', {
     timeZone: 'UTC',
 });
 const sourceUrl = site?.url ?? launch.url ?? '';
-const domain = sourceUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+const domain = sourceUrl
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '')
+    .replace(/^www\./, '');
 const category = site?.category;
-const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
-    ? `Rank ${launch.rank} of ${weekTotal}`
-    : undefined;
+const rankLabel =
+    !archived && launch.rank && weekTotal >= launch.rank ? `Rank ${launch.rank} of ${weekTotal}` : undefined;
 ---
 
 <li class="maker-launch-row">
@@ -49,7 +51,9 @@ const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
     </div>
     <div class="maker-launch-main">
         <div class="maker-launch-top">
-            <h3><a href={`/launches/${launch.slug}`}>{launch.name}</a></h3>
+            <h3>
+                <a href={`/launches/${launch.slug}`}>{launch.name}</a>
+            </h3>
             {scheduled ? (
                 <span class="badge badge-info">Scheduled</span>
             ) : archived ? (
@@ -66,9 +70,17 @@ const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
         {(category || domain || rankLabel) && (
             <p class="maker-launch-meta">
                 {category && <span class="maker-launch-cat">{category}</span>}
-                {category && domain && <span class="meta-sep" aria-hidden="true">·</span>}
+                {category && domain && (
+                    <span class="meta-sep" aria-hidden="true">
+                        ·
+                    </span>
+                )}
                 {domain && <span class="maker-launch-domain">{domain}</span>}
-                {(category || domain) && rankLabel && <span class="meta-sep" aria-hidden="true">·</span>}
+                {(category || domain) && rankLabel && (
+                    <span class="meta-sep" aria-hidden="true">
+                        ·
+                    </span>
+                )}
                 {rankLabel && <span>{rankLabel}</span>}
             </p>
         )}

@@ -13,92 +13,92 @@ import { join } from 'path';
 const execAsync = promisify(exec);
 
 const checks = {
-  passed: [],
-  failed: [],
-  warnings: []
+    passed: [],
+    failed: [],
+    warnings: [],
 };
 
 async function runCheck(name, checkFn) {
-  try {
-    await checkFn();
-    checks.passed.push(name);
-    console.log(`✓ ${name}`);
-  } catch (error) {
-    checks.failed.push({ name, error: error.message });
-    console.error(`✗ ${name}: ${error.message}`);
-  }
+    try {
+        await checkFn();
+        checks.passed.push(name);
+        console.log(`✓ ${name}`);
+    } catch (error) {
+        checks.failed.push({ name, error: error.message });
+        console.error(`✗ ${name}: ${error.message}`);
+    }
 }
 
 async function runWarning(name, checkFn) {
-  try {
-    await checkFn();
-  } catch (error) {
-    checks.warnings.push({ name, message: error.message });
-    console.warn(`⚠ ${name}: ${error.message}`);
-  }
+    try {
+        await checkFn();
+    } catch (error) {
+        checks.warnings.push({ name, message: error.message });
+        console.warn(`⚠ ${name}: ${error.message}`);
+    }
 }
 
 console.log('🔍 Running pre-deployment checks...\n');
 
 // Check Node version
 await runCheck('Node.js version >= 20', async () => {
-  const { stdout } = await execAsync('node --version');
-  const version = parseInt(stdout.trim().slice(1).split('.')[0]);
-  if (version < 20) {
-    throw new Error(`Node ${version} found, need >= 20`);
-  }
+    const { stdout } = await execAsync('node --version');
+    const version = parseInt(stdout.trim().slice(1).split('.')[0]);
+    if (version < 20) {
+        throw new Error(`Node ${version} found, need >= 20`);
+    }
 });
 
 // Check if backend .env exists
 await runCheck('Backend .env file exists', async () => {
-  const envPath = join(process.cwd(), 'backend', '.env');
-  if (!existsSync(envPath)) {
-    throw new Error('Create backend/.env from backend/.env.example');
-  }
+    const envPath = join(process.cwd(), 'backend', '.env');
+    if (!existsSync(envPath)) {
+        throw new Error('Create backend/.env from backend/.env.example');
+    }
 });
 
 // Check if dependencies are installed
 await runCheck('Backend dependencies installed', async () => {
-  const nodeModulesPath = join(process.cwd(), 'backend', 'node_modules');
-  if (!existsSync(nodeModulesPath)) {
-    throw new Error('Run: cd backend && bun install');
-  }
+    const nodeModulesPath = join(process.cwd(), 'backend', 'node_modules');
+    if (!existsSync(nodeModulesPath)) {
+        throw new Error('Run: cd backend && bun install');
+    }
 });
 
 await runCheck('Frontend dependencies installed', async () => {
-  const nodeModulesPath = join(process.cwd(), 'frontend', 'node_modules');
-  if (!existsSync(nodeModulesPath)) {
-    throw new Error('Run: cd frontend && bun install');
-  }
+    const nodeModulesPath = join(process.cwd(), 'frontend', 'node_modules');
+    if (!existsSync(nodeModulesPath)) {
+        throw new Error('Run: cd frontend && bun install');
+    }
 });
 
 // Check if backend builds
 await runCheck('Backend TypeScript compiles', async () => {
-  try {
-    await execAsync('cd backend && bun run typecheck');
-  } catch (error) {
-    throw new Error('TypeScript errors found');
-  }
+    try {
+        await execAsync('cd backend && bun run typecheck');
+    } catch (error) {
+        throw new Error('TypeScript errors found');
+    }
 });
 
 // Check if frontend builds
 await runCheck('Frontend TypeScript compiles', async () => {
-  try {
-    await execAsync('cd frontend && bun run check');
-  } catch (error) {
-    throw new Error('Astro check failed');
-  }
+    try {
+        await execAsync('cd frontend && bun run check');
+    } catch (error) {
+        throw new Error('Astro check failed');
+    }
 });
 
 // Warnings for optional services
 await runWarning('MongoDB connection', async () => {
-  // This is optional for the check script
-  throw new Error('Make sure MongoDB is running (local or Atlas)');
+    // This is optional for the check script
+    throw new Error('Make sure MongoDB is running (local or Atlas)');
 });
 
 await runWarning('Redis connection', async () => {
-  // This is optional for the check script
-  throw new Error('Redis is optional but recommended for production');
+    // This is optional for the check script
+    throw new Error('Redis is optional but recommended for production');
 });
 
 // Summary
@@ -109,18 +109,18 @@ console.log(`✗ Failed: ${checks.failed.length}`);
 console.log(`⚠ Warnings: ${checks.warnings.length}`);
 
 if (checks.failed.length > 0) {
-  console.log('\n❌ Failed checks:');
-  checks.failed.forEach(({ name, error }) => {
-    console.log(`  - ${name}: ${error}`);
-  });
-  process.exit(1);
+    console.log('\n❌ Failed checks:');
+    checks.failed.forEach(({ name, error }) => {
+        console.log(`  - ${name}: ${error}`);
+    });
+    process.exit(1);
 }
 
 if (checks.warnings.length > 0) {
-  console.log('\n⚠️  Warnings:');
-  checks.warnings.forEach(({ name, message }) => {
-    console.log(`  - ${name}: ${message}`);
-  });
+    console.log('\n⚠️  Warnings:');
+    checks.warnings.forEach(({ name, message }) => {
+        console.log(`  - ${name}: ${message}`);
+    });
 }
 
 console.log('\n✅ All critical checks passed!');

@@ -70,9 +70,11 @@ function notify(message: string, tone: 'success' | 'danger' | 'info' = 'danger')
 }
 
 export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
-    const navigate = options.navigate ?? ((url: string) => {
-        window.location.href = url;
-    });
+    const navigate =
+        options.navigate ??
+        ((url: string) => {
+            window.location.href = url;
+        });
 
     document.querySelectorAll('[id^="rzp-btn-"]:not([data-rzp-bound])').forEach((button) => {
         button.setAttribute('data-rzp-bound', 'true');
@@ -82,7 +84,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
         const dialog = document.getElementById(modalId) as HTMLElement | null;
         const form = document.getElementById(`${modalId}-form`) as HTMLFormElement | null;
         const emailInput = document.getElementById(
-            modalId.replace('rzp-modal-', 'rzp-email-')
+            modalId.replace('rzp-modal-', 'rzp-email-'),
         ) as HTMLInputElement | null;
         const errorDiv = document.getElementById(`${modalId}-error`);
         const root = dialog?.closest('[data-modal-root]') as HTMLElement | null;
@@ -138,8 +140,8 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                 if (keyEvent.key !== 'Tab' || !dialog) return;
                 const items = Array.from(
                     dialog.querySelectorAll(
-                        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-                    )
+                        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                    ),
                 ).filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0);
                 if (items.length === 0) {
                     keyEvent.preventDefault();

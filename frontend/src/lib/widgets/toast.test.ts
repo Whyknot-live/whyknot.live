@@ -36,7 +36,7 @@ describe('Toast controller', () => {
         assert.strictEqual(host.children.length, 3, 'stack caps visible toasts at 3');
         assert.deepStrictEqual(
             [...host.children].map((el) => el.textContent),
-            ['Second', 'Third', 'Fourth']
+            ['Second', 'Third', 'Fourth'],
         );
         assert.strictEqual((host.children[0] as HTMLElement).dataset.tone, 'info');
         assert.strictEqual((host.children[1] as HTMLElement).dataset.tone, undefined);

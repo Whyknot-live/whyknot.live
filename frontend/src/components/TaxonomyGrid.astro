@@ -28,8 +28,17 @@ const {
 <SectionHeader level={1} eyebrow={eyebrow} title={title} description={description} />
 {sites.length > 0 ? (
     <div class="card-grid" data-cols="3">
-        {sites.map((site) => <SiteCard site={site} />)}
+        {sites.map((site) => (
+            <SiteCard site={site} />
+        ))}
     </div>
 ) : (
-    <EmptyState title={emptyTitle} body={emptyBody} actionHref="/discover" actionLabel="Browse everything" note="New entries appear as editorial reviews complete." punSeed={title} />
+    <EmptyState
+        title={emptyTitle}
+        body={emptyBody}
+        actionHref="/discover"
+        actionLabel="Browse everything"
+        note="New entries appear as editorial reviews complete."
+        punSeed={title}
+    />
 )}

@@ -1,38 +1,48 @@
 ---
 /* / — product gateway: split hero with a living knot,
    community launches, snap rails, bento collections. */
-import Layout from "../layouts/Layout.astro";
-import Waitlist from "../components/Waitlist.astro";
-import SectionHeader from "../components/SectionHeader.astro";
-import LaunchCard from "../components/LaunchCard.astro";
-import CollectionCard from "../components/CollectionCard.astro";
-import ScoreRing from "../components/ScoreRing.astro";
-import VerifyBadge from "../components/VerifyBadge.astro";
-import SourceLine from "../components/SourceLine.astro";
-import HeroConstellation from "../components/HeroConstellation.astro";
-import Icon from "../components/Icon.astro";
-import SectionEggs from "../components/SectionEggs.astro";
-import EmptyState from "../components/EmptyState.astro";
-import EmptyLibrary from "../components/EmptyLibrary.astro";
-import { SpotlightCard } from "../components/react/SpotlightCard";
-import { CountUp } from "../components/react/CountUp";
-import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, facetTerms, stackTerms, liveOnly, rankedRecent, formatDate } from "../lib/content";
-import { rankByScoreTrustFirst } from "../lib/claim-merge";
+import Layout from '../layouts/Layout.astro';
+import Waitlist from '../components/Waitlist.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import LaunchCard from '../components/LaunchCard.astro';
+import CollectionCard from '../components/CollectionCard.astro';
+import ScoreRing from '../components/ScoreRing.astro';
+import VerifyBadge from '../components/VerifyBadge.astro';
+import SourceLine from '../components/SourceLine.astro';
+import HeroConstellation from '../components/HeroConstellation.astro';
+import Icon from '../components/Icon.astro';
+import SectionEggs from '../components/SectionEggs.astro';
+import EmptyState from '../components/EmptyState.astro';
+import EmptyLibrary from '../components/EmptyLibrary.astro';
+import { SpotlightCard } from '../components/react/SpotlightCard';
+import { CountUp } from '../components/react/CountUp';
+import {
+    getFlatSites,
+    getFlatCollections,
+    getFlatTopics,
+    getFlatLaunches,
+    facetTerms,
+    stackTerms,
+    liveOnly,
+    rankedRecent,
+    formatDate,
+} from '../lib/content';
+import { rankByScoreTrustFirst } from '../lib/claim-merge';
 
-const title = "WhyKnot | Discover websites worth a click";
+const title = 'WhyKnot | Discover websites worth a click';
 const description =
-    "WhyKnot is a curated library of exceptional websites. Scored on real performance, read by an editor, free of AI slop.";
+    'WhyKnot is a curated library of exceptional websites. Scored on real performance, read by an editor, free of AI slop.';
 
 const schema = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "WhyKnot",
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'WhyKnot',
     description: description,
-    url: "https://www.whyknot.live",
+    url: 'https://www.whyknot.live',
     potentialAction: {
-        "@type": "SearchAction",
-        target: "https://www.whyknot.live/search?q={query}",
-        "query-input": "required name=query",
+        '@type': 'SearchAction',
+        target: 'https://www.whyknot.live/search?q={query}',
+        'query-input': 'required name=query',
     },
 };
 
@@ -52,12 +62,12 @@ const [feature, ...pickRest] = picks;
 const rail = rankByScoreTrustFirst(sites).slice(0, 6);
 const ticker = stackTerms(sites).slice(0, 14);
 const avg = sites.length > 0 ? sites.reduce((sum, site) => sum + site.score, 0) / sites.length : 0;
-const categoryCount = facetTerms(sites, "category").length;
-const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
+const categoryCount = facetTerms(sites, 'category').length;
+const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : 'W';
 const hasLibrary = sites.length > 0;
 // A store row is an anonymous scan until an editor reviews it, so the page may not call every
 // entry "curated". The counts say which is which.
-const reviewedCount = sites.filter((site) => site.origin !== "scan" || site.reviewed === true).length;
+const reviewedCount = sites.filter((site) => site.origin !== 'scan' || site.reviewed === true).length;
 const scannedCount = sites.length - reviewedCount;
 ---
 
@@ -74,31 +84,71 @@ const scannedCount = sites.length - reviewedCount;
             </svg>
         </p>
         <div class="container hero-cover-content">
-            <p class="eyebrow-mono" data-reveal="fade">Curated library · Scored · Verified</p>
+            <p class="eyebrow-mono" data-reveal="fade">
+                Curated library · Scored · Verified
+            </p>
             <h1 id="gateway-title" class="gateway-title" data-reveal="fade">
-                Discover websites <em>worth a <span class="gradient-text">click.</span></em>
+                Discover websites{' '}
+                <em>
+                    worth a <span class="gradient-text">click.</span>
+                </em>
             </h1>
             <p class="gateway-sub" data-reveal data-blur style="--reveal-delay: 120ms">
-                A curated library of exceptional websites. Scored on real performance,
-                read by an editor, and separated from the noise.
+                A curated library of exceptional websites. Scored on real performance, read by an editor, and separated
+                from the noise.
             </p>
-            <form class="scan-bar" action="/search" method="get" role="search" data-reveal style="--reveal-delay: 220ms">
-                <svg class="scan-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <form
+                class="scan-bar"
+                action="/search"
+                method="get"
+                role="search"
+                data-reveal
+                style="--reveal-delay: 220ms"
+            >
+                <svg
+                    class="scan-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <label class="sr-only" for="gateway-search">Search the library</label>
-                <input id="gateway-search" type="search" name="q" placeholder="Try “portfolio”, “minimal”, “Astro”…" autocomplete="off" required />
-                <kbd class="scan-kbd" aria-hidden="true">/</kbd>
-                <button type="submit" class="btn" data-magnet="0.12">Search</button>
+                <label class="sr-only" for="gateway-search">
+                    Search the library
+                </label>
+                <input
+                    id="gateway-search"
+                    type="search"
+                    name="q"
+                    placeholder="Try “portfolio”, “minimal”, “Astro”…"
+                    autocomplete="off"
+                    required
+                />
+                <kbd class="scan-kbd" aria-hidden="true">
+                    /
+                </kbd>
+                <button type="submit" class="btn" data-magnet="0.12">
+                    Search
+                </button>
             </form>
             <div class="hero-quick-chips" data-reveal style="--reveal-delay: 280ms">
                 <span class="quick-chips-label">Quick explore:</span>
                 <div class="quick-chips-list">
                     {topics.slice(0, 5).map((topic) => (
-                        <a class="chip" href={`/topics/${topic.slug}`}>{topic.name}</a>
+                        <a class="chip" href={`/topics/${topic.slug}`}>
+                            {topic.name}
+                        </a>
                     ))}
-                    <a class="chip chip-all" href="/discover">All topics <Icon name="arrow-right" size="sm" /></a>
+                    <a class="chip chip-all" href="/discover">
+                        All topics <Icon name="arrow-right" size="sm" />
+                    </a>
                 </div>
             </div>
         </div>
@@ -109,7 +159,7 @@ const scannedCount = sites.length - reviewedCount;
     {hasLibrary && (
         <div class="container prism-proof-container">
             <div class="prism-proof" aria-label="Library coverage">
-                <div class="prism-proof-inner" data-reveal data-proof-cols={collections.length > 0 ? undefined : "3"}>
+                <div class="prism-proof-inner" data-reveal data-proof-cols={collections.length > 0 ? undefined : '3'}>
                     <div class="proof-cell">
                         <span class="proof-tag">01 // ARCHIVE</span>
                         <span class="proof-num">{sites.length}</span>
@@ -126,11 +176,11 @@ const scannedCount = sites.length - reviewedCount;
                         <span class="proof-label">categories</span>
                     </div>
                     {collections.length > 0 && (
-                    <div class="proof-cell">
-                        <span class="proof-tag">04 // THREADS</span>
-                        <span class="proof-num">{collections.length}</span>
-                        <span class="proof-label">curated collections</span>
-                    </div>
+                        <div class="proof-cell">
+                            <span class="proof-tag">04 // THREADS</span>
+                            <span class="proof-num">{collections.length}</span>
+                            <span class="proof-label">curated collections</span>
+                        </div>
                     )}
                 </div>
             </div>
@@ -146,90 +196,124 @@ const scannedCount = sites.length - reviewedCount;
     {/* The shelf is either real or honestly empty. No placeholder cards. */}
     {hasLibrary ? (
         <>
-    <!-- Featured: one story + shortlist -->
-    {feature && (
-        <section aria-labelledby="gateway-featured">
-            <div class="container section">
-                <div data-reveal data-view-rise>
-                    <SectionHeader
-                        knot
-                        eyebrow="Curated"
-                        title="The top shelf"
-                        aside="Selected by editors from sites scoring 90 and above."
-                        href="/editors-picks"
-                        linkLabel="All picks"
-                    />
-                </div>
-                <div class="feature-grid">
-                    <article class="card spot-card feature-card" data-reveal>
-                        <a class="site-card-link" href={`/sites/${feature.slug}`} aria-label={`${feature.name}: ${feature.tagline}`}>
-                            {feature.screenshot ? (
-                                <div class="site-shot has-shot" data-accent={feature.accent} role="img" aria-label={`Screenshot of ${feature.name}`}>
-                                    <img src={feature.screenshot} alt="" loading="lazy" decoding="async" />
-                                </div>
-                            ) : (
-                                <div class="site-shot is-placeholder" data-accent={feature.accent} role="img" aria-label={`No screenshot yet: ${feature.name}`}>
-                                    <span class="shot-mono" aria-hidden="true">{featureMono}</span>
-                                    <span class="shot-domain">No screenshot yet</span>
-                                </div>
-                            )}
-                            <div class="card-meta-row">
-                                <span class="badge badge-pick">Editor's Pick</span>
-                                <VerifyBadge state={feature.verifyState ?? (feature.verified ? 'verified' : 'unverified')} date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined} />
+            <!-- Featured: one story + shortlist -->
+            {feature && (
+                <section aria-labelledby="gateway-featured">
+                    <div class="container section">
+                        <div data-reveal data-view-rise>
+                            <SectionHeader
+                                knot
+                                eyebrow="Curated"
+                                title="The top shelf"
+                                aside="Selected by editors from sites scoring 90 and above."
+                                href="/editors-picks"
+                                linkLabel="All picks"
+                            />
+                        </div>
+                        <div class="feature-grid">
+                            <article class="card spot-card feature-card" data-reveal>
+                                <a
+                                    class="site-card-link"
+                                    href={`/sites/${feature.slug}`}
+                                    aria-label={`${feature.name}: ${feature.tagline}`}
+                                >
+                                    {feature.screenshot ? (
+                                        <div
+                                            class="site-shot has-shot"
+                                            data-accent={feature.accent}
+                                            role="img"
+                                            aria-label={`Screenshot of ${feature.name}`}
+                                        >
+                                            <img src={feature.screenshot} alt="" loading="lazy" decoding="async" />
+                                        </div>
+                                    ) : (
+                                        <div
+                                            class="site-shot is-placeholder"
+                                            data-accent={feature.accent}
+                                            role="img"
+                                            aria-label={`No screenshot yet: ${feature.name}`}
+                                        >
+                                            <span class="shot-mono" aria-hidden="true">
+                                                {featureMono}
+                                            </span>
+                                            <span class="shot-domain">No screenshot yet</span>
+                                        </div>
+                                    )}
+                                    <div class="card-meta-row">
+                                        <span class="badge badge-pick">Editor's Pick</span>
+                                        <VerifyBadge
+                                            state={
+                                                feature.verifyState ?? (feature.verified ? 'verified' : 'unverified')
+                                            }
+                                            date={feature.verifiedAt ? formatDate(feature.verifiedAt) : undefined}
+                                        />
+                                    </div>
+                                    <h3>{feature.name}</h3>
+                                    <p class="card-tagline">{feature.tagline}</p>
+                                    <div class="feature-rings">
+                                        <ScoreRing score={feature.score} label="Overall" size="sm" />
+                                        <ScoreRing score={feature.performance} label="Perf" size="sm" />
+                                    </div>
+                                </a>
+                            </article>
+                            <div class="leaderboard" data-reveal style="--reveal-delay: 120ms">
+                                {pickRest.slice(0, 3).map((site) => (
+                                    <a class="leaderboard-row" href={`/sites/${site.slug}`}>
+                                        <ScoreRing score={site.score} size="sm" />
+                                        <span class="leaderboard-main">
+                                            <strong>{site.name}</strong>
+                                            <span>{site.tagline}</span>
+                                        </span>
+                                    </a>
+                                ))}
+                                <a class="leaderboard-row" href="/editors-picks">
+                                    <span class="leaderboard-main">
+                                        <strong>
+                                            All editor's picks <Icon name="arrow-right" size="sm" />
+                                        </strong>
+                                        <span>Every 90+ site in one place</span>
+                                    </span>
+                                </a>
                             </div>
-                            <h3>{feature.name}</h3>
-                            <p class="card-tagline">{feature.tagline}</p>
-                            <div class="feature-rings">
-                                <ScoreRing score={feature.score} label="Overall" size="sm" />
-                                <ScoreRing score={feature.performance} label="Perf" size="sm" />
-                            </div>
-                        </a>
-                    </article>
-                    <div class="leaderboard" data-reveal style="--reveal-delay: 120ms">
-                        {pickRest.slice(0, 3).map((site) => (
-                            <a class="leaderboard-row" href={`/sites/${site.slug}`}>
-                                <ScoreRing score={site.score} size="sm" />
-                                <span class="leaderboard-main"><strong>{site.name}</strong><span>{site.tagline}</span></span>
-                            </a>
-                        ))}
-                        <a class="leaderboard-row" href="/editors-picks">
-                            <span class="leaderboard-main"><strong>All editor's picks <Icon name="arrow-right" size="sm" /></strong><span>Every 90+ site in one place</span></span>
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            <!-- Trending rail -->
+            <section aria-labelledby="gateway-trending">
+                <div class="container section">
+                    <div data-reveal data-view-rise>
+                        <SectionHeader
+                            knot
+                            eyebrow="Feed"
+                            title="Trending right now"
+                            aside="Ranked by score and activity. Sponsored slots never enter this rail."
+                            href="/trending"
+                            linkLabel="Full ranking"
+                        />
+                    </div>
+                    <div class="rail rank-rail" data-reveal style="--reveal-delay: 100ms">
+                        <ol class="rank-list" role="list" aria-label="Top six sites by WhyKnot score">
+                            {rail.map((site, index) => (
+                                <li>
+                                    <a class="rank-item" href={`/sites/${site.slug}`}>
+                                        <span class="rank-num">{String(index + 1).padStart(2, '0')}</span>
+                                        <span class="rank-name">{site.name}</span>
+                                        <span class="rank-score">
+                                            <span class="sr-only">WhyKnot score </span>
+                                            {site.score}
+                                        </span>
+                                    </a>
+                                </li>
+                            ))}
+                        </ol>
+                        <a class="rail-end" href="/trending">
+                            Full ranking <Icon name="arrow-right" size="sm" />
                         </a>
                     </div>
                 </div>
-            </div>
-        </section>
-    )}
-
-    <!-- Trending rail -->
-    <section aria-labelledby="gateway-trending">
-        <div class="container section">
-            <div data-reveal data-view-rise>
-                <SectionHeader
-                    knot
-                    eyebrow="Feed"
-                    title="Trending right now"
-                    aside="Ranked by score and activity. Sponsored slots never enter this rail."
-                    href="/trending"
-                    linkLabel="Full ranking"
-                />
-            </div>
-            <div class="rail rank-rail" data-reveal style="--reveal-delay: 100ms">
-                <ol class="rank-list" role="list" aria-label="Top six sites by WhyKnot score">
-                    {rail.map((site, index) => (
-                        <li>
-                            <a class="rank-item" href={`/sites/${site.slug}`}>
-                                <span class="rank-num">{String(index + 1).padStart(2, '0')}</span>
-                                <span class="rank-name">{site.name}</span>
-                                <span class="rank-score"><span class="sr-only">WhyKnot score </span>{site.score}</span>
-                            </a>
-                        </li>
-                    ))}
-                </ol>
-                <a class="rail-end" href="/trending">Full ranking <Icon name="arrow-right" size="sm" /></a>
-            </div>
-        </div>
-    </section>
+            </section>
         </>
     ) : (
         <EmptyLibrary
@@ -248,8 +332,14 @@ const scannedCount = sites.length - reviewedCount;
     {ticker.length > 0 && (
         <div class="marquee" aria-label="Technologies detected across the library">
             <div class="marquee-track">
-                {ticker.map((term) => <span class="tech-badge">{term.value}</span>)}
-                {ticker.map((term) => <span class="tech-badge" aria-hidden="true">{term.value}</span>)}
+                {ticker.map((term) => (
+                    <span class="tech-badge">{term.value}</span>
+                ))}
+                {ticker.map((term) => (
+                    <span class="tech-badge" aria-hidden="true">
+                        {term.value}
+                    </span>
+                ))}
             </div>
         </div>
     )}
@@ -275,8 +365,12 @@ const scannedCount = sites.length - reviewedCount;
                         ))}
                     </div>
                     <div class="cluster" style="justify-content: center; margin-top: var(--space-6)">
-                        <a class="btn btn-primary" href="/launches" data-magnet="0.12">Explore all launches <Icon name="arrow-right" size="sm" /></a>
-                        <a class="btn btn-secondary" href="/submit" data-magnet="0.12">Submit a launch</a>
+                        <a class="btn btn-primary" href="/launches" data-magnet="0.12">
+                            Explore all launches <Icon name="arrow-right" size="sm" />
+                        </a>
+                        <a class="btn btn-secondary" href="/submit" data-magnet="0.12">
+                            Submit a launch
+                        </a>
                     </div>
                 </>
             ) : (
@@ -294,32 +388,32 @@ const scannedCount = sites.length - reviewedCount;
 
     <!-- Collections bento. Hidden while there is nothing to collect. -->
     {collections.length > 0 && (
-    <section aria-labelledby="gateway-collections">
-        <div class="container section">
-            <div data-reveal data-view-rise>
-                <SectionHeader
-                    knot
-                    eyebrow="Curated"
-                    title="Collections with an opinion"
-                    aside="Hand-picked sets assembled by editors around a single theme."
-                    href="/collections"
-                    linkLabel="All collections"
-                />
+        <section aria-labelledby="gateway-collections">
+            <div class="container section">
+                <div data-reveal data-view-rise>
+                    <SectionHeader
+                        knot
+                        eyebrow="Curated"
+                        title="Collections with an opinion"
+                        aside="Hand-picked sets assembled by editors around a single theme."
+                        href="/collections"
+                        linkLabel="All collections"
+                    />
+                </div>
+                <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
+                    {collections.slice(0, 3).map((collection, i) => (
+                        <div class={i === 0 ? 'span-2' : undefined}>
+                            <CollectionCard
+                                slug={collection.slug}
+                                name={collection.name}
+                                description={collection.description}
+                                count={collection.siteSlugs.length || collection.count}
+                            />
+                        </div>
+                    ))}
+                </div>
             </div>
-            <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
-                {collections.slice(0, 3).map((collection, i) => (
-                    <div class={i === 0 ? 'span-2' : undefined}>
-                        <CollectionCard
-                            slug={collection.slug}
-                            name={collection.name}
-                            description={collection.description}
-                            count={collection.siteSlugs.length || collection.count}
-                        />
-                    </div>
-                ))}
-            </div>
-        </div>
-    </section>
+        </section>
     )}
 
     <!-- Trust -->
@@ -338,7 +432,10 @@ const scannedCount = sites.length - reviewedCount;
             <div class="card-grid" data-cols="3" data-reveal style="--reveal-delay: 100ms">
                 <div class="card spot-card">
                     <h3>Domain-verified ownership</h3>
-                    <p class="card-tagline">A verified badge appears only after our check confirms control of the domain. Until then, the profile reads unverified.</p>
+                    <p class="card-tagline">
+                        A verified badge appears only after our check confirms control of the domain. Until then, the
+                        profile reads unverified.
+                    </p>
                 </div>
                 <div class="card spot-card">
                     <h3>Every fact cited</h3>
@@ -347,11 +444,16 @@ const scannedCount = sites.length - reviewedCount;
                         <SourceLine source="owner" />
                         <SourceLine source="editor" />
                     </div>
-                    <p class="card-tagline">Automated detections, owner claims and editorial notes are labeled separately. A detection is never presented as certainty.</p>
+                    <p class="card-tagline">
+                        Automated detections, owner claims and editorial notes are labeled separately. A detection is
+                        never presented as certainty.
+                    </p>
                 </div>
                 <div class="card spot-card">
                     <h3>Zero pay-to-win</h3>
-                    <p class="card-tagline">Sponsored slots are labeled and kept out of ranking. Paying buys an ad slot and nothing else.</p>
+                    <p class="card-tagline">
+                        Sponsored slots are labeled and kept out of ranking. Paying buys an ad slot and nothing else.
+                    </p>
                 </div>
             </div>
         </div>
@@ -368,8 +470,12 @@ const scannedCount = sites.length - reviewedCount;
                     aside="Submit a live site for editorial screening and community launch."
                 />
                 <div class="cluster">
-                    <a class="btn btn-primary" href="/submit" data-magnet="0.12">Submit a launch <Icon name="arrow-right" size="sm" /></a>
-                    <a class="btn btn-ghost" href="/discover">See the bar</a>
+                    <a class="btn btn-primary" href="/submit" data-magnet="0.12">
+                        Submit a launch <Icon name="arrow-right" size="sm" />
+                    </a>
+                    <a class="btn btn-ghost" href="/discover">
+                        See the bar
+                    </a>
                 </div>
             </div>
         </div>
@@ -381,13 +487,18 @@ const scannedCount = sites.length - reviewedCount;
 <script>
     /* Press "/" anywhere to jump to the library search. */
     function initSearchShortcut() {
-        if (document.documentElement.hasAttribute("data-search-shortcut")) return;
-        document.documentElement.setAttribute("data-search-shortcut", "true");
-        document.addEventListener("keydown", (event) => {
-            if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (document.documentElement.hasAttribute('data-search-shortcut')) return;
+        document.documentElement.setAttribute('data-search-shortcut', 'true');
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
             const target = event.target;
-            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
-            const field = document.querySelector("#gateway-search");
+            if (
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLTextAreaElement ||
+                target instanceof HTMLSelectElement
+            )
+                return;
+            const field = document.querySelector('#gateway-search');
             if (field instanceof HTMLInputElement) {
                 event.preventDefault();
                 field.focus();

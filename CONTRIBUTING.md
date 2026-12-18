@@ -428,16 +428,26 @@ _(See detailed branching strategy above)_
 ```bash
 # Run all checks locally before pushing
 cd backend
+bun run format:check
 bun run lint
 bun run typecheck
 bun test
 bun run build
 
-cd../frontend
+cd ../frontend
+bun run format:check
 bun run lint
-bun run check
+bun run typecheck
+bun run build
+
+cd ../admin
+bun run format:check
+bun run lint
+bun run typecheck
 bun run build
 ```
+
+To auto-format source files to match `.prettierrc.json` and `.editorconfig`, run `bun run format` in `backend/`, `frontend/`, or `admin/`.
 
 **Write tests for:**
 - New features

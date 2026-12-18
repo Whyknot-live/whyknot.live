@@ -4,16 +4,16 @@
  * template: short, declarative, one action. No fabricated claims — the alert
  * says a review was approved and links to the profile it is on.
  */
-import { escapeHtml } from './newsletter-531'
+import { escapeHtml } from './newsletter-531';
 
 export interface WatchConfirmEmailInput {
-    email: string
-    confirmUrl: string
+    email: string;
+    confirmUrl: string;
 }
 
 export function buildWatchConfirmHtml({ email, confirmUrl }: WatchConfirmEmailInput): string {
-    const safeEmail = escapeHtml(email)
-    const safeUrl = escapeHtml(confirmUrl)
+    const safeEmail = escapeHtml(email);
+    const safeUrl = escapeHtml(confirmUrl);
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -54,7 +54,7 @@ export function buildWatchConfirmHtml({ email, confirmUrl }: WatchConfirmEmailIn
     </div>
 </body>
 </html>
-    `.trim()
+    `.trim();
 }
 
 export function buildWatchConfirmText({ email, confirmUrl }: WatchConfirmEmailInput): string {
@@ -68,27 +68,34 @@ Confirm: ${confirmUrl}
 
 Didn't request this? Ignore this email — nothing was confirmed.
 WhyKnot Live · hello@whyknot.live
-    `.trim()
+    `.trim();
 }
 
 export interface WatchAlertEmailInput {
-    siteSlug: string
-    siteUrl: string
-    unsubscribeUrl: string
+    siteSlug: string;
+    siteUrl: string;
+    unsubscribeUrl: string;
     /** Per-type copy (gap-4 slices); omitted = the original review-approved copy, byte-identical. */
-    headline?: string
-    introLine?: string
-    unsubscribeKind?: string
+    headline?: string;
+    introLine?: string;
+    unsubscribeKind?: string;
 }
 
-export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl, headline, introLine, unsubscribeKind }: WatchAlertEmailInput): string {
-    const safeSlug = escapeHtml(siteSlug)
-    const safeUrl = escapeHtml(siteUrl)
-    const safeUnsub = escapeHtml(unsubscribeUrl)
-    const safeHeadline = escapeHtml(headline ?? `A review was approved on ${siteSlug}.`)
-    const safeTitle = headline ? safeHeadline : `A review was approved on ${safeSlug}`
-    const safeIntro = escapeHtml(introLine ?? 'A review you were watching is now public on the profile.')
-    const safeKind = escapeHtml(unsubscribeKind ?? 'review alerts')
+export function buildWatchAlertHtml({
+    siteSlug,
+    siteUrl,
+    unsubscribeUrl,
+    headline,
+    introLine,
+    unsubscribeKind,
+}: WatchAlertEmailInput): string {
+    const safeSlug = escapeHtml(siteSlug);
+    const safeUrl = escapeHtml(siteUrl);
+    const safeUnsub = escapeHtml(unsubscribeUrl);
+    const safeHeadline = escapeHtml(headline ?? `A review was approved on ${siteSlug}.`);
+    const safeTitle = headline ? safeHeadline : `A review was approved on ${safeSlug}`;
+    const safeIntro = escapeHtml(introLine ?? 'A review you were watching is now public on the profile.');
+    const safeKind = escapeHtml(unsubscribeKind ?? 'review alerts');
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -129,13 +136,20 @@ export function buildWatchAlertHtml({ siteSlug, siteUrl, unsubscribeUrl, headlin
     </div>
 </body>
 </html>
-    `.trim()
+    `.trim();
 }
 
-export function buildWatchAlertText({ siteSlug, siteUrl, unsubscribeUrl, headline, introLine, unsubscribeKind }: WatchAlertEmailInput): string {
-    const safeHeadline = headline ?? `a review was approved on ${siteSlug}`
-    const safeIntro = introLine ?? 'A review you were watching is now public on the profile.'
-    const safeKind = unsubscribeKind ?? 'review alerts'
+export function buildWatchAlertText({
+    siteSlug,
+    siteUrl,
+    unsubscribeUrl,
+    headline,
+    introLine,
+    unsubscribeKind,
+}: WatchAlertEmailInput): string {
+    const safeHeadline = headline ?? `a review was approved on ${siteSlug}`;
+    const safeIntro = introLine ?? 'A review you were watching is now public on the profile.';
+    const safeKind = unsubscribeKind ?? 'review alerts';
     return `
 WhyKnot — ${safeHeadline}
 
@@ -146,5 +160,5 @@ Read it: ${siteUrl}
 You're receiving this because you confirmed ${safeKind} for ${siteSlug}.
 Unsubscribe from ${safeKind}: ${unsubscribeUrl}
 WhyKnot Live · hello@whyknot.live
-    `.trim()
+    `.trim();
 }

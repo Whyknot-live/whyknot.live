@@ -1,4 +1,4 @@
-import { alternativeSites, type Alternative, type AlternativeCandidate } from './alternatives'
+import { alternativeSites, type Alternative, type AlternativeCandidate } from './alternatives';
 
 /**
  * The `/alternatives/<slug>` pages: derived only, never curated.
@@ -23,35 +23,35 @@ import { alternativeSites, type Alternative, type AlternativeCandidate } from '.
 /** A candidate carrying the provenance fields the indexability gate reads. */
 export interface DerivedAlternativeSite extends AlternativeCandidate {
     /** `scan` rows are automated detections; checked-in rows are `editor`. */
-    origin?: 'editor' | 'scan'
-    reviewed?: boolean
+    origin?: 'editor' | 'scan';
+    reviewed?: boolean;
 }
 
 /** Pinned honest label: derived from shared tools, never an editorial claim. */
 export const ALTERNATIVES_DERIVED_LABEL =
-    'Derived from shared tools - closest by shared tools. Not curated or edited by hand.'
+    'Derived from shared tools - closest by shared tools. Not curated or edited by hand.';
 
 /** Pinned method note, stating the ranking rule the derived fn actually uses. */
 export const ALTERNATIVES_METHOD_NOTE =
-    "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then slug ascending. Score never orders these edges. This is not an editorial ranking and never a sponsored placement."
+    "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then slug ascending. Score never orders these edges. This is not an editorial ranking and never a sponsored placement.";
 
 /** Mirrors `pages/sites/[slug].astro` and `lib/sitemap-pages.ts` exactly. */
 export function isIndexableSite(site: DerivedAlternativeSite): boolean {
-    return !(site.origin === 'scan' && site.reviewed !== true)
+    return !(site.origin === 'scan' && site.reviewed !== true);
 }
 
 /** The one function for the URL, so page, sitemap and links cannot drift. */
 export function alternativesHref(slug: string): string {
-    return `/alternatives/${slug}`
+    return `/alternatives/${slug}`;
 }
 
 export function alternativesPageTitle(name: string): string {
-    return `${name} alternatives, closest by shared tools | WhyKnot`
+    return `${name} alternatives, closest by shared tools | WhyKnot`;
 }
 
 export function alternativesPageDescription(name: string, count: number): string {
-    const noun = count === 1 ? 'site' : 'sites'
-    return `${count} ${noun} closest to ${name} by shared tools, derived from the stack each site runs in the WhyKnot library. Not curated.`
+    const noun = count === 1 ? 'site' : 'sites';
+    return `${count} ${noun} closest to ${name} by shared tools, derived from the stack each site runs in the WhyKnot library. Not curated.`;
 }
 
 /**
@@ -63,10 +63,10 @@ export function derivedAlternatives<T extends DerivedAlternativeSite>(
     sites: readonly T[],
     subject: T,
 ): Alternative<T>[] {
-    return alternativeSites(sites, subject, sites.length).filter((row) => row.shared.length > 0)
+    return alternativeSites(sites, subject, sites.length).filter((row) => row.shared.length > 0);
 }
 
 /** Slugs that get a page: indexable, and at least one derived alternative. */
 export function alternativesPageSubjects<T extends DerivedAlternativeSite>(sites: readonly T[]): T[] {
-    return sites.filter((site) => isIndexableSite(site) && derivedAlternatives(sites, site).length > 0)
+    return sites.filter((site) => isIndexableSite(site) && derivedAlternatives(sites, site).length > 0);
 }

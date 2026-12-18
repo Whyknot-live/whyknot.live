@@ -7,17 +7,27 @@ export interface SectionEggOptions {
 export async function startSectionEggThree(
     canvas: HTMLCanvasElement,
     count: number,
-    options: SectionEggOptions = {}
+    options: SectionEggOptions = {},
 ): Promise<boolean> {
     const loadThree = options.loadThree ?? (() => import('three'));
     try {
         const THREE = await loadThree();
 
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(60, (canvas.clientWidth || 1) / (canvas.clientHeight || 1), 0.1, 1000);
+        const camera = new THREE.PerspectiveCamera(
+            60,
+            (canvas.clientWidth || 1) / (canvas.clientHeight || 1),
+            0.1,
+            1000,
+        );
         camera.position.z = 80;
 
-        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+        const renderer = new THREE.WebGLRenderer({
+            canvas,
+            alpha: true,
+            antialias: true,
+            powerPreference: 'low-power',
+        });
         renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
@@ -109,7 +119,7 @@ export function initSectionEgg(options: SectionEggOptions = {}): void {
                         void startSectionEggThree(canvas, count, options);
                     }
                 },
-                { threshold: 0.05 }
+                { threshold: 0.05 },
             );
             observer.observe(root);
         } else {

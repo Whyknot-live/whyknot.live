@@ -3,16 +3,16 @@
  * Matches the issue template's voice: short, declarative, no puns, no emojis.
  * The confirm link is the only action — one click, no login.
  */
-import { escapeHtml } from './newsletter-531'
+import { escapeHtml } from './newsletter-531';
 
 export interface ConfirmEmailInput {
-    email: string
-    confirmUrl: string
+    email: string;
+    confirmUrl: string;
 }
 
 export function buildConfirmEmailHtml({ email, confirmUrl }: ConfirmEmailInput): string {
-    const safeEmail = escapeHtml(email)
-    const safeUrl = escapeHtml(confirmUrl)
+    const safeEmail = escapeHtml(email);
+    const safeUrl = escapeHtml(confirmUrl);
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -53,7 +53,7 @@ export function buildConfirmEmailHtml({ email, confirmUrl }: ConfirmEmailInput):
     </div>
 </body>
 </html>
-    `.trim()
+    `.trim();
 }
 
 export function buildConfirmEmailText({ email, confirmUrl }: ConfirmEmailInput): string {
@@ -67,5 +67,5 @@ Confirm: ${confirmUrl}
 
 Didn't request this? Ignore this email — nothing was subscribed.
 WhyKnot Live · hello@whyknot.live
-    `.trim()
+    `.trim();
 }

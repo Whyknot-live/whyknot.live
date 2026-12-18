@@ -36,7 +36,7 @@ describe('SplitReveal React component', () => {
                     as: 'h1',
                     delayMs: 50,
                     staggerMs: 25,
-                })
+                }),
             );
         });
 
@@ -45,7 +45,7 @@ describe('SplitReveal React component', () => {
         const wordSpans = [...heading.querySelectorAll('span > span')] as HTMLElement[];
         assert.deepStrictEqual(
             wordSpans.map((s) => s.textContent),
-            ['Calm', 'web', 'craft']
+            ['Calm', 'web', 'craft'],
         );
         assert.strictEqual(wordSpans[0].style.opacity, '0');
         assert.strictEqual(wordSpans[0].style.transform, 'translateY(110%)');

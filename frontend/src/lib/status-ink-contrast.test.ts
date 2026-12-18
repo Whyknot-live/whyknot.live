@@ -9,11 +9,7 @@ type Rgb = [number, number, number];
 
 function hexToRgb(hex: string): Rgb {
     const clean = hex.replace('#', '');
-    return [
-        parseInt(clean.slice(0, 2), 16),
-        parseInt(clean.slice(2, 4), 16),
-        parseInt(clean.slice(4, 6), 16),
-    ];
+    return [parseInt(clean.slice(0, 2), 16), parseInt(clean.slice(2, 4), 16), parseInt(clean.slice(4, 6), 16)];
 }
 
 function composite(fg: Rgb, alpha: number, bg: Rgb): Rgb {
@@ -39,7 +35,7 @@ function contrastRatio(a: Rgb, b: Rgb): number {
 }
 
 function extractBlock(selector: string): string {
-    const escaped = selector.replace(/[[\]]/g, '\\$&');
+    const escaped = selector.replace(/[[\]]/g, '\\$&').replace(/=([a-zA-Z0-9_-]+)/g, '=["\']?$1["\']?');
     const re = new RegExp(`^${escaped}\\s*\\{([\\s\\S]*?)^\\}`, 'm');
     const match = re.exec(tokensCss);
     assert.ok(match, `expected block for ${selector} in tokens.css`);
@@ -97,13 +93,16 @@ describe('status ink token contrast', () => {
     }
 
     it('uses status ink tokens for inspector text while keeping base accents for borders', () => {
-        assert.match(toolsCss, /\.tool-status\[data-state='error'\]\s*\{[^}]*var\(--color-danger-ink\)/);
-        assert.match(toolsCss, /\.tool-count\[data-state='pass'\]\s*\{[^}]*var\(--color-success-ink\)/);
-        assert.match(toolsCss, /\.tool-count\[data-state='warn'\]\s*\{[^}]*var\(--color-warning-ink\)/);
-        assert.match(toolsCss, /\.tool-count\[data-state='fail'\]\s*\{[^}]*var\(--color-danger-ink\)/);
-        assert.match(toolsCss, /\.tool-state\[data-state='pass'\]\s*\{[^}]*color:\s*var\(--color-success-ink\)/);
-        assert.match(toolsCss, /\.tool-state\[data-state='warn'\]\s*\{[^}]*color:\s*var\(--color-warning-ink\)/);
-        assert.match(toolsCss, /\.tool-state\[data-state='fail'\]\s*\{[^}]*color:\s*var\(--color-danger-ink\)/);
-        assert.match(toolsCss, /\.tool-check\[data-state='pass'\]\s*\{[^}]*border-left-color:\s*var\(--color-success\)/);
+        assert.match(toolsCss, /\.tool-status\[data-state=['"]error['"]\]\s*\{[^}]*var\(--color-danger-ink\)/);
+        assert.match(toolsCss, /\.tool-count\[data-state=['"]pass['"]\]\s*\{[^}]*var\(--color-success-ink\)/);
+        assert.match(toolsCss, /\.tool-count\[data-state=['"]warn['"]\]\s*\{[^}]*var\(--color-warning-ink\)/);
+        assert.match(toolsCss, /\.tool-count\[data-state=['"]fail['"]\]\s*\{[^}]*var\(--color-danger-ink\)/);
+        assert.match(toolsCss, /\.tool-state\[data-state=['"]pass['"]\]\s*\{[^}]*color:\s*var\(--color-success-ink\)/);
+        assert.match(toolsCss, /\.tool-state\[data-state=['"]warn['"]\]\s*\{[^}]*color:\s*var\(--color-warning-ink\)/);
+        assert.match(toolsCss, /\.tool-state\[data-state=['"]fail['"]\]\s*\{[^}]*color:\s*var\(--color-danger-ink\)/);
+        assert.match(
+            toolsCss,
+            /\.tool-check\[data-state=['"]pass['"]\]\s*\{[^}]*border-left-color:\s*var\(--color-success\)/,
+        );
     });
 });

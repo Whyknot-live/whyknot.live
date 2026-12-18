@@ -47,7 +47,9 @@
     box-shadow: var(--shadow-lg);
     opacity: 0;
     transform: translateY(8px) scale(0.98);
-    transition: opacity 180ms ease, transform 180ms ease;
+    transition:
+        opacity 180ms ease,
+        transform 180ms ease;
 }
 
 .wk-modal-root.open .wk-modal {

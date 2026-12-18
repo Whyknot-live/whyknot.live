@@ -32,7 +32,10 @@
     font-family: var(--font-sans);
     line-height: 1.4;
     cursor: pointer;
-    transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+    transition:
+        border-color var(--transition-fast),
+        background-color var(--transition-fast),
+        box-shadow var(--transition-fast);
 }
 
 .wk-select-btn:hover {
@@ -71,7 +74,9 @@
     z-index: var(--z-drawer);
     opacity: 0;
     transform: translateY(4px);
-    transition: opacity 140ms ease, transform 140ms ease;
+    transition:
+        opacity 140ms ease,
+        transform 140ms ease;
 }
 
 .wk-select.open .wk-select-list {

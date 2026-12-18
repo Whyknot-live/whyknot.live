@@ -42,8 +42,6 @@ export type FlatSite = SiteEntry['data'] & {
     reviewed?: boolean;
 };
 
-
-
 export type FlatLaunch = LaunchEntry['data'] & {
     slug: string;
 };
@@ -170,9 +168,7 @@ export async function getNewsletterIssues(): Promise<ArchiveIssue[]> {
  */
 export async function getFlatLaunches(): Promise<FlatLaunch[]> {
     const entries = await getCollection('launches');
-    const curated = entries
-        .map((entry) => ({ slug: entry.id, ...entry.data }))
-        .sort((a, b) => a.rank - b.rank);
+    const curated = entries.map((entry) => ({ slug: entry.id, ...entry.data })).sort((a, b) => a.rank - b.rank);
 
     const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
     if (!apiBase) return curated;
@@ -184,16 +180,12 @@ export async function getFlatLaunches(): Promise<FlatLaunch[]> {
 
 export async function getFlatCollections(): Promise<FlatCollection[]> {
     const entries = await getCollection('collections');
-    return entries
-        .map((entry) => ({ slug: entry.id, ...entry.data }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+    return entries.map((entry) => ({ slug: entry.id, ...entry.data })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getFlatTopics(): Promise<FlatTopic[]> {
     const entries = await getCollection('topics');
-    return entries
-        .map((entry) => ({ slug: entry.id, ...entry.data }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+    return entries.map((entry) => ({ slug: entry.id, ...entry.data })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getFlatMakers(): Promise<FlatMaker[]> {
@@ -283,11 +275,23 @@ export function formatDate(value: Date | string): string {
 // P1 launch-events thin wrappers (pure logic lives in ./launch-events, Astro-free).
 // launchDayBounds lives there too so it is testable: it anchors on the newest
 // NON-scheduled publishedAt (see launch-events.ts) and never on a future slot.
-export { isIn30dWindow, isUpcoming, isScheduled, liveOnly, launchDayBounds, weeklyWinners, countdownParts, formatDayRange, weekKey, rankedRecent } from './launch-events';
+export {
+    isIn30dWindow,
+    isUpcoming,
+    isScheduled,
+    liveOnly,
+    launchDayBounds,
+    weeklyWinners,
+    countdownParts,
+    formatDayRange,
+    weekKey,
+    rankedRecent,
+} from './launch-events';
 export function launchScheduledAt(l: FlatLaunch): Date {
     return (l as unknown as { scheduledAt?: Date }).scheduledAt ?? l.publishedAt;
 }
 export function monthBoard(ls: FlatLaunch[], now: number): FlatLaunch[] {
-    return ls.filter((l) => l.publishedAt.valueOf() <= now && now - l.publishedAt.valueOf() <= 30 * 24 * 60 * 60 * 1000)
+    return ls
+        .filter((l) => l.publishedAt.valueOf() <= now && now - l.publishedAt.valueOf() <= 30 * 24 * 60 * 60 * 1000)
         .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 }

@@ -53,7 +53,9 @@ function day(value: unknown): string | null {
 
 /** Same word as the facts row ("Backed N times", launch-facts.ts): one count, one name (m5). */
 function backed(count: number | null | undefined): string | null {
-    return typeof count === 'number' && Number.isFinite(count) ? `backed ${count} ${count === 1 ? 'time' : 'times'}` : null;
+    return typeof count === 'number' && Number.isFinite(count)
+        ? `backed ${count} ${count === 1 ? 'time' : 'times'}`
+        : null;
 }
 
 /** The two questions, answered only from fields the row actually carries. */

@@ -45,9 +45,7 @@ function say(parts: Parts, message: string): void {
 function currentAlerts(slug: string): WatchAlerts {
     // The prefs card owns the alert switches; the button only needs to send something valid.
     // The server replaces the whole set, so it must never be an empty object.
-    const card = document.querySelector<HTMLElement>(
-        `[data-alert-prefs][data-slug="${CSS.escape(slug)}"]`
-    );
+    const card = document.querySelector<HTMLElement>(`[data-alert-prefs][data-slug="${CSS.escape(slug)}"]`);
     if (!card) return { ...DEFAULT_ALERTS };
     const alerts: WatchAlerts = { ...DEFAULT_ALERTS };
     for (const toggle of Array.from(card.querySelectorAll<HTMLElement>('[data-switch][data-pref-id]'))) {
@@ -88,7 +86,7 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
             parts,
             read.kind === 'unavailable'
                 ? 'Watchers could not be loaded just now. Reload the page to try again.'
-                : 'Watchers could not be loaded.'
+                : 'Watchers could not be loaded.',
         );
         return;
     }
@@ -99,7 +97,7 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
         new CustomEvent('wk-watch-state', {
             bubbles: true,
             detail: { slug, state: read.state },
-        })
+        }),
     );
 
     parts.button.addEventListener('click', async () => {
@@ -126,8 +124,8 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
                 result.kind === 'unavailable'
                     ? 'The watchlist is unavailable just now. Try again in a moment.'
                     : result.kind === 'invalid'
-                        ? result.reason
-                        : 'That watch could not be saved.'
+                      ? result.reason
+                      : 'That watch could not be saved.',
             );
             return;
         }
@@ -137,7 +135,7 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
             new CustomEvent('wk-watch-state', {
                 bubbles: true,
                 detail: { slug, state: result.state },
-            })
+            }),
         );
         say(parts, result.state.watching ? 'Saved to your watchlist.' : 'Removed from your watchlist.');
     });

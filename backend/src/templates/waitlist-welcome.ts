@@ -5,38 +5,38 @@
  */
 
 export interface WaitlistEmailProps {
-  email: string
-  position?: number
+    email: string;
+    position?: number;
 }
 
-const FONT_SANS = "'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace"
+const FONT_SANS = "'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
 // Sanitize email for safe HTML display (prevent XSS)
 function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#x27;');
 }
 
 export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string {
-  const { email, position } = props
-  const safeEmail = escapeHtml(email)
-  
-  // Brand colors from design tokens
-  const colors = {
-    primary: '#20c5b5',
-    primaryDark: '#042726',
-    surface: '#ffffff',
-    onSurface: '#092a28',
-    onSurfaceVariant: '#486664',
-    outline: 'rgba(78,104,102,0.28)',
-  }
+    const { email, position } = props;
+    const safeEmail = escapeHtml(email);
 
-  return `
+    // Brand colors from design tokens
+    const colors = {
+        primary: '#20c5b5',
+        primaryDark: '#042726',
+        surface: '#ffffff',
+        onSurface: '#092a28',
+        onSurfaceVariant: '#486664',
+        outline: 'rgba(78,104,102,0.28)',
+    };
+
+    return `
 <!DOCTYPE html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml">
 <head>
@@ -130,7 +130,9 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
                 <p style="margin: 0 0 24px; font-size: 16px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
                   Your address is recorded in the <strong style="color: ${colors.onSurface};">whyknot.live</strong> loop.
                 </p>
-                ${position ? `
+                ${
+                    position
+                        ? `
                 <div style="margin: 0 0 24px; padding: 20px; background-color: #e9fbfa; border-left: 4px solid ${colors.primary}; border-radius: 8px;">
                   <p style="margin: 0; font-size: 14px; color: ${colors.onSurfaceVariant};">
                     Your position
@@ -139,7 +141,9 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
                     #${position}
                   </p>
                 </div>
-                ` : ''}
+                `
+                        : ''
+                }
                 <p style="margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
                   When the next release opens, you will hear from us directly.
                 </p>
@@ -197,16 +201,16 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
   </div>
 </body>
 </html>
-  `.trim()
+  `.trim();
 }
 
 /**
  * Plain text version for email clients that don't support HTML
  */
 export function generateWaitlistWelcomeText(props: WaitlistEmailProps): string {
-  const { email, position } = props
-  
-  return `
+    const { email, position } = props;
+
+    return `
 Welcome to whyknot.live
 
 Your address is recorded in the whyknot.live loop.
@@ -226,5 +230,5 @@ Privacy Policy: https://www.whyknot.live/privacy-policy
 Terms of Service: https://www.whyknot.live/terms-of-service
 
 © ${new Date().getFullYear()} whyknot.live. All rights reserved.
-  `.trim()
+  `.trim();
 }

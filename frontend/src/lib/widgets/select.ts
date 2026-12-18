@@ -62,7 +62,7 @@ export function initSelects(): void {
         }, 500);
         const options = optionsOf(root);
         const match = options.findIndex((option) =>
-            (option.getAttribute('data-label') ?? option.textContent ?? '').toLowerCase().startsWith(typeBuffer)
+            (option.getAttribute('data-label') ?? option.textContent ?? '').toLowerCase().startsWith(typeBuffer),
         );
         if (match >= 0) {
             if (!root.classList.contains('open')) setOpen(root, true);
@@ -82,7 +82,7 @@ export function initSelects(): void {
         if (valueSlot) valueSlot.textContent = nextLabel;
         const controlName = root.getAttribute('data-name') ?? '';
         root.dispatchEvent(
-            new CustomEvent('wk-select-change', { bubbles: true, detail: { name: controlName, value: nextValue } })
+            new CustomEvent('wk-select-change', { bubbles: true, detail: { name: controlName, value: nextValue } }),
         );
         setOpen(root, false);
         const button = root.querySelector('[data-select-btn]');

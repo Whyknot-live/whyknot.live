@@ -29,8 +29,7 @@ export function classifyUrlFailure(
     if (pageResult.timedOut === true || llmsResult.timedOut === true) {
         return {
             kind: 'timeout',
-            message:
-                'The site did not answer within 8 seconds, so nothing was checked. That is not a pass.',
+            message: 'The site did not answer within 8 seconds, so nothing was checked. That is not a pass.',
         };
     }
 

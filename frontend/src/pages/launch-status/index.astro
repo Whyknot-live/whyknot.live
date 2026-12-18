@@ -31,7 +31,16 @@ const description = 'Where this listing sits in review.';
             <div id="listing-skeleton">
                 <KnotSkeleton variant="lines" punSeed="listing-loading" />
             </div>
-            <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style></noscript>
+            <noscript>
+                <style>
+                    #listing-skeleton {
+                        display: none;
+                    }
+                    #listing-loading {
+                        display: none;
+                    }
+                </style>
+            </noscript>
             <BundleFallback
                 flag="wkListingAlive"
                 hideIds={['listing-skeleton', 'listing-loading']}
@@ -51,9 +60,15 @@ const description = 'Where this listing sits in review.';
             </div>
 
             <div class="cluster" id="listing-actions">
-                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
-                <a class="btn" href="/launches">See the board</a>
-                <a class="btn btn-ghost" id="listing-edit" href="/edit" hidden>Edit your listing</a>
+                <a class="btn btn-ghost" href="/submit">
+                    Submit a launch
+                </a>
+                <a class="btn" href="/launches">
+                    See the board
+                </a>
+                <a class="btn btn-ghost" id="listing-edit" href="/edit" hidden>
+                    Edit your listing
+                </a>
             </div>
         </section>
     </div>

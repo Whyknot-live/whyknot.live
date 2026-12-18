@@ -14,35 +14,41 @@
  * An entry that is present but whose URL yields no host fails closed: the
  * target host is empty and no claim can match it.
  */
-import editorialSitesJson from '../../../frontend/src/content/sites.json'
+import editorialSitesJson from '../../../frontend/src/content/sites.json';
 
 /** One editorial entry as the reply gate reads it: the canonical URL only. */
-export type EditorialSiteEntry = { url?: unknown }
+export type EditorialSiteEntry = { url?: unknown };
 
 /** Entry-id slug -> entry, the `sites.json` shape the frontend loads. */
-export type EditorialSiteRegistry = Readonly<Record<string, EditorialSiteEntry>>
+export type EditorialSiteRegistry = Readonly<Record<string, EditorialSiteEntry>>;
 
 /** The default registry: the frontend's checked-in sites collection itself. */
-export const EDITORIAL_SITES: EditorialSiteRegistry = editorialSitesJson as EditorialSiteRegistry
+export const EDITORIAL_SITES: EditorialSiteRegistry = editorialSitesJson as EditorialSiteRegistry;
 
 /** A host with no scheme/path/port/www, lowercased; '' when nothing remains. */
 export function bareSiteHost(value: unknown): string {
-    if (typeof value !== 'string') return ''
-    let host = value.trim().toLowerCase().replace(/^https?:\/\//, '')
-    host = host.split(/[/?#]/)[0]
-    const colon = host.lastIndexOf(':')
-    if (colon !== -1 && /^\d+$/.test(host.slice(colon + 1))) host = host.slice(0, colon)
-    return host.replace(/\.+$/, '').replace(/^www\./, '')
+    if (typeof value !== 'string') return '';
+    let host = value
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, '');
+    host = host.split(/[/?#]/)[0];
+    const colon = host.lastIndexOf(':');
+    if (colon !== -1 && /^\d+$/.test(host.slice(colon + 1))) host = host.slice(0, colon);
+    return host.replace(/\.+$/, '').replace(/^www\./, '');
 }
 
 function hostOfUrl(value: unknown): string {
-    if (typeof value !== 'string') return ''
+    if (typeof value !== 'string') return '';
     try {
-        return new URL(value).hostname.toLowerCase().replace(/\.+$/, '').replace(/^www\./, '')
+        return new URL(value).hostname
+            .toLowerCase()
+            .replace(/\.+$/, '')
+            .replace(/^www\./, '');
     } catch {
         // Fail closed on an unparseable entry URL (editorial-slug judge
         // hardening): a schemeless string must not become a target host.
-        return ''
+        return '';
     }
 }
 
@@ -51,12 +57,9 @@ function hostOfUrl(value: unknown): string {
  * has no editorial entry. An entry whose URL yields no host answers '' —
  * present but unresolvable, so callers must not fall back to the slug.
  */
-export function editorialHostForSlug(
-    slug: string,
-    registry: EditorialSiteRegistry = EDITORIAL_SITES,
-): string | null {
-    if (!Object.hasOwn(registry, slug)) return null
-    return hostOfUrl(registry[slug]?.url)
+export function editorialHostForSlug(slug: string, registry: EditorialSiteRegistry = EDITORIAL_SITES): string | null {
+    if (!Object.hasOwn(registry, slug)) return null;
+    return hostOfUrl(registry[slug]?.url);
 }
 
 /**
@@ -64,10 +67,7 @@ export function editorialHostForSlug(
  * canonical host when an entry exists, else the slug itself as a host
  * (scanned profiles). '' means unresolvable and matches no claim.
  */
-export function replyTargetHost(
-    slug: string,
-    registry: EditorialSiteRegistry = EDITORIAL_SITES,
-): string {
-    const editorial = editorialHostForSlug(slug, registry)
-    return editorial !== null ? editorial : bareSiteHost(slug)
+export function replyTargetHost(slug: string, registry: EditorialSiteRegistry = EDITORIAL_SITES): string {
+    const editorial = editorialHostForSlug(slug, registry);
+    return editorial !== null ? editorial : bareSiteHost(slug);
 }

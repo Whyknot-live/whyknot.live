@@ -4,7 +4,8 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import Icon from '../../components/Icon.astro';
 
 const title = 'WhyKnot Screener | Transparent Website Technical Audits';
-const description = 'Analyze any public website in seconds. Real scores for performance, accessibility, security headers, SEO, and tech stack, with receipts attached.';
+const description =
+    'Analyze any public website in seconds. Real scores for performance, accessibility, security headers, SEO, and tech stack, with receipts attached.';
 
 const sampleSites = [
     { label: 'Whyknot.live', url: 'https://www.whyknot.live' },
@@ -15,32 +16,32 @@ const pillars = [
     {
         icon: 'zap' as const,
         name: 'Performance',
-        desc: 'Measures time to first byte, document weight, and asset density to gauge real-world rendering speed.'
+        desc: 'Measures time to first byte, document weight, and asset density to gauge real-world rendering speed.',
     },
     {
         icon: 'eye' as const,
         name: 'Accessibility',
-        desc: 'Verifies language declaration, responsive viewport, image alt text coverage, and heading structure.'
+        desc: 'Verifies language declaration, responsive viewport, image alt text coverage, and heading structure.',
     },
     {
         icon: 'shield' as const,
         name: 'Security Headers',
-        desc: 'Audits HSTS, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and HTTPS enforcement.'
+        desc: 'Audits HSTS, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and HTTPS enforcement.',
     },
     {
         icon: 'search' as const,
         name: 'SEO',
-        desc: 'Inspects titles, meta descriptions, Open Graph banners, canonical URLs, and structured data.'
+        desc: 'Inspects titles, meta descriptions, Open Graph banners, canonical URLs, and structured data.',
     },
     {
         icon: 'layers' as const,
         name: 'Tech Fingerprint',
-        desc: 'Detects frameworks, CMS platforms, CDNs, hosting, and analytics scripts behind the page.'
+        desc: 'Detects frameworks, CMS platforms, CDNs, hosting, and analytics scripts behind the page.',
     },
     {
         icon: 'check' as const,
         name: 'Actionable Findings',
-        desc: 'Returns prioritized recommendations with the evidence behind each score, never a bare number.'
+        desc: 'Returns prioritized recommendations with the evidence behind each score, never a bare number.',
     },
 ];
 ---
@@ -53,17 +54,20 @@ const pillars = [
                 WhyKnot Screener
             </div>
             <h1 id="screener-title" class="screener-hero-title">
-                Inspect Any Website.<br />
+                Inspect Any Website.
+                <br />
                 <span class="gradient-text">Receipts over claims.</span>
             </h1>
             <p class="screener-hero-desc">
-                Paste any public link. We fetch the page and score performance, accessibility, security,
-                SEO, and tech stack, then show the evidence behind every number.
+                Paste any public link. We fetch the page and score performance, accessibility, security, SEO, and tech
+                stack, then show the evidence behind every number.
             </p>
 
             <form class="screener-form" action="/screener/scan" method="GET">
                 <div class="screener-input-wrap">
-                    <span class="screener-prefix" aria-hidden="true">https://</span>
+                    <span class="screener-prefix" aria-hidden="true">
+                        https://
+                    </span>
                     <input
                         type="text"
                         name="url"
@@ -113,31 +117,33 @@ const pillars = [
         </section>
 
         <section class="screener-how-section" aria-labelledby="how-heading">
-            <SectionHeader
-                eyebrow="How it works"
-                title="Three steps, no signup"
-                index="01"
-            />
+            <SectionHeader eyebrow="How it works" title="Three steps, no signup" index="01" />
             <ol class="screener-steps">
                 <li class="screener-step">
                     <span class="screener-step-num">01</span>
                     <div>
                         <h3 class="screener-step-name">Paste a link</h3>
-                        <p class="screener-step-desc">Any public website. We reach it over HTTPS and read the page, nothing more.</p>
+                        <p class="screener-step-desc">
+                            Any public website. We reach it over HTTPS and read the page, nothing more.
+                        </p>
                     </div>
                 </li>
                 <li class="screener-step">
                     <span class="screener-step-num">02</span>
                     <div>
                         <h3 class="screener-step-name">We measure</h3>
-                        <p class="screener-step-desc">Response time, headers, markup, and assets are pulled directly from the live page.</p>
+                        <p class="screener-step-desc">
+                            Response time, headers, markup, and assets are pulled directly from the live page.
+                        </p>
                     </div>
                 </li>
                 <li class="screener-step">
                     <span class="screener-step-num">03</span>
                     <div>
                         <h3 class="screener-step-name">Read the report</h3>
-                        <p class="screener-step-desc">Each score breaks down into the checks that produced it, with fixes you can act on.</p>
+                        <p class="screener-step-desc">
+                            Each score breaks down into the checks that produced it, with fixes you can act on.
+                        </p>
                     </div>
                 </li>
             </ol>
@@ -151,8 +157,12 @@ const pillars = [
                 </p>
             </div>
             <div class="screener-cta-actions">
-                <a href="/verify" class="btn btn-secondary">About Verification</a>
-                <a href="/submit" class="btn btn-primary">Submit a launch</a>
+                <a href="/verify" class="btn btn-secondary">
+                    About Verification
+                </a>
+                <a href="/submit" class="btn btn-primary">
+                    Submit a launch
+                </a>
             </div>
         </div>
     </div>

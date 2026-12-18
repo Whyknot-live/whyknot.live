@@ -5,47 +5,72 @@ import KnotSkeleton from '../components/KnotSkeleton.astro';
 import ErrorState from '../components/ErrorState.astro';
 import BundleFallback from '../components/BundleFallback.astro';
 ---
-<Layout title="Stats | WhyKnot" description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims." constrainContent>
-    <article class="section">
-        <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
-            description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
 
-        <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
+<Layout
+    title="Stats | WhyKnot"
+    description="The numbers WhyKnot can count honestly: launches, sites, votes and verified claims."
+    constrainContent
+>
+    <article class="section">
+        <SectionHeader
+            level={1}
+            eyebrow="By the numbers"
+            title="What we can count."
+            description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics."
+        />
+
+        <p id="stats-readat" class="method-note" role="status">
+            Reading the numbers…
+        </p>
 
         <KnotSkeleton id="stats-skeleton" variant="cells" count={5} punSeed="stats-loading" />
 
         <div class="stats-grid" id="stats-grid" hidden>
             <div class="stat-cell">
-                <span class="stat-value" data-stat="launches">—</span>
+                <span class="stat-value" data-stat="launches">
+                    —
+                </span>
                 <span class="stat-label">Launches live</span>
                 <span class="stat-note">Approved and published on the board.</span>
             </div>
             <div class="stat-cell">
-                <span class="stat-value" data-stat="sites">—</span>
+                <span class="stat-value" data-stat="sites">
+                    —
+                </span>
                 <span class="stat-label">Sites in the library</span>
                 <span class="stat-note">Screened and listed in the directory.</span>
             </div>
             <div class="stat-cell">
-                <span class="stat-value" data-stat="votes">—</span>
+                <span class="stat-value" data-stat="votes">
+                    —
+                </span>
                 <span class="stat-label">Maker votes cast</span>
                 <span class="stat-note">One vote per maker per launch.</span>
             </div>
             <div class="stat-cell">
-                <span class="stat-value" data-stat="claims">—</span>
+                <span class="stat-value" data-stat="claims">
+                    —
+                </span>
                 <span class="stat-label">Verified claims</span>
                 <span class="stat-note">Domains whose owner proved control.</span>
             </div>
             <div class="stat-cell">
-                <span class="stat-value" data-stat="views">—</span>
+                <span class="stat-value" data-stat="views">
+                    —
+                </span>
                 <span class="stat-label">Page views</span>
-                <span class="stat-note" data-stat-note="views">Every page load our own counter recorded. No cookies, no third party.</span>
-                <span class="stat-note" data-stat-zero="views" hidden>No page views recorded yet.</span>
+                <span class="stat-note" data-stat-note="views">
+                    Every page load our own counter recorded. No cookies, no third party.
+                </span>
+                <span class="stat-note" data-stat-zero="views" hidden>
+                    No page views recorded yet.
+                </span>
             </div>
         </div>
 
         <p id="stats-empty" class="method-note" hidden>
-            Every count of the library is zero because it is still being filled. These are real
-            counts of an empty directory, not a loading failure.
+            Every count of the library is zero because it is still being filled. These are real counts of an empty
+            directory, not a loading failure.
         </p>
 
         <div class="stats-error-wrap">
@@ -65,13 +90,20 @@ import BundleFallback from '../components/BundleFallback.astro';
         </div>
 
         <p class="method-note">
-            A verified claim records that someone proved control of a domain. It is not an
-            endorsement. Votes are weighted by the voter's own verification state; see
+            A verified claim records that someone proved control of a domain. It is not an endorsement. Votes are
+            weighted by the voter's own verification state; see
             <a href="/about">how ranking works</a>.
         </p>
         <noscript>
             <p>The numbers are read from our API in your browser. JavaScript is needed to show them.</p>
-            <style>#stats-skeleton{display:none}#stats-readat{display:none}</style>
+            <style>
+                #stats-skeleton {
+                    display: none;
+                }
+                #stats-readat {
+                    display: none;
+                }
+            </style>
         </noscript>
     </article>
 </Layout>
@@ -117,7 +149,8 @@ import BundleFallback from '../components/BundleFallback.astro';
             asyncState.setLoading({ statusText: 'Reading the numbers…' });
             try {
                 const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
-                    cache: 'no-store', signal: AbortSignal.timeout(10000),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(10000),
                 });
                 const body = (await response.json()) as Payload;
                 if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
@@ -137,11 +170,7 @@ import BundleFallback from '../components/BundleFallback.astro';
                 // Page views never decide emptiness: the beacon in the layout fires on every page,
                 // this one included, so views is at least 1 for anyone who reached the page and an
                 // empty state that included it could never fire (review F2, 5 Dec 2026).
-                const allZero =
-                    stats.launches === 0 &&
-                    stats.sites === 0 &&
-                    stats.votes === 0 &&
-                    stats.claims === 0;
+                const allZero = stats.launches === 0 && stats.sites === 0 && stats.votes === 0 && stats.claims === 0;
 
                 // The view figure gets its own zero case, one line about one figure.
                 const viewsZero = stats.views === 0;
@@ -156,7 +185,9 @@ import BundleFallback from '../components/BundleFallback.astro';
         });
     }
 
-    retry?.addEventListener('click', () => { void loadStats(); });
+    retry?.addEventListener('click', () => {
+        void loadStats();
+    });
 
     loadStats();
 </script>

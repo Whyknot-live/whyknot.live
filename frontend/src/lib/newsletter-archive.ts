@@ -18,74 +18,74 @@
  * rows, so the archive rules run on a machine that cannot build the site.
  */
 
-import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
-import { isoDay, text } from './coerce'
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch';
+import { isoDay, text } from './coerce';
 
 /** One archive entry, exactly the fields the issue page renders. */
 export interface ArchiveEntry {
-    name: string
-    tagline: string
-    url: string
-    slug?: string
-    score?: number
-    votes?: number
-    sponsored?: boolean
-    blurb?: string
+    name: string;
+    tagline: string;
+    url: string;
+    slug?: string;
+    score?: number;
+    votes?: number;
+    sponsored?: boolean;
+    blurb?: string;
 }
 
 export interface ArchiveIssue {
-    number: number
-    slug: string
-    subject: string
-    date: string
-    intro?: string
-    rising: ArchiveEntry[]
-    deals: ArchiveEntry[]
-    underdog: ArchiveEntry
-    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean }
+    number: number;
+    slug: string;
+    subject: string;
+    date: string;
+    intro?: string;
+    rising: ArchiveEntry[];
+    deals: ArchiveEntry[];
+    underdog: ArchiveEntry;
+    sponsor?: { name: string; tagline: string; url: string; sponsored: boolean };
 }
 
 function positiveInt(value: unknown): number | null {
-    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function parseEntry(raw: unknown): ArchiveEntry | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as Record<string, unknown>
-    const name = text(row.name)
-    const tagline = text(row.tagline)
-    const url = text(row.url)
-    if (!name || !tagline || !url) return null
-    const entry: ArchiveEntry = { name, tagline, url }
-    const slug = text(row.slug)
-    if (slug) entry.slug = slug
-    if (typeof row.score === 'number' && Number.isFinite(row.score)) entry.score = row.score
-    if (typeof row.votes === 'number' && Number.isFinite(row.votes)) entry.votes = row.votes
-    if (row.sponsored === true) entry.sponsored = true
-    const blurb = text(row.blurb)
-    if (blurb) entry.blurb = blurb
-    return entry
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const name = text(row.name);
+    const tagline = text(row.tagline);
+    const url = text(row.url);
+    if (!name || !tagline || !url) return null;
+    const entry: ArchiveEntry = { name, tagline, url };
+    const slug = text(row.slug);
+    if (slug) entry.slug = slug;
+    if (typeof row.score === 'number' && Number.isFinite(row.score)) entry.score = row.score;
+    if (typeof row.votes === 'number' && Number.isFinite(row.votes)) entry.votes = row.votes;
+    if (row.sponsored === true) entry.sponsored = true;
+    const blurb = text(row.blurb);
+    if (blurb) entry.blurb = blurb;
+    return entry;
 }
 
 function parseEntries(raw: unknown, expected: number): ArchiveEntry[] | null {
-    if (!Array.isArray(raw) || raw.length !== expected) return null
-    const entries: ArchiveEntry[] = []
+    if (!Array.isArray(raw) || raw.length !== expected) return null;
+    const entries: ArchiveEntry[] = [];
     for (const row of raw) {
-        const entry = parseEntry(row)
-        if (!entry) return null
-        entries.push(entry)
+        const entry = parseEntry(row);
+        if (!entry) return null;
+        entries.push(entry);
     }
-    return entries
+    return entries;
 }
 
 function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] {
-    if (!raw || typeof raw !== 'object') return undefined
-    const row = raw as Record<string, unknown>
-    const name = text(row.name)
-    const tagline = text(row.tagline)
-    const url = text(row.url)
-    if (!name || !tagline || !url) return undefined
-    return { name, tagline, url, sponsored: row.sponsored === true }
+    if (!raw || typeof raw !== 'object') return undefined;
+    const row = raw as Record<string, unknown>;
+    const name = text(row.name);
+    const tagline = text(row.tagline);
+    const url = text(row.url);
+    if (!name || !tagline || !url) return undefined;
+    return { name, tagline, url, sponsored: row.sponsored === true };
 }
 
 /**
@@ -96,18 +96,18 @@ function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] {
  * a manual write, and the archive is the last place that could publish it.
  */
 export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as Record<string, unknown>
-    const number = positiveInt(row.number)
-    const slug = text(row.slug)
-    const subject = text(row.subject)
-    const date = isoDay(row.date)
-    const rising = parseEntries(row.rising, 5)
-    const deals = parseEntries(row.deals, 3)
-    const underdog = parseEntry(row.underdog)
-    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog) return null
-    const intro = text(row.intro)
-    const sponsor = parseSponsor(row.sponsor)
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const number = positiveInt(row.number);
+    const slug = text(row.slug);
+    const subject = text(row.subject);
+    const date = isoDay(row.date);
+    const rising = parseEntries(row.rising, 5);
+    const deals = parseEntries(row.deals, 3);
+    const underdog = parseEntry(row.underdog);
+    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog) return null;
+    const intro = text(row.intro);
+    const sponsor = parseSponsor(row.sponsor);
     return {
         number,
         slug,
@@ -118,7 +118,7 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
         deals,
         underdog,
         ...(sponsor ? { sponsor } : {}),
-    }
+    };
 }
 
 /**
@@ -127,15 +127,15 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
  * that arrives twice produces one card.
  */
 export function parseArchiveIssues(rows: unknown[]): ArchiveIssue[] {
-    const seen = new Set<string>()
-    const issues: ArchiveIssue[] = []
+    const seen = new Set<string>();
+    const issues: ArchiveIssue[] = [];
     for (const raw of rows) {
-        const issue = parseArchiveIssue(raw)
-        if (!issue || seen.has(issue.slug)) continue
-        seen.add(issue.slug)
-        issues.push(issue)
+        const issue = parseArchiveIssue(raw);
+        if (!issue || seen.has(issue.slug)) continue;
+        seen.add(issue.slug);
+        issues.push(issue);
     }
-    return issues
+    return issues;
 }
 
 /**
@@ -145,30 +145,30 @@ export function parseArchiveIssues(rows: unknown[]): ArchiveIssue[] {
  * newer truth); an API-only issue is appended. The result sorts newest first, matching the page.
  */
 export function mergeIssues(seed: ArchiveIssue[], rows: unknown[]): ArchiveIssue[] {
-    const incoming: ArchiveIssue[] = []
-    const seen = new Set<string>()
+    const incoming: ArchiveIssue[] = [];
+    const seen = new Set<string>();
     for (const raw of rows) {
-        const issue = parseArchiveIssue(raw)
-        if (!issue || seen.has(issue.slug)) continue
-        seen.add(issue.slug)
-        incoming.push(issue)
+        const issue = parseArchiveIssue(raw);
+        if (!issue || seen.has(issue.slug)) continue;
+        seen.add(issue.slug);
+        incoming.push(issue);
     }
 
-    const bySlug = new Map(incoming.map((issue) => [issue.slug, issue]))
+    const bySlug = new Map(incoming.map((issue) => [issue.slug, issue]));
     const merged = seed.map((issue) => {
-        const replacement = bySlug.get(issue.slug)
-        if (!replacement) return issue
-        bySlug.delete(issue.slug)
-        return replacement
-    })
+        const replacement = bySlug.get(issue.slug);
+        if (!replacement) return issue;
+        bySlug.delete(issue.slug);
+        return replacement;
+    });
     for (const issue of incoming) {
-        if (bySlug.has(issue.slug)) merged.push(issue)
+        if (bySlug.has(issue.slug)) merged.push(issue);
     }
-    return merged.slice().sort((a, b) => b.number - a.number)
+    return merged.slice().sort((a, b) => b.number - a.number);
 }
 
 /** A page size the route accepts; one page covers the archive for years. */
-export const ARCHIVE_PAGE_SIZE = 50
+export const ARCHIVE_PAGE_SIZE = 50;
 
 /**
  * One endpoint, one request per build. Several pages render the archive and the global rate limit
@@ -189,8 +189,8 @@ const cachedIssueRows = createCachedBuildFetcher((base, fetchImpl, log) =>
             pageFull: (pageSize) => `newsletter archive page is full (${pageSize}); an older issue may be missing`,
             requestFailed: (reason) => `newsletter archive read failed (${reason}); falling back to the seed`,
         },
-    })
-)
+    }),
+);
 
 /**
  * Fetch the archive rows. Returns null - never throws - when the store cannot answer, so a build
@@ -200,7 +200,7 @@ const cachedIssueRows = createCachedBuildFetcher((base, fetchImpl, log) =>
 export function fetchIssueRows(
     apiBase: string,
     fetchImpl: typeof fetch = fetch,
-    log: (line: string) => void = (line) => console.warn(line)
+    log: (line: string) => void = (line) => console.warn(line),
 ): Promise<unknown[] | null> {
-    return cachedIssueRows(apiBase, fetchImpl, log)
+    return cachedIssueRows(apiBase, fetchImpl, log);
 }

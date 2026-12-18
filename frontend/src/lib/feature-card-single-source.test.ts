@@ -20,9 +20,11 @@ function selectorRuleCount(css: string, selector: string): number {
 }
 
 function duplicateBaseCount(tokens: string, layout: string, primitives: string): number {
-    return selectorRuleCount(tokens, '.feature-card')
-        + selectorRuleCount(layout, '.feature-card')
-        + selectorRuleCount(primitives, '.feature-card');
+    return (
+        selectorRuleCount(tokens, '.feature-card') +
+        selectorRuleCount(layout, '.feature-card') +
+        selectorRuleCount(primitives, '.feature-card')
+    );
 }
 
 describe('feature-card single source', () => {
@@ -54,9 +56,14 @@ describe('feature-card single source', () => {
     });
 
     it('desktop feature-grid shortlist fills the feature card height with a 12px gap', () => {
-        const rule = primitives.match(/@media \(min-width: 960px\) \{\s*\.feature-grid \.leaderboard \{([^}]*)\}/)?.[1] ?? '';
+        const rule =
+            primitives.match(/@media \(min-width: 960px\) \{\s*\.feature-grid \.leaderboard \{([^}]*)\}/)?.[1] ?? '';
         assert.match(rule, /grid-auto-rows:\s*minmax\(0, 1fr\)/, 'shortlist rows share the full column height');
         assert.match(rule, /gap:\s*var\(--space-3\)/, 'shortlist cards use the 12px gap');
-        assert.doesNotMatch(primitives, /\.feature-grid \.leaderboard \{\s*align-content:\s*center;\s*\}/, 'the floating centred column is gone');
+        assert.doesNotMatch(
+            primitives,
+            /\.feature-grid \.leaderboard \{\s*align-content:\s*center;\s*\}/,
+            'the floating centred column is gone',
+        );
     });
 });

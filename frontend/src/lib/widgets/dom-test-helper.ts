@@ -209,7 +209,7 @@ export function setupDom(options: DomTestOptions = {}): DomTestEnv {
 
                 constructor(
                     callback: (entries: FakeIOEntry[], observer: FakeIOInstance) => void,
-                    ioOptions?: IntersectionObserverInit
+                    ioOptions?: IntersectionObserverInit,
                 ) {
                     this.callback = callback;
                     this.options = ioOptions;

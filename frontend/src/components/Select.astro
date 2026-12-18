@@ -47,7 +47,9 @@ const hintId = `${id}-hint`;
         aria-describedby={hint ? hintId : undefined}
         data-select-btn
     >
-        <span id={valueId} data-select-value>{initialLabel}</span>
+        <span id={valueId} data-select-value>
+            {initialLabel}
+        </span>
         <Icon name="chevron-down" size="sm" />
     </button>
     <ul class="wk-select-list" id={listId} role="listbox" aria-label={label} hidden data-select-list>
@@ -67,7 +69,11 @@ const hintId = `${id}-hint`;
             </li>
         ))}
     </ul>
-    {hint && <p class="wk-select-hint" id={hintId}>{hint}</p>}
+    {hint && (
+        <p class="wk-select-hint" id={hintId}>
+            {hint}
+        </p>
+    )}
 </div>
 
 <script>

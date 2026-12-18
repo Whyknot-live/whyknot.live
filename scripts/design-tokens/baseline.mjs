@@ -52,18 +52,12 @@ export function evaluateBaseline({ violations, countsByFile, baseline }) {
         if (list.length < 3) list.push(v);
     }
 
-    const allFiles = new Set([
-        ...Object.keys(countsByFile),
-        ...Object.keys(baselineFiles),
-    ]);
+    const allFiles = new Set([...Object.keys(countsByFile), ...Object.keys(baselineFiles)]);
 
     for (const file of [...allFiles].sort()) {
         const actualRules = countsByFile[file] ?? {};
         const allowedRules = baselineFiles[file] ?? {};
-        const allRules = new Set([
-            ...Object.keys(actualRules),
-            ...Object.keys(allowedRules),
-        ]);
+        const allRules = new Set([...Object.keys(actualRules), ...Object.keys(allowedRules)]);
 
         for (const rule of [...allRules].sort()) {
             if (RULES[rule]?.strictlyUnbaselined) continue;

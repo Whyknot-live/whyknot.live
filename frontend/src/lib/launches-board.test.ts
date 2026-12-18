@@ -18,56 +18,56 @@
  * The row's own shape (8px radius, mono rank, no card class) is guarded in
  * scripts/launch-row-guards.test.ts, against the one component all boards use.
  */
-import { describe, it } from 'node:test'
-import assert from 'node:assert/strict'
-import { readSource, stripAstroComments } from './guard-helpers'
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readSource, stripAstroComments } from './guard-helpers';
 
-const markup = (rel: string) => stripAstroComments(readSource(import.meta.url, rel))
+const markup = (rel: string) => stripAstroComments(readSource(import.meta.url, rel));
 
 /** Every class token in the markup, from class= or className=, in either quote style. */
 function classTokens(source: string): string[] {
-    const tokens: string[] = []
+    const tokens: string[] = [];
     for (const found of source.matchAll(/\bclass(?:Name)?\s*=\s*(?:\{?\s*)?(["'`])([^"'`]*)\1/g)) {
-        tokens.push(...found[2].split(/\s+/).filter(Boolean))
+        tokens.push(...found[2].split(/\s+/).filter(Boolean));
     }
-    return tokens
+    return tokens;
 }
 
-const boards = ['index', 'week', 'month', 'rising'] as const
-type BoardName = (typeof boards)[number]
+const boards = ['index', 'week', 'month', 'rising'] as const;
+type BoardName = (typeof boards)[number];
 
 const rankedBoards: Partial<Record<BoardName, { call: RegExp; rank: RegExp }>> = {
     index: { call: /<LaunchRow launch=\{row\.launch\} /, rank: /rank=\{row\.rank\} \/>/ },
     rising: { call: /<LaunchRow launch=\{launch\} /, rank: /rank=\{index \+ 1\} \/>/ },
     week: { call: /<LaunchRow launch=\{launch\} /, rank: /position=\{index \+ 1\} \/>/ },
-}
+};
 
-const datedBoards = ['week', 'month'] as const
+const datedBoards = ['week', 'month'] as const;
 
 const rendersLaunchRowsNotGrid = (source: string): boolean => {
-    const clean = stripAstroComments(source)
+    const clean = stripAstroComments(source);
     return (
         /import LaunchRow from/.test(clean) &&
         /<ol class="launch-rows"/.test(clean) &&
         !/<LaunchCard/.test(clean) &&
         !classTokens(clean).includes('card-grid')
-    )
-}
+    );
+};
 
 const passesOwnRankContract = (source: string, board: BoardName): boolean => {
-    const clean = stripAstroComments(source)
-    const ranked = rankedBoards[board]
+    const clean = stripAstroComments(source);
+    const ranked = rankedBoards[board];
     if (ranked) {
-        return ranked.call.test(clean) && ranked.rank.test(clean)
+        return ranked.call.test(clean) && ranked.rank.test(clean);
     }
-    return /<LaunchRow launch=\{launch\} \/>/.test(clean) && !/rank=\{/.test(clean)
-}
+    return /<LaunchRow launch=\{launch\} \/>/.test(clean) && !/rank=\{/.test(clean);
+};
 
 const sortsNewestFirst = (source: string): boolean =>
-    /b\.publishedAt\.valueOf\(\) - a\.publishedAt\.valueOf\(\)/.test(stripAstroComments(source))
+    /b\.publishedAt\.valueOf\(\) - a\.publishedAt\.valueOf\(\)/.test(stripAstroComments(source));
 
 const hasGuardedWeeklyHeader = (source: string): boolean => {
-    const clean = stripAstroComments(source)
+    const clean = stripAstroComments(source);
     return (
         /const week = weekKey\(today\)/.test(clean) &&
         /const range = formatDayRange\(weekAgo, today\)/.test(clean) &&
@@ -75,59 +75,50 @@ const hasGuardedWeeklyHeader = (source: string): boolean => {
         /eyebrow=\{eyebrow\}/.test(clean) &&
         !/<SectionHeader[^>]*description=\{description\}/.test(clean) &&
         !/Every launch in the week of/i.test(clean)
-    )
-}
+    );
+};
 
 describe('every launch board', () => {
     for (const board of boards) {
         it(`${board} renders launch rows, not a tile grid`, () => {
-            assert.strictEqual(rendersLaunchRowsNotGrid(markup(`../pages/launches/${board}.astro`)), true)
-        })
+            assert.strictEqual(rendersLaunchRowsNotGrid(markup(`../pages/launches/${board}.astro`)), true);
+        });
 
         it(`${board} passes the rank its own order computes, and no other`, () => {
-            assert.strictEqual(passesOwnRankContract(markup(`../pages/launches/${board}.astro`), board), true)
-        })
+            assert.strictEqual(passesOwnRankContract(markup(`../pages/launches/${board}.astro`), board), true);
+        });
     }
 
     it('negative control: a card-grid or <LaunchCard> fails the launch-rows guard', () => {
         assert.strictEqual(
             rendersLaunchRowsNotGrid('import LaunchRow from "x"; <ol class="launch-rows card-grid"></ol>'),
             false,
-        )
+        );
         assert.strictEqual(
             rendersLaunchRowsNotGrid('import LaunchRow from "x"; <ol class="launch-rows"><LaunchCard /></ol>'),
             false,
-        )
-    })
+        );
+    });
 
     it('negative control: passing rank={index + 1} on month board fails the rank contract guard', () => {
-        assert.strictEqual(
-            passesOwnRankContract('<LaunchRow launch={launch} rank={index + 1} />', 'month'),
-            false,
-        )
-    })
+        assert.strictEqual(passesOwnRankContract('<LaunchRow launch={launch} rank={index + 1} />', 'month'), false);
+    });
 
     for (const board of datedBoards) {
         it(`${board} is date order, newest first`, () => {
-            assert.strictEqual(sortsNewestFirst(markup(`../pages/launches/${board}.astro`)), true)
-        })
+            assert.strictEqual(sortsNewestFirst(markup(`../pages/launches/${board}.astro`)), true);
+        });
     }
-})
+});
 
 describe('the weekly header', () => {
     it('carries the guarded ISO week + range eyebrow and drops the repeated description', () => {
-        assert.strictEqual(hasGuardedWeeklyHeader(markup('../pages/launches/week.astro')), true)
-    })
+        assert.strictEqual(hasGuardedWeeklyHeader(markup('../pages/launches/week.astro')), true);
+    });
 
     it('negative control: rendering description={description} or repeating the range fails the weekly header guard', () => {
-        const week = markup('../pages/launches/week.astro')
-        assert.strictEqual(
-            hasGuardedWeeklyHeader(`${week}\n<SectionHeader description={description} />`),
-            false,
-        )
-        assert.strictEqual(
-            hasGuardedWeeklyHeader(`${week}\n<p>Every launch in the week of 2026</p>`),
-            false,
-        )
-    })
-})
+        const week = markup('../pages/launches/week.astro');
+        assert.strictEqual(hasGuardedWeeklyHeader(`${week}\n<SectionHeader description={description} />`), false);
+        assert.strictEqual(hasGuardedWeeklyHeader(`${week}\n<p>Every launch in the week of 2026</p>`), false);
+    });
+});

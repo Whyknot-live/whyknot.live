@@ -32,12 +32,16 @@ const { subjectName, rows, showHint = true } = Astro.props;
             <h3 style="margin: 0; font-size: var(--text-md);">Alternatives</h3>
             {showHint && (
                 <p class="field-hint" style="margin: var(--space-1) 0 0 0;">
-                    Sites in the library closest to <strong style="color: var(--color-text);">{subjectName}</strong>,
-                    by the tools they run and the category they sit in.
+                    Sites in the library closest to <strong style="color: var(--color-text);">{subjectName}</strong>, by
+                    the tools they run and the category they sit in.
                 </p>
             )}
         </div>
-        <a href="/discover" class="btn btn-ghost" style="padding: var(--space-1) var(--space-2); font-size: var(--text-xs);">
+        <a
+            href="/discover"
+            class="btn btn-ghost"
+            style="padding: var(--space-1) var(--space-2); font-size: var(--text-xs);"
+        >
             Browse all sites →
         </a>
     </div>
@@ -46,21 +50,25 @@ const { subjectName, rows, showHint = true } = Astro.props;
         {rows.map((row) => (
             <a class="alt-node alt-node-link" href={`/sites/${row.site.slug}`}>
                 <div class="alt-node-header">
-                    <span class="alt-node-name" title={row.site.name}>{row.site.name}</span>
+                    <span class="alt-node-name" title={row.site.name}>
+                        {row.site.name}
+                    </span>
                     <ScoreRing score={row.site.score} label="WhyKnot score" size="sm" />
                 </div>
                 {(row.site.category || row.shared.length > 0) && (
                     <span class="alt-node-features">
                         {row.site.category && <span class="alt-node-chip">{row.site.category}</span>}
-                        {row.shared.slice(0, 2).map((tool) => <span class="alt-node-chip">{tool}</span>)}
+                        {row.shared.slice(0, 2).map((tool) => (
+                            <span class="alt-node-chip">{tool}</span>
+                        ))}
                     </span>
                 )}
                 <p class="field-hint alt-node-why">
                     {row.shared.length > 0
                         ? `Also built with ${row.shared.slice(0, 2).join(' and ')}${row.shared.length > 2 ? ` and ${row.shared.length - 2} more` : ''}.`
                         : row.sameCategory
-                            ? 'Same category, no shared tools detected.'
-                            : 'No shared tools detected.'}
+                          ? 'Same category, no shared tools detected.'
+                          : 'No shared tools detected.'}
                 </p>
             </a>
         ))}

@@ -25,42 +25,42 @@
  * thousand. It is not an HTML sanitiser and must never be used as one.
  */
 
-export const COMMENTS_COLLECTION = 'comments'
-export const COMMENT_REPORTS_COLLECTION = 'comment_reports'
+export const COMMENTS_COLLECTION = 'comments';
+export const COMMENT_REPORTS_COLLECTION = 'comment_reports';
 
 /** A submission the public board can show; the same string `routes/votes.ts` filters on. */
-export const PUBLIC_LAUNCH_STATUS = 'approved'
+export const PUBLIC_LAUNCH_STATUS = 'approved';
 
 /** How many rows one page load reads. Replies ride with their root, so this covers a thread. */
-export const COMMENT_PAGE_SIZE = 200
+export const COMMENT_PAGE_SIZE = 200;
 
 /** The form's own `minlength`/`maxlength` must agree with these two numbers. */
-export const MIN_COMMENT_BODY = 2
-export const MAX_COMMENT_BODY = 2000
+export const MIN_COMMENT_BODY = 2;
+export const MAX_COMMENT_BODY = 2000;
 
-export type CommentStatus = 'published' | 'hidden'
+export type CommentStatus = 'published' | 'hidden';
 
 export type CommentDocument = {
-    commentId: string
-    slug: string
-    authorHandle: string
-    authorName: string
-    body: string
-    parentId: string | null
-    createdAt: Date
+    commentId: string;
+    slug: string;
+    authorHandle: string;
+    authorName: string;
+    body: string;
+    parentId: string | null;
+    createdAt: Date;
     /** Absent on rows written before moderation (Q6); those publish as before. */
-    status?: CommentStatus
-    reportCount?: number
-    moderatedAt?: Date | null
-}
+    status?: CommentStatus;
+    reportCount?: number;
+    moderatedAt?: Date | null;
+};
 
 /** One row per (comment, reporter): a second report by the same person is not a second vote. */
 export type CommentReportDocument = {
-    commentId: string
-    slug: string
-    reporterHandle: string
-    createdAt: Date
-}
+    commentId: string;
+    slug: string;
+    reporterHandle: string;
+    createdAt: Date;
+};
 
 /**
  * The status of a stored row, with the legacy rule applied - the same shape as
@@ -69,12 +69,12 @@ export type CommentReportDocument = {
  * Comments are live-on-post (Jay, 5 Dec 2026); only an explicit 'hidden' removes one.
  */
 export function commentStatusOf(row: Record<string, unknown> | null | undefined): CommentStatus {
-    return row?.status === 'hidden' ? 'hidden' : 'published'
+    return row?.status === 'hidden' ? 'hidden' : 'published';
 }
 
 /** True unless a moderator has hidden the row. */
 export function isPublishedComment(row: Record<string, unknown> | null | undefined): boolean {
-    return commentStatusOf(row) === 'published'
+    return commentStatusOf(row) === 'published';
 }
 
 /**
@@ -95,63 +95,63 @@ export function visibleDeltaOfModeration(
     targetId: string,
     targetStatus: CommentStatus,
 ): number {
-    const byId = new Map<string, Record<string, unknown>>()
+    const byId = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
-        const id = typeof row.commentId === 'string' ? row.commentId : null
-        if (id) byId.set(id, row)
+        const id = typeof row.commentId === 'string' ? row.commentId : null;
+        if (id) byId.set(id, row);
     }
-    if (!byId.has(targetId)) return 0
+    if (!byId.has(targetId)) return 0;
 
     const visibleCount = (applyTarget: boolean): number => {
         const statusOf = (row: Record<string, unknown>): CommentStatus =>
-            applyTarget && row.commentId === targetId ? targetStatus : commentStatusOf(row)
-        let visible = 0
+            applyTarget && row.commentId === targetId ? targetStatus : commentStatusOf(row);
+        let visible = 0;
         for (const row of rows) {
-            if (statusOf(row) !== 'published') continue
-            const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null
+            if (statusOf(row) !== 'published') continue;
+            const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null;
             if (parentId) {
-                const parent = byId.get(parentId)
-                if (!parent || statusOf(parent) !== 'published') continue
+                const parent = byId.get(parentId);
+                if (!parent || statusOf(parent) !== 'published') continue;
             }
-            visible += 1
+            visible += 1;
         }
-        return visible
-    }
+        return visible;
+    };
 
-    return visibleCount(true) - visibleCount(false)
+    return visibleCount(true) - visibleCount(false);
 }
 
 /** The row to insert for a report, or null when it cannot name a reporter. */
 export function buildCommentReportDocument(input: {
-    commentId: string
-    slug: string
-    reporterHandle: string
-    now: Date
+    commentId: string;
+    slug: string;
+    reporterHandle: string;
+    now: Date;
 }): CommentReportDocument | null {
-    const id = input.commentId.trim()
-    const slug = input.slug.trim()
-    const reporterHandle = input.reporterHandle.trim().toLowerCase()
-    if (!id || !slug || !reporterHandle) return null
-    return { commentId: id, slug, reporterHandle, createdAt: input.now }
+    const id = input.commentId.trim();
+    const slug = input.slug.trim();
+    const reporterHandle = input.reporterHandle.trim().toLowerCase();
+    if (!id || !slug || !reporterHandle) return null;
+    return { commentId: id, slug, reporterHandle, createdAt: input.now };
 }
 
 /** MongoDB's duplicate-key code: the fence's answer for a second report by one reporter. */
 export function isDuplicateCommentReportError(err: unknown): boolean {
-    return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 11000
+    return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 11000;
 }
 
 /** The fence: one `comment_reports` row per (comment, reporter). */
-export const COMMENT_REPORT_UNIQUE_INDEX: Record<string, 1 | -1> = { commentId: 1, reporterHandle: 1 }
+export const COMMENT_REPORT_UNIQUE_INDEX: Record<string, 1 | -1> = { commentId: 1, reporterHandle: 1 };
 
 /** The shape the page renders, and the only shape `readThread` will hand back. */
 export type ThreadComment = {
-    id: string
-    author: string
-    handle?: string
-    time: string
-    body: string
-    replies?: ThreadComment[]
-}
+    id: string;
+    author: string;
+    handle?: string;
+    time: string;
+    body: string;
+    replies?: ThreadComment[];
+};
 
 /**
  * What a human typed, made storable - or null when it cannot be a comment at all.
@@ -167,57 +167,60 @@ export type ThreadComment = {
  * project's lint rule against control-character regexes has nothing to refuse.
  */
 function stripControlCharacters(text: string): string {
-    let out = ''
+    let out = '';
     for (const char of text) {
-        const code = char.codePointAt(0) ?? 0
+        const code = char.codePointAt(0) ?? 0;
         if (code === 0x0a || code === 0x09) {
-            out += char
-            continue
+            out += char;
+            continue;
         }
-        if (code < 0x20 || code === 0x7f) continue
-        out += char
+        if (code < 0x20 || code === 0x7f) continue;
+        out += char;
     }
-    return out
+    return out;
 }
 
 export function cleanBody(raw: unknown): string | null {
-    if (typeof raw !== 'string') return null
+    if (typeof raw !== 'string') return null;
     const collapsed = stripControlCharacters(raw)
         .replace(/[ \t]+/g, ' ')
         .replace(/\n{3,}/g, '\n\n')
-        .trim()
-    const length = collapsed.length
-    if (length < MIN_COMMENT_BODY || length > MAX_COMMENT_BODY) return null
-    return collapsed
+        .trim();
+    const length = collapsed.length;
+    if (length < MIN_COMMENT_BODY || length > MAX_COMMENT_BODY) return null;
+    return collapsed;
 }
 
 /** A stable, sortable id: time first, so a listing needs no second index. */
 export function commentId(now: Date, suffix: string): string {
-    const stamp = now.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
-    return `${stamp}${suffix.toLowerCase()}`
+    const stamp = now
+        .toISOString()
+        .replace(/[-:.TZ]/g, '')
+        .slice(0, 14);
+    return `${stamp}${suffix.toLowerCase()}`;
 }
 
 export type BuildCommentInput = {
-    slug: string
-    authorHandle: string
-    authorName?: string
-    body: unknown
-    parentId?: string | null
-    now: Date
-    suffix?: string
-}
+    slug: string;
+    authorHandle: string;
+    authorName?: string;
+    body: unknown;
+    parentId?: string | null;
+    now: Date;
+    suffix?: string;
+};
 
 /** The row to insert, or null when the input is not a comment. */
 export function buildCommentDocument(input: BuildCommentInput): CommentDocument | null {
-    const slug = input.slug.trim()
-    const handle = input.authorHandle.trim().toLowerCase()
-    if (!slug || !handle) return null
+    const slug = input.slug.trim();
+    const handle = input.authorHandle.trim().toLowerCase();
+    if (!slug || !handle) return null;
 
-    const body = cleanBody(input.body)
-    if (!body) return null
+    const body = cleanBody(input.body);
+    if (!body) return null;
 
-    const parentId = typeof input.parentId === 'string' && input.parentId.trim() ? input.parentId.trim() : null
-    const name = (input.authorName ?? '').trim() || input.authorHandle.trim()
+    const parentId = typeof input.parentId === 'string' && input.parentId.trim() ? input.parentId.trim() : null;
+    const name = (input.authorName ?? '').trim() || input.authorHandle.trim();
 
     return {
         commentId: commentId(input.now, input.suffix ?? handle.slice(0, 6)),
@@ -227,7 +230,7 @@ export function buildCommentDocument(input: BuildCommentInput): CommentDocument 
         body,
         parentId,
         createdAt: input.now,
-    }
+    };
 }
 
 /**
@@ -238,49 +241,49 @@ export function buildCommentDocument(input: BuildCommentInput): CommentDocument 
  * a root: promoting it would put words the reader never wrote in a place they chose differently.
  */
 export function readThread(rows: Array<Record<string, unknown>>): ThreadComment[] {
-    const roots: ThreadComment[] = []
-    const byId = new Map<string, ThreadComment>()
-    const repliesOf = new Map<string, ThreadComment[]>()
+    const roots: ThreadComment[] = [];
+    const byId = new Map<string, ThreadComment>();
+    const repliesOf = new Map<string, ThreadComment[]>();
 
     const asComment = (row: Record<string, unknown>): ThreadComment | null => {
-        const id = typeof row.commentId === 'string' ? row.commentId : null
-        const body = typeof row.body === 'string' ? row.body : null
-        const author = typeof row.authorName === 'string' ? row.authorName : null
-        if (!id || !body || !author) return null
-        const created = row.createdAt instanceof Date ? row.createdAt : null
+        const id = typeof row.commentId === 'string' ? row.commentId : null;
+        const body = typeof row.body === 'string' ? row.body : null;
+        const author = typeof row.authorName === 'string' ? row.authorName : null;
+        if (!id || !body || !author) return null;
+        const created = row.createdAt instanceof Date ? row.createdAt : null;
         return {
             id,
             author,
             handle: typeof row.authorHandle === 'string' ? row.authorHandle : undefined,
             time: created ? created.toISOString() : new Date(0).toISOString(),
             body,
-        }
-    }
+        };
+    };
 
     for (const row of rows) {
         // A hidden comment never reaches a reader. Its replies go with it: with the root
         // gone they are orphans, and `readThread` drops orphans rather than promoting them.
-        if (!isPublishedComment(row)) continue
-        const comment = asComment(row)
-        if (!comment) continue
-        const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null
+        if (!isPublishedComment(row)) continue;
+        const comment = asComment(row);
+        if (!comment) continue;
+        const parentId = typeof row.parentId === 'string' && row.parentId ? row.parentId : null;
         if (parentId) {
-            const list = repliesOf.get(parentId) ?? []
-            list.push(comment)
-            repliesOf.set(parentId, list)
-            continue
+            const list = repliesOf.get(parentId) ?? [];
+            list.push(comment);
+            repliesOf.set(parentId, list);
+            continue;
         }
-        byId.set(comment.id, comment)
-        roots.push(comment)
+        byId.set(comment.id, comment);
+        roots.push(comment);
     }
 
     for (const [parentId, replies] of repliesOf) {
-        const root = byId.get(parentId)
-        if (!root) continue
-        replies.sort((a, b) => a.time.localeCompare(b.time))
-        root.replies = replies
+        const root = byId.get(parentId);
+        if (!root) continue;
+        replies.sort((a, b) => a.time.localeCompare(b.time));
+        root.replies = replies;
     }
 
-    roots.sort((a, b) => b.time.localeCompare(a.time))
-    return roots
+    roots.sort((a, b) => b.time.localeCompare(a.time));
+    return roots;
 }

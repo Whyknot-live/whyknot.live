@@ -16,11 +16,7 @@ export const GUARDED_ROOT_TOKENS = new Set([
 ]);
 
 // Only these stylesheets may carry backdrop-filter (overlays where blur aids legibility).
-export const BLUR_ALLOWED_FILES = new Set([
-    'navigation.css',
-    'cookie-consent.css',
-    'dialog.css',
-]);
+export const BLUR_ALLOWED_FILES = new Set(['navigation.css', 'cookie-consent.css', 'dialog.css']);
 
 // Allowed family names and generic/system keywords inside CSS font-family declarations.
 export const FONT_ALLOWED = new Set([
@@ -71,7 +67,8 @@ export const RULES = Object.freeze({
     'disallowed-backdrop-filter': {
         id: 'disallowed-backdrop-filter',
         title: `backdrop-filter outside ${[...BLUR_ALLOWED_FILES].join(', ')}`,
-        guidance: 'Use solid token surfaces; subtle blur is permitted only in navigation.css, cookie-consent.css, and dialog.css.',
+        guidance:
+            'Use solid token surfaces; subtle blur is permitted only in navigation.css, cookie-consent.css, and dialog.css.',
         strictlyUnbaselined: false,
     },
     'disallowed-font-family': {
@@ -95,7 +92,8 @@ export const RULES = Object.freeze({
     'literal-font-size': {
         id: 'literal-font-size',
         title: 'literal font-size outside var(--text-*) or control tokens',
-        guidance: 'Use var(--text-*) scale tokens (or control tokens like var(--input-font-size), var(--chip-font-size)).',
+        guidance:
+            'Use var(--text-*) scale tokens (or control tokens like var(--input-font-size), var(--chip-font-size)).',
         strictlyUnbaselined: false,
     },
     'off-grid-spacing': {
@@ -115,7 +113,8 @@ export const RULES = Object.freeze({
 const CSS_KEYWORDS = new Set(['inherit', 'initial', 'unset', 'revert']);
 const RADIUS_STRUCTURAL_KEYWORDS = new Set(['0', '0px', '0rem', '50%', '999px', '9999px', 'none', ...CSS_KEYWORDS]);
 
-const ALLOWED_FONT_SIZE_VAR_RE = /^var\(\s*--(?:text|chip-font-size|input-font-size|btn-font-size)[\w-]*(?:\s*,[^)]+)?\)$/;
+const ALLOWED_FONT_SIZE_VAR_RE =
+    /^var\(\s*--(?:text|chip-font-size|input-font-size|btn-font-size)[\w-]*(?:\s*,[^)]+)?\)$/;
 const ALLOWED_RADIUS_VAR_RE = /^var\(\s*--(?:radius|btn-radius|input-radius|chip-radius)[\w-]*(?:\s*,[^)]+)?\)$/;
 
 const SPACING_PROP_RE =
@@ -238,11 +237,7 @@ function findRawBorderRadiusToken(rawValue) {
  * Scans a CSS chunk (an entire .css file or an .astro <style> block) and returns rule violations.
  */
 export function scanCssChunk(text, file, options = {}) {
-    const {
-        ownerFile = DEFAULT_OWNER,
-        checkRootGuard = true,
-        lineOffset = 0,
-    } = options;
+    const { ownerFile = DEFAULT_OWNER, checkRootGuard = true, lineOffset = 0 } = options;
     const violations = [];
     const css = stripCssComments(text);
     const base = basename(file);
@@ -302,7 +297,12 @@ export function scanCssChunk(text, file, options = {}) {
             .replace(/\)/g, '');
         const names = stripped
             .split(',')
-            .map((n) => n.trim().replace(/^["']|["']$/g, '').toLowerCase())
+            .map((n) =>
+                n
+                    .trim()
+                    .replace(/^["']|["']$/g, '')
+                    .toLowerCase(),
+            )
             .filter(Boolean);
         const bad = names.filter((n) => !FONT_ALLOWED.has(n) && !n.startsWith('--'));
         if (bad.length > 0) {

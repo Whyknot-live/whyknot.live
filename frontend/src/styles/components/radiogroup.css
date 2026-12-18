@@ -136,7 +136,9 @@
 
 :root[data-theme="dark"] .wk-radio-card.is-selected {
     background: color-mix(in srgb, var(--color-accent-400) 16%, transparent);
-    box-shadow: 0 0 0 1px var(--color-accent-400), var(--shadow-sm);
+    box-shadow:
+        0 0 0 1px var(--color-accent-400),
+        var(--shadow-sm);
 }
 
 @media (max-width: 480px) {

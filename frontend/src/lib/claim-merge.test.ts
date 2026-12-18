@@ -105,18 +105,22 @@ test('parse: an unparseable lastPassAt falls back to reviewedAt', () => {
 });
 
 test('makers: a stale claim sets verifyState stale and dates the badge from lastPassAt', () => {
-    const { makers } = applyVerifiedClaims([maker()], [], [
-        row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' }),
-    ]);
+    const { makers } = applyVerifiedClaims(
+        [maker()],
+        [],
+        [row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' })],
+    );
     assert.equal(makers[0].verified, true);
     assert.equal(makers[0].verifyState, 'stale');
     assert.equal(makers[0].verifiedAt?.toISOString(), '2026-08-15T00:00:00.000Z');
 });
 
 test('makers: an expired claim sets verifyState expired', () => {
-    const { makers } = applyVerifiedClaims([maker()], [], [
-        row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' }),
-    ]);
+    const { makers } = applyVerifiedClaims(
+        [maker()],
+        [],
+        [row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' })],
+    );
     assert.equal(makers[0].verifyState, 'expired');
     assert.equal(makers[0].verifiedAt?.toISOString(), '2026-01-01T00:00:00.000Z');
 });
@@ -127,18 +131,22 @@ test('makers: a claim without badgeState sets verifyState verified', () => {
 });
 
 test('sites: an expired claim sets verifyState expired and dates from lastPassAt', () => {
-    const { sites } = applyVerifiedClaims([], [site()], [
-        row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' }),
-    ]);
+    const { sites } = applyVerifiedClaims(
+        [],
+        [site()],
+        [row({ badgeState: 'expired', lastPassAt: '2026-01-01T00:00:00.000Z' })],
+    );
     assert.equal(sites[0].verified, true);
     assert.equal(sites[0].verifyState, 'expired');
     assert.equal(sites[0].verifiedAt?.toISOString(), '2026-01-01T00:00:00.000Z');
 });
 
 test('sites: a stale claim sets verifyState stale', () => {
-    const { sites } = applyVerifiedClaims([], [site()], [
-        row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' }),
-    ]);
+    const { sites } = applyVerifiedClaims(
+        [],
+        [site()],
+        [row({ badgeState: 'stale', lastPassAt: '2026-08-15T00:00:00.000Z' })],
+    );
     assert.equal(sites[0].verifyState, 'stale');
 });
 
@@ -161,7 +169,11 @@ test('makers: an approved claim with the recorded domain verifies the maker', ()
 });
 
 test('makers: a recorded domain written with a scheme or www still matches', () => {
-    const { makers } = applyVerifiedClaims([maker({ domain: 'https://www.ada.builds/' })], [], [row({ domain: 'ADA.builds' })]);
+    const { makers } = applyVerifiedClaims(
+        [maker({ domain: 'https://www.ada.builds/' })],
+        [],
+        [row({ domain: 'ADA.builds' })],
+    );
     assert.equal(makers[0].verified, true);
 });
 
@@ -323,7 +335,7 @@ describe('fetchApprovedClaims build safety', () => {
             return new Response(JSON.stringify({ ok: true, claims: [row()] }), { status: 200 });
         }) as unknown as typeof fetch;
         const results = await Promise.all(
-            Array.from({ length: 50 }, () => fetchApprovedClaims('https://build.example', stub))
+            Array.from({ length: 50 }, () => fetchApprovedClaims('https://build.example', stub)),
         );
         assert.equal(calls, 1);
         assert.ok(results.every((rows) => Array.isArray(rows) && rows.length === 1));
@@ -348,6 +360,9 @@ describe('fetchApprovedClaims build safety', () => {
             new Response(JSON.stringify({ ok: true, claims: full }), { status: 200 })) as unknown as typeof fetch;
         const rows = await fetchApprovedClaims('https://full.example', stub, (line) => lines.push(line));
         assert.equal(rows?.length, 500);
-        assert.ok(lines.some((line) => /older claim/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`);
+        assert.ok(
+            lines.some((line) => /older claim/i.test(line)),
+            `no truncation line in ${JSON.stringify(lines)}`,
+        );
     });
 });

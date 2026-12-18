@@ -46,7 +46,9 @@ const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
             aria-label={board.label + ', ' + counts[board.key] + ' launches'}
         >
             <span class="tab-label">{board.label}</span>
-            <span class="tab-count" aria-hidden="true">{counts[board.key]}</span>
+            <span class="tab-count" aria-hidden="true">
+                {counts[board.key]}
+            </span>
         </a>
     ))}
     {current === null && archiveLabel && (

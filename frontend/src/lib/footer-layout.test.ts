@@ -11,18 +11,26 @@ const css = readFileSync(new URL('../styles/components/footer.css', import.meta.
 const formsCss = readFileSync(new URL('../styles/components/forms.css', import.meta.url), 'utf8');
 
 function hasFourColumnDesktopRule(source: string): boolean {
-    return /@media \(min-width: 900px\) \{\s*\.footer-links \{\s*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);[\s\S]*?\}\s*\}/.test(source)
-        && /\.footer-links \{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(source);
+    return (
+        /@media \(min-width: 900px\) \{\s*\.footer-links \{\s*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);[\s\S]*?\}\s*\}/.test(
+            source,
+        ) &&
+        /\.footer-links \{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(source)
+    );
 }
 
 describe('shared footer link columns', () => {
     it('lays the four link groups in one desktop row, two columns on mobile', () => {
-        assert.ok(hasFourColumnDesktopRule(css), 'footer.css must define 2 columns by default and 4 columns at >=900px');
+        assert.ok(
+            hasFourColumnDesktopRule(css),
+            'footer.css must define 2 columns by default and 4 columns at >=900px',
+        );
         assert.doesNotMatch(css, /auto-fit,\s*minmax\(150px/, 'the wrapping auto-fit track is gone');
     });
 
     it('negative control: the old auto-fit rule fails the desktop-row check', () => {
-        const old = '.footer-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2rem; }';
+        const old =
+            '.footer-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2rem; }';
         assert.equal(hasFourColumnDesktopRule(old), false);
     });
 
@@ -33,7 +41,11 @@ describe('shared footer link columns', () => {
         assert.match(input, /width:\s*100%/, 'input spans the footer column');
         assert.match(input, /height:\s*var\(--space-12\)/, 'input keeps the 48px target height');
         assert.match(mobile, /\.newsletter-form \{\s*flex-direction:\s*column;/, 'Subscribe stacks under the input');
-        assert.match(mobile, /\.newsletter-form \.newsletter-button \{[^}]*width:\s*100%/, 'Subscribe button is full-width');
+        assert.match(
+            mobile,
+            /\.newsletter-form \.newsletter-button \{[^}]*width:\s*100%/,
+            'Subscribe button is full-width',
+        );
     });
 
     it('negative control: a mobile column input without flex-basis reset is caught', () => {

@@ -9,18 +9,18 @@
  *
  * No cron wiring in this slice — the admin endpoint is the scheduler.
  */
-import type { NewsletterEntry, NewsletterIssue, NewsletterSponsorSlot } from '../templates/newsletter-531'
-import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
-import { validateEnv } from '../utils/env'
-import { connectMongo, getDb } from '../utils/mongo'
-import { logger } from '../utils/logger'
+import type { NewsletterEntry, NewsletterIssue, NewsletterSponsorSlot } from '../templates/newsletter-531';
+import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531';
+import { validateEnv } from '../utils/env';
+import { connectMongo, getDb } from '../utils/mongo';
+import { logger } from '../utils/logger';
 
 export interface BuildIssueMeta {
-    number?: number
-    slug?: string
-    subject?: string
-    date?: string
-    intro?: string
+    number?: number;
+    slug?: string;
+    subject?: string;
+    date?: string;
+    intro?: string;
 }
 
 /**
@@ -35,19 +35,23 @@ export async function buildIssueFromContent(
     meta: BuildIssueMeta = {},
 ): Promise<NewsletterIssue> {
     if (!Array.isArray(rising) || rising.length !== 5) {
-        throw new Error(`buildIssueFromContent: expected 5 rising entries, got ${Array.isArray(rising) ? rising.length : 'non-array'}`)
+        throw new Error(
+            `buildIssueFromContent: expected 5 rising entries, got ${Array.isArray(rising) ? rising.length : 'non-array'}`,
+        );
     }
     if (!Array.isArray(deals) || deals.length !== 3) {
-        throw new Error(`buildIssueFromContent: expected 3 deal entries, got ${Array.isArray(deals) ? deals.length : 'non-array'}`)
+        throw new Error(
+            `buildIssueFromContent: expected 3 deal entries, got ${Array.isArray(deals) ? deals.length : 'non-array'}`,
+        );
     }
     if (!underdog || typeof underdog.name !== 'string' || typeof underdog.url !== 'string') {
-        throw new Error('buildIssueFromContent: underdog entry is required (name + url)')
+        throw new Error('buildIssueFromContent: underdog entry is required (name + url)');
     }
 
-    const date = meta.date ?? new Date().toISOString().slice(0, 10)
-    const number = meta.number ?? 0
-    const slug = meta.slug ?? `issue-${number || date}`
-    const subject = meta.subject ?? `5 rising · 3 deals · 1 underdog · ${date}`
+    const date = meta.date ?? new Date().toISOString().slice(0, 10);
+    const number = meta.number ?? 0;
+    const slug = meta.slug ?? `issue-${number || date}`;
+    const subject = meta.subject ?? `5 rising · 3 deals · 1 underdog · ${date}`;
 
     return {
         number,
@@ -59,7 +63,7 @@ export async function buildIssueFromContent(
         deals,
         underdog,
         ...(sponsor ? { sponsor } : {}),
-    }
+    };
 }
 
 /**
@@ -71,24 +75,24 @@ export async function buildIssueFromContent(
  * weekly roundup must never race a burst limit.
  */
 export interface NewsletterSendRecipient {
-    email: string
-    unsubscribeToken: string
+    email: string;
+    unsubscribeToken: string;
 }
 
 export interface NewsletterSendAttempt {
-    email: string
-    ok: boolean
-    error?: string
+    email: string;
+    ok: boolean;
+    error?: string;
 }
 
 export interface NewsletterSendRun {
-    attempts: NewsletterSendAttempt[]
-    sent: number
-    failed: number
+    attempts: NewsletterSendAttempt[];
+    sent: number;
+    failed: number;
     /** Recipients a capped run left untouched; they are not failures and no mail was attempted. */
-    skipped: number
+    skipped: number;
     /** True when the rendered issue carried a paid sponsor slot. */
-    sponsor: boolean
+    sponsor: boolean;
 }
 
 /**
@@ -98,40 +102,43 @@ export interface NewsletterSendRun {
  * unbounded run either hits the provider ceiling partway through the list or stalls the request.
  * One run therefore sends at most one day's allowance and reports the rows it left for a later run.
  */
-export const MAX_NEWSLETTER_SENDS_PER_RUN = 100
+export const MAX_NEWSLETTER_SENDS_PER_RUN = 100;
 
 export async function sendIssueToSubscribers(args: {
-    issue: NewsletterIssue
-    recipients: NewsletterSendRecipient[]
-    send: (email: string, subject: string, html: string, text: string) => Promise<boolean>
-    siteBase?: string
+    issue: NewsletterIssue;
+    recipients: NewsletterSendRecipient[];
+    send: (email: string, subject: string, html: string, text: string) => Promise<boolean>;
+    siteBase?: string;
 }): Promise<NewsletterSendRun> {
-    const base = args.siteBase ?? 'https://www.whyknot.live'
-    const sponsor = Boolean(args.issue.sponsor?.sponsored)
-    const attempts: NewsletterSendAttempt[] = []
-    const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN)
-    const skipped = args.recipients.length - recipients.length
+    const base = args.siteBase ?? 'https://www.whyknot.live';
+    const sponsor = Boolean(args.issue.sponsor?.sponsored);
+    const attempts: NewsletterSendAttempt[] = [];
+    const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN);
+    const skipped = args.recipients.length - recipients.length;
 
     if (skipped > 0) {
-        logger.warn(`newsletter run capped at ${MAX_NEWSLETTER_SENDS_PER_RUN}; ${skipped} recipients left for a later run`, {
-            job: 'send-newsletter',
-            skipped,
-        })
+        logger.warn(
+            `newsletter run capped at ${MAX_NEWSLETTER_SENDS_PER_RUN}; ${skipped} recipients left for a later run`,
+            {
+                job: 'send-newsletter',
+                skipped,
+            },
+        );
     }
 
     for (const recipient of recipients) {
-        const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
-        const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
-        const text = buildNewsletterText(args.issue, { unsubscribeUrl })
+        const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`;
+        const html = buildNewsletterHtml(args.issue, { unsubscribeUrl });
+        const text = buildNewsletterText(args.issue, { unsubscribeUrl });
         try {
-            const ok = await args.send(recipient.email, args.issue.subject, html, text)
-            attempts.push({ email: recipient.email, ok })
+            const ok = await args.send(recipient.email, args.issue.subject, html, text);
+            attempts.push({ email: recipient.email, ok });
         } catch (err) {
             attempts.push({
                 email: recipient.email,
                 ok: false,
                 error: err instanceof Error ? err.message : 'Unknown error',
-            })
+            });
         }
     }
 
@@ -141,7 +148,7 @@ export async function sendIssueToSubscribers(args: {
         failed: attempts.filter((a) => !a.ok).length,
         skipped,
         sponsor,
-    }
+    };
 }
 
 /**
@@ -155,7 +162,11 @@ export async function sendIssueToSubscribers(args: {
  * of adding a second archive card. Delivery counts ride along, but an issue archived after a
  * failed send is still the issue - the archive is the public record, not a delivery receipt.
  */
-export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<NewsletterSendRun, 'sent' | 'failed'>, at: Date): Record<string, unknown> {
+export function issueArchiveDocument(
+    issue: NewsletterIssue,
+    run: Pick<NewsletterSendRun, 'sent' | 'failed'>,
+    at: Date,
+): Record<string, unknown> {
     return {
         number: issue.number,
         slug: issue.slug,
@@ -169,7 +180,7 @@ export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<Newslette
         sent: run.sent,
         failed: run.failed,
         updatedAt: at,
-    }
+    };
 }
 
 /**
@@ -177,18 +188,18 @@ export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<Newslette
  */
 export async function main(): Promise<{ dryRun: true; subs: number }> {
     try {
-        const env = validateEnv()
-        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-        const db = getDb()
-        const subs = await db.collection('newsletter_subscribers').countDocuments({ status: 'confirmed' })
-        logger.info(`dry-run: ${subs} subs`, { job: 'send-newsletter' })
+        const env = validateEnv();
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+        const db = getDb();
+        const subs = await db.collection('newsletter_subscribers').countDocuments({ status: 'confirmed' });
+        logger.info(`dry-run: ${subs} subs`, { job: 'send-newsletter' });
 
-        return { dryRun: true, subs }
+        return { dryRun: true, subs };
     } catch (err) {
         logger.warn('send-newsletter dry-run without db (reporting 0)', {
             error: err instanceof Error ? err.message : 'Unknown error',
-        })
-        logger.info('dry-run: 0 subs', { job: 'send-newsletter' })
-        return { dryRun: true, subs: 0 }
+        });
+        logger.info('dry-run: 0 subs', { job: 'send-newsletter' });
+        return { dryRun: true, subs: 0 };
     }
 }

@@ -4,60 +4,63 @@
    the right-aligned flex item in this flow (margin-left:auto in admin.css). */
 
 .admin-nav {
-  position: relative;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.75rem 2rem;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+    position: relative;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem 2rem;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
 }
 
 /* author display:flex outranks the UA [hidden] rule, so restate it here */
 .admin-nav[hidden] {
-  display: none;
+    display: none;
 }
 
 .admin-nav a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--input-height-lg);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-full);
-  border: 1px solid transparent;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--input-height-lg);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-full);
+    border: 1px solid transparent;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+        color 0.2s ease,
+        background-color 0.2s ease,
+        border-color 0.2s ease;
 }
 
 .admin-nav a:hover {
-  color: var(--color-text);
-  background: rgba(32, 197, 181, 0.12);
-  border-color: rgba(32, 197, 181, 0.35);
+    color: var(--color-text);
+    background: rgba(32, 197, 181, 0.12);
+    border-color: rgba(32, 197, 181, 0.35);
 }
 
 .admin-nav a:focus-visible {
-  outline: 2px solid var(--color-outline-focus);
-  outline-offset: 2px;
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
 }
 
-.admin-nav a[aria-current='page'] {
-  color: var(--color-text-inverse);
-  background: var(--color-accent-600);
-  border-color: var(--color-accent-700);
+.admin-nav a[aria-current="page"] {
+    color: var(--color-text-inverse);
+    background: var(--color-accent-600);
+    border-color: var(--color-accent-700);
 }
 
-:root[data-theme='dark'] .admin-nav a[aria-current='page'] {
-  color: var(--color-on-surface-emphasis);
+:root[data-theme="dark"] .admin-nav a[aria-current="page"] {
+    color: var(--color-on-surface-emphasis);
 }
 
 @media (max-width: 768px) {
-  .admin-nav {
-    padding: var(--space-2) var(--space-4);
-  }
+    .admin-nav {
+        padding: var(--space-2) var(--space-4);
+    }
 }

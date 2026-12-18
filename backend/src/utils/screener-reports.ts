@@ -24,16 +24,16 @@
  * unavailable" instead of misreporting an existing link as unknown (M1).
  */
 
-import type { ScreenerAuditResult } from './screener'
+import type { ScreenerAuditResult } from './screener';
 
-export const SCREENER_REPORTS_COLLECTION = 'screener_reports'
+export const SCREENER_REPORTS_COLLECTION = 'screener_reports';
 
 export interface ScreenerReportDocument {
-    scanId: string
-    domain: string
-    url: string
-    audit: ScreenerAuditResult
-    scannedAt: Date
+    scanId: string;
+    domain: string;
+    url: string;
+    audit: ScreenerAuditResult;
+    scannedAt: Date;
 }
 
 /** One completed audit to one stored report. Pure: callers pass the clock. */
@@ -44,7 +44,7 @@ export function buildReportDocument(audit: ScreenerAuditResult, now: Date): Scre
         url: audit.url,
         audit,
         scannedAt: now,
-    }
+    };
 }
 
 /** The slice of the driver this module needs; a fake in a test can be two fields wide. */
@@ -52,35 +52,35 @@ export interface ScreenerReportsCollection {
     updateOne(
         filter: { scanId: string },
         update: { $set: Record<string, unknown> },
-        options: { upsert: true }
-    ): Promise<unknown>
-    findOne(filter: { scanId: string }): Promise<ScreenerReportDocument | Record<string, unknown> | null>
+        options: { upsert: true },
+    ): Promise<unknown>;
+    findOne(filter: { scanId: string }): Promise<ScreenerReportDocument | Record<string, unknown> | null>;
 }
 
 /** Store one completed scan's report. Never throws. */
 export async function persistScreenerReport(
     collection: ScreenerReportsCollection,
     audit: ScreenerAuditResult,
-    now: Date
+    now: Date,
 ): Promise<boolean> {
     try {
-        const doc = buildReportDocument(audit, now)
+        const doc = buildReportDocument(audit, now);
         const set: Record<string, unknown> = {
             scanId: doc.scanId,
             domain: doc.domain,
             url: doc.url,
             audit: doc.audit,
             scannedAt: doc.scannedAt,
-        }
-        await collection.updateOne({ scanId: doc.scanId }, { $set: set }, { upsert: true })
-        return true
+        };
+        await collection.updateOne({ scanId: doc.scanId }, { $set: set }, { upsert: true });
+        return true;
     } catch {
-        return false
+        return false;
     }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null
+    return typeof value === 'object' && value !== null;
 }
 
 /**
@@ -89,14 +89,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * the render or showing invented blanks.
  */
 function isFiniteScore(value: unknown): boolean {
-    return typeof value === 'number' && Number.isFinite(value)
+    return typeof value === 'number' && Number.isFinite(value);
 }
 
 export function isUsableAudit(value: unknown, scanId: string): value is ScreenerAuditResult {
-    if (!isRecord(value)) return false
-    if (value.scanId !== scanId) return false
-    if (typeof value.domain !== 'string' || typeof value.url !== 'string') return false
-    if (typeof value.timestamp !== 'string') return false
+    if (!isRecord(value)) return false;
+    if (value.scanId !== scanId) return false;
+    if (typeof value.domain !== 'string' || typeof value.url !== 'string') return false;
+    if (typeof value.timestamp !== 'string') return false;
     // Every score the page and card draw must be a finite number (m3): overall
     // plus all four pillars, matching the ScreenerAuditResult scores shape.
     if (
@@ -107,12 +107,12 @@ export function isUsableAudit(value: unknown, scanId: string): value is Screener
         !isFiniteScore(value.scores.bestPractices) ||
         !isFiniteScore(value.scores.seo)
     ) {
-        return false
+        return false;
     }
-    if (!isRecord(value.metrics)) return false
-    if (!isRecord(value.security) || !Array.isArray(value.security.headers)) return false
-    if (!Array.isArray(value.findings) || !Array.isArray(value.techStack)) return false
-    return true
+    if (!isRecord(value.metrics)) return false;
+    if (!isRecord(value.security) || !Array.isArray(value.security.headers)) return false;
+    if (!Array.isArray(value.findings) || !Array.isArray(value.techStack)) return false;
+    return true;
 }
 
 /**
@@ -122,9 +122,7 @@ export function isUsableAudit(value: unknown, scanId: string): value is Screener
  * a report — while a thrown store failure is `unavailable`.
  */
 export type ScreenerReportLoad =
-    | { kind: 'hit'; audit: ScreenerAuditResult }
-    | { kind: 'miss' }
-    | { kind: 'unavailable' }
+    { kind: 'hit'; audit: ScreenerAuditResult } | { kind: 'miss' } | { kind: 'unavailable' };
 
 /**
  * Load one report by scanId, at any age. Never throws: a missing row or an
@@ -132,14 +130,14 @@ export type ScreenerReportLoad =
  */
 export async function loadScreenerReport(
     collection: ScreenerReportsCollection,
-    scanId: string
+    scanId: string,
 ): Promise<ScreenerReportLoad> {
     try {
-        const doc = await collection.findOne({ scanId })
-        if (!doc || typeof doc !== 'object') return { kind: 'miss' }
-        const audit = (doc as Record<string, unknown>).audit
-        return isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
+        const doc = await collection.findOne({ scanId });
+        if (!doc || typeof doc !== 'object') return { kind: 'miss' };
+        const audit = (doc as Record<string, unknown>).audit;
+        return isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' };
     } catch {
-        return { kind: 'unavailable' }
+        return { kind: 'unavailable' };
     }
 }

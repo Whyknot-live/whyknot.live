@@ -84,7 +84,7 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
     typeMap.anisotropy = 4;
     const typePlane = new THREE.Mesh(
         new THREE.PlaneGeometry(4.6, 1.15),
-        new THREE.MeshBasicMaterial({ map: typeMap, transparent: true, opacity: 0.95, depthWrite: false })
+        new THREE.MeshBasicMaterial({ map: typeMap, transparent: true, opacity: 0.95, depthWrite: false }),
     );
     typePlane.position.set(0, -0.15, -1.4);
     scene.add(typePlane);
@@ -107,7 +107,7 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
             attenuationDistance: 2.4,
             specularIntensity: 1,
             envMapIntensity: 1.1,
-        })
+        }),
     );
     knot.position.set(0.55, 0.1, 0.4);
     scene.add(knot);
@@ -132,7 +132,7 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const sparks = new THREE.Points(
         sparkGeo,
-        new THREE.PointsMaterial({ color: 0x5eead4, size: 0.022, transparent: true, opacity: 0.65, depthWrite: false })
+        new THREE.PointsMaterial({ color: 0x5eead4, size: 0.022, transparent: true, opacity: 0.65, depthWrite: false }),
     );
     scene.add(sparks);
 
@@ -222,7 +222,7 @@ export function initPrisms(options: HeroPrismOptions = {}): void {
                     }
                 });
             },
-            { rootMargin: '240px' }
+            { rootMargin: '240px' },
         );
         io.observe(stage);
     });

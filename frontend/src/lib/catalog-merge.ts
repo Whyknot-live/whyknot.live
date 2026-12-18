@@ -19,60 +19,60 @@
  * the rows, so the rules can be tested on a machine that cannot build the site.
  */
 
-import { isNewBadgeFresh } from './launch-badge'
-import type { VotesBySource } from './ranking'
-import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
-import { isoDay, text } from './coerce'
+import { isNewBadgeFresh } from './launch-badge';
+import type { VotesBySource } from './ranking';
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch';
+import { isoDay, text } from './coerce';
 
 /** One row as `GET /api/launches` returns it, before validation. */
 export interface ApiLaunchRow {
-    slug?: unknown
-    name?: unknown
-    tagline?: unknown
-    url?: unknown
-    topics?: unknown
-    makerHandle?: unknown
-    slotDate?: unknown
-    publishedAt?: unknown
-    status?: unknown
-    votes?: unknown
-    comments?: unknown
-    votesBySource?: unknown
+    slug?: unknown;
+    name?: unknown;
+    tagline?: unknown;
+    url?: unknown;
+    topics?: unknown;
+    makerHandle?: unknown;
+    slotDate?: unknown;
+    publishedAt?: unknown;
+    status?: unknown;
+    votes?: unknown;
+    comments?: unknown;
+    votesBySource?: unknown;
 }
 
 /** A validated API row. */
 export interface PublicLaunch {
-    slug: string
-    name: string
-    tagline: string
-    url: string
-    topics: string[]
-    makerHandle: string | null
-    slotDate: string | null
-    publishedAt: string | null
-    votes: number
-    comments: number
-    votesBySource: VotesBySource | null
+    slug: string;
+    name: string;
+    tagline: string;
+    url: string;
+    topics: string[];
+    makerHandle: string | null;
+    slotDate: string | null;
+    publishedAt: string | null;
+    votes: number;
+    comments: number;
+    votesBySource: VotesBySource | null;
 }
 
 /** The shape the launch pages already read. Kept structural so this file does not import Astro. */
 export interface LaunchLike {
-    slug: string
-    name: string
-    tagline: string
-    maker: string
-    makerHandle?: string
-    url?: string
-    votes: number
-    comments: number
-    votesBySource?: VotesBySource | null
-    rank: number
-    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick" | null
-    verified: boolean
-    sponsored: boolean
-    publishedAt: Date
-    status: 'scheduled' | 'live' | 'archived'
-    [key: string]: unknown
+    slug: string;
+    name: string;
+    tagline: string;
+    maker: string;
+    makerHandle?: string;
+    url?: string;
+    votes: number;
+    comments: number;
+    votesBySource?: VotesBySource | null;
+    rank: number;
+    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick" | null;
+    verified: boolean;
+    sponsored: boolean;
+    publishedAt: Date;
+    status: 'scheduled' | 'live' | 'archived';
+    [key: string]: unknown;
 }
 
 /**
@@ -82,7 +82,7 @@ export interface LaunchLike {
  * string on a card. 0 is also the honest answer for a launch nobody has voted on.
  */
 function count(value: unknown): number {
-    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
 /**
@@ -93,16 +93,16 @@ function count(value: unknown): number {
  * time, so it is dropped here instead of breaking a page.
  */
 function voteTally(value: unknown): VotesBySource | null {
-    if (!value || typeof value !== 'object') return null
-    const raw = value as Record<string, unknown>
-    const out: VotesBySource = {}
-    let seen = false
+    if (!value || typeof value !== 'object') return null;
+    const raw = value as Record<string, unknown>;
+    const out: VotesBySource = {};
+    let seen = false;
     for (const source of ['verified', 'unverified'] as const) {
-        if (raw[source] === undefined) continue
-        out[source] = count(raw[source])
-        seen = true
+        if (raw[source] === undefined) continue;
+        out[source] = count(raw[source]);
+        seen = true;
     }
-    return seen ? out : null
+    return seen ? out : null;
 }
 
 /**
@@ -111,16 +111,16 @@ function voteTally(value: unknown): VotesBySource | null {
  * turn an unapproved listing into a public page, so it refuses instead of trusting the payload.
  */
 export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
-    if (!raw || typeof raw !== 'object') return null
-    const row = raw as ApiLaunchRow
-    if (row.status !== undefined && row.status !== 'approved') return null
-    const slug = text(row.slug)
-    const name = text(row.name)
-    const tagline = text(row.tagline)
-    if (!slug || !name || !tagline) return null
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as ApiLaunchRow;
+    if (row.status !== undefined && row.status !== 'approved') return null;
+    const slug = text(row.slug);
+    const name = text(row.name);
+    const tagline = text(row.tagline);
+    if (!slug || !name || !tagline) return null;
     const topics = Array.isArray(row.topics)
         ? row.topics.filter((topic): topic is string => typeof topic === 'string' && topic.trim().length > 0)
-        : []
+        : [];
     return {
         slug,
         name,
@@ -130,15 +130,15 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
         makerHandle: text(row.makerHandle),
         slotDate: isoDay(row.slotDate),
         publishedAt: (() => {
-            const asText = text(row.publishedAt)
-            if (!asText) return null
-            const parsed = new Date(asText)
-            return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString()
+            const asText = text(row.publishedAt);
+            if (!asText) return null;
+            const parsed = new Date(asText);
+            return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString();
         })(),
         votes: count(row.votes),
         comments: count(row.comments),
         votesBySource: voteTally(row.votesBySource),
-    }
+    };
 }
 
 /**
@@ -154,13 +154,13 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
  * nothing to invent.
  */
 export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date): LaunchLike {
-    const day = launch.slotDate
-    const published = day ? new Date(`${day}T00:00:00Z`) : launch.publishedAt ? new Date(launch.publishedAt) : null
+    const day = launch.slotDate;
+    const published = day ? new Date(`${day}T00:00:00Z`) : launch.publishedAt ? new Date(launch.publishedAt) : null;
     if (!published || Number.isNaN(published.valueOf())) {
         // No date at all: the row cannot be placed on a board. Callers drop it.
-        throw new Error(`catalog: launch ${launch.slug} has no usable date`)
+        throw new Error(`catalog: launch ${launch.slug} has no usable date`);
     }
-    const today = now.toISOString().slice(0, 10)
+    const today = now.toISOString().slice(0, 10);
     return {
         slug: launch.slug,
         name: launch.name,
@@ -178,7 +178,7 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
         publishedAt: published,
         status: day && day > today ? 'scheduled' : 'live',
         topics: launch.topics,
-    }
+    };
 }
 
 /**
@@ -189,24 +189,24 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
  * that fail validation, never produce a second card.
  */
 export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: unknown[], now: Date): LaunchLike[] {
-    const incoming: LaunchLike[] = []
-    const seen = new Set<string>()
+    const incoming: LaunchLike[] = [];
+    const seen = new Set<string>();
     for (const raw of rows) {
-        const parsed = parsePublicLaunch(raw)
-        if (!parsed || seen.has(parsed.slug)) continue
-        seen.add(parsed.slug)
+        const parsed = parsePublicLaunch(raw);
+        if (!parsed || seen.has(parsed.slug)) continue;
+        seen.add(parsed.slug);
         try {
-            incoming.push(launchFromPublic(parsed, 0, now))
+            incoming.push(launchFromPublic(parsed, 0, now));
         } catch {
             // A row with no usable date is dropped, not rendered at the top of the board.
         }
     }
 
-    const bySlug = new Map(incoming.map((launch) => [launch.slug, launch]))
+    const bySlug = new Map(incoming.map((launch) => [launch.slug, launch]));
     const merged: LaunchLike[] = staticLaunches.map((entry) => {
-        const replacement = bySlug.get(entry.slug)
-        if (!replacement) return entry
-        bySlug.delete(entry.slug)
+        const replacement = bySlug.get(entry.slug);
+        if (!replacement) return entry;
+        bySlug.delete(entry.slug);
         // Keep the curated placement (rank, badge, story); take the store's public wording.
         //
         // The counts are the exception: a vote is only real if the store recorded it, so the
@@ -221,20 +221,20 @@ export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: u
             votesBySource: replacement.votesBySource,
             ...(replacement.url ? { url: replacement.url } : {}),
             ...(replacement.makerHandle ? { makerHandle: replacement.makerHandle } : {}),
-        }
-    })
+        };
+    });
 
-    let nextRank = merged.reduce((max, launch) => Math.max(max, launch.rank), 0) + 1
+    let nextRank = merged.reduce((max, launch) => Math.max(max, launch.rank), 0) + 1;
     for (const launch of incoming) {
-        if (!bySlug.has(launch.slug)) continue
-        merged.push({ ...launch, rank: nextRank })
-        nextRank += 1
+        if (!bySlug.has(launch.slug)) continue;
+        merged.push({ ...launch, rank: nextRank });
+        nextRank += 1;
     }
-    return merged
+    return merged;
 }
 
 /** A page size the store accepts, one page is enough for a build. */
-export const CATALOG_PAGE_SIZE = 60
+export const CATALOG_PAGE_SIZE = 60;
 
 /**
  * One endpoint, one request per build. The board is rendered on many pages and the global rate
@@ -256,8 +256,8 @@ const cachedCatalogLaunches = createCachedBuildFetcher((base, fetchImpl, log) =>
             pageFull: (pageSize) => `catalog page is full (${pageSize}); an older launch may be missing`,
             requestFailed: (reason) => `catalog read failed (${reason}); falling back to the checked-in board`,
         },
-    })
-)
+    }),
+);
 
 /**
  * Fetch the approved catalog. Returns null - never throws - when the store cannot answer, so a
@@ -267,7 +267,7 @@ const cachedCatalogLaunches = createCachedBuildFetcher((base, fetchImpl, log) =>
 export function fetchCatalogLaunches(
     apiBase: string,
     fetchImpl: typeof fetch = fetch,
-    log: (line: string) => void = (line) => console.warn(line)
+    log: (line: string) => void = (line) => console.warn(line),
 ): Promise<unknown[] | null> {
-    return cachedCatalogLaunches(apiBase, fetchImpl, log)
+    return cachedCatalogLaunches(apiBase, fetchImpl, log);
 }

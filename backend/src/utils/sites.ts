@@ -25,32 +25,32 @@
  *   raw audit, headers - leaves the server.
  */
 
-import type { ScreenerAuditResult } from './screener'
+import type { ScreenerAuditResult } from './screener';
 
-export const SITE_SCANS_COLLECTION = 'site_scans'
+export const SITE_SCANS_COLLECTION = 'site_scans';
 
 /** Title and description are display copy; a page cannot render a 2,000-character paragraph. */
-const NAME_MAX = 160
-const TAGLINE_MAX = 320
+const NAME_MAX = 160;
+const TAGLINE_MAX = 320;
 
 export interface SiteScanDocument {
-    host: string
-    slug: string
-    url: string
-    name: string
-    tagline: string | null
-    category: string | null
-    stack: string[]
-    screenshot: string | null
-    score: number
-    performance: number
-    accessibility: number
-    seo: number
-    bestPractices: number
-    scanId: string
-    scannedAt: Date
-    verified: false
-    reviewed: false
+    host: string;
+    slug: string;
+    url: string;
+    name: string;
+    tagline: string | null;
+    category: string | null;
+    stack: string[];
+    screenshot: string | null;
+    score: number;
+    performance: number;
+    accessibility: number;
+    seo: number;
+    bestPractices: number;
+    scanId: string;
+    scannedAt: Date;
+    verified: false;
+    reviewed: false;
 }
 
 /**
@@ -60,17 +60,17 @@ export interface SiteScanDocument {
  * but must never overwrite the canonical host listing in `site_scans`.
  */
 export function isRootUrl(raw: string): boolean {
-    if (typeof raw !== 'string') return false
-    const trimmed = raw.trim()
-    if (!trimmed) return false
+    if (typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
     try {
-        const parsed = new URL(trimmed)
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-        if (!parsed.hostname) return false
-        const beforeHash = trimmed.split('#')[0] ?? ''
-        return parsed.pathname === '/' && parsed.search === '' && !beforeHash.includes('?')
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+        if (!parsed.hostname) return false;
+        const beforeHash = trimmed.split('#')[0] ?? '';
+        return parsed.pathname === '/' && parsed.search === '' && !beforeHash.includes('?');
     } catch {
-        return false
+        return false;
     }
 }
 
@@ -80,10 +80,10 @@ export function isRootUrl(raw: string): boolean {
  */
 export function hostFromUrl(raw: string): string | null {
     try {
-        const host = new URL(raw).hostname.trim().toLowerCase().replace(/\.+$/, '')
-        return host.length > 0 ? host : null
+        const host = new URL(raw).hostname.trim().toLowerCase().replace(/\.+$/, '');
+        return host.length > 0 ? host : null;
     } catch {
-        return null
+        return null;
     }
 }
 
@@ -93,40 +93,40 @@ export function hostFromUrl(raw: string): string | null {
  * (`a.b.com` and `a-b.com` would both become `a-b-com`).
  */
 export function siteSlugFromHost(host: string): string {
-    return host.trim().toLowerCase().replace(/\.+$/, '')
+    return host.trim().toLowerCase().replace(/\.+$/, '');
 }
 
 function cleanText(value: unknown, max: number): string | null {
-    if (typeof value !== 'string') return null
+    if (typeof value !== 'string') return null;
     // This text comes from a page the scanner did not write (backend/src/utils/screener.ts reads
     // the meta description), so angle brackets are removed at the boundary. A tagline must never be
     // able to close an inline element when the build puts it in a page or a JSON-LD script.
-    const trimmed = value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
-    if (!trimmed) return null
-    return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed
+    const trimmed = value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    if (!trimmed) return null;
+    return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
 }
 
 function httpUrl(value: unknown): string | null {
-    if (typeof value !== 'string') return null
+    if (typeof value !== 'string') return null;
     try {
-        const parsed = new URL(value)
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
     } catch {
-        return null
+        return null;
     }
 }
 
 /** Scores are integers 0-100 in the screener; clamp a stray float instead of trusting it. */
 function score(value: unknown): number {
-    const parsed = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0
-    return Math.min(100, Math.max(0, parsed))
+    const parsed = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0;
+    return Math.min(100, Math.max(0, parsed));
 }
 
 function techNames(audit: ScreenerAuditResult): string[] {
     return audit.techStack
         .map((item) => cleanText(item.name, 60))
         .filter((name): name is string => name !== null)
-        .filter((name, index, all) => all.indexOf(name) === index)
+        .filter((name, index, all) => all.indexOf(name) === index);
 }
 
 /**
@@ -136,7 +136,7 @@ function techNames(audit: ScreenerAuditResult): string[] {
  * rather than an invented name. `tagline` stays null rather than borrowing other copy.
  */
 export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): SiteScanDocument {
-    const host = hostFromUrl(audit.url) ?? hostFromUrl(`https://${audit.domain}`) ?? audit.domain.trim().toLowerCase()
+    const host = hostFromUrl(audit.url) ?? hostFromUrl(`https://${audit.domain}`) ?? audit.domain.trim().toLowerCase();
     return {
         host,
         slug: siteSlugFromHost(host),
@@ -155,19 +155,19 @@ export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): Si
         scannedAt: now,
         verified: false,
         reviewed: false,
-    }
+    };
 }
 
 export interface SiteScanUpsert {
-    filter: { host: string; reviewed: { $ne: true } }
-    update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> }
-    options: { upsert: true }
+    filter: { host: string; reviewed: { $ne: true } };
+    update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> };
+    options: { upsert: true };
 }
 
 export interface SiteScanScoreUpdate {
-    filter: { host: string; reviewed: true }
-    update: { $set: Record<string, unknown> }
-    options: { upsert: false }
+    filter: { host: string; reviewed: true };
+    update: { $set: Record<string, unknown> };
+    options: { upsert: false };
 }
 
 /**
@@ -209,7 +209,7 @@ export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
             },
         },
         options: { upsert: true },
-    }
+    };
 }
 
 /**
@@ -233,13 +233,13 @@ export function siteScanReviewedScoreUpdate(doc: SiteScanDocument): SiteScanScor
             },
         },
         options: { upsert: false },
-    }
+    };
 }
 
 function isDuplicateKeyError(err: unknown): boolean {
-    if (!err || typeof err !== 'object') return false
-    const code = (err as { code?: unknown }).code
-    return code === 11000
+    if (!err || typeof err !== 'object') return false;
+    const code = (err as { code?: unknown }).code;
+    return code === 11000;
 }
 
 /** The slice of the driver this module needs; a fake in a test can be three fields wide. */
@@ -247,8 +247,8 @@ export interface SiteScansCollection {
     updateOne(
         filter: SiteScanUpsert['filter'] | SiteScanScoreUpdate['filter'],
         update: SiteScanUpsert['update'] | SiteScanScoreUpdate['update'],
-        options: SiteScanUpsert['options'] | SiteScanScoreUpdate['options']
-    ): Promise<unknown>
+        options: SiteScanUpsert['options'] | SiteScanScoreUpdate['options'],
+    ): Promise<unknown>;
 }
 
 /**
@@ -261,82 +261,82 @@ export interface SiteScansCollection {
 export async function persistSiteScan(
     collection: SiteScansCollection,
     audit: ScreenerAuditResult,
-    now: Date
+    now: Date,
 ): Promise<boolean> {
     if (!isRootUrl(audit.url)) {
-        return false
+        return false;
     }
-    const doc = buildSiteScanDocument(audit, now)
+    const doc = buildSiteScanDocument(audit, now);
     try {
-        const op = siteScanUpsert(doc)
-        await collection.updateOne(op.filter, op.update, op.options)
-        return true
+        const op = siteScanUpsert(doc);
+        await collection.updateOne(op.filter, op.update, op.options);
+        return true;
     } catch (err: unknown) {
         if (isDuplicateKeyError(err)) {
             try {
-                const scoreOp = siteScanReviewedScoreUpdate(doc)
-                await collection.updateOne(scoreOp.filter, scoreOp.update, scoreOp.options)
-                return true
+                const scoreOp = siteScanReviewedScoreUpdate(doc);
+                await collection.updateOne(scoreOp.filter, scoreOp.update, scoreOp.options);
+                return true;
             } catch {
-                return false
+                return false;
             }
         }
-        return false
+        return false;
     }
 }
 
 /** A stored row as the public read sees it, before projection. */
 export interface StoredSiteScan {
-    host?: unknown
-    slug?: unknown
-    url?: unknown
-    name?: unknown
-    tagline?: unknown
-    category?: unknown
-    stack?: unknown
-    screenshot?: unknown
-    score?: unknown
-    performance?: unknown
-    accessibility?: unknown
-    seo?: unknown
-    bestPractices?: unknown
-    scannedAt?: unknown
-    verified?: unknown
-    reviewed?: unknown
+    host?: unknown;
+    slug?: unknown;
+    url?: unknown;
+    name?: unknown;
+    tagline?: unknown;
+    category?: unknown;
+    stack?: unknown;
+    screenshot?: unknown;
+    score?: unknown;
+    performance?: unknown;
+    accessibility?: unknown;
+    seo?: unknown;
+    bestPractices?: unknown;
+    scannedAt?: unknown;
+    verified?: unknown;
+    reviewed?: unknown;
 }
 
 export interface PublicSite {
-    slug: string
-    name: string
-    url: string
-    tagline: string | null
-    category: string | null
-    stack: string[]
-    score: number | null
-    performance: number | null
-    accessibility: number | null
-    seo: number | null
-    bestPractices: number | null
-    screenshot: string | null
-    scannedAt: string | null
-    verified: boolean
-    reviewed: boolean
+    slug: string;
+    name: string;
+    url: string;
+    tagline: string | null;
+    category: string | null;
+    stack: string[];
+    score: number | null;
+    performance: number | null;
+    accessibility: number | null;
+    seo: number | null;
+    bestPractices: number | null;
+    screenshot: string | null;
+    scannedAt: string | null;
+    verified: boolean;
+    reviewed: boolean;
 }
 
 function publicText(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
 function publicScore(value: unknown): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null;
 }
 
 function publicDate(value: unknown): string | null {
-    if (value instanceof Date) return Number.isNaN(value.valueOf()) ? null : value.toISOString()
-    const text = publicText(value)
-    if (!text) return null
-    const parsed = new Date(text)
-    return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString()
+    if (value instanceof Date) return Number.isNaN(value.valueOf()) ? null : value.toISOString();
+    const text = publicText(value);
+    if (!text) return null;
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString();
 }
 
 /**
@@ -347,14 +347,14 @@ function publicDate(value: unknown): string | null {
  * future version stores - stays inside the server.
  */
 export function toPublicSite(doc: StoredSiteScan | null | undefined): PublicSite | null {
-    if (!doc || typeof doc !== 'object') return null
-    const slug = publicText(doc.slug)
-    const name = publicText(doc.name)
-    const url = publicText(doc.url)
-    if (!slug || !name || !url) return null
+    if (!doc || typeof doc !== 'object') return null;
+    const slug = publicText(doc.slug);
+    const name = publicText(doc.name);
+    const url = publicText(doc.url);
+    if (!slug || !name || !url) return null;
     const stack = Array.isArray(doc.stack)
         ? doc.stack.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        : []
+        : [];
     return {
         slug,
         name,
@@ -372,5 +372,5 @@ export function toPublicSite(doc: StoredSiteScan | null | undefined): PublicSite
         verified: doc.verified === true,
         // Only a literal true opens the gate; a stray string must not.
         reviewed: doc.reviewed === true,
-    }
+    };
 }

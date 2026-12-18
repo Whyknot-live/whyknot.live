@@ -8,14 +8,16 @@ import SectionHeader from '../../../components/SectionHeader.astro';
 import ClaimForm from '../../../components/ClaimForm.astro';
 
 const title = 'Claim your maker profile | WhyKnot';
-const description = 'Prove you control the domain with DNS, file upload, or meta tag, and take ownership of your maker profile. Manual review within 48 hours.';
+const description =
+    'Prove you control the domain with DNS, file upload, or meta tag, and take ownership of your maker profile. Manual review within 48 hours.';
 const handle = Astro.url.searchParams.get('handle') ?? '';
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Makers' }, { label: 'Claim a profile' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Ownership"
             title="Claim your maker profile"
             description="Three methods, one meaning: you control the domain. No third-party verification, ever: a human reviews every claim."
@@ -26,9 +28,9 @@ const handle = Astro.url.searchParams.get('handle') ?? '';
         <div class="card" style="margin-top: var(--space-6)">
             <h2>What happens next</h2>
             <p>
-                Once your token resolves, the claim enters the manual review queue.
-                Reviews complete <strong>within 48 hours</strong>: we check that the
-                domain genuinely belongs to the maker's project before handing over the profile.
+                Once your token resolves, the claim enters the manual review queue. Reviews complete{' '}
+                <strong>within 48 hours</strong>: we check that the domain genuinely belongs to the maker's project
+                before handing over the profile.
             </p>
             <p class="method-note">
                 Verification proves domain ownership only, never revenue, quality, or endorsement.

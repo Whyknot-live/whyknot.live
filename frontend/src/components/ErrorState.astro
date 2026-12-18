@@ -2,19 +2,19 @@
 /* ErrorState — load failures, scan failures, rate limits. Cautious language,
    machine code for support, retry affordance. A small static knot keeps the
    tone human; `note` adds a handwritten aside (never the error itself). */
-import HeroKnot from "./HeroKnot.astro";
+import HeroKnot from './HeroKnot.astro';
 
 export interface Props {
     id?: string;
     hidden?: boolean;
     compact?: boolean;
-    role?: "alert" | "status";
+    role?: 'alert' | 'status';
     title: string;
     body?: string;
     code?: string;
     retryHref?: string;
     retryLabel?: string;
-    retryType?: "link" | "button";
+    retryType?: 'link' | 'button';
     retryId?: string;
     retryClass?: string;
     retryOnClick?: string;
@@ -27,13 +27,13 @@ const {
     id,
     hidden,
     compact = false,
-    role = "alert",
+    role = 'alert',
     title,
     body,
     code,
     retryHref,
-    retryLabel = "Try again",
-    retryType = "link",
+    retryLabel = 'Try again',
+    retryType = 'link',
     retryId,
     retryClass,
     retryOnClick,
@@ -45,30 +45,30 @@ const {
 
 <div
     id={id}
-    class:list={["error-state", "state-card", { "error-state--compact": compact }]}
+    class:list={['error-state', 'state-card', { 'error-state--compact': compact }]}
     role={role}
     hidden={hidden}
 >
-    {knot && <HeroKnot size={compact ? "xs" : "sm"} static tone="ghost" caption={null} punSeed={punSeed} />}
+    {knot && <HeroKnot size={compact ? 'xs' : 'sm'} static tone="ghost" caption={null} punSeed={punSeed} />}
     <h3 data-error-title>{title}</h3>
     {body && <p data-error-body>{body}</p>}
     {note && <p class="hand-note">{note}</p>}
-    {code && <span class="state-code" data-error-code>{code}</span>}
-    {retryType === "button" ? (
+    {code && (
+        <span class="state-code" data-error-code>
+            {code}
+        </span>
+    )}
+    {retryType === 'button' ? (
         <button
             type="button"
             id={retryId}
-            class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
+            class:list={['btn', 'btn-secondary', 'error-state-retry', retryClass]}
             onclick={retryOnClick}
         >
             {retryLabel}
         </button>
     ) : retryHref ? (
-        <a
-            id={retryId}
-            class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
-            href={retryHref}
-        >
+        <a id={retryId} class:list={['btn', 'btn-secondary', 'error-state-retry', retryClass]} href={retryHref}>
             {retryLabel}
         </a>
     ) : null}

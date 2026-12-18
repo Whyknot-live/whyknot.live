@@ -8,11 +8,11 @@
    Poster-first: a hand-tied SVG renders immediately (and stays under
    reduced motion, data-saver, or no WebGL). The canvas mounts lazily on
    view via dynamic import, so three.js never touches initial load. */
-import { knotPun } from "../data/knot-puns";
+import { knotPun } from '../data/knot-puns';
 
 export interface Props {
-    size?: "xs" | "sm" | "md" | "lg" | "hero";
-    tone?: "default" | "ghost" | "ink";
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'hero';
+    tone?: 'default' | 'ghost' | 'ink';
     caption?: string | null;
     note?: string;
     pun?: string;
@@ -23,21 +23,21 @@ export interface Props {
 }
 
 const {
-    size = "hero",
-    tone = "default",
-    caption = size === "hero" ? "torus knot (p 2, q 3) · live render on view" : null,
+    size = 'hero',
+    tone = 'default',
+    caption = size === 'hero' ? 'torus knot (p 2, q 3) · live render on view' : null,
     note,
     pun,
-    punSeed = "whyknot",
-    static: isStatic = size !== "hero",
-    interactive = size === "hero",
-    label = "A hand-tied torus knot, the WhyKnot mark",
+    punSeed = 'whyknot',
+    static: isStatic = size !== 'hero',
+    interactive = size === 'hero',
+    label = 'A hand-tied torus knot, the WhyKnot mark',
 } = Astro.props;
 
 const egg = pun ?? knotPun(punSeed);
 /* The framed stage is the hero's alone. Compact knots (empty states, cards)
    render as the bare mark so they never inherit hero geometry. */
-const shellClass = size === "hero" ? "hero-knot knot" : "knot";
+const shellClass = size === 'hero' ? 'hero-knot knot' : 'knot';
 ---
 
 <figure
@@ -45,12 +45,12 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
     data-knot
     data-size={size}
     data-tone={tone}
-    data-static={isStatic ? "true" : undefined}
-    data-webgl={!isStatic ? "true" : undefined}
-    role={interactive ? "button" : undefined}
-    tabindex={interactive ? "0" : undefined}
+    data-static={isStatic ? 'true' : undefined}
+    data-webgl={!isStatic ? 'true' : undefined}
+    role={interactive ? 'button' : undefined}
+    tabindex={interactive ? '0' : undefined}
     aria-label={interactive ? `${label}. Activate to pull the string.` : label}
-    title={interactive ? "Pull gently to untangle" : undefined}
+    title={interactive ? 'Pull gently to untangle' : undefined}
 >
     <svg class="knot-poster" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
         <path
@@ -68,8 +68,14 @@ const shellClass = size === "hero" ? "hero-knot knot" : "knot";
         <circle class="knot-end" cx="158" cy="142" r="5" />
     </svg>
     <figcaption class="knot-meta">
-        {caption && <span class="knot-caption" data-scramble>{caption}</span>}
-        <span class="knot-egg hand-note" data-knot-egg hidden>{egg}</span>
+        {caption && (
+            <span class="knot-caption" data-scramble>
+                {caption}
+            </span>
+        )}
+        <span class="knot-egg hand-note" data-knot-egg hidden>
+            {egg}
+        </span>
     </figcaption>
     {note && <span class="hand-note knot-note">{note}</span>}
 </figure>

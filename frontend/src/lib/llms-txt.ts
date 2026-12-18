@@ -44,17 +44,23 @@ export function buildLlmsTxt(input: LlmsTxtInput): string {
         '',
         '## Sites',
         '',
-        ...sites.map((site) => `- [${site.name}](https://www.whyknot.live/sites/${site.slug}): ${site.tagline} (score ${site.score})`),
+        ...sites.map(
+            (site) =>
+                `- [${site.name}](https://www.whyknot.live/sites/${site.slug}): ${site.tagline} (score ${site.score})`,
+        ),
         '',
         '## Collections',
         '',
         ...collections.map(
-            (collection) => `- [${collection.name}](https://www.whyknot.live/collections/${collection.slug}): ${collection.description}`,
+            (collection) =>
+                `- [${collection.name}](https://www.whyknot.live/collections/${collection.slug}): ${collection.description}`,
         ),
         '',
         '## Topics',
         '',
-        ...topics.map((topic) => `- [${topic.name}](https://www.whyknot.live/topics/${topic.slug}): ${topic.description}`),
+        ...topics.map(
+            (topic) => `- [${topic.name}](https://www.whyknot.live/topics/${topic.slug}): ${topic.description}`,
+        ),
         '',
         '## Machine-readable profiles',
         '',

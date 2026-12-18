@@ -7,13 +7,7 @@ export interface Props {
     useImage?: boolean;
 }
 
-const {
-    width = 36,
-    height = 36,
-    className = "",
-    title = "WhyKnot",
-    useImage = true,
-} = Astro.props;
+const { width = 36, height = 36, className = '', title = 'WhyKnot', useImage = true } = Astro.props;
 ---
 
 {useImage ? (

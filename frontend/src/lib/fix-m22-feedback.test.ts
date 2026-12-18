@@ -22,21 +22,21 @@
  * (title="Feedback | WhyKnot", footer label "Feedback", contact label
  * "Share product feedback") fail the title/label pins below.
  */
-import { describe, it } from 'node:test'
-import assert from 'node:assert/strict'
-import { readSource, stripAstroComments, stripJsComments } from './guard-helpers'
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readSource, stripAstroComments, stripJsComments } from './guard-helpers';
 
-const readPage = (rel: string) => readSource(import.meta.url, `../pages/${rel}`)
-const readSrc = (rel: string) => readSource(import.meta.url, `../${rel}`)
+const readPage = (rel: string) => readSource(import.meta.url, `../pages/${rel}`);
+const readSrc = (rel: string) => readSource(import.meta.url, `../${rel}`);
 
-const feedback = readPage('feedback.astro')
-const layout = readSrc('layouts/Layout.astro')
-const contact = readPage('contact.astro')
-const status = readPage('status.astro')
-const sitemapPages = readSrc('lib/sitemap-pages.ts')
+const feedback = readPage('feedback.astro');
+const layout = readSrc('layouts/Layout.astro');
+const contact = readPage('contact.astro');
+const status = readPage('status.astro');
+const sitemapPages = readSrc('lib/sitemap-pages.ts');
 
 const hasHonestEmailUsPage = (src: string): boolean => {
-    const clean = stripAstroComments(src)
+    const clean = stripAstroComments(src);
     return (
         /title="Email us \| WhyKnot"/.test(clean) &&
         !/title="Feedback/.test(clean) &&
@@ -45,7 +45,9 @@ const hasHonestEmailUsPage = (src: string): boolean => {
         /email is the channel/i.test(clean) &&
         /no form on this page/i.test(clean) &&
         !/<form[\s>]/.test(clean) &&
-        /<a class="btn" href="mailto:hello@whyknot\.live\?subject=WhyKnot%20feedback">Email hello@whyknot\.live<\/a>/.test(clean) &&
+        /<a\s+class="btn"\s+href="mailto:hello@whyknot\.live\?subject=WhyKnot%20feedback">\s*Email hello@whyknot\.live\s*<\/a>/.test(
+            clean,
+        ) &&
         /Nothing is sent until the message is sent there\./.test(clean) &&
         /write to hello@whyknot\.live/.test(clean) &&
         /Make it reproducible/.test(clean) &&
@@ -53,8 +55,8 @@ const hasHonestEmailUsPage = (src: string): boolean => {
         !/within \d+\s*(hours?|days?|working days?)/i.test(clean) &&
         !/guaranteed|we (will|always) reply/i.test(clean) &&
         /class="section stage-center"/.test(clean)
-    )
-}
+    );
+};
 
 const hasEmailLinkLabels = (
     layoutSrc: string,
@@ -63,50 +65,56 @@ const hasEmailLinkLabels = (
     sitemapSrc: string,
     feedbackSrc: string,
 ): boolean => {
-    const cleanLayout = stripAstroComments(layoutSrc)
-    const cleanContact = stripAstroComments(contactSrc)
-    const cleanStatus = stripAstroComments(statusSrc)
-    const cleanSitemap = stripJsComments(sitemapSrc)
-    const cleanFeedback = stripAstroComments(feedbackSrc)
+    const cleanLayout = stripAstroComments(layoutSrc);
+    const cleanContact = stripAstroComments(contactSrc);
+    const cleanStatus = stripAstroComments(statusSrc);
+    const cleanSitemap = stripJsComments(sitemapSrc);
+    const cleanFeedback = stripAstroComments(feedbackSrc);
     return (
-        /<a href="\/feedback" class="footer-link">Email us<\/a>/.test(cleanLayout) &&
-        !/href="\/feedback"[^>]*>Feedback</.test(cleanLayout) &&
-        /<a href="\/feedback">Email us about a problem or an idea<\/a>/.test(cleanContact) &&
+        /<a\s+href="\/feedback"\s+class="footer-link">\s*Email us\s*<\/a>/.test(cleanLayout) &&
+        !/href="\/feedback"[^>]*>\s*Feedback\s*</.test(cleanLayout) &&
+        /<a\s+href="\/feedback">\s*Email us about a problem or an idea\s*<\/a>/.test(cleanContact) &&
         !/Share product feedback/.test(cleanContact) &&
-        /<a href="\/feedback">Email us about a problem<\/a>/.test(cleanStatus) &&
+        /<a\s+href="\/feedback">\s*Email us about a problem\s*<\/a>/.test(cleanStatus) &&
         /\{ url: '\/feedback', changefreq: 'monthly', priority: '0\.4' \}/.test(cleanSitemap) &&
         !/Astro\.redirect/.test(cleanFeedback)
-    )
-}
+    );
+};
 
 describe('M22: the /feedback page is honestly an "Email us" page', () => {
     it('carries honest Email us copy, mailto CTA, no form, and no reply-time promises', () => {
-        assert.strictEqual(hasHonestEmailUsPage(feedback), true)
-    })
+        assert.strictEqual(hasHonestEmailUsPage(feedback), true);
+    });
 
     it('negative control: pre-fix Feedback title, <form>, or reply-time guarantee fails the guard', () => {
-        assert.strictEqual(hasHonestEmailUsPage(feedback.replace('title="Email us | WhyKnot"', 'title="Feedback | WhyKnot"')), false)
-        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<form><textarea></textarea></form>`), false)
-        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<p>We reply within 24 hours.</p>`), false)
-    })
-})
+        assert.strictEqual(
+            hasHonestEmailUsPage(feedback.replace('title="Email us | WhyKnot"', 'title="Feedback | WhyKnot"')),
+            false,
+        );
+        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<form><textarea></textarea></form>`), false);
+        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<p>We reply within 24 hours.</p>`), false);
+    });
+});
 
 describe('M22: every link to /feedback labels it as email, and the route stays consistent', () => {
     it('footer, contact, status, and sitemap all match the Email us route contract', () => {
-        assert.strictEqual(hasEmailLinkLabels(layout, contact, status, sitemapPages, feedback), true)
-    })
+        assert.strictEqual(hasEmailLinkLabels(layout, contact, status, sitemapPages, feedback), true);
+    });
 
     it('negative control: reverting footer or contact link labels fails the link guard', () => {
         assert.strictEqual(
             hasEmailLinkLabels(
-                layout.replace('<a href="/feedback" class="footer-link">Email us</a>', '<a href="/feedback" class="footer-link">Feedback</a>'),
+                layout.replace(
+                    /<a href="\/feedback" class="footer-link">\s*Email us\s*<\/a>/,
+                    '<a href="/feedback" class="footer-link">Feedback</a>',
+                ),
                 contact,
                 status,
                 sitemapPages,
                 feedback,
             ),
             false,
-        )
+        );
         assert.strictEqual(
             hasEmailLinkLabels(
                 layout,
@@ -116,6 +124,6 @@ describe('M22: every link to /feedback labels it as email, and the route stays c
                 feedback,
             ),
             false,
-        )
-    })
-})
+        );
+    });
+});

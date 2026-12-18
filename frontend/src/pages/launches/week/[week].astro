@@ -13,7 +13,13 @@ import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../../components/LaunchRow.astro';
 import EmptyState from '../../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, weekKey, type FlatLaunch } from '../../../lib/content';
-import { archivedWeekBoard, archiveWeekPaths, boardCounts, isoWeekRange, type LaunchBoardKey } from '../../../lib/launch-boards';
+import {
+    archivedWeekBoard,
+    archiveWeekPaths,
+    boardCounts,
+    isoWeekRange,
+    type LaunchBoardKey,
+} from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -53,8 +59,10 @@ const rangeText = formatDayRange(range.from, range.to);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const expectedPrevWeek = weekKey(new Date(range.from.valueOf() - DAY_MS));
 const expectedNextWeek = weekKey(new Date(range.from.valueOf() + 7 * DAY_MS));
-const prevGapNote = prev && prev !== expectedPrevWeek ? `${expectedPrevWeek} had no board — no launches that week.` : null;
-const nextGapNote = next && next !== expectedNextWeek ? `${expectedNextWeek} had no board — no launches that week.` : null;
+const prevGapNote =
+    prev && prev !== expectedPrevWeek ? `${expectedPrevWeek} had no board — no launches that week.` : null;
+const nextGapNote =
+    next && next !== expectedNextWeek ? `${expectedNextWeek} had no board — no launches that week.` : null;
 
 const title = `Week ${weekNo}, ${isoYear} launches | WhyKnot`;
 const description =
@@ -65,8 +73,18 @@ const description =
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week', href: '/launches/week' }, { label: week }]} />
-        <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${rangeText}`} title={`Week ${weekNo}, ${isoYear}`} />
+        <Breadcrumbs
+            trail={[
+                { label: 'Launches', href: '/launches' },
+                { label: 'This week', href: '/launches/week' },
+                { label: week },
+            ]}
+        />
+        <SectionHeader
+            level={1}
+            eyebrow={`Launch board \u00b7 ${week} \u00b7 ${rangeText}`}
+            title={`Week ${weekNo}, ${isoYear}`}
+        />
         <LaunchBoardTabs current={null} counts={counts} archiveLabel={`Archive · ${week}`} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
@@ -92,8 +110,16 @@ const description =
         </div>
         {(prev || next) && (
             <nav class="week-archive-nav" aria-label="Week archive">
-                {prev && <a href={`/launches/week/${prev}`} aria-label={`Previous week ${prev}`}>← {prev}</a>}
-                {next && <a href={`/launches/week/${next}`} aria-label={`Next week ${next}`}>{next} →</a>}
+                {prev && (
+                    <a href={`/launches/week/${prev}`} aria-label={`Previous week ${prev}`}>
+                        ← {prev}
+                    </a>
+                )}
+                {next && (
+                    <a href={`/launches/week/${next}`} aria-label={`Next week ${next}`}>
+                        {next} →
+                    </a>
+                )}
             </nav>
         )}
         {(prevGapNote || nextGapNote) && (

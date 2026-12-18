@@ -33,7 +33,7 @@ export function bindKnotEgg(mount: HTMLElement): void {
                         { transform: 'rotate(-1.2deg)' },
                         { transform: 'rotate(0deg)' },
                     ],
-                    { duration: 320 }
+                    { duration: 320 },
                 )
                 ?.finished?.catch(() => {});
         }
@@ -91,11 +91,11 @@ export async function mountKnotWebGL(mount: HTMLElement, options: HeroKnotOption
 
         const knot = new THREE.LineSegments(
             new THREE.WireframeGeometry(new THREE.TorusKnotGeometry(1.35, 0.38, 260, 36)),
-            new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.85 })
+            new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.85 }),
         );
         const dust = new THREE.Points(
             new THREE.TorusKnotGeometry(1.35, 0.38, 120, 18),
-            new THREE.PointsMaterial({ color: 0x4dafe6, size: 0.035, transparent: true, opacity: 0.7 })
+            new THREE.PointsMaterial({ color: 0x4dafe6, size: 0.035, transparent: true, opacity: 0.7 }),
         );
         scene.add(knot);
         scene.add(dust);
@@ -167,7 +167,7 @@ export async function mountKnotWebGL(mount: HTMLElement, options: HeroKnotOption
                     }
                 });
             },
-            { rootMargin: '240px' }
+            { rootMargin: '240px' },
         );
         io.observe(mount);
     } else {

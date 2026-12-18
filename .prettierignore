@@ -1,0 +1,21 @@
+# Dependencies & lockfiles
+node_modules/
+bun.lock
+bun.lockb
+package-lock.json
+
+# Build outputs & generated directories
+dist/
+build/
+out/
+.output/
+.astro/
+coverage/
+
+# Static assets & minified files
+public/
+**/*.min.js
+**/*.min.css
+
+# Out-of-scope & generated files
+mail-worker/

@@ -63,7 +63,11 @@ export function launchFacts(
     );
 
     if (context.makerName) {
-        rows.push({ label: 'Maker', value: context.makerName, ...(context.makerHref ? { href: context.makerHref } : {}) });
+        rows.push({
+            label: 'Maker',
+            value: context.makerName,
+            ...(context.makerHref ? { href: context.makerHref } : {}),
+        });
     }
 
     if (site) {

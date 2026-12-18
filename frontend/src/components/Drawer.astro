@@ -11,10 +11,22 @@ export interface Props {
 const { id, title } = Astro.props;
 ---
 
-<aside class="drawer" id={id} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-hidden="true" inert data-drawer tabindex="-1">
+<aside
+    class="drawer"
+    id={id}
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby={`${id}-title`}
+    aria-hidden="true"
+    inert
+    data-drawer
+    tabindex="-1"
+>
     <div class="modal-head">
         <h2 id={`${id}-title`}>{title}</h2>
-        <button type="button" class="modal-x" data-drawer-close aria-label={`Close ${title}`}><Icon name="close" size="sm" /></button>
+        <button type="button" class="modal-x" data-drawer-close aria-label={`Close ${title}`}>
+            <Icon name="close" size="sm" />
+        </button>
     </div>
     <div class="modal-body">
         <slot />

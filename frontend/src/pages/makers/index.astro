@@ -10,7 +10,8 @@ import EmptyState from '../../components/EmptyState.astro';
 import { formatDate, getFlatLaunches, getFlatMakers, launchesForMaker } from '../../lib/content';
 
 const title = 'Makers | WhyKnot';
-const description = 'The people and studios behind the sites in the library. Each profile shows its current domain-verification state.';
+const description =
+    'The people and studios behind the sites in the library. Each profile shows its current domain-verification state.';
 const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()]);
 ---
 
@@ -32,7 +33,8 @@ const [makers, launches] = await Promise.all([getFlatMakers(), getFlatLaunches()
                 ))}
             </div>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="No makers yet"
                 body="A maker appears once an editor writes a profile or an owner verifies their domain."
                 actionHref="/maker/claim"

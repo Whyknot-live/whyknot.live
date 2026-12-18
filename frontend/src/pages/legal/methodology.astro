@@ -17,7 +17,8 @@ const description =
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Methodology' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Trust on the record"
             title="Methodology"
             aside="Version 1.1. When these rules change, the version number changes with them."
@@ -27,48 +28,45 @@ const description =
             <h2 id="method-scoring">How scoring works</h2>
             <p>
                 Every site carries a <strong>WhyKnot score (0–100)</strong>. It is
-                <strong>computed, not typed</strong>: a live technical audit of the site produces
-                four measurements, and the score is their weighted composite. No editor assigns
-                a number by opinion.
+                <strong>computed, not typed</strong>: a live technical audit of the site produces four measurements, and
+                the score is their weighted composite. No editor assigns a number by opinion.
             </p>
             <p>
                 The audit is automated screening code. The composite is
-                <code>performance&times;0.3 + accessibility&times;0.25 + bestPractices&times;0.2 + seo&times;0.25</code>,
-                rounded. Each input starts at 100 and loses points for measured deficits, then is
-                clamped (performance and best practices floor at 30, SEO at 35, accessibility at 30)
-                so a single failure cannot zero a site.
+                <code>performance&times;0.3 + accessibility&times;0.25 + bestPractices&times;0.2 + seo&times;0.25</code>
+                , rounded. Each input starts at 100 and loses points for measured deficits, then is clamped (performance
+                and best practices floor at 30, SEO at 35, accessibility at 30) so a single failure cannot zero a site.
             </p>
             <dl class="method-list">
                 <dt>Performance</dt>
                 <dd>
-                    Time to first byte, HTML weight, script and stylesheet count, estimated DOM
-                    size. A 250&nbsp;ms response costs 5 points, a 500&nbsp;KB document costs 25.
+                    Time to first byte, HTML weight, script and stylesheet count, estimated DOM size. A 250&nbsp;ms
+                    response costs 5 points, a 500&nbsp;KB document costs 25.
                 </dd>
                 <dt>Accessibility</dt>
                 <dd>
-                    Documented <code>lang</code>, a single <code>h1</code>, descriptive link text,
-                    images with <code>alt</code>, form labels. A missing title costs 20.
+                    Documented <code>lang</code>, a single <code>h1</code>, descriptive link text, images with{' '}
+                    <code>alt</code>, form labels. A missing title costs 20.
                 </dd>
                 <dt>Best practices</dt>
                 <dd>
                     HTTPS, HSTS, Content-Security-Policy,
-                    <code>X-Content-Type-Options: nosniff</code>, a doctype, a declared charset.
-                    Plain HTTP costs 40.
+                    <code>X-Content-Type-Options: nosniff</code>, a doctype, a declared charset. Plain HTTP costs 40.
                 </dd>
                 <dt>SEO</dt>
                 <dd>
-                    Title and meta description presence and length, canonical link, Open Graph
-                    title and image, heading structure, JSON-LD structured data.
+                    Title and meta description presence and length, canonical link, Open Graph title and image, heading
+                    structure, JSON-LD structured data.
                 </dd>
             </dl>
             <p>
-                A separate <strong>security score</strong> is reported alongside these four and
-                does not feed the composite: HTTPS 50, plus HSTS 15, CSP 15, nosniff 10,
+                A separate <strong>security score</strong> is reported alongside these four and does not feed the
+                composite: HTTPS 50, plus HSTS 15, CSP 15, nosniff 10,
                 <code>X-Frame-Options</code> 5, referrer policy 5.
             </p>
             <p>
-                Bands follow standard Lighthouse convention: 90 and above is good, 50 to 89 needs
-                work, below 50 is poor.
+                Bands follow standard Lighthouse convention: 90 and above is good, 50 to 89 needs work, below 50 is
+                poor.
             </p>
             <div class="cluster">
                 <ScoreRing score={94} label="Good" size="sm" />
@@ -76,17 +74,17 @@ const description =
                 <ScoreRing score={34} label="Poor" size="sm" />
             </div>
             <p class="method-note" style="margin-top: var(--space-4)">
-                Scores are a snapshot of a measurement, not a permanent verdict. A site that
-                regresses scores lower on its next audit.
+                Scores are a snapshot of a measurement, not a permanent verdict. A site that regresses scores lower on
+                its next audit.
             </p>
         </section>
 
         <section aria-labelledby="method-verification" style="margin-top: var(--space-8)">
             <h2 id="method-verification">How verification works</h2>
             <p>
-                Verification proves <strong>domain ownership</strong> and nothing more. Owners verify
-                with a DNS TXT record (strongest), an HTML file upload, or a meta tag. Tokens
-                must stay in place and are rechecked; lapses move a profile to stale or expired.
+                Verification proves <strong>domain ownership</strong> and nothing more. Owners verify with a DNS TXT
+                record (strongest), an HTML file upload, or a meta tag. Tokens must stay in place and are rechecked;
+                lapses move a profile to stale or expired.
             </p>
             <div class="cluster">
                 <VerifyBadge state="verified" />
@@ -95,8 +93,8 @@ const description =
                 <VerifyBadge state="expired" />
             </div>
             <p class="method-note" style="margin-top: var(--space-4)">
-                Domain verification is not revenue verification, and neither is an editorial
-                opinion. The three are badged separately at all times.
+                Domain verification is not revenue verification, and neither is an editorial opinion. The three are
+                badged separately at all times.
             </p>
         </section>
 
@@ -109,26 +107,26 @@ const description =
                 <SourceLine source="community" timestamp="2026-08-28" confidence="low" />
             </div>
             <p style="margin-top: var(--space-4)">
-                Automated detection is heuristic pattern-matching with stated confidence, never
-                presented as absolute truth. Stale facts are labeled stale with the exact date they
-                expired.
+                Automated detection is heuristic pattern-matching with stated confidence, never presented as absolute
+                truth. Stale facts are labeled stale with the exact date they expired.
             </p>
         </section>
 
         <section aria-labelledby="method-votes" style="margin-top: var(--space-8)">
             <h2 id="method-votes">What a vote is worth</h2>
             <p>
-                Backing a launch is one action and it is not worth the same from everyone. A vote is
-                weighted by the only identity we can actually prove: whether the voter's domain was
-                verified. The numbers below are read from the ranking code itself, not typed on
-                this page, so the two cannot disagree.
+                Backing a launch is one action and it is not worth the same from everyone. A vote is weighted by the
+                only identity we can actually prove: whether the voter's domain was verified. The numbers below are read
+                from the ranking code itself, not typed on this page, so the two cannot disagree.
             </p>
             <div class="table-scroll">
                 <table class="data-table">
                     <thead>
                         <tr>
                             <th scope="col">Who is voting</th>
-                            <th scope="col" class="num">Weight</th>
+                            <th scope="col" class="num">
+                                Weight
+                            </th>
                             <th scope="col">What it can establish</th>
                             <th scope="col">What it cannot</th>
                         </tr>
@@ -137,54 +135,65 @@ const description =
                         <tr>
                             <th scope="row">Maker with a verified domain</th>
                             <td class="num">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
-                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag, rechecked.</td>
-                            <td>Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
+                            <td>
+                                That a real owner of the domain stands behind the vote. Verification is DNS, file or
+                                meta tag, rechecked.
+                            </td>
+                            <td>
+                                Anything about the site's quality, and anything about money: buying a tier cannot move a
+                                score.
+                            </td>
                         </tr>
                         <tr>
                             <th scope="row">Anyone else</th>
                             <td class="num">{VOTE_WEIGHTS.unverified.toFixed(2)}</td>
                             <td>That a person wanted this seen. Real signal, cheapest to fake.</td>
-                            <td>Who they are. Unverified votes are counted, at a quarter, and never counted as equal.</td>
+                            <td>
+                                Who they are. Unverified votes are counted, at a quarter, and never counted as equal.
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             <p class="method-note" style="margin-top: var(--space-4)">
                 Votes also decay: a launch's momentum contribution halves every
-                <strong>{VELOCITY_HALF_LIFE_DAYS} days</strong>, so a launch that is live now outranks
-                last month's bigger spike without anyone editing the board.
+                <strong>{VELOCITY_HALF_LIFE_DAYS} days</strong>, so a launch that is live now outranks last month's
+                bigger spike without anyone editing the board.
             </p>
         </section>
 
         <section aria-labelledby="method-paid" style="margin-top: var(--space-8)">
             <h2 id="method-paid">Money never buys a score</h2>
             <p>
-                Paid placement is labeled <span class="sponsored-tag">Sponsored</span> in a neutral
-                style, visually separate from editorial picks, verification badges, and technical
-                scores. Sponsorship cannot change a score, a rank, or a badge. The ranking inputs
-                simply have no field for it.
+                Paid placement is labeled <span class="sponsored-tag">Sponsored</span> in a neutral style, visually
+                separate from editorial picks, verification badges, and technical scores. Sponsorship cannot change a
+                score, a rank, or a badge. The ranking inputs simply have no field for it.
             </p>
             <section aria-labelledby="sponsored-metrics" style="margin-top: var(--space-6)">
                 <h3 id="sponsored-metrics">Sponsored metrics</h3>
                 <p>
                     Every paid slot is labeled <span class="sponsored-tag">Sponsored</span> (label coverage 100%).
                     Ranking inputs contain zero sponsored fields, so sponsorship cannot move a score, rank, or badge.
-                    Live per-slot impressions, CTR, occupancy, and revenue are reported in sponsor metrics.
-                    Eligibility: listed + screened launches only. <a href="/sponsor">Rate card</a>
+                    Live per-slot impressions, CTR, occupancy, and revenue are reported in sponsor metrics. Eligibility:
+                    listed + screened launches only. <a href="/sponsor">Rate card</a>
                 </p>
             </section>
         </section>
 
         <section aria-labelledby="method-relaunch" style="margin-top: var(--space-8)">
             <h2 id="method-relaunch">Relaunches: paid, major-version only</h2>
-            <p>Relaunch is paid and allowed only for a <strong>major version</strong> (1.x → 2.0), <strong>once per major version</strong>. The badge carries the relaunch count, the original launch stays in the archive, and velocity resets. History is never rewritten.</p>
+            <p>
+                Relaunch is paid and allowed only for a <strong>major version</strong> (1.x → 2.0),{' '}
+                <strong>once per major version</strong>. The badge carries the relaunch count, the original launch stays
+                in the archive, and velocity resets. History is never rewritten.
+            </p>
         </section>
 
         <section aria-labelledby="method-screenshots" style="margin-top: var(--space-8)">
             <h2 id="method-screenshots">Screenshots and takedowns</h2>
             <p>
-                Previews are shown for identification and commentary. Owners who prefer no preview
-                can claim their profile and request removal via the
+                Previews are shown for identification and commentary. Owners who prefer no preview can claim their
+                profile and request removal via the
                 <a href="/contact">contact form</a>. All legitimate requests are honored promptly.
             </p>
         </section>

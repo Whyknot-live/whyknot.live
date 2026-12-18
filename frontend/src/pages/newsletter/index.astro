@@ -12,14 +12,16 @@ import { getNewsletterIssues } from '../../lib/content';
 
 const issues = await getNewsletterIssues();
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
-const description = 'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
+const description =
+    'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
 const canonical = 'https://www.whyknot.live/newsletter';
 ---
 
 <Layout title={title} description={description} canonical={canonical} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Newsletter' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"
             description="Written from our data, every Sunday."
@@ -44,10 +46,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
                     the heading above and the subscribe block below; the R3
                     centred 36rem column was the designed void. Multi-issue
                     keeps the grid. Existing fields only; nothing invented. */}
-                <div
-                    class="card-grid"
-                    data-cols={issues.length === 1 ? '1' : '2'}
-                >
+                <div class="card-grid" data-cols={issues.length === 1 ? '1' : '2'}>
                     {issues.map((issue) => (
                         <a
                             class={`card spot-card newsletter-card${issues.length === 1 ? ' newsletter-feature-card' : ''}`}
@@ -56,7 +55,9 @@ const canonical = 'https://www.whyknot.live/newsletter';
                             <span class="newsletter-card-main">
                                 <span class="card-meta-row">
                                     <span class="eyebrow">Issue #{issue.number}</span>
-                                    <span class="meta-sep" aria-hidden="true">·</span>
+                                    <span class="meta-sep" aria-hidden="true">
+                                        ·
+                                    </span>
                                     <TimeStamp date={issue.date} />
                                 </span>
                                 <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
@@ -66,10 +67,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
                         </a>
                     ))}
                 </div>
-                <div
-                    style="margin-top: var(--space-8); max-width: 440px"
-                    id="subscribe"
-                >
+                <div style="margin-top: var(--space-8); max-width: 440px" id="subscribe">
                     <NewsletterSubscribe
                         variant="footer"
                         description="One email a week. Unsubscribe in one click, no login."
@@ -129,7 +127,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
     }
     /* Dark twin (SCR-41 R4): accent-600 on the dark card surface computes
        2.31:1; accent-400 computes 6.27:1 (fix-r4-final2.test.ts). */
-    :root[data-theme="dark"] .card-read-link {
+    :root[data-theme='dark'] .card-read-link {
         color: var(--color-accent-400);
     }
 </style>

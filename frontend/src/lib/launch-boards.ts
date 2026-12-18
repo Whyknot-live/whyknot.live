@@ -35,13 +35,7 @@ import {
     weekKey,
     weeklyWinners,
 } from './launch-events';
-import {
-    backingVelocity,
-    decayedVelocity,
-    rankedBoard,
-    type RankedLaunch,
-    type VotesBySource,
-} from './ranking';
+import { backingVelocity, decayedVelocity, rankedBoard, type RankedLaunch, type VotesBySource } from './ranking';
 
 /** The six boards, in the order the tab bar shows them. */
 export type LaunchBoardKey = 'today' | 'week' | 'month' | 'rising' | 'upcoming' | 'winners';
@@ -215,8 +209,7 @@ export function monthFallback<T extends BoardLaunch>(launches: T[]): T | null {
 /** Rising: live launches only, ranked by decayed backing velocity (M5/SCR-27: a scheduled entry takes no ranked position; Upcoming owns those rows). */
 function risingRows<T extends BoardLaunch>(launches: T[]): T[] {
     const now = CLOCKS.rising(launches);
-    const velocity = (launch: T) =>
-        decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
+    const velocity = (launch: T) => decayedVelocity(backingVelocity(launch, now), launch.publishedAt, now);
     return [...liveOnly(launches)].sort((a, b) => velocity(b) - velocity(a));
 }
 
@@ -242,7 +235,10 @@ export interface RailWinner<T> {
  */
 export function railWinner<T extends BoardLaunch>(launches: T[], currentWeek: string): RailWinner<T> | null {
     const winners = weeklyWinners(launches);
-    const week = [...winners.keys()].filter((w) => w !== currentWeek).sort().at(-1);
+    const week = [...winners.keys()]
+        .filter((w) => w !== currentWeek)
+        .sort()
+        .at(-1);
     if (!week) return null;
     const winner = winners.get(week)!;
     const places = archivedWeekBoard(launches, week)

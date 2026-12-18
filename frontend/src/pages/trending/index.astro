@@ -9,7 +9,8 @@ import { formatDate, getFlatSites } from '../../lib/content';
 import { rankByScoreTrustFirst } from '../../lib/claim-merge';
 
 const title = 'Trending websites | WhyKnot';
-const description = 'The websites leading the WhyKnot library right now, ranked by score with current verification first.';
+const description =
+    'The websites leading the WhyKnot library right now, ranked by score with current verification first.';
 const sites = await getFlatSites();
 // Highest score first among rows whose verification is current; name breaks a
 // tie so the same shelf always ranks the same way. A row whose verification
@@ -31,16 +32,23 @@ const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.nam
                                 <span class="rank-title">{site.name}</span>
                                 <span class="rank-meta">
                                     <span class="rank-tagline">{site.tagline}</span>
-                                    <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined} />
+                                    <VerifyBadge
+                                        state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+                                        date={site.verifiedAt ? formatDate(site.verifiedAt) : undefined}
+                                    />
                                 </span>
                             </span>
-                            <span class="rank-value"><span class="sr-only">WhyKnot score </span>{site.score}</span>
+                            <span class="rank-value">
+                                <span class="sr-only">WhyKnot score </span>
+                                {site.score}
+                            </span>
                         </a>
                     </li>
                 ))}
             </ol>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="Nothing trending yet"
                 body="The board fills once audited sites enter the library."
                 actionHref="/submit"
@@ -50,7 +58,9 @@ const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.nam
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ranked by WhyKnot score (editorial judgment plus automated screening). Sites whose verification has lapsed (expired, stale or failed) rank after sites with current verification. <a href="/legal/methodology">How ranking works</a>
+            Ranked by WhyKnot score (editorial judgment plus automated screening). Sites whose verification has lapsed
+            (expired, stale or failed) rank after sites with current verification.{' '}
+            <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

@@ -66,8 +66,9 @@ const description =
                         ))}
                     </ol>
                     <p class="method-note" style="margin-top: var(--space-5)">
-                        Every launch from {year}, ranked by backing velocity. <a href="/legal/methodology">How ranking works</a> ·
-                        Weekly winners are archived at <a href="/launches/winners">/launches/winners</a>.
+                        Every launch from {year}, ranked by backing velocity.{' '}
+                        <a href="/legal/methodology">How ranking works</a> · Weekly winners are archived at{' '}
+                        <a href="/launches/winners">/launches/winners</a>.
                     </p>
                 </>
             ) : (
@@ -82,8 +83,16 @@ const description =
         </div>
         {(prev || next) && (
             <nav class="card-meta-row" aria-label="Year archive" style="margin-top: var(--space-5)">
-                {prev && <a href={`/launches/years/${prev}`} aria-label={`Previous year ${prev}`}>← {prev}</a>}
-                {next && <a href={`/launches/years/${next}`} aria-label={`Next year ${next}`}>{next} →</a>}
+                {prev && (
+                    <a href={`/launches/years/${prev}`} aria-label={`Previous year ${prev}`}>
+                        ← {prev}
+                    </a>
+                )}
+                {next && (
+                    <a href={`/launches/years/${next}`} aria-label={`Next year ${next}`}>
+                        {next} →
+                    </a>
+                )}
             </nav>
         )}
     </div>

@@ -11,6 +11,8 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",
+    "format": "prettier --write --ignore-path ../.prettierignore \"src/**/*.{ts,tsx,js,mjs,css}\"",
+    "format:check": "prettier --check --ignore-path ../.prettierignore \"src/**/*.{ts,tsx,js,mjs,css}\"",
     "test": "bun test ./src/tests"
   },
   "engines": {
@@ -35,6 +37,7 @@
     "@types/node": "^26.6.6",
     "oxlint": "^1.93.0",
     "oxlint-tsgolint": "^7.0.2006",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },

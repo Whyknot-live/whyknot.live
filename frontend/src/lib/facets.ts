@@ -2,12 +2,7 @@
    (/categories, /intent, /industries, /styles, /stack, /topics).
    Route files stay thin wrappers so URLs never churn; pure metadata and path
    builders live in ./facets-config.ts so tests can run them without Astro. */
-import {
-    getFlatSites,
-    getFlatTopics,
-    type FlatSite,
-    type SiteFacetKey,
-} from './content';
+import { getFlatSites, getFlatTopics, type FlatSite, type SiteFacetKey } from './content';
 import {
     FACET_CONFIGS,
     buildFacetPaths,
@@ -27,9 +22,7 @@ export interface FacetDef extends FacetMeta {
     paths: () => Promise<{ params: { slug: string }; props: FacetPageProps }[]>;
 }
 
-async function facetPaths(
-    key: SiteFacetKey,
-): Promise<{ params: { slug: string }; props: FacetPageProps }[]> {
+async function facetPaths(key: SiteFacetKey): Promise<{ params: { slug: string }; props: FacetPageProps }[]> {
     return buildFacetPaths(await getFlatSites(), key);
 }
 

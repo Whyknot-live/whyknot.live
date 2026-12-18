@@ -26,15 +26,15 @@
  * A store outage is an answer: `503 { ok: false }` with no numbers, because zeros would read as a
  * real, empty site.
  */
-import { Hono } from 'hono'
-import { validateEnv } from '../utils/env'
-import { connectMongo, getDb } from '../utils/mongo'
-import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
-import { extractBearerToken, makerSessionSecret } from './submit'
-import { ObjectId } from 'mongodb'
-import { claimBadgeState } from './claim'
-import { bareSiteHost, replyTargetHost, type EditorialSiteRegistry } from '../utils/editorial-sites'
+import { Hono } from 'hono';
+import { validateEnv } from '../utils/env';
+import { connectMongo, getDb } from '../utils/mongo';
+import { apiLogger } from '../utils/logger';
+import { verifyMakerSession } from '../utils/maker-session';
+import { extractBearerToken, makerSessionSecret } from './submit';
+import { ObjectId } from 'mongodb';
+import { claimBadgeState } from './claim';
+import { bareSiteHost, replyTargetHost, type EditorialSiteRegistry } from '../utils/editorial-sites';
 import {
     MAX_REVIEWS,
     REVIEW_HELPFUL_COLLECTION,
@@ -55,50 +55,50 @@ import {
     reviewAuthorKey,
     summariseReviews,
     toPublicReview,
-} from '../utils/reviews'
+} from '../utils/reviews';
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface ReviewsCollection {
     find(filter: Record<string, unknown>): {
-        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> }
-    }
-    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
-    insertOne(doc: Record<string, unknown>): Promise<unknown>
+        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> };
+    };
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>;
+    insertOne(doc: Record<string, unknown>): Promise<unknown>;
     updateOne(
         filter: Record<string, unknown>,
-        update: Record<string, unknown>
-    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
-    deleteOne(filter: Record<string, unknown>): Promise<unknown>
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+        update: Record<string, unknown>,
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>;
+    deleteOne(filter: Record<string, unknown>): Promise<unknown>;
+    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface ReviewsDb {
-    collection(name: string): ReviewsCollection
+    collection(name: string): ReviewsCollection;
 }
 
 export interface ReviewsDeps {
     /** Resolve the database per request; production connects lazily, a test hands over a fake. */
-    db?: () => Promise<ReviewsDb>
+    db?: () => Promise<ReviewsDb>;
     /** The maker session key; a test signs its own tokens with a fixed secret. */
-    secret?: () => string
+    secret?: () => string;
     /** The clock, so a test can assert the stored dates. */
-    now?: () => Date
+    now?: () => Date;
     /**
      * Editorial slug -> entry registry override for tests. Production defaults
      * to the frontend's checked-in `sites.json` (`utils/editorial-sites.ts`),
      * the same collection the site pages are built from.
      */
-    editorialSites?: EditorialSiteRegistry
+    editorialSites?: EditorialSiteRegistry;
 }
 
 async function defaultDb(): Promise<ReviewsDb> {
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    return getDb() as unknown as ReviewsDb
+    const env = validateEnv();
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
+    return getDb() as unknown as ReviewsDb;
 }
 
 function defaultSecret(): string {
-    return makerSessionSecret(validateEnv())
+    return makerSessionSecret(validateEnv());
 }
 
 /**
@@ -106,40 +106,40 @@ function defaultSecret(): string {
  * failure can be retried by the next review. Its permanent home is the index list in
  * `utils/mongo.ts`; see the note beside `REVIEW_UNIQUE_INDEX` in `utils/reviews.ts`.
  */
-const fenceReady = new WeakMap<object, true>()
+const fenceReady = new WeakMap<object, true>();
 
 function reviewFenceReady(db: ReviewsDb): Promise<boolean> {
-    const collection = db.collection(REVIEWS_COLLECTION)
-    if (fenceReady.get(db)) return Promise.resolve(true)
+    const collection = db.collection(REVIEWS_COLLECTION);
+    if (fenceReady.get(db)) return Promise.resolve(true);
     return ensureReviewUniqueness(collection).then((ready) => {
-        if (ready) fenceReady.set(db, true)
-        return ready
-    })
+        if (ready) fenceReady.set(db, true);
+        return ready;
+    });
 }
 
-const replyFenceReady = new WeakMap<object, true>()
+const replyFenceReady = new WeakMap<object, true>();
 
 function replyFenceOk(db: ReviewsDb): Promise<boolean> {
-    const collection = db.collection(REVIEW_REPLIES_COLLECTION)
-    if (replyFenceReady.get(db)) return Promise.resolve(true)
+    const collection = db.collection(REVIEW_REPLIES_COLLECTION);
+    if (replyFenceReady.get(db)) return Promise.resolve(true);
     return ensureReviewReplyUniqueness(collection).then((ready) => {
-        if (ready) replyFenceReady.set(db, true)
-        return ready
-    })
+        if (ready) replyFenceReady.set(db, true);
+        return ready;
+    });
 }
 
-const helpfulFenceReady = new WeakMap<object, true>()
+const helpfulFenceReady = new WeakMap<object, true>();
 
 function helpfulFenceOk(db: ReviewsDb): Promise<boolean> {
-    const collection = db.collection(REVIEW_HELPFUL_COLLECTION)
-    if (helpfulFenceReady.get(db)) return Promise.resolve(true)
+    const collection = db.collection(REVIEW_HELPFUL_COLLECTION);
+    if (helpfulFenceReady.get(db)) return Promise.resolve(true);
     return ensureReviewHelpfulUniqueness(collection).then((ready) => {
-        if (ready) helpfulFenceReady.set(db, true)
-        return ready
-    })
+        if (ready) helpfulFenceReady.set(db, true);
+        return ready;
+    });
 }
 
-const REVIEW_ID_RE = /^[0-9a-f]{24}$/i
+const REVIEW_ID_RE = /^[0-9a-f]{24}$/i;
 
 /**
  * The verified-owner gate for a maker reply (decider ruling, 12 Dec 2026), on
@@ -172,27 +172,27 @@ const REVIEW_ID_RE = /^[0-9a-f]{24}$/i
  */
 
 function validClaimTime(value: unknown): boolean {
-    if (value instanceof Date) return !Number.isNaN(value.valueOf())
-    if (typeof value === 'string' || typeof value === 'number') return !Number.isNaN(new Date(value).valueOf())
-    return false
+    if (value instanceof Date) return !Number.isNaN(value.valueOf());
+    if (typeof value === 'string' || typeof value === 'number') return !Number.isNaN(new Date(value).valueOf());
+    return false;
 }
 
 export function isVerifiedMakerReplyClaim(
     row: Record<string, unknown> | null | undefined,
     input: { makerHandleKey: string; slug: string; now: Date; editorialSites?: EditorialSiteRegistry },
 ): boolean {
-    if (!row || row.status !== 'approved') return false
-    if (!validClaimTime(row.reviewedAt)) return false
-    const badge = claimBadgeState(row as unknown as Parameters<typeof claimBadgeState>[0], input.now)
-    if (badge !== 'verified') return false
-    if (typeof row.makerHandle !== 'string') return false
-    if (reviewAuthorKey(row.makerHandle) !== input.makerHandleKey) return false
-    const domain = bareSiteHost(row.domain)
-    return domain.length > 0 && domain === replyTargetHost(input.slug, input.editorialSites)
+    if (!row || row.status !== 'approved') return false;
+    if (!validClaimTime(row.reviewedAt)) return false;
+    const badge = claimBadgeState(row as unknown as Parameters<typeof claimBadgeState>[0], input.now);
+    if (badge !== 'verified') return false;
+    if (typeof row.makerHandle !== 'string') return false;
+    if (reviewAuthorKey(row.makerHandle) !== input.makerHandleKey) return false;
+    const domain = bareSiteHost(row.domain);
+    return domain.length > 0 && domain === replyTargetHost(input.slug, input.editorialSites);
 }
 
 function escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -202,10 +202,7 @@ function escapeRegExp(value: string): string {
  * second, limited read for the list - the wire shape would not change.
  */
 function readSiteReviews(collection: ReviewsCollection, slug: string) {
-    return collection
-        .find({ slug })
-        .sort({ createdAt: -1 })
-        .toArray()
+    return collection.find({ slug }).sort({ createdAt: -1 }).toArray();
 }
 
 /** The published cards a reader may see, newest first, capped — the one list both GET and POST serve. */
@@ -216,87 +213,87 @@ function publishedReviews(
     const reviews = rows
         .map((row) => toPublicReview(row))
         .filter((review): review is NonNullable<typeof review> => review !== null)
-        .slice(0, MAX_REVIEWS)
-    return attachReplies(reviews, replyRows)
+        .slice(0, MAX_REVIEWS);
+    return attachReplies(reviews, replyRows);
 }
 
 export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
-    const router = new Hono()
-    const resolveDb = deps.db ?? defaultDb
-    const resolveSecret = deps.secret ?? defaultSecret
-    const now = deps.now ?? (() => new Date())
+    const router = new Hono();
+    const resolveDb = deps.db ?? defaultDb;
+    const resolveSecret = deps.secret ?? defaultSecret;
+    const now = deps.now ?? (() => new Date());
 
     router.get('/sites/:slug/reviews', async (c) => {
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false }, 404)
+            return c.json({ ok: false }, 404);
         }
         try {
-            const db = await resolveDb()
-            const rows = await readSiteReviews(db.collection(REVIEWS_COLLECTION), slug)
+            const db = await resolveDb();
+            const rows = await readSiteReviews(db.collection(REVIEWS_COLLECTION), slug);
             // Published maker replies ride on their card; pending ones never leave the store.
             const replyRows = await db
                 .collection(REVIEW_REPLIES_COLLECTION)
                 .find({ slug })
                 .sort({ createdAt: -1 })
-                .toArray()
-            const summary = summariseReviews(rows)
-            const reviews = publishedReviews(rows, replyRows)
-            return c.json({ ok: true, average: summary.average, count: summary.count, reviews })
+                .toArray();
+            const summary = summariseReviews(rows);
+            const reviews = publishedReviews(rows, replyRows);
+            return c.json({ ok: true, average: summary.average, count: summary.count, reviews });
         } catch (err) {
             apiLogger.error('Public reviews error', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
+            });
             // No `average`, no `count`, no `reviews`: a caller must not be able to read an outage
             // as an empty site.
-            return c.json({ ok: false }, 503)
+            return c.json({ ok: false }, 503);
         }
-    })
+    });
 
     router.post('/sites/:slug/reviews', async (c) => {
         // Authenticate BEFORE the slug check and before any database work: an unauthenticated
         // caller gets a 401 without the request ever reaching Mongo.
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const token = extractBearerToken(c.req.header('Authorization'));
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null;
         if (!token || !session) {
-            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') })
-            return c.json({ ok: false, error: 'unauthorized' }, 401)
+            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') });
+            return c.json({ ok: false, error: 'unauthorized' }, 401);
         }
 
-        const authorHandle = reviewAuthorKey(session.makerHandle)
+        const authorHandle = reviewAuthorKey(session.makerHandle);
         if (!authorHandle) {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
         if (!slug) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
 
-        let payload: unknown
+        let payload: unknown;
         try {
-            payload = await c.req.json()
+            payload = await c.req.json();
         } catch {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
-        const input = parseReviewInput(payload)
+        const input = parseReviewInput(payload);
         if (!input.ok) {
-            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400)
+            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400);
         }
 
         try {
-            const db = await resolveDb()
+            const db = await resolveDb();
             // Fail closed when the fence cannot be built: without it two racing submits can both
             // insert, and the profile would show two reviews from one person.
             if (!(await reviewFenceReady(db))) {
-                apiLogger.error('Review refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+                apiLogger.error('Review refused: the unique fence is missing', { slug });
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503);
             }
 
-            const collection = db.collection(REVIEWS_COLLECTION)
-            const existing = await collection.findOne({ slug, authorHandle })
-            const createdAt = existing && existing.createdAt instanceof Date ? existing.createdAt : null
+            const collection = db.collection(REVIEWS_COLLECTION);
+            const existing = await collection.findOne({ slug, authorHandle });
+            const createdAt = existing && existing.createdAt instanceof Date ? existing.createdAt : null;
             const doc = buildReviewDocument({
                 slug,
                 authorHandle: session.makerHandle,
@@ -304,24 +301,24 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 body: input.body,
                 now: now(),
                 createdAt,
-            })
+            });
             if (!doc) {
-                return c.json({ ok: false, error: 'invalid_request' }, 400)
+                return c.json({ ok: false, error: 'invalid_request' }, 400);
             }
 
-            let created = false
+            let created = false;
             if (!existing) {
                 try {
                     await collection.insertOne({
                         ...doc,
                         authorName: session.makerHandle,
                         updatedAt: null,
-                    })
-                    created = true
+                    });
+                    created = true;
                 } catch (err) {
                     // Two racing first-writes: one of them owns the row now, so this one is the
                     // edit. Any other error is a real failure and goes to the outer catch.
-                    if (!isDuplicateReviewError(err)) throw err
+                    if (!isDuplicateReviewError(err)) throw err;
                 }
             }
 
@@ -340,21 +337,21 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                             // would be text no editor has read (Jay's pick, 5 Dec 2026).
                             status: 'pending',
                         },
-                    }
-                )
+                    },
+                );
             }
 
             // Read the site's set back for the true numbers: the answer a reader sees must be the
             // same arithmetic the next GET will do, not a count guessed from this one write.
-            const rows = await readSiteReviews(collection, slug)
+            const rows = await readSiteReviews(collection, slug);
             // Published maker replies ride on their card, exactly as GET reads them
             // (must-fix 1): without this read the POST answer repainted cards bare.
             const replyRows = await db
                 .collection(REVIEW_REPLIES_COLLECTION)
                 .find({ slug })
                 .sort({ createdAt: -1 })
-                .toArray()
-            const summary = summariseReviews(rows)
+                .toArray();
+            const summary = summariseReviews(rows);
             return c.json({
                 ok: true,
                 created,
@@ -369,15 +366,15 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 // pending row itself is excluded by the same derivation GET uses.
                 reviews: publishedReviews(rows, replyRows),
                 review: toPublicReview({ ...doc, authorName: session.makerHandle }),
-            })
+            });
         } catch (err) {
             apiLogger.error('Review failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
-            return c.json({ ok: false, error: 'server_error' }, 503)
+            });
+            return c.json({ ok: false, error: 'server_error' }, 503);
         }
-    })
+    });
 
     // Maker replies (FSA-03 remainder): the verified product owner answers a
     // review on their own site. Ordering mirrors the sponsor spot-auth rule
@@ -388,41 +385,41 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
     // same refusal). The reply is stored pending under the review queue's
     // rules, one per (review, maker): a re-submit edits and re-queues it.
     router.post('/sites/:slug/reviews/:id/replies', async (c) => {
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const token = extractBearerToken(c.req.header('Authorization'));
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null;
         if (!token || !session) {
-            apiLogger.warn('Maker reply without a valid maker session', { slug: c.req.param('slug') })
-            return c.json({ ok: false, error: 'unauthorized' }, 401)
+            apiLogger.warn('Maker reply without a valid maker session', { slug: c.req.param('slug') });
+            return c.json({ ok: false, error: 'unauthorized' }, 401);
         }
 
-        const authorHandle = reviewAuthorKey(session.makerHandle)
+        const authorHandle = reviewAuthorKey(session.makerHandle);
         if (!authorHandle) {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
-        const id = (c.req.param('id') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
+        const id = (c.req.param('id') ?? '').trim();
         if (!slug || !REVIEW_ID_RE.test(id)) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
 
-        let payload: unknown
+        let payload: unknown;
         try {
-            payload = await c.req.json()
+            payload = await c.req.json();
         } catch {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
-        const input = parseMakerReplyInput(payload)
+        const input = parseMakerReplyInput(payload);
         if (!input.ok) {
-            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400)
+            return c.json({ ok: false, error: 'invalid_request', reason: input.reason }, 400);
         }
 
         try {
-            const db = await resolveDb()
-            const reviews = db.collection(REVIEWS_COLLECTION)
-            const review = await reviews.findOne({ _id: new ObjectId(id), slug })
+            const db = await resolveDb();
+            const reviews = db.collection(REVIEWS_COLLECTION);
+            const review = await reviews.findOne({ _id: new ObjectId(id), slug });
             if (!review || !isPublishedReview(review)) {
-                return c.json({ ok: false, error: 'not_found' }, 404)
+                return c.json({ ok: false, error: 'not_found' }, 404);
             }
 
             // The claims read is the ownership proof; a store that cannot be
@@ -430,7 +427,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             // never a pass. The handle filter mirrors votes' approved-claim
             // read (case-insensitive, anchored); the predicate above re-checks
             // handle, domain, approval and badge state against whatever came back.
-            let claimRows: Record<string, unknown>[]
+            let claimRows: Record<string, unknown>[];
             try {
                 claimRows = await db
                     .collection('claims')
@@ -439,30 +436,35 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         makerHandle: { $regex: `^${escapeRegExp(session.makerHandle.trim())}$`, $options: 'i' },
                     })
                     .sort({ reviewedAt: -1 })
-                    .toArray()
+                    .toArray();
             } catch (err) {
                 apiLogger.error('Maker reply refused: the claims store could not be read', {
                     error: err instanceof Error ? err.message : 'Unknown error',
                     slug,
-                })
-                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+                });
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503);
             }
-            const at = now()
+            const at = now();
             const verified = claimRows.some((row) =>
-                isVerifiedMakerReplyClaim(row, { makerHandleKey: authorHandle, slug, now: at, editorialSites: deps.editorialSites }),
-            )
+                isVerifiedMakerReplyClaim(row, {
+                    makerHandleKey: authorHandle,
+                    slug,
+                    now: at,
+                    editorialSites: deps.editorialSites,
+                }),
+            );
             if (!verified) {
-                apiLogger.warn('Maker reply by a session with no verified claim for this site', { slug })
-                return c.json({ ok: false, error: 'forbidden' }, 403)
+                apiLogger.warn('Maker reply by a session with no verified claim for this site', { slug });
+                return c.json({ ok: false, error: 'forbidden' }, 403);
             }
 
             if (!(await replyFenceOk(db))) {
-                apiLogger.error('Maker reply refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+                apiLogger.error('Maker reply refused: the unique fence is missing', { slug });
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503);
             }
 
-            const replies = db.collection(REVIEW_REPLIES_COLLECTION)
-            const existing = await replies.findOne({ reviewId: id, authorHandle })
+            const replies = db.collection(REVIEW_REPLIES_COLLECTION);
+            const existing = await replies.findOne({ reviewId: id, authorHandle });
             const doc = buildMakerReplyDocument({
                 reviewId: id,
                 slug,
@@ -470,19 +472,19 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 body: input.body,
                 now: at,
                 createdAt: existing && existing.createdAt instanceof Date ? existing.createdAt : null,
-            })
+            });
             if (!doc) {
-                return c.json({ ok: false, error: 'invalid_request' }, 400)
+                return c.json({ ok: false, error: 'invalid_request' }, 400);
             }
 
-            let created = false
+            let created = false;
             if (!existing) {
                 try {
-                    await replies.insertOne({ ...doc })
-                    created = true
+                    await replies.insertOne({ ...doc });
+                    created = true;
                 } catch (err) {
                     // Two racing first-writes: one owns the row now, so this one edits it.
-                    if (!isDuplicateReviewError(err)) throw err
+                    if (!isDuplicateReviewError(err)) throw err;
                 }
             }
 
@@ -498,98 +500,98 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                             status: 'pending',
                         },
                     },
-                )
+                );
             }
 
-            return c.json({ ok: true, created, status: 'pending' })
+            return c.json({ ok: true, created, status: 'pending' });
         } catch (err) {
             apiLogger.error('Maker reply failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
-            return c.json({ ok: false, error: 'server_error' }, 503)
+            });
+            return c.json({ ok: false, error: 'server_error' }, 503);
         }
-    })
+    });
 
     // FSA-03 helpful votes: one per (review, maker-session voter), mirroring the launch
     // vote pattern in routes/votes.ts — auth first, unique fence, duplicate answers
     // created:false with the current count. Only a published review can receive one;
     // the count never touches the average or any editorial score.
     router.post('/sites/:slug/reviews/:id/helpful', async (c) => {
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const token = extractBearerToken(c.req.header('Authorization'));
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null;
         if (!token || !session) {
-            apiLogger.warn('Helpful vote without a valid maker session', { slug: c.req.param('slug') })
-            return c.json({ ok: false, error: 'unauthorized' }, 401)
+            apiLogger.warn('Helpful vote without a valid maker session', { slug: c.req.param('slug') });
+            return c.json({ ok: false, error: 'unauthorized' }, 401);
         }
 
-        const voterHandle = reviewAuthorKey(session.makerHandle)
+        const voterHandle = reviewAuthorKey(session.makerHandle);
         if (!voterHandle) {
-            return c.json({ ok: false, error: 'invalid_request' }, 400)
+            return c.json({ ok: false, error: 'invalid_request' }, 400);
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
-        const id = (c.req.param('id') ?? '').trim()
+        const slug = (c.req.param('slug') ?? '').trim();
+        const id = (c.req.param('id') ?? '').trim();
         if (!slug || !REVIEW_ID_RE.test(id)) {
-            return c.json({ ok: false, error: 'not_found' }, 404)
+            return c.json({ ok: false, error: 'not_found' }, 404);
         }
 
         try {
-            const db = await resolveDb()
-            const reviews = db.collection(REVIEWS_COLLECTION)
-            const review = await reviews.findOne({ _id: new ObjectId(id), slug })
+            const db = await resolveDb();
+            const reviews = db.collection(REVIEWS_COLLECTION);
+            const review = await reviews.findOne({ _id: new ObjectId(id), slug });
             if (!review || !isPublishedReview(review)) {
-                return c.json({ ok: false, error: 'not_found' }, 404)
+                return c.json({ ok: false, error: 'not_found' }, 404);
             }
 
             if (!(await helpfulFenceOk(db))) {
-                apiLogger.error('Helpful vote refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
+                apiLogger.error('Helpful vote refused: the unique fence is missing', { slug });
+                return c.json({ ok: false, error: 'reviews_unavailable' }, 503);
             }
 
-            const doc = buildHelpfulVoteDocument({ reviewId: id, slug, voterHandle: session.makerHandle, now: now() })
+            const doc = buildHelpfulVoteDocument({ reviewId: id, slug, voterHandle: session.makerHandle, now: now() });
             if (!doc) {
-                return c.json({ ok: false, error: 'invalid_request' }, 400)
+                return c.json({ ok: false, error: 'invalid_request' }, 400);
             }
 
-            const helpful = db.collection(REVIEW_HELPFUL_COLLECTION)
+            const helpful = db.collection(REVIEW_HELPFUL_COLLECTION);
             try {
-                await helpful.insertOne({ ...doc })
+                await helpful.insertOne({ ...doc });
             } catch (err) {
                 if (isDuplicateReviewError(err)) {
-                    return c.json({ ok: true, helpfulCount: helpfulCountOf(review), created: false })
+                    return c.json({ ok: true, helpfulCount: helpfulCountOf(review), created: false });
                 }
-                throw err
+                throw err;
             }
 
-            let bumped: { matchedCount?: number }
+            let bumped: { matchedCount?: number };
             try {
-                bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } })
+                bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } });
             } catch (err) {
                 // Never count a vote the row cannot show, and never orphan the fence row
                 // where a retry would read created:false against a count that never moved
                 // (votes.ts rollback pattern): take the vote row back, then fail.
-                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
-                throw err
+                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined);
+                throw err;
             }
             if (!bumped.matchedCount) {
                 // Never count a vote the row cannot show: take the vote row back.
-                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
-                return c.json({ ok: false, error: 'server_error' }, 503)
+                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined);
+                return c.json({ ok: false, error: 'server_error' }, 503);
             }
 
-            const fresh = await reviews.findOne({ _id: review._id }).catch(() => null)
-            return c.json({ ok: true, helpfulCount: helpfulCountOf(fresh ?? review) + (fresh ? 0 : 1), created: true })
+            const fresh = await reviews.findOne({ _id: review._id }).catch(() => null);
+            return c.json({ ok: true, helpfulCount: helpfulCountOf(fresh ?? review) + (fresh ? 0 : 1), created: true });
         } catch (err) {
             apiLogger.error('Helpful vote failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
                 slug,
-            })
-            return c.json({ ok: false, error: 'server_error' }, 503)
+            });
+            return c.json({ ok: false, error: 'server_error' }, 503);
         }
-    })
+    });
 
-    return router
+    return router;
 }
 
-export default createReviewsRouter()
+export default createReviewsRouter();

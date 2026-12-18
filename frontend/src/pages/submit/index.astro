@@ -8,26 +8,37 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import SubmitForm from '../../components/SubmitForm.astro';
 
 const title = 'Submit a launch | WhyKnot';
-const description = 'How launching on WhyKnot works: the ten stages from account to public board, and what reviewers check.';
+const description =
+    'How launching on WhyKnot works: the ten stages from account to public board, and what reviewers check.';
 
 const STAGES = [
     { name: 'Account', detail: 'Makers sign up and create a public profile: the identity behind every launch.' },
-    { name: 'Product information', detail: 'Name, tagline (60 characters), description, maker comment, topics, and gallery assets.' },
+    {
+        name: 'Product information',
+        detail: 'Name, tagline (60 characters), description, maker comment, topics, and gallery assets.',
+    },
     { name: 'URL', detail: 'The public site. Normalized and validated before anything else runs.' },
-    { name: 'Preflight verification', detail: 'Automated preflight checks: reachable, valid SSL, and measurable performance. Failures get reasons, not silence.' },
+    {
+        name: 'Preflight verification',
+        detail: 'Automated preflight checks: reachable, valid SSL, and measurable performance. Failures get reasons, not silence.',
+    },
     { name: 'Ownership verification', detail: 'DNS, file, or meta-tag proof that the maker controls the domain.' },
     { name: 'Assets', detail: 'Screenshots, gallery, and copy that meet the presentation bar.' },
     { name: 'Launch details', detail: 'Date reservation, first comment draft, and launch-day checklist.' },
     { name: 'Review', detail: 'Makers confirm every field and preview the public page before submitting.' },
     { name: 'Submit', detail: 'The launch enters the editorial queue with a visible position.' },
-    { name: 'Editorial status', detail: 'Queued, in review, changes requested, approved, or rejected: always visible, always with reasons.' },
+    {
+        name: 'Editorial status',
+        detail: 'Queued, in review, changes requested, approved, or rejected: always visible, always with reasons.',
+    },
 ];
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Submit' }]} />
-        <SectionHeader level={1}
+        <SectionHeader
+            level={1}
             eyebrow="Makers"
             title="Submit a launch"
             aside="Ten stages, zero black boxes. A permanent URL from day one."
@@ -45,10 +56,17 @@ const STAGES = [
         </div>
         <div class="card spot-card" data-tone="accent" style="margin-top: var(--space-8)" data-reveal>
             <h3>Reviewers check four things</h3>
-            <p class="card-tagline">Useful, credible, novel, engaging: the same pillars behind featuring. Backing velocity and discussion quality decide the board; spam and vote rings get filtered, not featured.</p>
+            <p class="card-tagline">
+                Useful, credible, novel, engaging: the same pillars behind featuring. Backing velocity and discussion
+                quality decide the board; spam and vote rings get filtered, not featured.
+            </p>
             <div class="cluster" style="margin-top: var(--space-3)">
-                <a class="btn" href="/#waitlist">Join the loop</a>
-                <a class="btn btn-ghost" href="/legal/methodology">Ranking rules</a>
+                <a class="btn" href="/#waitlist">
+                    Join the loop
+                </a>
+                <a class="btn btn-ghost" href="/legal/methodology">
+                    Ranking rules
+                </a>
             </div>
         </div>
     </div>
@@ -57,8 +75,12 @@ const STAGES = [
            detail paragraph wraps instead. Page-scoped, so the screener's
            .scan-step markup is untouched. */
         @media (min-width: 700px) {
-            .scan-step .step-index { white-space: nowrap; }
-            .scan-step h3 { white-space: nowrap; }
+            .scan-step .step-index {
+                white-space: nowrap;
+            }
+            .scan-step h3 {
+                white-space: nowrap;
+            }
         }
     </style>
 </Layout>

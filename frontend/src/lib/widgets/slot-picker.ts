@@ -56,7 +56,7 @@ export async function hydrateSlotPicker(root: Element): Promise<void> {
             });
             (root as HTMLElement).dataset.value = card.value;
             options.dispatchEvent(
-                new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: inputName, value: card.value } })
+                new CustomEvent('wk-radio-change', { bubbles: true, detail: { name: inputName, value: card.value } }),
             );
             if (moveFocus) card.focus();
         };

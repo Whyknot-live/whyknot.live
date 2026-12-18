@@ -28,7 +28,9 @@ const { trail } = Astro.props;
     </a>
     {trail.map((crumb) => (
         <>
-            <span class="crumb-sep" aria-hidden="true">/</span>
+            <span class="crumb-sep" aria-hidden="true">
+                /
+            </span>
             {crumb.href ? <a href={crumb.href}>{crumb.label}</a> : <span aria-current="page">{crumb.label}</span>}
         </>
     ))}

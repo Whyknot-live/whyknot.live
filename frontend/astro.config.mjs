@@ -9,28 +9,28 @@ export default defineConfig({
     integrations: [pagefind(), react()],
     server: {
         port: 4321,
-        host: '0.0.0.0'
+        host: '0.0.0.0',
     },
     build: {
         inlineStylesheets: 'auto',
         assets: '_astro',
-        format: 'directory'
+        format: 'directory',
     },
     compressHTML: true,
     // Use an intent-based prefetch strategy to avoid unnecessary bandwidth usage
     prefetch: {
-        defaultStrategy: 'hover'
+        defaultStrategy: 'hover',
     },
     experimental: {
-        contentIntellisense: true
+        contentIntellisense: true,
     },
     vite: {
         build: {
             rollupOptions: {
                 output: {
-                    manualChunks: undefined
-                }
-            }
-        }
-    }
+                    manualChunks: undefined,
+                },
+            },
+        },
+    },
 });

@@ -17,7 +17,9 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
         <Breadcrumbs trail={[{ label: 'Search' }]} />
         <SectionHeader level={1} eyebrow="Search" title="Search the library" description={description} />
         <form class="filter-bar" role="search" data-search-form>
-            <label class="filter-label" for="site-search">Query</label>
+            <label class="filter-label" for="site-search">
+                Query
+            </label>
             <input
                 type="search"
                 id="site-search"
@@ -26,9 +28,13 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
                 autocomplete="off"
                 data-search-input
             />
-            <button type="submit" class="btn">Search</button>
+            <button type="submit" class="btn">
+                Search
+            </button>
         </form>
-        <p class="card-tagline" aria-live="polite" data-search-status>Type to search across every page.</p>
+        <p class="card-tagline" aria-live="polite" data-search-status>
+            Type to search across every page.
+        </p>
         <div data-search-empty hidden>
             <HeroKnot size="sm" static tone="ghost" caption={null} punSeed="search-empty" />
             <div style="margin-top: var(--space-5)">
@@ -38,8 +44,8 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
         <div class="leaderboard" data-search-results></div>
         <div data-search-fallback hidden>
             <p class="method-note">
-                The search index is generated when the site builds. If you are browsing a development preview,
-                use <a href="/discover">Discover</a> instead.
+                The search index is generated when the site builds. If you are browsing a development preview, use{' '}
+                <a href="/discover">Discover</a> instead.
             </p>
         </div>
     </div>
@@ -81,7 +87,7 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
     /* Input and button both default to --input-height, but the capture
        measured them misaligned (SCR-37 R3): pin both controls on this
        page to the same token so the row cannot drift apart. */
-    .filter-bar input[type="search"] {
+    .filter-bar input[type='search'] {
         height: var(--input-height);
     }
     .filter-bar .btn {
@@ -228,10 +234,14 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
         //     Watch WhyKnot score. Overall" tail, and the clipped score
         //     label tail "Overall Perf <fused-name>" at a segment end.
         const followChrome = String.raw`(?:[ \t]+(?=[\p{Lu}0-9])|[ \t]+(?=[\p{L}0-9][\p{L}0-9'’-]*(?:\s*·\s*[\p{L}0-9][\p{L}0-9'’-]*)+)|[ \t]*$)`;
-        const midPlaceholder = new RegExp(String.raw`\b(?:No\s+)?screenshot(?:\s+captured)?\s+yet\b` + followChrome, 'gu');
+        const midPlaceholder = new RegExp(
+            String.raw`\b(?:No\s+)?screenshot(?:\s+captured)?\s+yet\b` + followChrome,
+            'gu',
+        );
         const midPlaceholderTail = new RegExp(String.raw`\bcaptured yet\b` + followChrome, 'gu');
         const midDatedStamp = new RegExp(
-            String.raw`\bNew\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b` + followChrome,
+            String.raw`\bNew\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s*\d{4}\b` +
+                followChrome,
             'giu',
         );
         const midEditorPick = /\bEditor['’]s\s+Pick[ \t]*(?=Verified\b|·|\d{4}-\d{2}-\d{2}|$)/gu;
@@ -240,7 +250,8 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
         const midVoteTail = /\s*\+1\s+\d+\s+\d+\s*$/g;
         const midVisitMakerTail = /\s*Visit website\s+(?:\p{Lu}\s+[\p{L}][\w-]*|@[\w-]+)\s*$/u;
         const midNewBy = new RegExp(String.raw`\b(?:\d+\s+)?New by\s+[\w-]+` + followChrome, 'gu');
-        const midDetectedTail = /\s*Detected by WhyKnot\s+\d{4}-\d{2}-\d{2}\s+Visit website\s+Watch WhyKnot score\.\s*Overall\s*$/s;
+        const midDetectedTail =
+            /\s*Detected by WhyKnot\s+\d{4}-\d{2}-\d{2}\s+Visit website\s+Watch WhyKnot score\.\s*Overall\s*$/s;
         const midOverallPerfTail = /\s*Overall\s+Perf\b(?:\s+\S+)?\s*$/;
         for (const seg of segments) {
             if (seg.mark) continue;
@@ -269,7 +280,12 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
         const status = document.querySelector('[data-search-status]');
         const empty = document.querySelector('[data-search-empty]');
         const fallback = document.querySelector('[data-search-fallback]');
-        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !(results instanceof HTMLElement)) return;
+        if (
+            !(form instanceof HTMLFormElement) ||
+            !(input instanceof HTMLInputElement) ||
+            !(results instanceof HTMLElement)
+        )
+            return;
 
         const setEmpty = (visible) => {
             if (empty instanceof HTMLElement) empty.hidden = !visible;
@@ -355,7 +371,8 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
                 row.appendChild(main);
                 results.appendChild(row);
             }
-            if (items.length === 0 && status) status.textContent = `No matches for “${query}”. Try fewer words or browse Discover.`;
+            if (items.length === 0 && status)
+                status.textContent = `No matches for “${query}”. Try fewer words or browse Discover.`;
         };
 
         form.addEventListener('submit', (event) => {

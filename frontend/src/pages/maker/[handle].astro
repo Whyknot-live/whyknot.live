@@ -26,11 +26,7 @@ const { maker } = Astro.props;
 const [launches, sites] = await Promise.all([getFlatLaunches(), getFlatSites()]);
 const mine = launchesForMaker(launches, maker.slug);
 const mineNewest = [...mine].sort((a, b) => new Date(b.publishedAt).valueOf() - new Date(a.publishedAt).valueOf());
-const facts = makerFacts(
-    { verified: maker.verified, domain: maker.domain, joinedAt: maker.joinedAt },
-    mine,
-    launches,
-);
+const facts = makerFacts({ verified: maker.verified, domain: maker.domain, joinedAt: maker.joinedAt }, mine, launches);
 const weekCounts = new Map<string, number>();
 for (const launch of launches) {
     const key = weekKey(launch.publishedAt);
@@ -54,7 +50,9 @@ const claimLine =
     claimState === 'verified'
         ? maker.domain && claimDate
             ? `Domain ${maker.domain} · approved ${claimDate}`
-            : maker.domain ? `Domain ${maker.domain} · approved` : 'Maker-owned: claim approved.'
+            : maker.domain
+              ? `Domain ${maker.domain} · approved`
+              : 'Maker-owned: claim approved.'
         : claimState === 'pending'
           ? 'Claim pending: place the token, then verify.'
           : claimState === 'failed'
@@ -71,24 +69,59 @@ const claimLine =
                 <div class="maker-name-row">
                     <h1>{maker.name}</h1>
                     {/* One chip, owned by ClaimStatus: SSR state+date here, live updates in place. */}
-                    <ClaimStatus makerHandle={maker.slug} initialState={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} initialDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} domain={maker.domain} />
+                    <ClaimStatus
+                        makerHandle={maker.slug}
+                        initialState={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')}
+                        initialDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined}
+                        domain={maker.domain}
+                    />
                 </div>
                 <div class="maker-meta">
                     <span>@{maker.slug}</span>
-                    {maker.location && <><span class="meta-sep" aria-hidden="true">·</span><span>{maker.location}</span></>}
+                    {maker.location && (
+                        <>
+                            <span class="meta-sep" aria-hidden="true">
+                                ·
+                            </span>
+                            <span>{maker.location}</span>
+                        </>
+                    )}
                     {/* A claim-created profile has no join date we know: the approval day is shown in
                         the domain line below, so repeating it as "Joined" would state twice
                         what we only know once. */}
-                    {maker.origin !== 'claim' && <><span class="meta-sep" aria-hidden="true">·</span><span>Joined <TimeStamp date={maker.joinedAt} /></span></>}
+                    {maker.origin !== 'claim' && (
+                        <>
+                            <span class="meta-sep" aria-hidden="true">
+                                ·
+                            </span>
+                            <span>
+                                Joined <TimeStamp date={maker.joinedAt} />
+                            </span>
+                        </>
+                    )}
                 </div>
             </div>
         </header>
-        <p class="profile-tagline maker-bio-line" data-reveal style="--reveal-delay: 80ms">{maker.bio}</p>
-        <p class="claim-line maker-claim-line" data-reveal style="--reveal-delay: 120ms"><span data-claim-label={maker.slug}>{claimLine}</span><a class="claim-link" data-claim-link={maker.slug} href={`/maker/claim?handle=${maker.slug}`} hidden={claimState !== 'unverified'}>Claim this profile →</a></p>
+        <p class="profile-tagline maker-bio-line" data-reveal style="--reveal-delay: 80ms">
+            {maker.bio}
+        </p>
+        <p class="claim-line maker-claim-line" data-reveal style="--reveal-delay: 120ms">
+            <span data-claim-label={maker.slug}>{claimLine}</span>
+            <a
+                class="claim-link"
+                data-claim-link={maker.slug}
+                href={`/maker/claim?handle=${maker.slug}`}
+                hidden={claimState !== 'unverified'}
+            >
+                Claim this profile →
+            </a>
+        </p>
         {linkEntries.length > 0 && (
             <div class="cluster maker-links" data-reveal style="--reveal-delay: 160ms">
                 {linkEntries.map(([network, href]) => (
-                    <a class="btn btn-ghost" href={href}>{network}</a>
+                    <a class="btn btn-ghost" href={href}>
+                        {network}
+                    </a>
                 ))}
             </div>
         )}
@@ -119,7 +152,9 @@ const claimLine =
         <section aria-labelledby="maker-launches" data-reveal style="margin-top: var(--space-12)">
             <div class="maker-section-head">
                 <h2 id="maker-launches">Launches</h2>
-                <p class="maker-section-note">{mine.length > 0 ? `${mine.length} recorded, newest first.` : 'None recorded yet.'}</p>
+                <p class="maker-section-note">
+                    {mine.length > 0 ? `${mine.length} recorded, newest first.` : 'None recorded yet.'}
+                </p>
             </div>
             {mine.length > 0 ? (
                 <ol class="maker-launch-list">
@@ -132,7 +167,12 @@ const claimLine =
                     ))}
                 </ol>
             ) : (
-                <EmptyState title="No launches recorded" body={`${maker.name} has not deployed a public launch on WhyKnot.`} note="Trajectories begin from origin zero." punSeed={`${maker.name}-launches`} />
+                <EmptyState
+                    title="No launches recorded"
+                    body={`${maker.name} has not deployed a public launch on WhyKnot.`}
+                    note="Trajectories begin from origin zero."
+                    punSeed={`${maker.name}-launches`}
+                />
             )}
         </section>
 
@@ -148,7 +188,12 @@ const claimLine =
                     ))}
                 </ul>
             ) : (
-                <EmptyState title="No linked products" body="Products appear once their domains are verified in the library." note="Awaiting verified domain linking." punSeed={`${maker.name}-products`} />
+                <EmptyState
+                    title="No linked products"
+                    body="Products appear once their domains are verified in the library."
+                    note="Awaiting verified domain linking."
+                    punSeed={`${maker.name}-products`}
+                />
             )}
         </section>
 
@@ -156,12 +201,21 @@ const claimLine =
             SponsoredTag + sponsor CTA, outside both grids, never ranked). No data-ad-slot
             here: that attribute stays single-owned by BoostSlot.astro (C3 guard) until a
             sold-state wiring unit adopts the component for this page. */}
-        <aside class="card spot-card sponsor-aside maker-sponsor-aside" aria-label="Sponsored placement (does not affect rank)" data-reveal="fade" style="margin-top: var(--space-10)">
+        <aside
+            class="card spot-card sponsor-aside maker-sponsor-aside"
+            aria-label="Sponsored placement (does not affect rank)"
+            data-reveal="fade"
+            style="margin-top: var(--space-10)"
+        >
             <div class="card-meta-row">
                 <SponsoredTag showWhy />
             </div>
-            <h3><a href="/sponsor">Sponsor this maker</a></h3>
-            <p class="card-tagline">One labeled placement on this page, never ranked: it cannot change scores, ranks or badges.</p>
+            <h3>
+                <a href="/sponsor">Sponsor this maker</a>
+            </h3>
+            <p class="card-tagline">
+                One labeled placement on this page, never ranked: it cannot change scores, ranks or badges.
+            </p>
         </aside>
     </div>
 </Layout>

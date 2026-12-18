@@ -15,7 +15,11 @@ const uid = Math.random().toString(36).slice(2, 8);
 const halfId = `half-star-${uid}`;
 ---
 
-<div class={`review-stars review-stars-${size}`} role="img" aria-label={`Rated ${clamped.toFixed(1)} out of 5 stars${count !== undefined ? ` across ${count} reviews` : ''}`}>
+<div
+    class={`review-stars review-stars-${size}`}
+    role="img"
+    aria-label={`Rated ${clamped.toFixed(1)} out of 5 stars${count !== undefined ? ` across ${count} reviews` : ''}`}
+>
     <div class="review-stars-glyphs" aria-hidden="true">
         <svg style="display: none;" aria-hidden="true">
             <defs>

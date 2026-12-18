@@ -41,29 +41,54 @@ const domain = (() => {
     }
 })();
 const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
-const verifiedDateStr = site.verifiedAt ? (site.verifiedAt instanceof Date ? site.verifiedAt.toISOString().slice(0, 10) : String(site.verifiedAt).slice(0, 10)) : undefined;
+const verifiedDateStr = site.verifiedAt
+    ? site.verifiedAt instanceof Date
+        ? site.verifiedAt.toISOString().slice(0, 10)
+        : String(site.verifiedAt).slice(0, 10)
+    : undefined;
 ---
 
 <article class="card site-card spot-card">
     <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
         {site.screenshot ? (
-            <div class="site-shot has-shot" data-accent={site.accent} role="img" aria-label={`Screenshot of ${site.name} (${domain})`}>
+            <div
+                class="site-shot has-shot"
+                data-accent={site.accent}
+                role="img"
+                aria-label={`Screenshot of ${site.name} (${domain})`}
+            >
                 <img src={site.screenshot} alt="" loading="lazy" decoding="async" />
             </div>
         ) : (
-            <div class="site-shot is-placeholder" data-accent={site.accent} role="img" aria-label={`No screenshot yet: ${site.name} (${domain})`}>
-                <span class="shot-mono" aria-hidden="true">{mono}</span>
-                <span class="shot-domain" aria-hidden="true">{domain}</span>
+            <div
+                class="site-shot is-placeholder"
+                data-accent={site.accent}
+                role="img"
+                aria-label={`No screenshot yet: ${site.name} (${domain})`}
+            >
+                <span class="shot-mono" aria-hidden="true">
+                    {mono}
+                </span>
+                <span class="shot-domain" aria-hidden="true">
+                    {domain}
+                </span>
             </div>
         )}
-        <p class="card-kicker">{site.type} · {site.category}</p>
+        <p class="card-kicker">
+            {site.type} · {site.category}
+        </p>
         <h3>{site.name}</h3>
         <p class="card-tagline">{site.tagline}</p>
         <div class="card-foot">
             <ScoreRing score={site.score} size="sm" />
             <span class="card-foot-stats">
-                <span class="perf-note">Perf <strong>{site.performance}</strong> · <time datetime={date}>{date}</time></span>
-                <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? verifiedDateStr : undefined} />
+                <span class="perf-note">
+                    Perf <strong>{site.performance}</strong> · <time datetime={date}>{date}</time>
+                </span>
+                <VerifyBadge
+                    state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+                    date={site.verifiedAt ? verifiedDateStr : undefined}
+                />
             </span>
         </div>
     </a>

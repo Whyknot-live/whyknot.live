@@ -15,10 +15,14 @@ const steps = [
 
 <Layout title={title} description={description}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
+        <Breadcrumbs
+            trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]}
+        />
 
         <section class="scan-shell stage-center" aria-labelledby="scan-title">
-            <h1 id="scan-title" class="scan-title">Auditing your site</h1>
+            <h1 id="scan-title" class="scan-title">
+                Auditing your site
+            </h1>
             <p class="scan-subtitle" id="scan-target"></p>
 
             <ol class="scan-steps" id="scan-steps">
@@ -29,17 +33,23 @@ const steps = [
                             <span class="scan-step-name">{s.name}</span>
                             <span class="scan-step-desc">{s.desc}</span>
                         </div>
-                        <span class="scan-step-status" data-status>Waiting</span>
+                        <span class="scan-step-status" data-status>
+                            Waiting
+                        </span>
                     </li>
                 ))}
             </ol>
 
-            <p class="scan-log" id="scan-log" aria-live="polite">Starting the scan.</p>
+            <p class="scan-log" id="scan-log" aria-live="polite">
+                Starting the scan.
+            </p>
 
             <div class="scan-error" id="scan-error" role="alert" hidden>
                 <p class="scan-error-title">The scan could not complete.</p>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <a href="/screener" class="btn btn-secondary scan-error-back">
+                    Try another link
+                </a>
             </div>
         </section>
     </div>
@@ -140,7 +150,10 @@ const steps = [
                 sessionStorage.setItem('whyknot_audit_' + audit.scanId, JSON.stringify(audit));
                 // M1: land the persisted flag beside the audit so the report page
                 // only promises a non-expiring link when the scan really saved.
-                sessionStorage.setItem('whyknot_audit_' + audit.scanId + '_persisted', data.persisted === true ? '1' : '0');
+                sessionStorage.setItem(
+                    'whyknot_audit_' + audit.scanId + '_persisted',
+                    data.persisted === true ? '1' : '0',
+                );
             } catch {
                 // sessionStorage may be unavailable; the report page refetches by id
             }

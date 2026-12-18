@@ -1,6 +1,6 @@
-import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { pingWithinTimeout, MONGO_HEALTH_TIMEOUT_MS } from '../utils/mongo'
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import { pingWithinTimeout, MONGO_HEALTH_TIMEOUT_MS } from '../utils/mongo';
 
 // AUDIT-1213 SCR-45 timeout-shadow: the status page aborts /health at 10s,
 // but checkMongoHealth awaited db.admin().ping() unbounded — with the
@@ -11,21 +11,29 @@ import { pingWithinTimeout, MONGO_HEALTH_TIMEOUT_MS } from '../utils/mongo'
 
 describe('mongo health ping bound (SCR-45)', () => {
     it('bound is under the status page 10s abort', () => {
-        assert.ok(MONGO_HEALTH_TIMEOUT_MS < 10000, `bound ${MONGO_HEALTH_TIMEOUT_MS}ms must leave the 10s page abort room to read unhealthy`)
-    })
+        assert.ok(
+            MONGO_HEALTH_TIMEOUT_MS < 10000,
+            `bound ${MONGO_HEALTH_TIMEOUT_MS}ms must leave the 10s page abort room to read unhealthy`,
+        );
+    });
 
     it('a hanging ping answers false within the bound (the timeout-shadow control)', async () => {
-        const hanging = () => new Promise<never>(() => {})
-        const started = Date.now()
-        assert.strictEqual(await pingWithinTimeout(hanging, 30), false)
-        assert.ok(Date.now() - started < 2000, 'hanging ping must not outlive the bound')
-    })
+        const hanging = () => new Promise<never>(() => {});
+        const started = Date.now();
+        assert.strictEqual(await pingWithinTimeout(hanging, 30), false);
+        assert.ok(Date.now() - started < 2000, 'hanging ping must not outlive the bound');
+    });
 
     it('a fast ping answers true', async () => {
-        assert.strictEqual(await pingWithinTimeout(async () => undefined, 1000), true)
-    })
+        assert.strictEqual(await pingWithinTimeout(async () => undefined, 1000), true);
+    });
 
     it('a rejecting ping answers false (negative control)', async () => {
-        assert.strictEqual(await pingWithinTimeout(async () => { throw new Error('down') }, 1000), false)
-    })
-})
+        assert.strictEqual(
+            await pingWithinTimeout(async () => {
+                throw new Error('down');
+            }, 1000),
+            false,
+        );
+    });
+});

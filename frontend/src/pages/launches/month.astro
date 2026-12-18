@@ -19,9 +19,7 @@ const description = 'Every launch from the last thirty days, newest first. The r
 // so a future slot never shows as live. The newest-first sort stays here, where
 // the date-order guard reads it.
 const launches = await getFlatLaunches();
-const board = boardRows('month', launches).sort(
-    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
-);
+const board = boardRows('month', launches).sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 const counts = boardCounts(launches);
 // Quiet month only: the newest live launch, shown under a dated line so the
 // board never claims old work is inside the last thirty days (F13).
@@ -42,7 +40,10 @@ const fallback = board.length === 0 ? monthFallback(launches) : null;
                 </ol>
             ) : fallback ? (
                 <>
-                    <p class="method-note">Nothing in the last thirty days. Showing the most recent launch, from {formatDate(fallback.publishedAt)}.</p>
+                    <p class="method-note">
+                        Nothing in the last thirty days. Showing the most recent launch, from{' '}
+                        {formatDate(fallback.publishedAt)}.
+                    </p>
                     <ol class="launch-rows">
                         <LaunchRow launch={fallback} />
                     </ol>
@@ -59,8 +60,8 @@ const fallback = board.length === 0 ? monthFallback(launches) : null;
             )}
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            The rolling 30-day board: everything from the last thirty days, newest first.
-            Weekly winners are archived separately. <a href="/launches/winners">Past winners</a>
+            The rolling 30-day board: everything from the last thirty days, newest first. Weekly winners are archived
+            separately. <a href="/launches/winners">Past winners</a>
         </p>
     </div>
 </Layout>

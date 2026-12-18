@@ -33,7 +33,12 @@ const liveLaunches = liveOnly(allLaunches);
 const now = liveLaunches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);
 const weekBoard = liveLaunches
     .filter((launch) => weekKey(launch.publishedAt) === week)
-    .sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    .sort(
+        (a, b) =>
+            launchVelocity(b, now) - launchVelocity(a, now) ||
+            b.votes - a.votes ||
+            (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0),
+    );
 const runnersUp = weekBoard.filter((launch) => launch.slug !== winner.slug);
 // The archive board exists only for weeks with a live launch; a winners week whose
 // every entry is scheduled has a winner page but no board to link to.
@@ -55,9 +60,13 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
         <SectionHeader level={1} eyebrow={`Week ${week}`} title={winner.name} description={description} />
         <p class="card-meta-row">
             <span class="badge badge-pick">Winner · {week}</span>
-            <a class="card-tagline" href="/launches/winners">All winners →</a>
+            <a class="card-tagline" href="/launches/winners">
+                All winners →
+            </a>
             {hasArchiveBoard && (
-                <a class="card-tagline" href={`/launches/week/${week}`}>Full week board →</a>
+                <a class="card-tagline" href={`/launches/week/${week}`}>
+                    Full week board →
+                </a>
             )}
         </p>
         <div style="margin-top: var(--space-5)">
@@ -67,13 +76,15 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
             <section aria-labelledby="week-runners" style="margin-top: var(--space-8)">
                 <h2 id="week-runners">Also launched that week</h2>
                 <div class="card-grid" data-cols="2">
-                    {runnersUp.map((launch) => <LaunchCard launch={launch} />)}
+                    {runnersUp.map((launch) => (
+                        <LaunchCard launch={launch} />
+                    ))}
                 </div>
             </section>
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Winner picked by backing velocity (backings plus triple-weighted discussion, per day live)
-            across every launch in ISO week {week}. <a href="/legal/methodology">How ranking works</a>
+            Winner picked by backing velocity (backings plus triple-weighted discussion, per day live) across every
+            launch in ISO week {week}. <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

@@ -117,10 +117,7 @@ describe('SlotPicker controller', () => {
             await initSlotPickers();
 
             const statuses = document.querySelectorAll('[data-slot-status]');
-            assert.strictEqual(
-                statuses[1].textContent,
-                'Queue schedule is temporarily offline. Please retry shortly.'
-            );
+            assert.strictEqual(statuses[1].textContent, 'Queue schedule is temporarily offline. Please retry shortly.');
         } finally {
             console.error = origErr;
         }

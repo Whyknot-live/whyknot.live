@@ -28,7 +28,8 @@ const collections = await getFlatCollections();
                 ))}
             </div>
         ) : (
-            <EmptyState standard
+            <EmptyState
+                standard
                 title="No collections yet"
                 body="Collections are built from listed sites. They open with the first curated entry."
                 actionHref="/submit"

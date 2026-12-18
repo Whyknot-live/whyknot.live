@@ -23,9 +23,8 @@ const heading = name ? `${title} for ${name}` : title;
     <div class="pref-head">
         <h3>{heading}</h3>
         <p class="field-hint pref-hint">
-            Saved with your watch on this device. Add an email to hear by email when a review on
-            this profile is approved; we send a confirmation first, and alerts only go to a
-            confirmed address.
+            Saved with your watch on this device. Add an email to hear by email when a review on this profile is
+            approved; we send a confirmation first, and alerts only go to a confirmed address.
         </p>
     </div>
 
@@ -48,7 +47,9 @@ const heading = name ? `${title} for ${name}` : title;
     </div>
 
     <div class="pref-email">
-        <label class="pref-email-label" for={`alert-email-${slug}`}>Email for review alerts</label>
+        <label class="pref-email-label" for={`alert-email-${slug}`}>
+            Email for review alerts
+        </label>
         <input
             id={`alert-email-${slug}`}
             class="form-input"
@@ -198,17 +199,14 @@ const heading = name ? `${title} for ${name}` : title;
                 card.note,
                 read.kind === 'unavailable'
                     ? 'Alert choices could not be loaded just now.'
-                    : 'Alert choices could not be loaded.'
+                    : 'Alert choices could not be loaded.',
             );
             return;
         }
         last = read.state;
         paint(card.switches, last);
         paintEmail(card, last, emailDirty);
-        say(
-            card.note,
-            last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
-        );
+        say(card.note, last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.');
 
         // The button and this card are two islands on one page, so the button's event bubbles to
         // the document rather than through this card. The button announces every server answer,
@@ -220,10 +218,7 @@ const heading = name ? `${title} for ${name}` : title;
             last = detail.state;
             paint(card.switches, last);
             paintEmail(card, last, emailDirty);
-            say(
-                card.note,
-                last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
-            );
+            say(card.note, last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.');
         });
 
         async function save(): Promise<void> {
@@ -258,8 +253,8 @@ const heading = name ? `${title} for ${name}` : title;
                     result.kind === 'unavailable'
                         ? 'Alert choices could not be saved just now.'
                         : result.kind === 'invalid'
-                            ? result.reason
-                            : 'Alert choices could not be saved.'
+                          ? result.reason
+                          : 'Alert choices could not be saved.',
                 );
                 return;
             }
