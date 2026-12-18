@@ -228,7 +228,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    font-size: 0.9em;
+    font-size: var(--text-xs);
 }
 .source-line[data-stale="true"] { font-style: italic; }
 
@@ -238,7 +238,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     align-items: center;
     gap: 0.45rem;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 500;
     letter-spacing: 0.02em;
     padding: 0.35rem 0.75rem;
@@ -284,7 +284,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     flex-basis: 100%;
     margin: 0;
     max-width: 60ch;
-    font-size: 0.875rem;
+    font-size: var(--text-ui);
     line-height: 1.45;
     color: var(--color-text-muted);
 }
@@ -1374,7 +1374,7 @@ a.card-tagline {
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent-400) 6%, transparent); }
 .data-table .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
-.data-table code { font-size: 0.85em; }
+.data-table code { font-size: var(--text-xs); }
 
 /* ---------- Tabs (static; enhance with JS per page) ---------- */
 .tabs { display: flex; gap: var(--space-1); flex-wrap: wrap; border-bottom: 1px solid var(--color-border); }
@@ -1481,7 +1481,7 @@ a.card-tagline {
 :root[data-theme="dark"] .pagination .page-link[aria-current="page"] { background: var(--color-accent-400); color: var(--color-accent-contrast); }
 .pagination .page-ellipsis { color: var(--color-text-muted); }
 
-.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .7ch; font-family: var(--font-mono); font-size: .75rem; letter-spacing: .04em; }
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .7ch; font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: .04em; }
 .breadcrumbs a { color: var(--color-text-muted); text-decoration: none; display: inline-flex; align-items: center; gap: .5ch; }
 .breadcrumbs a:hover { color: var(--color-accent-600); }
 :root[data-theme="dark"] .breadcrumbs a:hover { color: var(--color-accent-200); }
@@ -1721,7 +1721,7 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     grid-template-columns: 1fr;
     align-items: start;
 }
-.profile-shot { aspect-ratio: 16 / 10; font-size: 3.4rem; }
+.profile-shot { aspect-ratio: 16 / 10; font-size: var(--text-display); }
 .profile-identity { display: grid; gap: var(--space-3); align-content: start; }
 .profile-identity h1 { margin: 0; font-size: var(--text-3xl); line-height: var(--leading-tight); }
 .profile-tagline { margin: 0; font-size: var(--text-lg); color: var(--color-text-muted); line-height: var(--leading-base); }
@@ -1850,7 +1850,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-text);
-    font-size: 1.2rem;
+    font-size: var(--text-title-sm);
     cursor: pointer;
 }
 .modal-x:hover { border-color: var(--color-accent-400); }
@@ -1907,7 +1907,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 .seg[aria-pressed="true"] { background: var(--color-accent-100); color: var(--color-accent-800); }
 :root[data-theme="dark"] .seg[aria-pressed="true"] { background: var(--color-accent-400); color: var(--color-accent-contrast); }
 .seg:hover { color: var(--color-text); }
-.shot-viewer[data-frame="mobile"] .site-shot { aspect-ratio: 9 / 16; max-width: 15rem; margin-inline: auto; font-size: 1.8rem; }
+.shot-viewer[data-frame="mobile"] .site-shot { aspect-ratio: 9 / 16; max-width: 15rem; margin-inline: auto; font-size: var(--text-2xl); }
 /* The mobile frame keeps its phone shape even with no capture to show. */
 .shot-viewer[data-frame="mobile"] .site-shot.is-placeholder { aspect-ratio: 9 / 16; }
 /* Honest empty viewer (SCR-04/33): no captures means no toggle promising
@@ -1958,7 +1958,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: clamp(5rem, 12vw, 8rem);
+    font-size: var(--text-poster);
     font-weight: 700;
     line-height: 1;
 }
@@ -2073,7 +2073,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
         gap: var(--space-3);
     }
 }
-.feature-card .site-shot { aspect-ratio: 16 / 8; font-size: 3rem; }
+.feature-card .site-shot { aspect-ratio: 16 / 8; font-size: var(--text-4xl); }
 .feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 4; }
 .feature-rings { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .rail-end {
@@ -2243,7 +2243,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .scan-bar input:focus { border: 0; box-shadow: none; background: transparent; }
 .scan-kbd {
     font-family: var(--font-mono);
-    font-size: .7rem;
+    font-size: var(--text-xs);
     color: var(--color-text-muted);
     border: 1px solid var(--color-outline-variant);
     border-radius: 4px;
@@ -2268,7 +2268,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .stat-band .band-num {
     font-family: var(--font-mono);
-    font-size: clamp(2rem, 5vw, 3rem);
+    font-size: var(--text-display);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1;
@@ -2351,7 +2351,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
    motion-safe. */
 .hand-note {
     font-family: var(--font-hand);
-    font-size: clamp(1.1rem, 1rem + 1vw, 1.35rem);
+    font-size: var(--text-title-sm);
     line-height: 1.3;
     color: var(--note-ink);
     transform: rotate(var(--note-rotate));
@@ -2432,7 +2432,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 /* Supersedes the legacy absolute caption — the meta block owns placement now. */
 .knot[data-size="hero"] .knot-caption { position: static; }
-.knot[data-size="hero"] .knot-egg { text-align: left; font-size: clamp(1.2rem, 1.1rem + 1.2vw, 1.5rem); }
+.knot[data-size="hero"] .knot-egg { text-align: left; font-size: var(--text-title); }
 .knot[data-size="hero"] .knot-note {
     position: absolute;
     top: 1rem;
@@ -2511,7 +2511,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .section-index {
     font-family: var(--font-mono);
-    font-size: 0.9em;
+    font-size: var(--text-ui);
     color: var(--color-accent-600);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
@@ -2548,7 +2548,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .not-found .cluster { justify-content: center; }
 
 /* Footer colophon in a human voice. */
-.footer-hand { font-size: 1.05rem; margin: 0.6rem 0 0; }
+.footer-hand { font-size: var(--text-lg); margin: 0.6rem 0 0; }
 
 /* P2 Shells: ReviewStars, ReviewCard, WatchButton, AlertPrefs, StatTile, DistributionBar, AlternativesGraph */
 

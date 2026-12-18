@@ -251,7 +251,7 @@ html {
   color: var(--color-text);
   text-decoration: none;
   font-weight: 500;
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   transition: all 0.3s ease;
@@ -359,7 +359,7 @@ html {
   }
 
   .logo-text {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
   }
 }
 

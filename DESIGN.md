@@ -91,10 +91,11 @@ Brand-specific: --knot-ink accent-500, --knot-ink-soft (accent-400/blue-400 mix)
 - Hand font is for human touches only (knot notes, easter eggs, margin notes), never for body copy or controls.
 - Scale tokens (tokens.css, `--text-*`, rem): xs .72, sm .82, ui .875 (controls), md .95, base 1 (body), lg 1.08, lead 1.125,
   title-sm 1.25, xl 1.32, title 1.5, 2xl 1.7, title-lg 2, 3xl 2.2, display-sm 2.5, 4xl 2.9; fluid: --text-section
-  clamp(1.6rem, 3vw, 2.2rem), --text-display clamp(2.25rem, 6vw, 3.55rem) (site-header h1, letter-spacing -.02em).
+  clamp(1.6rem, 3vw, 2.2rem), --text-display clamp(2.25rem, 6vw, 3.55rem) (site-header h1, letter-spacing -.02em),
+  --text-hero clamp(3.4rem, 9.2vw, 6.8rem) (oversized hero display headline), --text-poster clamp(4rem, 12vw, 7rem)
+  (oversized static poster and knot fallback).
   Line heights: --leading-tight 1.15, --leading-base 1.55; body copy runs 1rem / 1.6. Chip 0.78rem and input-sm 0.8125rem
-  keep their own control tokens. Some older rules still carry literal sizes (1.1rem, 0.9rem, 0.8rem, 0.85rem); move them onto
-  the scale when touched.
+  keep their own control tokens. Literal `font-size` values outside `tokens.css` are blocked by `check-tokens.mjs`.
 - Gradient text uses --gradient-title with background-clip; keep a solid --color-text fallback in the same rule.
 - Type scale: `--text-*` tokens landed 2026-09-29 (tokens.css owns them; the design-system page documents them).
 

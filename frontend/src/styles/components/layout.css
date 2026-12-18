@@ -79,7 +79,7 @@
 }
 
 .page-title {
-  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-size: var(--text-display);
   font-weight: 700;
   line-height: 1.1;
   margin: 0 0 1rem;
@@ -179,7 +179,7 @@ article.section p {
 }
 
 .section-title {
-  font-size: clamp(2rem, 4vw, 2.5rem);
+  font-size: var(--text-section);
   font-weight: 700;
   margin: 0 0 1rem;
   color: var(--color-on-surface);
@@ -247,7 +247,7 @@ article.section p {
 }
 
 .value-title {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   margin: 0 0 0.5rem;
   color: var(--color-on-surface);
@@ -255,7 +255,7 @@ article.section p {
 
 .value-description {
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
   margin: 0;
 }
@@ -291,7 +291,7 @@ article.section p {
 }
 
 .team-name {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   margin: 0 0 0.25rem;
   color: var(--color-on-surface);
@@ -299,13 +299,13 @@ article.section p {
 
 .team-role {
   color: var(--color-accent-500);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   margin: 0 0 0.75rem;
 }
 
 .team-bio {
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
   margin: 0;
 }
@@ -325,7 +325,7 @@ article.section p {
 
 .stat-number {
   font-family: var(--font-mono);
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: var(--text-display);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--color-accent-500);
@@ -335,7 +335,7 @@ article.section p {
 
 .stat-label {
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 600;
