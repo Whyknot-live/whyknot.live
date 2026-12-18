@@ -49,6 +49,8 @@ export function escapeHtml(str: string): string {
         .replace(/'/g, '&#x27;')
 }
 
+const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace"
+
 const HOUSE_SPONSOR: NewsletterSponsorSlot = {
     name: 'Your product in front of makers',
     tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
@@ -64,14 +66,14 @@ function entryBlock(entry: NewsletterEntry, index: string): string {
     const meta: string[] = []
     if (typeof entry.score === 'number') meta.push(`Score ${entry.score}`)
     if (typeof entry.votes === 'number') meta.push(`${entry.votes} votes`)
-    const metaLine = meta.length > 0 ? `<p style="margin: 8px 0 0; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #486664;">${escapeHtml(meta.join(' · '))}</p>` : ''
+    const metaLine = meta.length > 0 ? `<p style="margin: 8px 0 0; font-family: ${FONT_MONO}; font-variant-numeric: tabular-nums; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #486664;">${escapeHtml(meta.join(' · '))}</p>` : ''
     const badge = entry.sponsored
         ? `<span style="display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #042726; background-color: #fff3bf; border: 1px solid #ead27a; border-radius: 999px; vertical-align: middle;">Sponsored</span>`
         : ''
     return `
         <tr>
             <td style="padding: 16px 0; border-bottom: 1px solid rgba(78,104,102,0.16);">
-                <p style="margin: 0; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #486664;">${escapeHtml(index)}</p>
+                <p style="margin: 0; font-family: ${FONT_MONO}; font-variant-numeric: tabular-nums; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #486664;">${escapeHtml(index)}</p>
                 <p style="margin: 6px 0 0; font-size: 18px; font-weight: 700; color: #092a28;">
                     <a href="${url}" style="color: #092a28; text-decoration: none;">${name}</a>${badge}
                 </p>
@@ -146,7 +148,7 @@ export function buildNewsletterHtml(issue: NewsletterIssue, opts: NewsletterRend
                         <tr>
                             <td style="padding: 40px 48px 16px; text-align: center;">
                                 <div style="font-size: 28px; color: ${colors.primary}; letter-spacing: 0.02em; text-transform: uppercase;">whyknot.live</div>
-                                <p style="margin: 12px 0 0; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: ${colors.onSurfaceVariant};">Issue #${issue.number} · ${escapeHtml(issue.date)}</p>
+                                <p style="margin: 12px 0 0; font-family: ${FONT_MONO}; font-variant-numeric: tabular-nums; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: ${colors.onSurfaceVariant};">Issue #${issue.number} · ${escapeHtml(issue.date)}</p>
                                 <h1 style="margin: 12px 0 0; font-size: 30px; line-height: 1.2; color: ${colors.onSurface};">${subject}</h1>
                                 <p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: ${colors.onSurfaceVariant};">${intro}</p>
                             </td>
@@ -178,7 +180,7 @@ export function buildNewsletterHtml(issue: NewsletterIssue, opts: NewsletterRend
                                     You're receiving the WhyKnot 5-3-1 Sunday roundup. <a href="${unsubscribeUrl}" style="color: ${colors.primary};">Unsubscribe in one click</a> (no login needed).
                                 </p>
                                 <p style="margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
-                                    WhyKnot Live ·hello@whyknot.live · <a href="https://www.whyknot.live/legal/methodology?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=newsletter-531" style="color: ${colors.primary};">How we score</a>
+                                    WhyKnot Live · hello@whyknot.live · <a href="https://www.whyknot.live/legal/methodology?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=newsletter-531" style="color: ${colors.primary};">How we score</a>
                                 </p>
                                 <p style="margin: 12px 0 0; font-size: 12px; color: ${colors.onSurfaceVariant};">© ${new Date().getFullYear()} whyknot.live. All rights reserved.</p>
                             </td>

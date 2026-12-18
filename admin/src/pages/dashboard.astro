@@ -117,6 +117,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     // Check authentication early to avoid flicker
     void requireAdminAuth();
 
+    interface WaitlistUser {
+      email: string;
+      interests?: string[];
+      createdAt: string;
+    }
     const limit = 50;
     let currentSearch = '';
     let currentInterest = '';
@@ -289,12 +294,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((user: any, index: number) => {
+        data.data.forEach((user: WaitlistUser, index: number) => {
           const row = document.createElement('tr');
           const position = (pagination.getPage() - 1) * limit + index + 1;
           
           // Position cell
           const posCell = document.createElement('td');
+          posCell.className = 'cell-num';
           posCell.textContent = position.toString();
           
           // Email cell
@@ -321,6 +327,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Date cell
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = formatAdminDate(user.createdAt);
           
           row.appendChild(posCell);
