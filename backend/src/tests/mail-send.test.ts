@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { extractAllCallExpressions, extractCallExpression, readSource } from './guard-helpers'
 import {
   MAIL_SUBJECT_MAX_LENGTH,
   MAIL_TEXT_MAX_LENGTH,
@@ -213,22 +213,54 @@ test('a sent message files as an out row beside inbound mail', () => {
 
 // ---------- the route's guards ----------
 
+function hasGuardedSendRoute(source: string): boolean {
+  const route = extractCallExpression(source, /mailRouter\.post\s*\(\s*['"]\/mail\/send['"]/)
+  if (!route) return false
+  return (
+    route.includes('verifyAdminToken') &&
+    route.includes('process.env.BREVO_API_KEY') &&
+    route.includes("'mail_not_configured'") &&
+    route.includes('sendBrevoEmail') &&
+    route.includes('buildOutboundDoc')
+  )
+}
+
+function logsApiKey(source: string): boolean {
+  const logCalls = extractAllCallExpressions(
+    source,
+    /\b(?:console\.(?:log|warn|error|info|debug)|apiLogger\.[a-zA-Z]+)\s*\(/g,
+  )
+  return logCalls.some((call) => /\bapiKey\b/.test(call))
+}
+
 test('the send route is admin-only and refuses without a Brevo key', () => {
-  const source = readFileSync(new URL('../routes/mail.ts', import.meta.url), 'utf8')
-  const start = source.indexOf("mailRouter.post(\n  '/mail/send'")
-  assert.ok(start > -1, 'the send route must exist')
-  const route = source.slice(start)
-  assert.ok(route.includes('verifyAdminToken'))
-  assert.ok(route.includes("process.env.BREVO_API_KEY"))
-  assert.ok(route.includes("'mail_not_configured'"))
-  assert.ok(route.includes('sendBrevoEmail'))
-  assert.ok(route.includes('buildOutboundDoc'))
+  const source = readSource(import.meta.url, '../routes/mail.ts')
+  assert.equal(hasGuardedSendRoute(source), true, 'the /mail/send route must enforce admin auth and Brevo config')
+})
+
+test('negative control: removing verifyAdminToken or mail_not_configured from /mail/send fails the guard', () => {
+  const missingAuth = `
+    mailRouter.post('/mail/send', async (c) => {
+      const apiKey = process.env.BREVO_API_KEY
+      if (!apiKey) return c.json({ error: 'mail_not_configured' }, 503)
+      await sendBrevoEmail({ apiKey })
+      return buildOutboundDoc()
+    })
+    // verifyAdminToken in a later route must not satisfy /mail/send
+    mailRouter.get('/other', verifyAdminToken, async (c) => c.json({ ok: true }))
+  `
+  assert.equal(hasGuardedSendRoute(missingAuth), false, 'unauthenticated /mail/send must fail even if a later route uses verifyAdminToken')
 })
 
 test('the send path never logs the API key value', () => {
-  const source = readFileSync(new URL('../utils/brevo.ts', import.meta.url), 'utf8')
-  const route = readFileSync(new URL('../routes/mail.ts', import.meta.url), 'utf8')
+  const source = readSource(import.meta.url, '../utils/brevo.ts')
+  const route = readSource(import.meta.url, '../routes/mail.ts')
   const both = `${source}\n${route}`
-  assert.ok(!/console\.(log|warn|error)\([^)]*apiKey/.test(both))
-  assert.ok(!/apiLogger\.[a-z]+\([^)]*apiKey/.test(both))
+  assert.equal(logsApiKey(both), false, 'neither brevo.ts nor mail.ts may log apiKey')
+})
+
+test('negative control: nested console.log(String(apiKey)) and apiLogger calls with apiKey fail the guard', () => {
+  assert.equal(logsApiKey('console.log(String(apiKey))'), true, 'nested console.log(String(apiKey)) must be caught')
+  assert.equal(logsApiKey('apiLogger.warn("failed", { key: String(apiKey) })'), true, 'nested apiLogger with apiKey must be caught')
+  assert.equal(logsApiKey('// console.log(String(apiKey))\nconst ok = true'), false, 'commented log call is ignored')
 })
