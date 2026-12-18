@@ -3,12 +3,24 @@ import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
+import {
+    runScreenerAudit,
+    type RunScreenerOptions,
+    type ScreenerAuditResult,
+    type ScreenerStage,
+} from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { SITE_SCANS_COLLECTION, buildSiteScanDocument, isRootUrl, persistSiteScan, type SiteScansCollection } from '../utils/sites'
 import { queueScoreChangedAlerts, type WatchAlertsDb } from '../jobs/send-watch-alerts'
-import { SCREENER_REPORTS_COLLECTION, loadScreenerReport, persistScreenerReport, type ScreenerReportsCollection } from '../utils/screener-reports'
+import {
+    SCREENER_REPORTS_COLLECTION,
+    loadLatestScreenerReportByDomain,
+    loadScreenerReport,
+    normalizeReportDomain,
+    persistScreenerReport,
+    type ScreenerReportsCollection,
+} from '../utils/screener-reports'
 
 /** A scan is a 5-second answer; a store that hangs must not hold it longer than this. */
 const STORE_TIMEOUT_MS = 5000
@@ -30,7 +42,7 @@ export interface ScreenerCollections {
 }
 
 export interface ScreenerDeps {
-    runAudit: (url: string) => Promise<ScreenerAuditResult>
+    runAudit: (url: string, options?: RunScreenerOptions) => Promise<ScreenerAuditResult>
     collections: () => Promise<ScreenerCollections>
     /** Clock for the rate-limit windows; production uses Date.now, a test hands over a fake. */
     now?: () => number
@@ -135,6 +147,27 @@ export const REPORT_MISS_WINDOW_MS = RATE_WINDOW_MS
 /** In-memory scan cache cap (production; the persisted store is the source of truth past it). */
 export const SCAN_CACHE_LIMIT = 500
 
+function mapScanError(err: unknown): { status: 400 | 408 | 500; error: string; message: string } {
+    const message = err instanceof Error ? err.message : 'unknown_error'
+    if (message === 'blocked_host') {
+        return { status: 400, error: 'blocked_host', message: 'Internal or private IP addresses cannot be scanned.' }
+    }
+    if (message === 'dns_unreachable') {
+        return { status: 400, error: 'dns_unreachable', message: 'Domain does not exist or DNS lookup failed.' }
+    }
+    if (message === 'timeout') {
+        return { status: 408, error: 'timeout', message: 'The website took too long to respond (>5s).' }
+    }
+    if (message === 'not_html') {
+        return { status: 400, error: 'not_html', message: 'The URL did not return an HTML webpage.' }
+    }
+    if (message.startsWith('http_')) {
+        const code = message.replace('http_', '')
+        return { status: 400, error: 'http_error', message: `Website returned an HTTP ${code} error status.` }
+    }
+    return { status: 500, error: 'scan_failed', message: 'Unable to complete scan. Please verify the URL and try again.' }
+}
+
 function recordRateHit(
     map: Map<string, RateEntry>,
     ip: string,
@@ -202,7 +235,7 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     function rememberScan(audit: ScreenerAuditResult, latestForDomain: boolean) {
         scanCache.set(audit.scanId, audit)
-        if (latestForDomain) domainLatestScan.set(audit.domain, audit.scanId)
+        if (latestForDomain) domainLatestScan.set(normalizeReportDomain(audit.domain), audit.scanId)
         pruneScanCache()
     }
 
@@ -210,7 +243,9 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     /**
      * POST /api/screener/scan
-     * Performs live technical audit on the submitted URL
+     * Performs live technical audit on the submitted URL.
+     * Supports NDJSON stage streaming when requested via `Accept: application/x-ndjson` or `?stream=1`,
+     * while keeping plain JSON responses backward compatible.
      */
     router.post('/screener/scan', async (c) => {
         const body = await c.req.json().catch(() => null)
@@ -233,6 +268,70 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
             }, 429)
         }
 
+        const accept = c.req.header('accept') ?? ''
+        const wantsStream = accept.includes('application/x-ndjson') || c.req.query('stream') === '1'
+
+        if (wantsStream) {
+            const encoder = new TextEncoder()
+            const stream = new ReadableStream<Uint8Array>({
+                async start(controller) {
+                    let currentStage: ScreenerStage = 'fetch'
+                    const emit = (payload: Record<string, unknown>) => {
+                        controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`))
+                    }
+                    try {
+                        const audit = await deps.runAudit(parsed.data.url, {
+                            onStage: (event) => {
+                                currentStage = event.stage
+                                emit({ type: 'stage', stage: event.stage, message: event.message })
+                            },
+                        })
+
+                        rememberScan(audit, true)
+
+                        const persisted = await storeCompletedScan(deps, audit)
+                        if (persisted) persistedScanIds.add(audit.scanId)
+
+                        apiLogger.info('Screener scan completed', {
+                            scanId: audit.scanId,
+                            domain: audit.domain,
+                            overallScore: audit.scores.overall,
+                            durationMs: audit.durationMs,
+                            streamed: true,
+                        })
+
+                        emit({ type: 'complete', ok: true, audit, persisted })
+                    } catch (err: unknown) {
+                        const mapped = mapScanError(err)
+                        apiLogger.warn('Screener scan failed', {
+                            url: parsed.data.url,
+                            stage: currentStage,
+                            error: mapped.error,
+                        })
+                        emit({
+                            type: 'error',
+                            error: mapped.error,
+                            message: mapped.message,
+                            stage: currentStage,
+                        })
+                    } finally {
+                        controller.close()
+                    }
+                },
+            })
+
+            return new Response(stream, {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/x-ndjson; charset=utf-8',
+                    'Cache-Control': 'no-cache',
+                    'X-RateLimit-Limit': String(MAX_SCANS_PER_WINDOW),
+                    'X-RateLimit-Remaining': String(rate.remaining),
+                    'X-RateLimit-Reset': String(rate.resetAt),
+                },
+            })
+        }
+
         try {
             const audit = await deps.runAudit(parsed.data.url)
 
@@ -250,27 +349,9 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
             return c.json({ ok: true, audit, persisted }, 200)
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'unknown_error'
-            apiLogger.warn('Screener scan failed', { url: parsed.data.url, error: message })
-
-            if (message === 'blocked_host') {
-                return c.json({ error: 'blocked_host', message: 'Internal or private IP addresses cannot be scanned.' }, 400)
-            }
-            if (message === 'dns_unreachable') {
-                return c.json({ error: 'dns_unreachable', message: 'Domain does not exist or DNS lookup failed.' }, 400)
-            }
-            if (message === 'timeout') {
-                return c.json({ error: 'timeout', message: 'The website took too long to respond (>5s).' }, 408)
-            }
-            if (message === 'not_html') {
-                return c.json({ error: 'not_html', message: 'The URL did not return an HTML webpage.' }, 400)
-            }
-            if (message.startsWith('http_')) {
-                const code = message.replace('http_', '')
-                return c.json({ error: 'http_error', message: `Website returned an HTTP ${code} error status.` }, 400)
-            }
-
-            return c.json({ error: 'scan_failed', message: 'Unable to complete scan. Please verify the URL and try again.' }, 500)
+            const mapped = mapScanError(err)
+            apiLogger.warn('Screener scan failed', { url: parsed.data.url, error: mapped.error })
+            return c.json({ error: mapped.error, message: mapped.message }, mapped.status)
         }
     })
 
@@ -321,17 +402,34 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
 
     /**
      * GET /api/screener/domain/:domain
-     * Retrieves the latest scan for a domain if cached
+     * Retrieves the latest scan for a domain (cache first, MongoDB fallback)
      */
     router.get('/screener/domain/:domain', async (c) => {
-        const domain = c.req.param('domain').toLowerCase().trim()
+        const domain = normalizeReportDomain(c.req.param('domain'))
+        if (!domain) {
+            return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
+        }
+
         const scanId = domainLatestScan.get(domain)
         if (scanId) {
             const cached = scanCache.get(scanId)
             if (cached) {
-                return c.json({ ok: true, audit: cached }, 200)
+                return c.json({ ok: true, audit: cached, persisted: persistedScanIds.has(scanId) }, 200)
             }
         }
+
+        try {
+            const { reports } = await deps.collections()
+            const loaded = await withTimeout(loadLatestScreenerReportByDomain(reports, domain), STORE_TIMEOUT_MS)
+            if (loaded && loaded.kind === 'hit') {
+                persistedScanIds.add(loaded.audit.scanId)
+                rememberScan(loaded.audit, true)
+                return c.json({ ok: true, audit: loaded.audit, persisted: true }, 200)
+            }
+        } catch {
+            // Fall through to 404 when domain lookup store is unavailable
+        }
+
         return c.json({ error: 'not_found', message: 'No recent scan found for this domain.' }, 404)
     })
 

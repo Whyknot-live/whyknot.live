@@ -36,11 +36,15 @@ export interface ScreenerReportDocument {
     scannedAt: Date
 }
 
+export function normalizeReportDomain(raw: string): string {
+    return raw.trim().toLowerCase().replace(/\.+$/, '')
+}
+
 /** One completed audit to one stored report. Pure: callers pass the clock. */
 export function buildReportDocument(audit: ScreenerAuditResult, now: Date): ScreenerReportDocument {
     return {
         scanId: audit.scanId,
-        domain: audit.domain,
+        domain: normalizeReportDomain(audit.domain),
         url: audit.url,
         audit,
         scannedAt: now,
@@ -139,6 +143,33 @@ export async function loadScreenerReport(
         if (!doc || typeof doc !== 'object') return { kind: 'miss' }
         const audit = (doc as Record<string, unknown>).audit
         return isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
+    } catch {
+        return { kind: 'unavailable' }
+    }
+}
+
+/**
+ * Load the latest persisted report for a domain, sorted newest first.
+ * Never throws: returns `miss` on empty/corrupt rows and `unavailable` on store errors.
+ */
+export async function loadLatestScreenerReportByDomain(
+    collection: ScreenerReportsCollection,
+    domain: string
+): Promise<ScreenerReportLoad> {
+    const normalized = normalizeReportDomain(domain)
+    if (!normalized) return { kind: 'miss' }
+    try {
+        const finder = collection as unknown as {
+            findOne: (
+                filter: Record<string, unknown>,
+                options?: { sort?: Record<string, 1 | -1> }
+            ) => Promise<Record<string, unknown> | null>
+        }
+        const doc = await finder.findOne({ domain: normalized }, { sort: { scannedAt: -1 } })
+        if (!doc || typeof doc !== 'object') return { kind: 'miss' }
+        const scanId = typeof doc.scanId === 'string' ? doc.scanId : ''
+        const audit = doc.audit
+        return scanId && isUsableAudit(audit, scanId) ? { kind: 'hit', audit } : { kind: 'miss' }
     } catch {
         return { kind: 'unavailable' }
     }
