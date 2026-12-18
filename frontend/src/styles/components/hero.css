@@ -388,17 +388,37 @@
     flex: none;
     transform: rotate(8deg);
     color: var(--note-ink);
+    overflow: visible;
+}
+/* The one place it earns: under the hero tape, where the note is the signpost
+   and the arrow is what it points at — the headline. */
+.tape-note .doodle-arrow {
+    display: block;
+    width: 2.4rem;
+    margin: var(--space-1) auto 0;
 }
 .doodle-arrow path {
     stroke: currentColor;
     stroke-width: 2.5;
     stroke-linecap: round;
+    stroke-linejoin: round;
     fill: none;
+    /* Shaft first, then the head: one drawn mark, 900ms end to end. */
+    animation: doodle-arrow-draw 700ms cubic-bezier(0.33, 0.1, 0.25, 1) both;
+}
+.doodle-arrow path + path {
+    animation-duration: 200ms;
+    animation-delay: 600ms;
+}
+@keyframes doodle-arrow-draw {
+    from { stroke-dasharray: 100; stroke-dashoffset: 100; }
+    to { stroke-dasharray: 100; stroke-dashoffset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .cover-poster { transition: none; }
     .prism-poster { transition: none; }
+    .doodle-arrow path { animation: none; }
 }
 
 /* ---------- Prism Hero (Editorial split with 3D procedural glass knot) ---------- */
