@@ -14,14 +14,12 @@
     },
     "src/styles/components/cookie-consent.css": {
       "literal-font-size": 3,
-      "off-grid-spacing": 1,
-      "raw-border-radius": 1
+      "off-grid-spacing": 1
     },
     "src/styles/components/design-system.css": {
       "literal-font-size": 10,
       "off-grid-spacing": 3,
-      "raw-border-radius": 6,
-      "raw-color-function": 26
+      "raw-color-function": 25
     },
     "src/styles/components/footer.css": {
       "literal-font-size": 5,
@@ -35,7 +33,6 @@
     "src/styles/components/hero.css": {
       "literal-font-size": 9,
       "off-grid-spacing": 11,
-      "raw-border-radius": 1,
       "raw-color-function": 7
     },
     "src/styles/components/layout.css": {
@@ -45,18 +42,15 @@
     "src/styles/components/navigation.css": {
       "literal-font-size": 2,
       "off-grid-spacing": 2,
-      "raw-border-radius": 7,
       "raw-color-function": 13
     },
     "src/styles/components/pages.css": {
       "literal-font-size": 16,
-      "raw-border-radius": 1,
       "raw-color-function": 4
     },
     "src/styles/components/primitives.css": {
       "literal-font-size": 16,
       "off-grid-spacing": 26,
-      "raw-border-radius": 2,
       "raw-color-function": 7
     },
     "src/styles/components/screener.css": {

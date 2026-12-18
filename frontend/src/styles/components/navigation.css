@@ -19,7 +19,7 @@ html {
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid var(--color-border);
-  border-radius: 1.25rem;
+  border-radius: var(--radius-lg);
   z-index: 100;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: var(--shadow-sm);
@@ -97,7 +97,7 @@ html {
   transition: all 0.25s ease;
   position: relative;
   padding: 0.5rem 0.6rem;
-  border-radius: 999px;
+  border-radius: var(--radius-md);
 }
 
 .nav-link:hover,
@@ -112,7 +112,7 @@ html {
 .nav-link--active {
   color: var(--color-accent-300);
   background: linear-gradient(180deg, rgba(32,197,181,0.12), rgba(32,197,181,0.08));
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   padding: 0.5rem 0.75rem;
   box-shadow: 0 0 0 1px rgba(32, 197, 181, 0.25) inset;
 }
@@ -176,7 +176,7 @@ html {
   cursor: pointer;
   padding: 0;
   gap: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   transition: all 0.3s ease;
 }
 
@@ -188,7 +188,7 @@ html {
   width: 24px;
   height: 2px;
   background: var(--color-text);
-  border-radius: 1px;
+  border-radius: var(--radius-xs);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   transform-origin: center;
 }
@@ -221,7 +221,7 @@ html {
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid var(--color-border);
   border-top: none;
-  border-radius: 0 0 1.5rem 1.5rem;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-20px);
@@ -253,7 +253,7 @@ html {
   font-weight: 500;
   font-size: 1.1rem;
   padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   transition: all 0.3s ease;
   position: relative;
 }
@@ -316,7 +316,7 @@ html {
     top: 0.5rem; 
     left: 0.5rem; 
     right: 0.5rem; 
-    border-radius: 1rem; 
+    border-radius: var(--radius-lg); 
   }
   
   .nav-container { 
@@ -347,7 +347,7 @@ html {
     top: 0.5rem; 
     left: 0.5rem; 
     right: 0.5rem; 
-    border-radius: 0.85rem; 
+    border-radius: var(--radius-lg); 
   }
   
   .nav-container { 

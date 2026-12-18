@@ -331,7 +331,7 @@ body {
   width: 100%;
   min-height: 3rem;
   padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--input-radius);
   /* Visible token surface in both themes (J-1/J-9): translucent white vanished on light. */
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -377,7 +377,7 @@ body {
   justify-content: center;
   min-height: 2.75rem;
   padding: 0.75rem 1.4rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
@@ -559,7 +559,7 @@ body {
   padding: 0.25rem 0.625rem;
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
   border: 1px solid rgba(32, 197, 181, 0.3);
-  border-radius: var(--radius-full);
+  border-radius: var(--chip-radius);
   font-size: 0.75rem;
   margin-right: 0.375rem;
   margin-bottom: 0.375rem;
@@ -612,7 +612,7 @@ body {
   padding: var(--space-2) var(--space-5);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   color: var(--color-text);
   font-weight: 600;
   cursor: pointer;
