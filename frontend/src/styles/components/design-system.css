@@ -444,7 +444,7 @@
 .ds-col-center { display: flex; flex-direction: column; justify-content: center; }
 .ds-col-center-gap { display: flex; flex-direction: column; gap: var(--space-4); justify-content: center; }
 .ds-h4-tight { margin: var(--space-2) 0 var(--space-1); }
-.ds-stat-mono { font-family: var(--font-mono); font-size: var(--text-3xl); font-weight: 700; color: var(--color-accent); margin-top: var(--space-2); }
+.ds-stat-mono { font-family: var(--font-mono); font-size: var(--text-3xl); font-weight: 700; color: var(--color-accent-text); margin-top: var(--space-2); }
 .ds-dot-blue { background: var(--color-blue-400); }
 .ds-w-45 { width: 45%; }
 .ds-w-64 { width: 64%; }
@@ -518,7 +518,7 @@
 .guidelines-section { padding: 4rem 0; }
 .guidelines-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
 .guideline-card { background: var(--color-surface); border: 1px solid var(--color-outline-variant); border-radius: var(--radius-lg); padding: 2rem; }
-.guideline-card h3 { font-size: var(--text-title-sm); font-weight: 600; color: var(--color-accent-300); margin: 0 0 1rem 0; }
+.guideline-card h3 { font-size: var(--text-title-sm); font-weight: 600; color: var(--color-accent-text); margin: 0 0 1rem 0; }
 .guideline-card ul { margin: 0; padding-left: 1.5rem; color: var(--color-text-muted); line-height: 1.6; }
 .guideline-card li { margin-bottom: 0.5rem; }
 

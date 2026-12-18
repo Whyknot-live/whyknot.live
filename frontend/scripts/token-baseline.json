@@ -75,7 +75,7 @@
     "src/styles/components/waitlist.css": {
       "literal-font-size": 2,
       "off-grid-spacing": 1,
-      "raw-color-function": 7
+      "raw-color-function": 3
     }
   }
 }

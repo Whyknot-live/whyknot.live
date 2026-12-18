@@ -72,6 +72,7 @@
     --color-accent: var(--color-accent-400);
     --color-accent-emphasis: var(--color-accent-300);
     --color-accent-contrast: #042726;
+    --color-accent-text: var(--color-accent-600);
 
     /* Role aliases (Material 3 inspired) */
     --color-primary: var(--color-accent-100);
@@ -109,17 +110,21 @@
 
     /* Status (accessible on light bg) */
     --color-info: var(--color-blue-400);
+    --color-info-text: var(--color-blue-600);
     --color-info-bg: var(--color-blue-50);
     --color-info-border: var(--color-blue-200);
     --color-success: #0d9488;
+    --color-success-text: var(--color-accent-600);
     --color-success-ink: #0a6b63;
     --color-success-bg: #cdfbf6;
     --color-success-border: #85f4ea;
     --color-warning: #d9850f;
+    --color-warning-text: #2d1f03;
     --color-warning-ink: #8a4f00;
     --color-warning-bg: #fff3d9;
     --color-warning-border: #f2cf8f;
     --color-danger: #e04f44;
+    --color-danger-text: var(--color-on-error-container);
     --color-danger-ink: #a6261e;
     --color-danger-bg: #fde5e3;
     --color-danger-border: #f6b5ae;
@@ -326,6 +331,7 @@
     --color-accent-emphasis: var(--color-accent-200);
     /* keep on-accent text light for readability on vibrant gradients */
     --color-accent-contrast: #ffffff;
+    --color-accent-text: var(--color-accent-300);
 
     /* Override gradient title for dark theme */
     --gradient-title: var(--gradient-title-dark);
@@ -363,17 +369,21 @@
     --color-on-error-container: #ffcec9;
 
     --color-info: var(--color-blue-100);
+    --color-info-text: var(--color-info);
     --color-info-bg: color-mix(in srgb, var(--color-blue-800) 45%, transparent);
     --color-info-border: var(--color-blue-500);
     --color-success: #20c5b5;
+    --color-success-text: var(--color-success);
     --color-success-ink: #67e8db;
     --color-success-bg: color-mix(in srgb, #0d9488 14%, transparent);
     --color-success-border: #0d9488;
     --color-warning: #e1ac46;
+    --color-warning-text: var(--color-warning);
     --color-warning-ink: #f5ca6e;
     --color-warning-bg: color-mix(in srgb, #d9850f 14%, transparent);
     --color-warning-border: #d9850f;
     --color-danger: #ff877c;
+    --color-danger-text: var(--color-danger);
     --color-danger-ink: #ffb3ac;
     --color-danger-bg: color-mix(in srgb, #e04f44 14%, transparent);
     --color-danger-border: #e04f44;
@@ -870,8 +880,8 @@ select {
     --btn-outline-border: rgba(47, 221, 204, 0.4);
 
     /* Status variants */
-    --btn-success-bg: color-mix(in srgb, var(--color-success) 88%, white);
-    --btn-success-bg-hover: var(--color-success);
+    --btn-success-bg: var(--color-accent-600);
+    --btn-success-bg-hover: var(--color-accent-700);
     --btn-success-fg: #ffffff;
     --btn-success-border: color-mix(in srgb, var(--btn-success-bg) 60%, transparent);
 
@@ -880,13 +890,13 @@ select {
     --btn-warning-fg: #2d1f03;
     --btn-warning-border: color-mix(in srgb, var(--btn-warning-bg) 55%, transparent);
 
-    --btn-danger-bg: color-mix(in srgb, var(--color-danger) 90%, white);
-    --btn-danger-bg-hover: var(--color-danger);
+    --btn-danger-bg: var(--color-on-error-container);
+    --btn-danger-bg-hover: color-mix(in srgb, var(--color-on-error-container) 88%, var(--color-danger));
     --btn-danger-fg: #ffffff;
     --btn-danger-border: color-mix(in srgb, var(--btn-danger-bg) 60%, transparent);
 
-    --btn-info-bg: color-mix(in srgb, var(--color-info) 88%, white);
-    --btn-info-bg-hover: var(--color-info);
+    --btn-info-bg: var(--color-blue-600);
+    --btn-info-bg-hover: var(--color-blue-700);
     --btn-info-fg: #ffffff;
     --btn-info-border: color-mix(in srgb, var(--btn-info-bg) 60%, transparent);
 
@@ -1442,25 +1452,25 @@ select {
 
 .badge[data-variant=info] {
     --_bg: var(--color-info-bg);
-    --_fg: var(--color-info);
+    --_fg: var(--color-info-text);
     border-color: var(--color-info-border);
 }
 
 .badge[data-variant=success] {
     --_bg: var(--color-success-bg);
-    --_fg: var(--color-success);
+    --_fg: var(--color-success-text);
     border-color: var(--color-success-border);
 }
 
 .badge[data-variant=warning] {
     --_bg: var(--color-warning-bg);
-    --_fg: var(--color-warning);
+    --_fg: var(--color-warning-text);
     border-color: var(--color-warning-border);
 }
 
 .badge[data-variant=danger] {
     --_bg: var(--color-danger-bg);
-    --_fg: var(--color-danger);
+    --_fg: var(--color-danger-text);
     border-color: var(--color-danger-border);
 }
 
@@ -1503,59 +1513,43 @@ select {
 }
 
 .callout[data-variant=info] {
-    background: linear-gradient(135deg,
-            rgba(32, 197, 181, 0.1) 0%,
-            rgba(47, 221, 204, 0.08) 100%);
-    border-color: rgba(32, 197, 181, 0.2);
-    color: rgba(32, 197, 181, 0.9);
+    background: var(--color-info-bg);
+    border-color: var(--color-info-border);
+    color: var(--color-info-text);
 }
 
 .callout[data-variant=info]::before {
-    background: linear-gradient(180deg,
-            rgba(32, 197, 181, 0.8) 0%,
-            rgba(47, 221, 204, 0.6) 100%);
+    background: var(--color-info);
 }
 
 .callout[data-variant=success] {
-    background: linear-gradient(135deg,
-            rgba(34, 197, 94, 0.1) 0%,
-            rgba(22, 163, 74, 0.08) 100%);
-    border-color: rgba(34, 197, 94, 0.2);
-    color: rgba(22, 163, 74, 0.9);
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
 }
 
 .callout[data-variant=success]::before {
-    background: linear-gradient(180deg,
-            rgba(34, 197, 94, 0.8) 0%,
-            rgba(22, 163, 74, 0.6) 100%);
+    background: var(--color-success);
 }
 
 .callout[data-variant=warning] {
-    background: linear-gradient(135deg,
-            rgba(245, 158, 11, 0.1) 0%,
-            rgba(217, 119, 6, 0.08) 100%);
-    border-color: rgba(245, 158, 11, 0.2);
-    color: rgba(120, 53, 15, 0.9);
+    background: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
 }
 
 .callout[data-variant=warning]::before {
-    background: linear-gradient(180deg,
-            rgba(245, 158, 11, 0.8) 0%,
-            rgba(217, 119, 6, 0.6) 100%);
+    background: var(--color-warning);
 }
 
 .callout[data-variant=danger] {
-    background: linear-gradient(135deg,
-            rgba(239, 68, 68, 0.1) 0%,
-            rgba(220, 38, 38, 0.08) 100%);
-    border-color: rgba(239, 68, 68, 0.2);
-    color: rgba(127, 29, 29, 0.9);
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger-text);
 }
 
 .callout[data-variant=danger]::before {
-    background: linear-gradient(180deg,
-            rgba(239, 68, 68, 0.8) 0%,
-            rgba(220, 38, 38, 0.6) 100%);
+    background: var(--color-danger);
 }
 
 /* Callout Icons */
@@ -1573,27 +1567,27 @@ select {
 }
 
 .callout[data-variant=info] .callout-icon {
-    background: rgba(32, 197, 181, 0.2);
-    color: rgba(32, 197, 181, 0.9);
-    box-shadow: 0 0 0 2px rgba(32, 197, 181, 0.1);
+    background: color-mix(in srgb, var(--color-info) 18%, transparent);
+    color: var(--color-info-text);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-info) 12%, transparent);
 }
 
 .callout[data-variant=success] .callout-icon {
-    background: rgba(34, 197, 94, 0.2);
-    color: rgba(22, 163, 74, 0.9);
-    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.1);
+    background: color-mix(in srgb, var(--color-success) 18%, transparent);
+    color: var(--color-success-text);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-success) 12%, transparent);
 }
 
 .callout[data-variant=warning] .callout-icon {
-    background: rgba(245, 158, 11, 0.2);
-    color: rgba(217, 119, 6, 0.9);
-    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.1);
+    background: color-mix(in srgb, var(--color-warning) 18%, transparent);
+    color: var(--color-warning-text);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-warning) 12%, transparent);
 }
 
 .callout[data-variant=danger] .callout-icon {
-    background: rgba(239, 68, 68, 0.2);
-    color: rgba(220, 38, 38, 0.9);
-    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.1);
+    background: color-mix(in srgb, var(--color-danger) 18%, transparent);
+    color: var(--color-danger-text);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-danger) 12%, transparent);
 }
 
 /* Callout Close Button */
@@ -3170,10 +3164,10 @@ select {
 }
 
 .form-input:valid {
-    border-color: rgba(34, 197, 94, 0.6);
-    box-shadow: 
-        0 0 0 4px rgba(34, 197, 94, 0.12),
-        0 8px 24px -8px rgba(34, 197, 94, 0.2);
+    border-color: var(--color-success-border);
+    box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--color-success) 12%, transparent),
+        0 8px 24px -8px color-mix(in srgb, var(--color-success) 20%, transparent);
 }
 
 .form-input::placeholder {
@@ -3385,17 +3379,17 @@ select {
     right: 0;
     margin-top: 1.5rem;
     padding: 1.25rem 2rem;
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(22, 163, 74, 0.1));
-    border: 2px solid rgba(34, 197, 94, 0.3);
+    background: var(--color-success-bg);
+    border: 1px solid var(--color-success-border);
     border-radius: 1rem;
-    color: rgba(34, 197, 94, 0.95);
+    color: var(--color-success-text);
     text-align: center;
     font-weight: 600;
     font-size: var(--text-base);
     opacity: 0;
     visibility: hidden;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 8px 32px -8px rgba(34, 197, 94, 0.2);
+    box-shadow: var(--shadow-sm);
     transform: translateY(-10px);
 }
 
@@ -3492,17 +3486,17 @@ select {
     background: rgba(0, 0, 0, 0.04);
 }
 
-/* Success/Error banners: soften in light mode */
+/* Success/Error banners: use semantic status tokens */
 :root:not([data-theme=dark]) .form-success {
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.12), rgba(22, 163, 74, 0.08));
-    border-color: rgba(34, 197, 94, 0.26);
-    color: rgba(22, 101, 52, 0.95);
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
 }
 
 :root:not([data-theme=dark]) .form-error {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(190, 18, 60, 0.08));
-    border-color: rgba(239, 68, 68, 0.26);
-    color: rgba(127, 29, 29, 0.95);
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger-text);
 }
 
 .form-success.show {
@@ -3518,17 +3512,17 @@ select {
     right: 0;
     margin-top: 1.5rem;
     padding: 1.25rem 2rem;
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(220, 38, 38, 0.1));
-    border: 2px solid rgba(239, 68, 68, 0.3);
+    background: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
     border-radius: 1rem;
-    color: rgba(239, 68, 68, 0.95);
+    color: var(--color-danger-text);
     text-align: center;
     font-weight: 600;
     font-size: var(--text-base);
     opacity: 0;
     visibility: hidden;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 8px 32px -8px rgba(239, 68, 68, 0.2);
+    box-shadow: var(--shadow-sm);
     transform: translateY(-10px);
 }
 
@@ -5409,15 +5403,15 @@ select {
 }
 
 .form-success {
-    background: rgba(34, 197, 94, 0.2);
-    border: 1px solid rgba(34, 197, 94, 0.3);
-    color: rgba(34, 197, 94, 0.9);
+    background: var(--color-success-bg);
+    border: 1px solid var(--color-success-border);
+    color: var(--color-success-text);
 }
 
 .form-error {
-    background: rgba(239, 68, 68, 0.2);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    color: rgba(239, 68, 68, 0.9);
+    background: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
+    color: var(--color-danger-text);
 }
 
 .pulse-cta {
