@@ -202,7 +202,7 @@ describe('newsletter-531 and waitlist-welcome templates', () => {
         assert.ok(withPos.includes('Bebas Neue'))
         assert.ok(withPos.includes('<!--[if mso]>'))
         assert.ok(withPos.includes('class="sm-w-full"'))
-        assert.ok(withPos.includes('Your Position'))
+        assert.ok(withPos.includes('Your position'))
         assert.ok(withPos.includes('#42'))
         assert.ok(!withPos.includes('<script>evil</script>'))
         assert.ok(withPos.includes('&lt;script&gt;evil&lt;/script&gt;@example.com'))
@@ -211,6 +211,6 @@ describe('newsletter-531 and waitlist-welcome templates', () => {
         assert.ok(withPos.includes('https://www.whyknot.live'))
 
         const withoutPos = generateWaitlistWelcomeEmail({ email: 'maker@example.com' })
-        assert.ok(!withoutPos.includes('Your Position'))
+        assert.ok(!withoutPos.includes('Your position'))
     })
 })

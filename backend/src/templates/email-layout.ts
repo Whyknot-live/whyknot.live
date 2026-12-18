@@ -34,6 +34,7 @@ export interface EmailDocumentOptions {
     cardClass?: string
     cardStyle?: string
     bodyWordBreak?: boolean
+    bodyFontFamily?: string
 }
 
 const DEFAULT_CARD_STYLE = `margin: 0 auto; width: 600px; max-width: 100%; background-color: ${EMAIL_COLORS.surface}; border-radius: 16px;`
@@ -50,10 +51,12 @@ export function renderEmailDocument({
     cardClass,
     cardStyle = DEFAULT_CARD_STYLE,
     bodyWordBreak = false,
+    bodyFontFamily,
 }: EmailDocumentOptions): string {
     const safeTitle = escapeHtml(title)
     const safeAriaLabel = escapeHtml(ariaLabel ?? title)
     const bodyWordBreakCss = bodyWordBreak ? ' word-break: break-word;' : ''
+    const bodyFontFamilyCss = bodyFontFamily ? ` font-family: ${bodyFontFamily};` : ''
     const extraHeadBlock = extraHead ? `\n${extraHead}` : ''
     const preheaderBlock = preheader
         ? `\n        <div style="display: none;">${escapeHtml(preheader)}${PREHEADER_PADDING}</div>`
@@ -72,7 +75,7 @@ export function renderEmailDocument({
     <meta name="supported-color-schemes" content="light">
     <title>${safeTitle}</title>${extraHeadBlock}
 </head>
-<body style="margin: 0; padding: 0; width: 100%;${bodyWordBreakCss} -webkit-font-smoothing: antialiased; background-color: ${EMAIL_COLORS.shellBg};">
+<body style="margin: 0; padding: 0; width: 100%;${bodyWordBreakCss} -webkit-font-smoothing: antialiased; background-color: ${EMAIL_COLORS.shellBg};${bodyFontFamilyCss}">
     <div role="article" aria-roledescription="email" aria-label="${safeAriaLabel}" lang="en">${preheaderBlock}
         <table align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin: 0; padding: 0; width: 100%; background-color: ${EMAIL_COLORS.shellBg};">
             <tr>
