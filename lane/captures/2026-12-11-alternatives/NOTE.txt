@@ -1,0 +1,39 @@
+WhyKnot unit 26C - derived-only /alternatives/<slug> pictures
+commit 3368f400148dffbd6b4143090de9e8f7854b0e2a on agent/whyknot-vm1-20261211
+landed=NO (local commit only, push disabled). Base named in brief: 31215654ffc5;
+siblings advanced HEAD to 8de37caf07 before this commit landed on top.
+
+12 PNGs, each opened/checked: every frame status=200, data-theme matched the
+requested theme, horizontal overflow 0 (Playwright, reduced motion):
+- alternatives-good-form-{1280,390}-{light,dark}.png
+- alternatives-northstar-studio-{1280,390}-{light,dark}.png (reciprocal page)
+- site-profile-good-form-{1280,390}-{light,dark}.png (profile untouched; its
+  alternatives block is shown for agreement checking)
+
+SEEDED DATA DISCLOSURE: production frontend/src/content/sites.json is {} at
+HEAD, so a plain build has no subjects. For these pictures only, the 6-site
+capture fixture (lane/tools/capture/fixtures/sites.json in the books lane:
+arcade-atlas, northstar-studio, field-notes, signal-garden, good-form,
+open-almanac) was copied over sites.json, the site built, pictures taken,
+then sites.json restored byte-identical (cmp clean, "{}"). Seeded build made
+exactly 3 alternatives pages (field-notes, good-form, northstar-studio - the
+sites sharing Next.js); the 3 solitary-tool sites got none. Sitemap listed
+exactly those 3 /alternatives/ URLs. After restore, clean build exit 0
+(53 pages, no dist/alternatives/, 0 alternatives sitemap lines).
+
+Rows agree: page rows for good-form are [Northstar Studio, Field Notes];
+the profile block shows the same first two in the same order, plus Arcade
+Atlas as its third zero-overlap fallback row (profile top-3 includes
+zero-shared rows; the full page excludes them by design).
+
+Known pre-existing sighting, NOT introduced here: at 390 the shared
+AlternativesGraph head truncates its "Browse all sites" button against the
+hint text - visible identically on the untouched profile capture. The new
+page carries a page-scoped wrap for that head ([slug].astro <style>), so the
+alternatives captures at 390 show the button on its own line; the profile
+page was not touched (outside this unit's files).
+
+One seeded build attempt failed with "Cannot find module
+'./chunks/server_*.mjs'" while a sibling lane was building into the same
+shared dist/; retry exit 0 (79 pages). One 404 frame from that race was
+overwritten by the recapture; all 12 final frames verified 200 above.
