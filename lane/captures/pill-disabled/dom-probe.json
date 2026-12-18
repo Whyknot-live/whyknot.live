@@ -1,0 +1,77 @@
+{
+  "frames": [
+    {
+      "screen": "sponsor-anchor-1140-light.png",
+      "navBottomPx": 76,
+      "headingTopPx": 87.5,
+      "clearancePx": 11.5,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-form-1140-light.png",
+      "navBottomPx": 76,
+      "headingTopPx": 259.4,
+      "clearancePx": 183.4,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-anchor-1140-dark.png",
+      "navBottomPx": 76,
+      "headingTopPx": 86.5,
+      "clearancePx": 10.5,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-form-1140-dark.png",
+      "navBottomPx": 76,
+      "headingTopPx": 258.4,
+      "clearancePx": 182.4,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-anchor-390-light.png",
+      "navBottomPx": 70,
+      "headingTopPx": 83,
+      "clearancePx": 13,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-form-390-light.png",
+      "navBottomPx": 70,
+      "headingTopPx": 331,
+      "clearancePx": 261,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-anchor-390-dark.png",
+      "navBottomPx": 70,
+      "headingTopPx": 85,
+      "clearancePx": 15,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-form-390-dark.png",
+      "navBottomPx": 70,
+      "headingTopPx": 333,
+      "clearancePx": 263,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    },
+    {
+      "screen": "launch-questions-1140-light.png",
+      "navBottomPx": 76,
+      "headingTopPx": 528.6,
+      "clearancePx": 452.6,
+      "scrollPaddingTop": "88px",
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}

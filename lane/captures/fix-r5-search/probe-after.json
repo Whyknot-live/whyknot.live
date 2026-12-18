@@ -1,0 +1,264 @@
+{
+ "screens": [
+  {
+   "id": "SCR-37",
+   "theme": "light",
+   "url": "http://localhost:4346/search?q=Acme",
+   "file": "/home/ubuntu/work/lanes/whyknot-fix-r5-search/lane/captures/fix-r5-search/search-acme-light.png",
+   "wait_ms": 1640,
+   "data_theme": "light",
+   "status": "Showing 12 of 38 results for “Acme”.",
+   "rows": 12,
+   "bad_rows": [],
+   "painted_rows": [
+    {
+     "href": "/sites/acme.test/",
+     "title": "Acme Studio",
+     "excerpt": "Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/sites/acme.test/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/alternatives/acme.test/",
+     "title": "Acme Studio alternatives",
+     "excerpt": "Alternatives Acme Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.",
+     "meta": "/alternatives/acme.test/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/launches/acme-launch/",
+     "title": "Acme Studio",
+     "excerpt": "Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/launches/acme-launch/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/maker/jayson/",
+     "title": "jayson",
+     "excerpt": "Maker-owned — domain acme.test verified 2026-12-10. Claim this profile → Owner of acme.test. Launches (2). Acme Studio. A tiny studio site for makers",
+     "meta": "/maker/jayson/",
+     "marks": [
+      "acme.test",
+      "acme.test.",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/topics/design/",
+     "title": "Design",
+     "excerpt": "Topic Design. Curated websites and tools for people shaping how things feel. A acme.test Acme Studio. A tiny studio",
+     "meta": "/topics/design/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/categories/design/",
+     "title": "Design websites",
+     "excerpt": "Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A acme.test Acme Studio.",
+     "meta": "/categories/design/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/verified/",
+     "title": "Verified profiles",
+     "excerpt": "Verified means controlled by its owner: nothing more, nothing less. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/verified/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/editors-picks/",
+     "title": "Editor's picks",
+     "excerpt": "editors' highest recommendation. Written by editor Bar: 90+ overall score A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/editors-picks/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/stack/astro/",
+     "title": "Built with Astro",
+     "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/stack/astro/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/stack/typescript/",
+     "title": "Built with TypeScript",
+     "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/stack/typescript/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/",
+     "title": "Discover websites worth a click.",
+     "excerpt": "the web was fun. All picks A Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "Home · /",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/launches/week/2026-W50/",
+     "title": "Week 50, 2026",
+     "excerpt": "backers faster than any launch this week. Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/launches/week/2026-W50/",
+     "marks": [
+      "Acme"
+     ]
+    }
+   ],
+   "pageerrors": []
+  },
+  {
+   "id": "SCR-37",
+   "theme": "dark",
+   "url": "http://localhost:4346/search?q=Acme",
+   "file": "/home/ubuntu/work/lanes/whyknot-fix-r5-search/lane/captures/fix-r5-search/search-acme-dark.png",
+   "wait_ms": 1467,
+   "data_theme": "dark",
+   "status": "Showing 12 of 38 results for “Acme”.",
+   "rows": 12,
+   "bad_rows": [],
+   "painted_rows": [
+    {
+     "href": "/sites/acme.test/",
+     "title": "Acme Studio",
+     "excerpt": "Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/sites/acme.test/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/alternatives/acme.test/",
+     "title": "Acme Studio alternatives",
+     "excerpt": "Alternatives Acme Studio alternatives. Alternatives. Browse all sites → Loomwork WhyKnot score Design Astro Also built with Astro. Beacon Docs WhyKnot score Development Astro Also built with Astro.",
+     "meta": "/alternatives/acme.test/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/launches/acme-launch/",
+     "title": "Acme Studio",
+     "excerpt": "Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/launches/acme-launch/",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/maker/jayson/",
+     "title": "jayson",
+     "excerpt": "Maker-owned — domain acme.test verified 2026-12-10. Claim this profile → Owner of acme.test. Launches (2). Acme Studio. A tiny studio site for makers",
+     "meta": "/maker/jayson/",
+     "marks": [
+      "acme.test",
+      "acme.test.",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/topics/design/",
+     "title": "Design",
+     "excerpt": "Topic Design. Curated websites and tools for people shaping how things feel. A acme.test Acme Studio. A tiny studio",
+     "meta": "/topics/design/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/categories/design/",
+     "title": "Design websites",
+     "excerpt": "Category Design websites. Exceptional design websites, tools, and digital experiences: curated and scored by WhyKnot. A acme.test Acme Studio.",
+     "meta": "/categories/design/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/verified/",
+     "title": "Verified profiles",
+     "excerpt": "Verified means controlled by its owner: nothing more, nothing less. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/verified/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/editors-picks/",
+     "title": "Editor's picks",
+     "excerpt": "editors' highest recommendation. Written by editor Bar: 90+ overall score A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/editors-picks/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/stack/astro/",
+     "title": "Built with Astro",
+     "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/stack/astro/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/stack/typescript/",
+     "title": "Built with TypeScript",
+     "excerpt": "WhyKnot. Stack detection is heuristic; confidence is shown per profile. A acme.test Acme Studio. A tiny studio site for makers who ship on",
+     "meta": "/stack/typescript/",
+     "marks": [
+      "acme.test",
+      "Acme"
+     ]
+    },
+    {
+     "href": "/",
+     "title": "Discover websites worth a click.",
+     "excerpt": "the web was fun. All picks A Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "Home · /",
+     "marks": [
+      "Acme"
+     ]
+    },
+    {
+     "href": "/launches/week/2026-W50/",
+     "title": "Week 50, 2026",
+     "excerpt": "backers faster than any launch this week. Acme Studio. A tiny studio site for makers who ship on weekends.",
+     "meta": "/launches/week/2026-W50/",
+     "marks": [
+      "Acme"
+     ]
+    }
+   ],
+   "pageerrors": []
+  }
+ ]
+}

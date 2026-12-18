@@ -1,0 +1,90 @@
+---
+/* /launches/years/[year] — one archived calendar year's board (GOAL-15's
+   year half): the year's live launches ranked by backing velocity, the same
+   order the week archive uses. Static paths come from the live catalogue's
+   own years plus exactly the next calendar year (the far-future page,
+   generated with a designed empty state, no fake rows); the pager walks
+   only years that exist. Gap years and years beyond next stay unrouted —
+   honest 404s, never enumerated fiction.
+
+   Not a seventh tab board: the six LaunchBoardTabs keys are Jay's pick and
+   stay untouched, so this archive page carries no tab bar (the
+   winners/[week] shape), no BoardStatFrame and no BoardRail (board-frame
+   pins the frame to the today and week boards). Row 1 is the velocity
+   leader, labelled as a ranking below — no yearly winner is crowned. */
+import Layout from '../../../layouts/Layout.astro';
+import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import SectionHeader from '../../../components/SectionHeader.astro';
+import LaunchRow from '../../../components/LaunchRow.astro';
+import EmptyState from '../../../components/EmptyState.astro';
+import { formatDayRange, getFlatLaunches, type FlatLaunch } from '../../../lib/content';
+import { archivedYearBoard, archiveYearPaths, calendarYearRange } from '../../../lib/launch-boards';
+
+export async function getStaticPaths() {
+    const launches = await getFlatLaunches();
+    const years = archiveYearPaths(launches);
+    return years.map((year, index) => ({
+        params: { year },
+        props: {
+            year,
+            board: archivedYearBoard(launches, year),
+            prev: years[index - 1] ?? null,
+            next: years[index + 1] ?? null,
+            range: calendarYearRange(year),
+        },
+    }));
+}
+
+interface Props {
+    year: string;
+    board: FlatLaunch[];
+    prev: string | null;
+    next: string | null;
+    range: { from: Date; to: Date };
+}
+
+const { year, board, prev, next, range } = Astro.props as Props;
+const rangeText = formatDayRange(range.from, range.to);
+
+const title = `${year} launches | WhyKnot`;
+const description =
+    board.length > 0
+        ? `Every launch from ${year} (${rangeText}), ranked by backing velocity.`
+        : `Nothing is scheduled in ${year} (${rangeText}) yet.`;
+---
+
+<Layout title={title} description={description} constrainContent>
+    <div class="container section">
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: year }]} />
+        <SectionHeader level={1} eyebrow={`Launch board · ${year} · ${rangeText}`} title={`${year} launches`} />
+        <div style="margin-top: var(--space-5)">
+            {board.length > 0 ? (
+                <>
+                    <ol class="launch-rows">
+                        {board.map((launch, index) => (
+                            <LaunchRow launch={launch} rank={index + 1} />
+                        ))}
+                    </ol>
+                    <p class="method-note" style="margin-top: var(--space-5)">
+                        Every launch from {year}, ranked by backing velocity. <a href="/legal/methodology">How ranking works</a> ·
+                        Weekly winners are archived at <a href="/launches/winners">/launches/winners</a>.
+                    </p>
+                </>
+            ) : (
+                <EmptyState
+                    title="Nothing scheduled yet"
+                    body={`No launches are scheduled for ${year} yet. If you are planning a launch, that year is open.`}
+                    actionHref="/submit"
+                    actionLabel="Submit a launch"
+                    punSeed="year-future"
+                />
+            )}
+        </div>
+        {(prev || next) && (
+            <nav class="card-meta-row" aria-label="Year archive" style="margin-top: var(--space-5)">
+                {prev && <a href={`/launches/years/${prev}`} aria-label={`Previous year ${prev}`}>← {prev}</a>}
+                {next && <a href={`/launches/years/${next}`} aria-label={`Next year ${next}`}>{next} →</a>}
+            </nav>
+        )}
+    </div>
+</Layout>
