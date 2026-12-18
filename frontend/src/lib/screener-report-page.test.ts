@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
+import {
+    extractBlock,
+    isGuardedByCondition,
+    stripAstroComments,
+    stripJsComments,
+} from './guard-helpers'
 
 // T-080 (11 Dec 2026): the report page carries a screenshot-ready receipt card drawn
 // from the scan, and its copy no longer claims reports expire. Review fix (11 Dec):
@@ -18,80 +24,190 @@ const report = read('pages/screener/report/[id].astro')
 const scan = read('pages/screener/scan.astro')
 const receiptLib = read('lib/screener-receipt.ts')
 
-/** Comments stripped (house style), so a comment quoting copy can never pass a guard. */
-const stripComments = (source: string) =>
-    source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+const hasReceiptCanvas = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return clean.includes('data-receipt-canvas') && clean.includes('width="1200"') && clean.includes('height="630"')
+}
 
-const userReport = stripComments(report)
+const hasReceiptWiring = (reportSrc: string, libSrc: string): boolean => {
+    const cleanReport = stripAstroComments(reportSrc)
+    const cleanLib = stripJsComments(libSrc)
+    return (
+        cleanReport.includes("from '../../../lib/screener-receipt'") &&
+        cleanReport.includes('data-receipt-download') &&
+        cleanReport.includes('data-receipt-theme="light"') &&
+        cleanReport.includes('data-receipt-theme="dark"') &&
+        cleanReport.includes('buildReceiptInput(receiptAudit') &&
+        cleanLib.includes('drawReceiptCard')
+    )
+}
+
+const hasNonExpiringCopy = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        clean.includes('does not expire') &&
+        !clean.includes('short window') &&
+        !clean.includes('has expired') &&
+        !clean.includes('kept for a short') &&
+        clean.includes('No report at this link') &&
+        clean.includes('There is no saved scan with this link')
+    )
+}
+
+const hasPersistedReceiptDescBranches = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    if (!clean.includes('id="report-receipt-desc"')) return false
+    const block = extractBlock(clean, /if\s*\(\s*receiptDescEl\s*\)/)
+    if (!block) return false
+    return (
+        block.includes('receiptDescEl.textContent') &&
+        block.includes('persisted ?') &&
+        block.includes('does not expire') &&
+        block.includes('may vanish')
+    )
+}
+
+const wiresPersistedSessionFlag = (scanSrc: string, reportSrc: string): boolean => {
+    const cleanScan = stripAstroComments(scanSrc)
+    const cleanReport = stripAstroComments(reportSrc)
+    return (
+        cleanScan.includes('data.persisted') &&
+        cleanScan.includes('_persisted') &&
+        cleanReport.includes('_persisted')
+    )
+}
+
+const hasUnavailableState = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        clean.includes('report-unavailable') &&
+        clean.includes('temporarily unavailable') &&
+        clean.includes('report_unavailable')
+    )
+}
+
+const guardsRenderWithIsRenderableAudit = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return isGuardedByCondition(clean, 'isRenderableAudit(parsed, scanId)', /\brender\s*\(\s*parsed\b/)
+}
+
+const clampsOverallWithSharedHelper = (reportSrc: string, libSrc: string): boolean =>
+    stripAstroComments(reportSrc).includes('clampScore(audit.scores.overall)') &&
+    stripJsComments(libSrc).includes('export function clampScore')
 
 describe('screener report page | receipt card', () => {
     it('renders the receipt canvas at the shared 1200x630 frame', () => {
-        assert.ok(report.includes('data-receipt-canvas'), 'receipt canvas exists')
-        assert.ok(report.includes('width="1200"'), 'canvas width is 1200')
-        assert.ok(report.includes('height="630"'), 'canvas height is 630')
+        assert.strictEqual(hasReceiptCanvas(report), true)
+    })
+
+    it('negative control: missing canvas dimensions fails the receipt canvas guard', () => {
+        assert.strictEqual(hasReceiptCanvas('<canvas data-receipt-canvas width="600" height="315"></canvas>'), false)
     })
 
     it('wires the download and the card-theme toggle to the receipt lib', () => {
-        assert.ok(report.includes("from '../../../lib/screener-receipt'"), 'page imports the receipt lib')
-        assert.ok(report.includes('data-receipt-download'), 'download button exists')
-        assert.ok(report.includes('data-receipt-theme="light"'), 'light card theme button exists')
-        assert.ok(report.includes('data-receipt-theme="dark"'), 'dark card theme button exists')
-        assert.ok(report.includes('buildReceiptInput(receiptAudit'), 'card input is built from the rendered audit')
-        assert.ok(receiptLib.includes('drawReceiptCard'), 'lib draws the card')
+        assert.strictEqual(hasReceiptWiring(report, receiptLib), true)
     })
 
-    // m1: positive copy guarded in the stripped user-copy region, not the
-    // file-top comment.
-    it('says the report link does not expire (user copy, comments stripped)', () => {
-        assert.ok(userReport.includes('does not expire'), 'non-expiring copy present in user copy')
+    it('negative control: dropping the download control fails the receipt wiring guard', () => {
+        assert.strictEqual(hasReceiptWiring(report.replace(/data-receipt-download/g, 'data-removed'), receiptLib), false)
     })
 
-    it('never claims a short retention window or an expired report', () => {
-        assert.strictEqual(report.includes('short window'), false, 'no short-window copy')
-        assert.strictEqual(report.includes('has expired'), false, 'no expired-report title')
-        assert.strictEqual(report.includes('kept for a short'), false, 'no kept-for-a-short copy')
+    it('says the report link does not expire and never claims expiration (comments stripped)', () => {
+        assert.strictEqual(hasNonExpiringCopy(report), true)
     })
 
-    it('names the unknown-link state without calling it expired', () => {
-        assert.ok(report.includes('No report at this link'), 'empty state title exists')
-        assert.ok(report.includes('There is no saved scan with this link'), 'empty state desc exists')
+    it('negative control: expired copy or comment-only non-expiring promise fails the copy guard', () => {
+        assert.strictEqual(hasNonExpiringCopy(`${report}\n<p>This report has expired</p>`), false)
+        assert.strictEqual(
+            hasNonExpiringCopy('<!-- does not expire --><p>No report at this link</p><p>There is no saved scan with this link</p>'),
+            false,
+        )
     })
 })
 
 describe('screener report page | review fix (M1: honest persistence copy)', () => {
     it('carries both receipt-desc copy branches behind a persisted conditional', () => {
-        assert.ok(userReport.includes('id="report-receipt-desc"'), 'receipt desc element carries an id the script sets')
-        const at = userReport.indexOf('receiptDescEl.textContent')
-        assert.ok(at > 0, 'script sets the receipt desc copy')
-        const region = userReport.slice(at, at + 700)
-        assert.ok(region.includes('does not expire'), 'persisted branch keeps the non-expiring copy')
-        assert.ok(region.includes('may vanish'), 'not-persisted branch says the report may vanish')
-        assert.ok(userReport.includes('persisted ?'), 'copy is chosen by the persisted flag')
+        assert.strictEqual(hasPersistedReceiptDescBranches(report), true)
+    })
+
+    it('negative control: dropping the not-persisted branch fails the receipt-desc guard', () => {
+        const alwaysPermanent = `
+            <p id="report-receipt-desc"></p>
+            <script>
+                if (receiptDescEl) {
+                    receiptDescEl.textContent = 'This report link does not expire.';
+                }
+            </script>
+        `
+        assert.strictEqual(hasPersistedReceiptDescBranches(alwaysPermanent), false)
     })
 
     it('lands the scan persisted flag in sessionStorage and reads it back', () => {
-        assert.ok(scan.includes('data.persisted'), 'scan page reads persisted from the scan response')
-        assert.ok(scan.includes('_persisted'), 'scan page stores the persisted flag beside the audit')
-        assert.ok(userReport.includes('_persisted'), 'report page reads the persisted flag')
+        assert.strictEqual(wiresPersistedSessionFlag(scan, report), true)
+    })
+
+    it('negative control: omitting _persisted from scan page fails the session flag guard', () => {
+        assert.strictEqual(wiresPersistedSessionFlag(scan.replace(/_persisted/g, '_dropped'), report), false)
     })
 
     it('shows a distinct temporarily-unavailable state for a store outage', () => {
-        assert.ok(report.includes('report-unavailable'), 'unavailable state exists')
-        assert.ok(report.includes('temporarily unavailable'), 'unavailable copy exists')
-        assert.ok(report.includes('report_unavailable'), 'fetch path branches on the 503 error code')
+        assert.strictEqual(hasUnavailableState(report), true)
+    })
+
+    it('negative control: removing report_unavailable branch fails the unavailable guard', () => {
+        assert.strictEqual(hasUnavailableState(report.replace(/report_unavailable/g, 'not_found')), false)
     })
 })
 
 describe('screener report page | review fix (m3/m4: clamped + guarded render)', () => {
     it('validates the cached audit shape before casting/rendering it', () => {
-        assert.ok(userReport.includes('isRenderableAudit(parsed, scanId)'), 'sessionStorage parse is checked by the predicate')
-        const guardAt = userReport.indexOf('isRenderableAudit(parsed, scanId)')
-        const renderAt = userReport.indexOf('render(parsed', guardAt)
-        assert.ok(renderAt > guardAt, 'render happens only after the guard')
+        assert.strictEqual(
+            guardsRenderWithIsRenderableAudit(report),
+            true,
+            'render(parsed, ...) must sit inside a conditional branch guarded by isRenderableAudit(parsed, scanId)',
+        )
+    })
+
+    it('negative control: calling render(parsed) outside the isRenderableAudit branch fails the guard', () => {
+        const unbranched = `
+            <script>
+                async function load() {
+                    if (cached) {
+                        const parsed = JSON.parse(cached);
+                        if (isRenderableAudit(parsed, scanId)) {
+                            console.log('checked');
+                        }
+                        render(parsed, persisted);
+                    }
+                }
+            </script>
+        `
+        assert.strictEqual(guardsRenderWithIsRenderableAudit(unbranched), false, 'unbranched render(parsed) must fail')
+
+        const missingReturn = `
+            <script>
+                async function load() {
+                    if (cached) {
+                        const parsed = JSON.parse(cached);
+                        if (!isRenderableAudit(parsed, scanId)) {
+                            showEmpty();
+                        }
+                        render(parsed, persisted);
+                    }
+                }
+            </script>
+        `
+        assert.strictEqual(guardsRenderWithIsRenderableAudit(missingReturn), false, 'guard without return must fail')
     })
 
     it('clamps the overall print and ring with the receipt clamp', () => {
-        assert.ok(userReport.includes('clampScore(audit.scores.overall)'), 'page clamps overall via the shared helper')
-        assert.ok(receiptLib.includes('export function clampScore'), 'receipt lib exports the clamp')
+        assert.strictEqual(clampsOverallWithSharedHelper(report, receiptLib), true)
+    })
+
+    it('negative control: using raw audit.scores.overall without clampScore fails the guard', () => {
+        assert.strictEqual(
+            clampsOverallWithSharedHelper(report.replace('clampScore(audit.scores.overall)', 'audit.scores.overall'), receiptLib),
+            false,
+        )
     })
 })

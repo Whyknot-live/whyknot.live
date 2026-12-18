@@ -45,8 +45,25 @@ export type ClaimDoc = {
 }
 
 /** The slice of the driver these routes need, so a test can hand over a fake. */
+export interface ClaimCollection {
+  insertOne(doc: ClaimDoc): Promise<unknown>
+  findOne(filter: Record<string, unknown>): Promise<ClaimDoc | null>
+  updateOne(
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>
+  ): Promise<unknown>
+  find(
+    filter: Record<string, unknown>,
+    options?: { projection?: Record<string, 0 | 1> }
+  ): {
+    sort(order: Record<string, 1 | -1>): {
+      limit(n: number): { toArray(): Promise<ClaimDoc[]> }
+    }
+  }
+}
+
 export interface ClaimDb {
-  collection(name: string): any
+  collection(name: string): ClaimCollection
 }
 
 export interface ClaimDeps {
@@ -56,12 +73,25 @@ export interface ClaimDeps {
   sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
   /** The maker auth session secret; injectable for tests. */
   secret?: () => string
+  /** Injected so route tests can verify POST /api/claim/check without live DNS/HTTP I/O. */
+  runCheck?: typeof runCheck
 }
 
 async function defaultClaimDb(): Promise<ClaimDb> {
   const env = validateEnv()
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   return getDb() as unknown as ClaimDb
+}
+
+function defaultSecret(): string {
+  return makerSessionSecret(validateEnv())
+}
+
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
 }
 
 /** Approved claims, newest first, capped: the archive is a list of hosts, not a table dump. */
@@ -181,7 +211,8 @@ export function createClaimRouter(deps: ClaimDeps = {}): Hono {
 const router = new Hono()
 const resolveDb: () => Promise<ClaimDb> = deps.db ?? defaultClaimDb
 const sendEmail = deps.sendEmail ?? ((to: string, doc: ClaimDoc) => sendClaimVerificationEmail(to, doc))
-const resolveSecret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
+const resolveSecret = deps.secret ?? defaultSecret
+const checkDomain = deps.runCheck ?? runCheck
 
 const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const CLAIM_ID_RE = /^[0-9a-f]{24}$/
@@ -196,6 +227,7 @@ const startSchema = z.object({
 
 const checkSchema = z.object({
   claimId: z.string().trim().regex(CLAIM_ID_RE, 'invalid_claim_id'),
+  claimToken: z.string().trim().min(1).max(128),
 })
 
 // Local in-memory rate limit state used when Redis is unavailable (mirrors waitlist.ts)
@@ -296,6 +328,7 @@ router.post('/claim/start', async (c) => {
   const normalizedHandle = parsed.data.makerHandle.trim().toLowerCase()
   const normalizedEmail = parsed.data.ownerEmail.trim().toLowerCase()
   let boundMakerId: string | undefined
+  let authSession: Awaited<ReturnType<typeof verifyMakerAuthSession>> = null
 
   const authHeader = c.req.header('Authorization')
   if (authHeader !== undefined) {
@@ -310,15 +343,28 @@ router.post('/claim/start', async (c) => {
     if (session.email.trim().toLowerCase() !== normalizedEmail) {
       return c.json({ error: 'forbidden' }, 403)
     }
+    authSession = session
     boundMakerId = session.makerId
   }
 
   const db = await resolveDb()
 
+  const existingApproved = await db
+    .collection('claims')
+    .findOne({ makerHandle: parsed.data.makerHandle, status: 'approved' })
+  if (existingApproved) {
+    if (!authSession || authSession.makerHandle.trim().toLowerCase() !== normalizedHandle) {
+      apiLogger.warn('Rejected claim start for already-approved handle', {
+        makerHandle: parsed.data.makerHandle,
+      })
+      return c.json({ error: 'already_claimed' }, 409)
+    }
+  }
+
   if (!boundMakerId) {
-    const existingMaker = await db
+    const existingMaker = (await db
       .collection(MAKERS_COLLECTION)
-      .findOne({ normalizedHandle })
+      .findOne({ normalizedHandle })) as Record<string, unknown> | null
     if (existingMaker) {
       const ownerEmail = typeof existingMaker.email === 'string'
         ? existingMaker.email.trim().toLowerCase()
@@ -400,11 +446,15 @@ router.post('/claim/check', async (c) => {
   if (!claim) {
     return c.json({ error: 'claim_not_found' }, 404)
   }
+  if (typeof claim.token !== 'string' || !tokensMatch(parsed.data.claimToken, claim.token)) {
+    apiLogger.warn('Rejected claim check with invalid token', { claimId: claim.claimId })
+    return c.json({ error: 'invalid_claim_token' }, 403)
+  }
   if (claim.status === 'approved' || claim.status === 'rejected') {
     return c.json({ ok: true, verified: claim.status === 'approved', status: claim.status })
   }
 
-  const result = await runCheck(claim.method, claim.domain, claim.token)
+  const result = await checkDomain(claim.method, claim.domain, claim.token)
   const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
   const now = new Date()
 
@@ -435,14 +485,21 @@ router.get('/claim/status', async (c) => {
 
   const db = await resolveDb()
 
-  const latest = await db
+  const approved = await db
     .collection('claims')
-    .find({ makerHandle })
-    .sort({ createdAt: -1 })
-    .limit(1)
-    .toArray()
+    .findOne({ makerHandle, status: 'approved' })
 
-  const claim = latest[0]
+  let claim = approved
+  if (!claim) {
+    const latest = await db
+      .collection('claims')
+      .find({ makerHandle })
+      .sort({ createdAt: -1 })
+      .limit(1)
+      .toArray()
+    claim = latest[0] ?? null
+  }
+
   if (!claim) {
     return c.json({ ok: true, claim: null })
   }
@@ -450,13 +507,12 @@ router.get('/claim/status', async (c) => {
   return c.json({
     ok: true,
     claim: {
-      claimId: claim.claimId,
       makerHandle: claim.makerHandle,
       domain: claim.domain,
       method: claim.method,
       status: claim.status,
       updatedAt: claim.updatedAt,
-      checks: claim.checkLog.length,
+      checks: Array.isArray(claim.checkLog) ? claim.checkLog.length : 0,
     },
   })
 })
