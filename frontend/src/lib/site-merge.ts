@@ -28,6 +28,8 @@
  *   says so in exactly one line. A database outage never fails a build.
  */
 
+import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher } from './build-fetch'
+import { score, text } from './coerce'
 import { siteHost } from './domain-claim'
 
 /** One row as `GET /api/sites` returns it, before validation. */
@@ -102,14 +104,6 @@ export interface SiteLike {
     industry?: string | null
     style?: string | null
     [key: string]: unknown
-}
-
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-function score(value: unknown): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null
 }
 
 function day(value: unknown): Date | null {
@@ -259,9 +253,6 @@ export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] 
 export const SITE_PAGE_SIZE = 60
 export const MAX_SITE_PAGES = 10
 
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
-
 /**
  * One endpoint, one request per build. `getFlatSites` is called from every page that shows the
  * library (18 page modules, three facet builders, twice per profile), and the global rate limit is
@@ -270,18 +261,7 @@ const FETCH_TIMEOUT_MS = 5_000
  * The cache lives for one process: a production build starts clean, and a dev server is restarted
  * after the store returns, so a failed read is never served to a later build.
  */
-const siteRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
+const cachedSiteRows = createCachedBuildFetcher(loadSiteRowsFromStore, () => {})
 
 /**
  * Fetch every stored site. Returns null - never throws - when the store cannot answer, so a
@@ -292,15 +272,7 @@ export function fetchSiteRows(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = () => {},
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = siteRequests.get(key)
-    if (!pending) {
-        pending = loadSiteRowsFromStore(base, fetchImpl, log)
-        siteRequests.set(key, pending)
-    }
-    return pending
+    return cachedSiteRows(apiBase, fetchImpl, log)
 }
 
 async function loadSiteRowsFromStore(
@@ -315,7 +287,7 @@ async function loadSiteRowsFromStore(
         try {
             const response = await fetchImpl(`${base}/api/sites?limit=${SITE_PAGE_SIZE}&offset=${offset}`, {
                 headers: { accept: 'application/json' },
-                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+                signal: AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS),
             })
             if (!response.ok) return null
             body = (await response.json()) as typeof body
