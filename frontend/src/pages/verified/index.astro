@@ -6,11 +6,14 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
+import { isCurrentlyVerified } from '../../lib/claim-merge';
 
 const title = 'Verified profiles | WhyKnot';
 const description = 'Every website with proven domain ownership. Verified means controlled by its owner: nothing more, nothing less.';
 
-const sites = (await getFlatSites()).filter((site) => site.verified);
+// The boolean alone also admits recheck-lapsed claims (verified=true beside an
+// expired/stale/failed badge), so the directory keeps only effective `verified`.
+const sites = (await getFlatSites()).filter((site) => isCurrentlyVerified(site));
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -31,7 +34,7 @@ const sites = (await getFlatSites()).filter((site) => site.verified);
                 body="Verification opens with maker accounts. This directory fills as owners prove control."
                 actionHref="/verify"
                 actionLabel="How verification works"
-                note="trust takes time; we tie it tight."
+                note="Verified badges appear only after domain control is confirmed."
                 punSeed="verified-empty"
             />
         )}
