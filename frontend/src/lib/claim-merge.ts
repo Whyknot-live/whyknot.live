@@ -21,7 +21,7 @@
  * Pure: no Astro, no network, no database.
  */
 
-import { createCachedJsonListFetch } from './build-fetch-cache'
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
 
 /** Badge states a store claim can carry after recheck (GOAL-14). */
 export type ClaimBadgeState = 'verified' | 'stale' | 'expired' | 'failed'
@@ -250,17 +250,42 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
 export const VERIFIED_CLAIMS_PAGE = 500
 
 /**
+ * One endpoint, one request per build. Every page that shows a maker asks for this list, and the
+ * global rate limit is 100/min (docs/API.md), so per-page fetches would 429 a populated store and
+ * silently ship a build with badges missing. The promise is cached at module scope — including the
+ * in-flight one — so fifty pages share a single request. The cache lives for one process: a
+ * production build starts clean, and a dev server is restarted after the store returns, so a failed
+ * read is never served to a later build.
+ */
+const cachedApprovedClaims = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/claims/verified',
+        field: 'claims',
+        pageSize: VERIFIED_CLAIMS_PAGE,
+        // The endpoint answers `{ ok: false, claims: [] }` when the store is unreachable, so a build
+        // falls back to the checked-in content and says so, rather than silently trusting an empty list.
+        rejectOkFalse: true,
+        messages: {
+            httpError: (status) => `verified claims read answered ${status}; falling back to the checked-in content`,
+            okFalse: 'verified claims read answered ok=false; falling back to the checked-in content',
+            invalidBody: 'verified claims read did not answer a claim list; falling back to the checked-in content',
+            // No paging scheme yet: a full page may have cut off an approved claim, which would take a
+            // live badge off the site. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `verified claims page is full (${pageSize}); an older claim may be missing`,
+            requestFailed: (reason) => `verified claims read failed (${reason}); falling back to the checked-in content`,
+        },
+    })
+)
+
+/**
  * Fetch the approved claims. Returns null - never throws - when the store cannot answer, so a build
  * never fails because a database is down; the caller falls back to the checked-in content. The
  * fallback is announced once, with the reason, so a build log shows why badges went missing.
  */
-export const fetchApprovedClaims = createCachedJsonListFetch({
-    path: `/api/claims/verified?limit=${VERIFIED_CLAIMS_PAGE}`,
-    field: 'claims',
-    pageSize: VERIFIED_CLAIMS_PAGE,
-    label: 'verified claims',
-    fallback: 'the checked-in content',
-    listNoun: 'a claim list',
-    itemNoun: 'an older claim',
-    rejectOkFalse: true,
-})
+export function fetchApprovedClaims(
+    apiBase: string,
+    fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = (line) => console.warn(line)
+): Promise<unknown[] | null> {
+    return cachedApprovedClaims(apiBase, fetchImpl, log)
+}

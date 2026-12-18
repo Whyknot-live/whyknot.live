@@ -28,8 +28,9 @@
  *   says so in exactly one line. A database outage never fails a build.
  */
 
+import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher } from './build-fetch'
+import { score, text } from './coerce'
 import { siteHost } from './domain-claim'
-import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetch } from './build-fetch-cache'
 
 /** One row as `GET /api/sites` returns it, before validation. */
 export interface ApiSiteRow {
@@ -103,14 +104,6 @@ export interface SiteLike {
     industry?: string | null
     style?: string | null
     [key: string]: unknown
-}
-
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-function score(value: unknown): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null
 }
 
 function day(value: unknown): Date | null {
@@ -261,10 +254,26 @@ export const SITE_PAGE_SIZE = 60
 export const MAX_SITE_PAGES = 10
 
 /**
+ * One endpoint, one request per build. `getFlatSites` is called from every page that shows the
+ * library (18 page modules, three facet builders, twice per profile), and the global rate limit is
+ * 100/min (docs/API.md), so a fetch per call 429s a full library and silently ships an empty
+ * `/sites` section. The in-flight promise is cached at module scope, successes for the process.
+ * The cache lives for one process: a production build starts clean, and a dev server is restarted
+ * after the store returns, so a failed read is never served to a later build.
+ */
+const cachedSiteRows = createCachedBuildFetcher(loadSiteRowsFromStore, () => {})
+
+/**
  * Fetch every stored site. Returns null - never throws - when the store cannot answer, so a
  * build never fails because a database is down; the caller falls back to the checked-in list.
  */
-export const fetchSiteRows = createCachedBuildFetch(loadSiteRowsFromStore, () => {})
+export function fetchSiteRows(
+    apiBase: string,
+    fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = () => {},
+): Promise<unknown[] | null> {
+    return cachedSiteRows(apiBase, fetchImpl, log)
+}
 
 async function loadSiteRowsFromStore(
     base: string,

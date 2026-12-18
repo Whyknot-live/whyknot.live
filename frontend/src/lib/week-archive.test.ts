@@ -7,10 +7,10 @@
  * slug asc) instead of reusing rankedBoard's tie-break-free sort.
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
 import { archivedWeekBoard, isoWeekRange, launchedWeeks, type BoardLaunch } from './launch-boards'
 import { weekKey, weeklyWinners } from './launch-events'
+import { readSource, stripAstroComments } from './guard-helpers'
 
 function launch(slug: string, publishedAt: string, extra: Partial<BoardLaunch> = {}): BoardLaunch {
     return { slug, publishedAt: new Date(publishedAt), votes: 0, comments: 0, status: 'live', ...extra }
@@ -110,32 +110,46 @@ describe('isoWeekRange', () => {
 })
 
 describe('the week archive page source', () => {
-    const src = readFileSync(new URL('../pages/launches/week/[week].astro', import.meta.url), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
+    const src = readSource(import.meta.url, '../pages/launches/week/[week].astro')
 
-    it('builds static paths from archiveWeekPaths off one raw launch list', () => {
-        // Research §4.6 deliberate update (board-states round 2): paths now come
-        // from the module helper (launched weeks + exactly the next week); the
-        // page no longer calls launchedWeeks itself.
-        assert.match(src, /archiveWeekPaths\(launches\)/)
-        assert.match(src, /archivedWeekBoard\(launches, week\)/)
-        assert.strictEqual((src.match(/getFlatLaunches\(/g) ?? []).length, 1, 'the page reads the raw launch list exactly once')
+    const buildsWeekArchiveFromModule = (source: string): boolean => {
+        const clean = stripAstroComments(source)
+        return (
+            /archiveWeekPaths\(launches\)/.test(clean) &&
+            /archivedWeekBoard\(launches, week\)/.test(clean) &&
+            (clean.match(/getFlatLaunches\(/g) ?? []).length === 1 &&
+            ![/isIn30dWindow\(/, /isUpcoming\(/, /weeklyWinners\(/, /launchDayBounds\(/, /\.sort\(/].some((re) => re.test(clean))
+        )
+    }
+
+    const rendersWeekArchiveChrome = (source: string): boolean => {
+        const clean = stripAstroComments(source)
+        return (
+            /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/.test(clean) &&
+            /href=\{`\/launches\/winners\/\$\{week\}`\}/.test(clean) &&
+            /href=\{`\/launches\/week\/\$\{prev\}`\}/.test(clean) &&
+            /href=\{`\/launches\/week\/\$\{next\}`\}/.test(clean) &&
+            /aria-label=\{`Previous week \$\{prev\}`\}/.test(clean) &&
+            /aria-label=\{`Next week \$\{next\}`\}/.test(clean)
+        )
+    }
+
+    it('builds static paths from archiveWeekPaths off one raw launch list without private sorting', () => {
+        assert.strictEqual(buildsWeekArchiveFromModule(src), true)
     })
 
-    it('holds no private board filter and never re-sorts the board', () => {
-        for (const filter of [/isIn30dWindow\(/, /isUpcoming\(/, /weeklyWinners\(/, /launchDayBounds\(/]) {
-            assert.doesNotMatch(src, filter, `week/[week] must not own ${filter.source}: launch-boards owns every board filter`)
-        }
-        assert.doesNotMatch(src, /\.sort\(/, 'the module orders the archive board; the page renders it as-is')
+    it('negative control: re-sorting the archive board in the page fails the guard', () => {
+        assert.strictEqual(buildsWeekArchiveFromModule(`${src}\nconst x = board.sort((a, b) => 0);`), false)
     })
 
     it('renders ranked rows, the winner link, and the prev/next pager', () => {
-        assert.match(src, /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/)
-        assert.match(src, /href=\{`\/launches\/winners\/\$\{week\}`\}/)
-        assert.match(src, /href=\{`\/launches\/week\/\$\{prev\}`\}/)
-        assert.match(src, /href=\{`\/launches\/week\/\$\{next\}`\}/)
-        assert.match(src, /aria-label=\{`Previous week \$\{prev\}`\}/)
-        assert.match(src, /aria-label=\{`Next week \$\{next\}`\}/)
+        assert.strictEqual(rendersWeekArchiveChrome(src), true)
+    })
+
+    it('negative control: dropping the winner link fails the week archive chrome guard', () => {
+        assert.strictEqual(
+            rendersWeekArchiveChrome(src.replace('/launches/winners/${week}', '/launches/winners')),
+            false,
+        )
     })
 })

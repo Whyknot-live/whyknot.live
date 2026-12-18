@@ -18,7 +18,8 @@
  * rows, so the archive rules run on a machine that cannot build the site.
  */
 
-import { createCachedJsonListFetch } from './build-fetch-cache'
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
+import { isoDay, text } from './coerce'
 
 /** One archive entry, exactly the fields the issue page renders. */
 export interface ArchiveEntry {
@@ -42,17 +43,6 @@ export interface ArchiveIssue {
     deals: ArchiveEntry[]
     underdog: ArchiveEntry
     sponsor?: { name: string; tagline: string; url: string; sponsored: boolean }
-}
-
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-function isoDay(value: unknown): string | null {
-    const asText = text(value)
-    if (!asText) return null
-    // Slot days are YYYY-MM-DD; anything else is refused rather than guessed into a timezone.
-    return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null
 }
 
 function positiveInt(value: unknown): number | null {
@@ -181,16 +171,36 @@ export function mergeIssues(seed: ArchiveIssue[], rows: unknown[]): ArchiveIssue
 export const ARCHIVE_PAGE_SIZE = 50
 
 /**
+ * One endpoint, one request per build. Several pages render the archive and the global rate limit
+ * is 100/min (docs/API.md), so a fetch per page 429s a long archive and silently ships it short.
+ * The cache lives for one process: a production build starts clean, and a dev server is restarted
+ * after the store returns, so a failed read is never served to a later build.
+ */
+const cachedIssueRows = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/newsletter/issues',
+        field: 'issues',
+        pageSize: ARCHIVE_PAGE_SIZE,
+        messages: {
+            httpError: (status) => `newsletter archive read answered ${status}; falling back to the seed`,
+            invalidBody: 'newsletter archive read did not answer an issue list; falling back to the seed',
+            // No paging scheme yet: a full page may have cut off an issue that was already sent, which
+            // would take it off the archive. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `newsletter archive page is full (${pageSize}); an older issue may be missing`,
+            requestFailed: (reason) => `newsletter archive read failed (${reason}); falling back to the seed`,
+        },
+    })
+)
+
+/**
  * Fetch the archive rows. Returns null - never throws - when the store cannot answer, so a build
  * never fails because a database is down; the caller falls back to the seed. The fallback and any
  * possible truncation are announced once so the build log says why.
  */
-export const fetchIssueRows = createCachedJsonListFetch({
-    path: `/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`,
-    field: 'issues',
-    pageSize: ARCHIVE_PAGE_SIZE,
-    label: 'newsletter archive',
-    fallback: 'the seed',
-    listNoun: 'an issue list',
-    itemNoun: 'an older issue',
-})
+export function fetchIssueRows(
+    apiBase: string,
+    fetchImpl: typeof fetch = fetch,
+    log: (line: string) => void = (line) => console.warn(line)
+): Promise<unknown[] | null> {
+    return cachedIssueRows(apiBase, fetchImpl, log)
+}
