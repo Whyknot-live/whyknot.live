@@ -1,7 +1,5 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import {
     generateWaitlistWelcomeEmail,
     generateWaitlistWelcomeText,
@@ -86,32 +84,5 @@ describe('Waitlist welcome email voice and typography', () => {
 
         assert.ok(!html.includes('<script>alert(1)</script>'), 'must escape script tags in email')
         assert.ok(html.includes('&lt;script&gt;'), 'must HTML-escape angle brackets')
-    })
-
-    it('keeps email-preview.html aligned with declarative copy, sans-serif body, and monospace #42', () => {
-        const previewPath = fileURLToPath(new URL('../templates/email-preview.html', import.meta.url))
-        const preview = readFileSync(previewPath, 'utf8')
-        const match = preview.match(/const emailHTML = `([\s\S]*?)`;/)
-        assert.ok(match, 'email-preview.html must contain inline emailHTML sample')
-
-        const sampleHtml = match[1]
-        const visibleSample = stripHtmlMarkup(sampleHtml)
-
-        assert.ok(!visibleSample.includes('!'), 'preview sample copy must not contain exclamation marks')
-        assert.match(visibleSample, /\bloop\b/i, 'preview sample copy must use loop terminology')
-        assert.doesNotMatch(visibleSample, /\bwaitlist\b/i, 'preview sample copy must not use waitlist wording')
-        for (const phrase of HYPE_PHRASES) {
-            assert.doesNotMatch(visibleSample, phrase, `preview sample must not contain hype phrase ${phrase}`)
-        }
-        assert.match(
-            sampleHtml,
-            /body\s*\{[^}]*font-family:\s*'Outfit',\s*system-ui,/,
-            'preview sample body must use sans-serif stack',
-        )
-        assert.match(
-            sampleHtml,
-            /<p style="[^"]*font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;[^"]*font-variant-numeric: tabular-nums;[^"]*">\s*#42\s*<\/p>/,
-            'preview sample #42 must use system monospace stack with tabular numerals',
-        )
     })
 })

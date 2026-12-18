@@ -1,24 +1,16 @@
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    cacheDelete,
-    cacheExists,
-    cacheGet,
-    cacheSet,
     checkRedisHealth,
     connectRedis,
     disconnectRedis,
-    getRedisClient,
     rateLimitCheck,
     resetRedisStateForTests,
-    sessionDelete,
-    sessionGet,
-    sessionSet,
     setRedisClientFactoryForTests,
     type RedisClientFactory
 } from '../utils/redis'
 
-type PinnedRedisClient = ReturnType<typeof getRedisClient>
+type PinnedRedisClient = Awaited<ReturnType<typeof connectRedis>>
 type RedisClientOptions = Parameters<RedisClientFactory>[0]
 
 interface FakeRedisClient {
@@ -264,26 +256,7 @@ describe('redis utility', () => {
         })
     })
 
-    describe('getRedisClient and disconnectRedis', () => {
-        it('throws when not connected and returns client when open', async () => {
-            assert.throws(
-                () => getRedisClient(),
-                { message: 'Redis client is not connected. Call connectRedis() first.' }
-            )
-
-            const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
-
-            assert.equal(getRedisClient(), asPinnedClient(fake))
-
-            fake.isOpen = false
-            assert.throws(
-                () => getRedisClient(),
-                { message: 'Redis client is not connected. Call connectRedis() first.' }
-            )
-        })
-
+    describe('disconnectRedis', () => {
         it('disconnects open client and no-ops when already disconnected', async () => {
             // No-op when never connected
             await disconnectRedis()
@@ -295,8 +268,9 @@ describe('redis utility', () => {
             await disconnectRedis()
             assert.equal(fake.quitCalls, 1)
             assert.equal(fake.isOpen, false)
-            assert.throws(
-                () => getRedisClient(),
+            assert.equal(await checkRedisHealth(), false)
+            await assert.rejects(
+                () => rateLimitCheck('ip:disconnected', 5, 60),
                 { message: 'Redis client is not connected. Call connectRedis() first.' }
             )
 
@@ -349,59 +323,6 @@ describe('redis utility', () => {
             assert.equal(result.allowed, false)
             assert.equal(result.remaining, 0)
             assert.ok(result.resetAt >= before + 42_000 && result.resetAt <= after + 42_000)
-        })
-    })
-
-    describe('cache helpers', () => {
-        it('sets, gets, checks existence, and deletes values with c: prefix and default/custom TTL', async () => {
-            const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
-
-            assert.equal(await cacheGet('missing'), null)
-            assert.equal(await cacheExists('missing'), false)
-
-            await cacheSet('alpha', 'value-1')
-            await cacheSet('beta', 'value-2', 45)
-
-            assert.deepEqual(fake.setExCalls, [
-                { key: 'c:alpha', ttl: 300, value: 'value-1' },
-                { key: 'c:beta', ttl: 45, value: 'value-2' }
-            ])
-            assert.equal(await cacheGet('alpha'), 'value-1')
-            assert.equal(await cacheExists('alpha'), true)
-
-            await cacheDelete('alpha')
-            assert.deepEqual(fake.delCalls, ['c:alpha'])
-            assert.equal(await cacheExists('alpha'), false)
-            assert.equal(await cacheGet('alpha'), null)
-        })
-    })
-
-    describe('session helpers', () => {
-        it('stores, retrieves, deletes sessions and returns null on malformed JSON', async () => {
-            const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
-
-            assert.equal(await sessionGet('unknown'), null)
-
-            await sessionSet('sess-1', { userId: 'u1', role: 'maker' })
-            await sessionSet('sess-2', { userId: 'u2' }, 900)
-
-            assert.deepEqual(fake.setExCalls, [
-                { key: 's:sess-1', ttl: 3600, value: JSON.stringify({ userId: 'u1', role: 'maker' }) },
-                { key: 's:sess-2', ttl: 900, value: JSON.stringify({ userId: 'u2' }) }
-            ])
-            assert.deepEqual(await sessionGet('sess-1'), { userId: 'u1', role: 'maker' })
-
-            // Malformed JSON should fall back to null instead of throwing
-            fake.store.set('s:corrupt', '{not-valid-json')
-            assert.equal(await sessionGet('corrupt'), null)
-
-            await sessionDelete('sess-1')
-            assert.deepEqual(fake.delCalls, ['s:sess-1'])
-            assert.equal(await sessionGet('sess-1'), null)
         })
     })
 

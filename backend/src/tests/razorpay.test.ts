@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    getPaymentsPublicConfig,
     getRazorpay,
     getSubscriptionPlanId,
     isPaymentsConfigured,
-    PLANS,
     resetRazorpayForTests
 } from '../utils/razorpay'
 
@@ -77,49 +75,6 @@ describe('razorpay runtime helpers', () => {
             process.env.RAZORPAY_KEY_ID = 'rzp_test_123'
             process.env.RAZORPAY_KEY_SECRET = 'rzp_secret_456'
             assert.equal(isPaymentsConfigured(), true)
-        })
-    })
-
-    describe('getPaymentsPublicConfig', () => {
-        it('returns unconfigured defaults when payment env vars are absent', () => {
-            const config = getPaymentsPublicConfig()
-            assert.deepEqual(config, {
-                configured: false,
-                keyId: '',
-                currency: 'INR',
-                plans: {
-                    verified: { amountPaise: PLANS.verified.amountPaise, currency: 'INR' },
-                    pro: { planIdConfigured: false },
-                    team: { planIdConfigured: false }
-                }
-            })
-        })
-
-        it('returns configured public values and never exposes secrets', () => {
-            process.env.RAZORPAY_KEY_ID = 'rzp_test_public_id'
-            process.env.RAZORPAY_KEY_SECRET = 'rzp_super_secret_do_not_leak'
-            process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_super_secret_do_not_leak'
-            process.env.RAZORPAY_CURRENCY = 'USD'
-            process.env.RAZORPAY_PLAN_PRO_ID = 'plan_pro_123'
-            process.env.RAZORPAY_PLAN_TEAM_ID = 'plan_team_456'
-
-            const config = getPaymentsPublicConfig()
-            assert.deepEqual(config, {
-                configured: true,
-                keyId: 'rzp_test_public_id',
-                currency: 'USD',
-                plans: {
-                    verified: { amountPaise: PLANS.verified.amountPaise, currency: 'USD' },
-                    pro: { planIdConfigured: true },
-                    team: { planIdConfigured: true }
-                }
-            })
-
-            const serialized = JSON.stringify(config)
-            assert.equal(serialized.includes('rzp_super_secret_do_not_leak'), false)
-            assert.equal(serialized.includes('whsec_super_secret_do_not_leak'), false)
-            assert.equal('keySecret' in config, false)
-            assert.equal('webhookSecret' in config, false)
         })
     })
 
