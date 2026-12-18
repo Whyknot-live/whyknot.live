@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=55ff141244d059e869a97e4c1418e16a4b842410
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/55ff141244-20261212T052400Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_countdown=lane/captures/countdown-clock-anchor/verdict.md (week rows/fallback/empty light+dark, probe target 2026-12-14T00:00:00Z, 0px pill delta; item9 fixture FAIL disclosed)
+reviews=code e31e7f6f4c043b476611048bda33939b02037282 APPROVE round-1 (lane/research/countdown-clock-anchor-review-2026-12-12.md in books; reviewer re-runs 121/0)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-55ff141244d059e869a97e4c1418e16a4b842410.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — light+dark week captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle exact refs, no push from VM3

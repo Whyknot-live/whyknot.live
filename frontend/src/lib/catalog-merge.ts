@@ -12,14 +12,17 @@
  *   truth), and never appears twice;
  * - an API-only row is appended after the static list, so the curated order is untouched;
  * - numbers are only ever the real ones. A stored launch's `votes` and `comments` are the counts the
- *   vote route recorded, and 0 when the store has none; `badge` is 'New', which claims recency and
- *   nothing else.
+ *   vote route recorded, and 0 when the store has none; `badge` is 'New' only inside the current
+ *   ISO week (the Week board's window) and null outside it, so an old store row never reads as new.
  *
  * Nothing here imports `astro:content` or makes a request: the caller supplies the static list and
  * the rows, so the rules can be tested on a machine that cannot build the site.
  */
 
+import { isNewBadgeFresh } from './launch-badge'
 import type { VotesBySource } from './ranking'
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
+import { isoDay, text } from './coerce'
 
 /** One row as `GET /api/launches` returns it, before validation. */
 export interface ApiLaunchRow {
@@ -64,23 +67,12 @@ export interface LaunchLike {
     comments: number
     votesBySource?: VotesBySource | null
     rank: number
-    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick"
+    badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick" | null
     verified: boolean
     sponsored: boolean
     publishedAt: Date
     status: 'scheduled' | 'live' | 'archived'
     [key: string]: unknown
-}
-
-function text(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-function isoDay(value: unknown): string | null {
-    const asText = text(value)
-    if (!asText) return null
-    // Store slot days as YYYY-MM-DD; refuse anything else rather than guess a timezone.
-    return /^\d{4}-\d{2}-\d{2}$/.test(asText) ? asText : null
 }
 
 /**
@@ -152,10 +144,14 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
 /**
  * A validated launch as a board entry.
  *
- * `badge` is 'New' because that is the only badge that claims nothing about an audit: the store
- * records an approval, not a screening score. `votes`, `comments` and the per-source tally are the
- * store's own counts, carried exactly as served and 0 when the store has none - the vote route is
- * now the only writer, so there is nothing to invent.
+ * `badge` is 'New' only when the launch was published in the current ISO week
+ * (`isNewBadgeFresh`, launch-badge.ts — Monday 00:00 UTC inclusive to now, the
+ * Week board's window); outside that week it is null, because the store records
+ * an approval, not a screening score, and inventing 'Screened' for an old row
+ * would claim an audit that never happened. `votes`, `comments` and the
+ * per-source tally are the store's own counts, carried exactly as served and 0
+ * when the store has none - the vote route is now the only writer, so there is
+ * nothing to invent.
  */
 export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date): LaunchLike {
     const day = launch.slotDate
@@ -176,7 +172,7 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
         comments: launch.comments,
         votesBySource: launch.votesBySource,
         rank,
-        badge: 'New',
+        badge: isNewBadgeFresh(published, now) ? 'New' : null,
         verified: false,
         sponsored: false,
         publishedAt: published,
@@ -240,9 +236,6 @@ export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: u
 /** A page size the store accepts, one page is enough for a build. */
 export const CATALOG_PAGE_SIZE = 60
 
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
-
 /**
  * One endpoint, one request per build. The board is rendered on many pages and the global rate
  * limit is 100/min (docs/API.md), so a fetch per page 429s a full catalog and silently ships a
@@ -250,18 +243,21 @@ const FETCH_TIMEOUT_MS = 5_000
  * lives for one process: a production build starts clean, and a dev server is restarted after the
  * store returns, so a failed read is never served to a later build.
  */
-const catalogRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
+const cachedCatalogLaunches = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/launches',
+        field: 'launches',
+        pageSize: CATALOG_PAGE_SIZE,
+        messages: {
+            httpError: (status) => `catalog read answered ${status}; falling back to the checked-in board`,
+            invalidBody: 'catalog read did not answer a launch list; falling back to the checked-in board',
+            // No paging scheme yet: a full page may have cut off a launch that was already published,
+            // which would take a live listing off the site. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `catalog page is full (${pageSize}); an older launch may be missing`,
+            requestFailed: (reason) => `catalog read failed (${reason}); falling back to the checked-in board`,
+        },
+    })
+)
 
 /**
  * Fetch the approved catalog. Returns null - never throws - when the store cannot answer, so a
@@ -273,45 +269,5 @@ export function fetchCatalogLaunches(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = (line) => console.warn(line)
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = catalogRequests.get(key)
-    if (!pending) {
-        pending = loadCatalogLaunches(base, fetchImpl, log)
-        catalogRequests.set(key, pending)
-    }
-    return pending
-}
-
-async function loadCatalogLaunches(
-    base: string,
-    fetchImpl: typeof fetch,
-    log: (line: string) => void
-): Promise<unknown[] | null> {
-    try {
-        const response = await fetchImpl(`${base}/api/launches?limit=${CATALOG_PAGE_SIZE}`, {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-            log(`catalog read answered ${response.status}; falling back to the checked-in board`)
-            return null
-        }
-        const body = (await response.json()) as { launches?: unknown }
-        if (!Array.isArray(body?.launches)) {
-            log('catalog read did not answer a launch list; falling back to the checked-in board')
-            return null
-        }
-        // No paging scheme yet: a full page may have cut off a launch that was already published,
-        // which would take a live listing off the site. Say so instead of shipping it quietly.
-        if (body.launches.length >= CATALOG_PAGE_SIZE) {
-            log(`catalog page is full (${CATALOG_PAGE_SIZE}); an older launch may be missing`)
-        }
-        return body.launches
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`catalog read failed (${reason}); falling back to the checked-in board`)
-        return null
-    }
+    return cachedCatalogLaunches(apiBase, fetchImpl, log)
 }
