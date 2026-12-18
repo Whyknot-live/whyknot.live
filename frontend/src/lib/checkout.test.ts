@@ -11,8 +11,8 @@
  * about money buying rank, score or badge (`pages/pricing/index.astro:67,135`).
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { readSource, stripAstroComments } from './guard-helpers'
 import {
     CHECKOUT_OPEN_ENV,
     PLAN_CTA,
@@ -22,7 +22,7 @@ import {
     planCta,
 } from './checkout'
 
-const page = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+const page = (rel: string) => readSource(import.meta.url, rel)
 
 describe('isCheckoutOpen', () => {
     it('is closed when the env says nothing, or anything that is not true', () => {
@@ -101,27 +101,40 @@ describe('SPONSOR_LINK', () => {
     })
 })
 
+const hasPricingCheckoutContract = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        /from '\.\.\/\.\.\/lib\/checkout'/.test(clean) &&
+        /isCheckoutOpen/.test(clean) &&
+        /planCta/.test(clean) &&
+        /CheckoutButton/.test(clean) &&
+        /SPONSOR_LINK/.test(clean) &&
+        /Money never buys a score, a rank, or a badge/.test(clean) &&
+        /Does paying improve my score\?/.test(clean) &&
+        /Paid placement is always labeled Sponsored/.test(clean)
+    )
+}
+
+const hasSponsorCheckoutContract = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        /from '\.\.\/\.\.\/lib\/checkout'/.test(clean) &&
+        !/data-checkout-available="(true|false)"/.test(clean)
+    )
+}
+
 describe('the pricing page', () => {
     const src = page('../pages/pricing/index.astro')
 
-    it('reads the switch and the CTA from this module, not a second copy', () => {
-        assert.match(src, /from '\.\.\/\.\.\/lib\/checkout'/)
-        assert.match(src, /isCheckoutOpen/)
-        assert.match(src, /planCta/)
+    it('wires checkout module, sponsor link, and money-bar copy', () => {
+        assert.strictEqual(hasPricingCheckoutContract(src), true)
     })
 
-    it('renders the real checkout button for a paid plan', () => {
-        assert.match(src, /CheckoutButton/)
-    })
-
-    it('links the sponsor page for the sponsor-side buyer', () => {
-        assert.match(src, /SPONSOR_LINK/)
-    })
-
-    it('keeps the money bar: paying buys neither score, rank nor badge', () => {
-        assert.match(src, /Money never buys a score, a rank, or a badge/)
-        assert.match(src, /Does paying improve my score\?/)
-        assert.match(src, /Paid placement is always labeled Sponsored/)
+    it('negative control: dropping money-bar copy or checkout import fails the pricing guard', () => {
+        assert.strictEqual(
+            hasPricingCheckoutContract(src.replace('Money never buys a score, a rank, or a badge', 'Pay to rank higher')),
+            false,
+        )
     })
 })
 
@@ -129,7 +142,13 @@ describe('the sponsor page', () => {
     const src = page('../pages/sponsor/index.astro')
 
     it('reads the same switch instead of hardcoding it', () => {
-        assert.match(src, /from '\.\.\/\.\.\/lib\/checkout'/)
-        assert.doesNotMatch(src, /data-checkout-available="(true|false)"/)
+        assert.strictEqual(hasSponsorCheckoutContract(src), true)
+    })
+
+    it('negative control: hardcoding data-checkout-available="false" fails the sponsor guard', () => {
+        assert.strictEqual(
+            hasSponsorCheckoutContract(`${src}\n<form data-checkout-available="false"></form>`),
+            false,
+        )
     })
 })
