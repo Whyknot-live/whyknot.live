@@ -18,18 +18,28 @@ export interface Props {
     launch: LaunchCardData;
     /** The position on a board that really ranks. Date-ordered boards pass none. */
     rank?: number;
+    /**
+     * Position in a date-ordered list (SCR-25): the same numeral treatment as
+     * rank, labelled as position — on the week board the newest launch is
+     * position 1 of a newest-first list, which is true where "rank 1" of a
+     * computed ranking would not be.
+     */
+    position?: number;
 }
 
-const { launch, rank } = Astro.props;
+const { launch, rank, position } = Astro.props;
 const hasRank = typeof rank === 'number';
+const hasPosition = typeof position === 'number';
+const leadNumeral = hasRank ? rank : hasPosition ? position : undefined;
 const shownBadge = shownBadgeFor(launch);
-const variant = badgeVariant(shownBadge);
+const variant = shownBadge ? badgeVariant(shownBadge) : '';
 const scheduled = launch.status === 'scheduled';
 const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publishedAt;
 ---
 
-<li class="launch-row spot-card" data-rank={rank}>
-    {hasRank && <span class="launch-rank" aria-label={`Rank ${rank}`}>{rank}</span>}
+<li class="launch-row spot-card" data-rank={rank} data-position={position}>
+    {hasRank && <span class="launch-rank" aria-label={`Rank ${rank}`}>{leadNumeral}</span>}
+    {!hasRank && hasPosition && <span class="launch-rank" aria-label={`Position ${position} of newest-first list`} title={`Position ${position} — newest first`}>{leadNumeral}</span>}
     <div class="launch-row-main">
         <div class="card-meta-row">
             {scheduled ? (
@@ -38,9 +48,9 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
                 <SponsoredTag />
             ) : variant ? (
                 <span class={`badge badge-${variant}`}>{shownBadge}</span>
-            ) : (
+            ) : shownBadge ? (
                 <span class="badge">{shownBadge}</span>
-            )}
+            ) : null}
             <span class="launch-maker">by <strong>{launch.maker}</strong></span>
             {scheduled && <span class="launch-maker">opens <TimeStamp date={opensAt} /></span>}
         </div>

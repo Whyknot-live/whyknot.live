@@ -39,10 +39,6 @@
     box-shadow: var(--shadow-sm);
 }
 
-.tool-panel[hidden] {
-    display: none;
-}
-
 .tool-panel-title {
     margin: 0;
     font-family: var(--font-display);
@@ -164,10 +160,6 @@
 
 .tool-status-bar .tool-status {
     flex: 1 1 18rem;
-}
-
-.tool-status-bar [data-recovery-paste][hidden] {
-    display: none;
 }
 
 .tool-status {
