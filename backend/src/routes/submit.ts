@@ -26,6 +26,7 @@ const MAX_TOPIC_LENGTH = 48
 const MAX_NAME_LENGTH = 120
 const MAX_HANDLE_LENGTH = 64
 const MAX_STORY_LENGTH = 5000
+export const SLOT_SEARCH_WINDOW_DAYS = 90
 
 const topicSchema = z.string().trim().min(1).max(MAX_TOPIC_LENGTH)
 
@@ -139,11 +140,102 @@ function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: strin
     return result.allowed
 }
 
-async function slotCounts(db: ReturnType<typeof getDb>, fromDate: string): Promise<Record<string, number>> {
+export function slotWindowEndDate(startDate: string, days: number = SLOT_SEARCH_WINDOW_DAYS): string {
+    const startMs = new Date(`${startDate}T00:00:00.000Z`).getTime()
+    return toSlotDateString(new Date(startMs + days * 24 * 60 * 60 * 1000))
+}
+
+export function slugCollisionRegex(base: string): RegExp {
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`^${escaped}(?:-\\d+)?$`)
+}
+
+export function resolveNextSlug(base: string, existingSlugs: Iterable<string>): string {
+    const taken = new Set(existingSlugs)
+    if (!taken.has(base)) {
+        return base
+    }
+    for (let attempt = 2; ; attempt++) {
+        const candidate = `${base}-${attempt}`
+        if (!taken.has(candidate)) {
+            return candidate
+        }
+    }
+}
+
+export interface SubmissionPatchStore {
+    findOneAndUpdate(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options: { returnDocument: 'after' }
+    ): Promise<Record<string, unknown> | null>
+    findOne(
+        filter: Record<string, unknown>,
+        options?: { projection?: Record<string, number> }
+    ): Promise<Record<string, unknown> | null>
+}
+
+export type PatchSubmissionResult =
+    | { ok: true; doc: Record<string, unknown> }
+    | { ok: false; status: 403 | 404 | 409 | 500; error: 'forbidden' | 'not_found' | 'locked' | 'server_error' }
+
+export async function patchSubmissionAtomically(
+    store: SubmissionPatchStore,
+    input: {
+        slug: string
+        token: string
+        session: MakerSession
+        update: Record<string, unknown>
+    }
+): Promise<PatchSubmissionResult> {
+    const { slug, token, session, update } = input
+
+    // Only attempt the atomic write when the session is scoped to this slug;
+    // the filter itself also binds makerHandle and status: 'queued' so a
+    // non-owner or non-queued listing can never be mutated.
+    if (session.slug === slug) {
+        const updated = await store.findOneAndUpdate(
+            { slug, makerHandle: session.makerHandle, status: 'queued' },
+            { $set: update },
+            { returnDocument: 'after' }
+        )
+        if (updated) {
+            return { ok: true, doc: updated }
+        }
+    }
+
+    // Fallback read only on miss (not found, wrong owner, or locked) so the
+    // caller gets the exact 404 / 403 / 409 error without changing the API.
+    const doc = await store.findOne(
+        { slug },
+        { projection: { _id: 0, slug: 1, makerHandle: 1, status: 1 } }
+    )
+    if (!doc) {
+        return { ok: false, status: 404, error: 'not_found' }
+    }
+    const authz = authorizeSubmissionPatch({
+        token,
+        session,
+        doc: { slug: String(doc.slug), makerHandle: String(doc.makerHandle) }
+    })
+    if (!authz.ok) {
+        return { ok: false, status: 403, error: 'forbidden' }
+    }
+    if (doc.status !== 'queued') {
+        return { ok: false, status: 409, error: 'locked' }
+    }
+    return { ok: false, status: 500, error: 'server_error' }
+}
+
+async function slotCounts(
+    db: ReturnType<typeof getDb>,
+    fromDate: string,
+    toDate: string
+): Promise<Record<string, number>> {
     const rows = await db
         .collection('submissions')
         .aggregate<{ _id: string; count: number }>([
-            { $match: { slotDate: { $gte: fromDate } } },
+            { $match: { slotDate: { $gte: fromDate, $lt: toDate } } },
             { $group: { _id: '$slotDate', count: { $sum: 1 } } }
         ])
         .toArray()
@@ -221,34 +313,44 @@ router.post('/submit', async (c) => {
     const db = getDb()
 
     try {
-        const existing = await db
-            .collection('submissions')
-            .findOne({ urlNormalized: normalized.toLowerCase() })
+        const submissions = db.collection('submissions')
+        const base = slugify(parsed.data.name) || 'launch'
+        const now = new Date()
+        const startDate = earliestSlotDate(now)
+        const endDate = slotWindowEndDate(startDate, SLOT_SEARCH_WINDOW_DAYS)
+
+        // Run all three independent reads concurrently (1 DB round-trip):
+        // - URL dedupe check projected to _id only
+        // - Anchored slug prefix scan projected to slug only (covered by { slug: 1 })
+        // - Bounded 90-day slot counts (covered by { slotDate: 1 })
+        const [existing, slugDocs, counts] = await Promise.all([
+            submissions.findOne(
+                { urlNormalized: normalized.toLowerCase() },
+                { projection: { _id: 1 } }
+            ),
+            submissions
+                .find({ slug: slugCollisionRegex(base) }, { projection: { _id: 0, slug: 1 } })
+                .toArray(),
+            slotCounts(db, startDate, endDate)
+        ])
+
         if (existing) {
             return c.json({ error: 'already_submitted' }, 409)
         }
 
         // Reserve a permanent slug (never changes after this — SEO URL from day one).
-        const base = slugify(parsed.data.name) || 'launch'
-        let slug = base
-        for (let attempt = 2; ; attempt++) {
-            const clash = await db.collection('submissions').findOne({ slug })
-            if (!clash) {
-                break
-            }
-            slug = `${base}-${attempt}`
-        }
+        const slug = resolveNextSlug(
+            base,
+            slugDocs.map((doc) => String(doc.slug))
+        )
 
         // Auto-assign the next free launch day.
-        const today = toSlotDateString(new Date())
-        const counts = await slotCounts(db, today)
-        const slotDate = findNextFreeSlot(counts, earliestSlotDate(), 90)
+        const slotDate = findNextFreeSlot(counts, startDate, SLOT_SEARCH_WINDOW_DAYS)
         if (!slotDate) {
             return c.json({ error: 'no_slots' }, 503)
         }
 
-        const now = new Date()
-        await db.collection('submissions').insertOne({
+        await submissions.insertOne({
             url: normalized,
             urlNormalized: normalized.toLowerCase(),
             name: parsed.data.name,
@@ -358,22 +460,6 @@ router.patch('/submissions/:slug', async (c) => {
     const db = getDb()
 
     try {
-        const doc = await db.collection('submissions').findOne({ slug })
-        if (!doc) {
-            return c.json({ error: 'not_found' }, 404)
-        }
-        const authz = authorizeSubmissionPatch({
-            token,
-            session,
-            doc: { slug: String(doc.slug), makerHandle: String(doc.makerHandle) }
-        })
-        if (!authz.ok) {
-            apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
-            return c.json({ error: authz.error }, authz.status)
-        }
-        if (doc.status !== 'queued') {
-            return c.json({ error: 'locked' }, 409)
-        }
         const update: Record<string, unknown> = { updatedAt: new Date() }
         if (parsed.data.name !== undefined) {
             update.name = parsed.data.name
@@ -387,11 +473,20 @@ router.patch('/submissions/:slug', async (c) => {
         if (parsed.data.story !== undefined) {
             update.story = parsed.data.story
         }
-        await db.collection('submissions').updateOne({ slug }, { $set: update })
-        const next = await db.collection('submissions').findOne({ slug })
-        if (!next) {
-            return c.json({ error: 'server_error' }, 500)
+
+        const result = await patchSubmissionAtomically(db.collection('submissions'), {
+            slug,
+            token,
+            session,
+            update
+        })
+        if (!result.ok) {
+            if (result.status === 403) {
+                apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
+            }
+            return c.json({ error: result.error }, result.status)
         }
+        const next = result.doc
         return c.json(
             publicView({
                 slug: String(next.slug),

@@ -31,7 +31,7 @@ const MAX_TRACKED_IPS = 1000
 
 export interface WaitlistCollection {
     insertOne(document: Record<string, unknown>): Promise<{ insertedId: { toString(): string } }>
-    countDocuments(): Promise<number>
+    estimatedDocumentCount(): Promise<number>
 }
 
 export interface WaitlistDb {
@@ -194,8 +194,8 @@ export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
 
             const res = await db.collection('waitlist').insertOne(document)
 
-            // Get waitlist position for the email
-            const position = await db.collection('waitlist').countDocuments()
+            // Get waitlist position for the email in O(1) from collection metadata
+            const position = await db.collection('waitlist').estimatedDocumentCount()
 
             apiLogger.info('Waitlist entry created', {
                 email: parsed.data.email,

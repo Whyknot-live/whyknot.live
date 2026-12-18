@@ -20,6 +20,7 @@ import sponsorRouter, {
     campaignTitleFromUrl,
     computeSponsorMetrics,
     createSponsorRouter,
+    findBlockingSlotOrder,
     formatSlotDate,
     getActiveBoostCampaign,
     getSlotDateRange,
@@ -30,6 +31,7 @@ import sponsorRouter, {
     parseSlotEvent,
     type SlotHoldDoc,
     type SlotOrderDoc,
+    type SlotOrderHoldStore,
     type SlotOrderStore,
     type SponsorDb
 } from '../routes/sponsor'
@@ -605,10 +607,108 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
     })
 
+    it('adds targeted slotDate and compound slot_orders indexes while keeping maxPoolSize: 3', () => {
+        assert.ok(src.includes('maxPoolSize: 3'), 'maxPoolSize: 3 must remain intact for Atlas M0')
+        assert.ok(
+            src.includes('{ slotDate: 1 }'),
+            'submissions must have a leading { slotDate: 1 } index for covered availability scans'
+        )
+        assert.ok(
+            src.includes('{ date: 1, slot: 1, status: 1, createdAt: 1 }'),
+            'slot_orders must have the compound { date: 1, slot: 1, status: 1, createdAt: 1 } index'
+        )
+    })
+
     it('creates unique and TTL indexes on slot_holds for atomic checkout holds', () => {
         assert.ok(src.includes("collection('slot_holds')"), 'slot_holds collection indexes must be initialized')
         assert.ok(src.includes('slot_holds_slot_date_unique'), 'slot_holds must have a unique { slot, date } index')
         assert.ok(src.includes('slot_holds_expires_at_ttl'), 'slot_holds must have a TTL index on expiresAt')
+    })
+})
+
+describe('single-query sponsor hold check and covered availability projection', () => {
+    const holdCutoff = new Date('2026-10-08T11:45:00.000Z')
+
+    function fakeHoldStore(docs: Array<{ slot: string; date: string; status: string; createdAt: Date }>) {
+        let calls = 0
+        let lastProjection: Record<string, number> | undefined
+        let lastSort: Record<string, 1 | -1> | undefined
+
+        const store: SlotOrderHoldStore = {
+            findOne: async (filter, options) => {
+                calls += 1
+                lastProjection = options?.projection
+                lastSort = options?.sort
+                const orClauses = (filter.$or ?? []) as Array<Record<string, unknown>>
+                const matches = docs.filter((doc) => {
+                    if (doc.date !== filter.date || doc.slot !== filter.slot) return false
+                    return orClauses.some((clause) => {
+                        if (clause.status !== doc.status) return false
+                        if (clause.createdAt && typeof clause.createdAt === 'object' && '$gte' in clause.createdAt) {
+                            const gte = (clause.createdAt as { $gte: Date }).$gte
+                            return doc.createdAt >= gte
+                        }
+                        return true
+                    })
+                })
+                if (options?.sort?.status === -1) {
+                    matches.sort((a, b) => (a.status < b.status ? 1 : a.status > b.status ? -1 : 0))
+                }
+                return matches[0] ? { status: matches[0].status } : null
+            }
+        }
+
+        return { store, stats: () => ({ calls, lastProjection, lastSort }) }
+    }
+
+    it('returns paid in one projected query when a paid order exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'paid', createdAt: new Date('2026-10-07T00:00:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'paid')
+        assert.strictEqual(stats().calls, 1)
+        assert.deepStrictEqual(stats().lastProjection, { _id: 0, status: 1 })
+        assert.deepStrictEqual(stats().lastSort, { status: -1 })
+    })
+
+    it('returns created in one query when an active pending hold exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:50:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'created')
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('prefers paid over active created when both rows exist for the same slot+date', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:55:00.000Z') },
+            { slot: 'launch-boost', date: '2026-10-08', status: 'paid', createdAt: new Date('2026-10-08T11:50:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, 'paid')
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('returns null when only an expired hold exists', async () => {
+        const { store, stats } = fakeHoldStore([
+            { slot: 'launch-boost', date: '2026-10-08', status: 'created', createdAt: new Date('2026-10-08T11:00:00.000Z') }
+        ])
+        const res = await findBlockingSlotOrder(store, 'launch-boost', '2026-10-08', holdCutoff)
+        assert.strictEqual(res, null)
+        assert.strictEqual(stats().calls, 1)
+    })
+
+    it('projects { _id: 0, slot: 1, date: 1 } on GET /sponsor/availability (source guard)', () => {
+        const src = readFileSync(new URL('../routes/sponsor.ts', import.meta.url), 'utf8')
+        const start = src.indexOf("router.get('/sponsor/availability'")
+        const end = src.indexOf("router.get('/sponsor/boost'")
+        assert.ok(start > -1 && end > start)
+        assert.ok(
+            src.slice(start, end).includes('.project({ _id: 0, slot: 1, date: 1 })'),
+            'availability query must exclude _id to use a covered index scan'
+        )
     })
 })
 
@@ -694,20 +794,36 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
         }
 
         const slotOrdersCollection = {
-            async findOne(filter: Record<string, unknown>) {
-                return (
-                    orders.find((doc) => {
-                        if (filter.slot !== undefined && doc.slot !== filter.slot) return false
-                        if (filter.date !== undefined && doc.date !== filter.date) return false
-                        if (filter.status !== undefined && doc.status !== filter.status) return false
-                        if (filter.orderId !== undefined && doc.orderId !== filter.orderId) return false
-                        if (filter.createdAt && typeof filter.createdAt === 'object' && '$gte' in filter.createdAt) {
-                            const gte = (filter.createdAt as { $gte: Date }).$gte
-                            if (doc.createdAt.getTime() < gte.getTime()) return false
-                        }
-                        return true
-                    }) ?? null
-                )
+            async findOne(
+                filter: Record<string, unknown>,
+                options?: { projection?: Record<string, number>; sort?: Record<string, 1 | -1> }
+            ) {
+                const orClauses = Array.isArray(filter.$or) ? (filter.$or as Array<Record<string, unknown>>) : null
+                const matched = orders.filter((doc) => {
+                    if (filter.slot !== undefined && doc.slot !== filter.slot) return false
+                    if (filter.date !== undefined && doc.date !== filter.date) return false
+                    if (filter.status !== undefined && doc.status !== filter.status) return false
+                    if (filter.orderId !== undefined && doc.orderId !== filter.orderId) return false
+                    if (filter.createdAt && typeof filter.createdAt === 'object' && '$gte' in filter.createdAt) {
+                        const gte = (filter.createdAt as { $gte: Date }).$gte
+                        if (doc.createdAt.getTime() < gte.getTime()) return false
+                    }
+                    if (orClauses) {
+                        return orClauses.some((clause) => {
+                            if (clause.status !== undefined && doc.status !== clause.status) return false
+                            if (clause.createdAt && typeof clause.createdAt === 'object' && '$gte' in clause.createdAt) {
+                                const gte = (clause.createdAt as { $gte: Date }).$gte
+                                if (doc.createdAt.getTime() < gte.getTime()) return false
+                            }
+                            return true
+                        })
+                    }
+                    return true
+                })
+                if (options?.sort?.status === -1) {
+                    matched.sort((a, b) => (a.status < b.status ? 1 : a.status > b.status ? -1 : 0))
+                }
+                return matched[0] ?? null
             },
             find(filter: Record<string, unknown>) {
                 const inDates =

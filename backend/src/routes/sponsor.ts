@@ -124,7 +124,10 @@ const orderSchema = z.object({
 
 /** The slice of the driver the sponsor routes need, so a test can pass a fake. */
 export interface SponsorCollection {
-    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    findOne(
+        filter: Record<string, unknown>,
+        options?: { projection?: Record<string, number>; sort?: Record<string, 1 | -1> }
+    ): Promise<Record<string, unknown> | null>
     insertOne(doc: Record<string, unknown>): Promise<{ insertedId?: unknown }>
     find?(filter: Record<string, unknown>): {
         project(projection: Record<string, unknown>): {
@@ -409,6 +412,38 @@ const eventSchema = z.object({
 export type SlotEventInput = z.infer<typeof eventSchema>
 
 
+export interface SlotOrderHoldStore {
+    findOne(
+        filter: Record<string, unknown>,
+        options?: { projection?: Record<string, number>; sort?: Record<string, 1 | -1> }
+    ): Promise<{ status?: unknown } | null>
+}
+
+// Single covered query checking whether a slot+date is already paid or inside
+// an active pending checkout hold. Sorting by status descending puts 'paid'
+// ahead of 'created' so a paid order always reports 'slot_taken' even if a
+// concurrent 'created' row exists.
+export async function findBlockingSlotOrder(
+    store: SlotOrderHoldStore,
+    slot: SponsoredSlot,
+    date: string,
+    holdCutoff: Date
+): Promise<'paid' | 'created' | null> {
+    const existing = await store.findOne(
+        {
+            date,
+            slot,
+            $or: [
+                { status: 'paid' },
+                { status: 'created', createdAt: { $gte: holdCutoff } }
+            ]
+        },
+        { projection: { _id: 0, status: 1 }, sort: { status: -1 } }
+    )
+    if (!existing) return null
+    return existing.status === 'paid' ? 'paid' : 'created'
+}
+
 // Availability — next 30d, capacity 1/day per slot.
 // Taken = a paid order, or an unfinished checkout still inside its hold
 // window. Both are excluded here so this endpoint and the order insert agree
@@ -444,14 +479,14 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                             { status: 'created', createdAt: { $gte: holdCutoff } }
                         ]
                     })
-                    .project({ slot: 1, date: 1 })
+                    .project({ _id: 0, slot: 1, date: 1 })
                     .toArray(),
                 holdsCollection
                     .find!({
                         date: { $in: dates },
                         expiresAt: { $gt: now }
                     })
-                    .project({ slot: 1, date: 1 })
+                    .project({ _id: 0, slot: 1, date: 1 })
                     .toArray()
             ])
             const takenSet = new Set([
@@ -574,21 +609,17 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
             const normalizedEmail = parsed.data.email.toLowerCase()
             const clientIp = getClientAddress(c)
 
-            const existing = await ordersCollection.findOne({
-                slot: parsed.data.slot,
-                date: parsed.data.date,
-                status: 'paid'
-            })
-            if (existing) {
-                return c.json({ error: 'slot_taken' }, 409)
-            }
-
-            // Cap active unexpired holds per IP and per email before claiming a slot
-            // or touching Razorpay so one caller cannot exhaust the 60-slot calendar.
-            const [ipActiveHolds, emailActiveHolds] = await Promise.all([
+            // Single covered slot_orders check (paid or legacy active hold) in
+            // parallel with per-IP and per-email active hold caps.
+            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS)
+            const [blocking, ipActiveHolds, emailActiveHolds] = await Promise.all([
+                findBlockingSlotOrder(ordersCollection, parsed.data.slot, parsed.data.date, holdCutoff),
                 holdsCollection.countDocuments!({ clientIp, expiresAt: { $gt: now } }),
                 holdsCollection.countDocuments!({ email: normalizedEmail, expiresAt: { $gt: now } })
             ])
+            if (blocking === 'paid') {
+                return c.json({ error: 'slot_taken' }, 409)
+            }
             if (
                 ipActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_IP ||
                 emailActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL
@@ -600,17 +631,7 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 })
                 return c.json({ error: 'too_many_pending_holds' }, 429)
             }
-
-            // A checkout that is still in flight holds its date (covers any legacy
-            // created order written before slot_holds existed).
-            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS)
-            const pending = await ordersCollection.findOne({
-                slot: parsed.data.slot,
-                date: parsed.data.date,
-                status: 'created',
-                createdAt: { $gte: holdCutoff }
-            })
-            if (pending) {
+            if (blocking === 'created') {
                 return c.json({ error: 'slot_pending' }, 409)
             }
 

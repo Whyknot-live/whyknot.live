@@ -49,7 +49,7 @@ function fakeDb(options: {
                 inserted.push(doc)
                 return { insertedId: `id-${inserted.length}` }
             },
-            countDocuments: async () => (options.count ? options.count() : inserted.length),
+            estimatedDocumentCount: async () => (options.count ? options.count() : inserted.length),
         }),
     }
 }
