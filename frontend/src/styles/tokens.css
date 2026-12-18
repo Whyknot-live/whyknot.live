@@ -539,18 +539,21 @@ section p {
     box-shadow: var(--shadow-sm);
 }
 
-/* Cards - solid surfaces, hairline border, shadow tokens (no backdrop blur) */
+/* Cards - solid surfaces, hairline border, shadow tokens (no backdrop blur).
+   DESIGN.md: a large surface is 12-16px of radius, padded on the --space-*
+   rhythm, and hover is a shadow change — never a lift or a scale. The card
+   speaks the same language as the ranked board: hairline, colour, weight. */
 .card {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    padding: clamp(1.8rem, 2vw, 2.5rem) clamp(1.6rem, 2vw, 2rem);
+    padding: var(--space-6);
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: var(--space-3);
     box-shadow: var(--shadow-sm);
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: box-shadow var(--transition-base), border-color var(--transition-fast), background-color var(--transition-fast);
     overflow: hidden;
 }
 
@@ -558,31 +561,8 @@ a.card {
     text-decoration: none;
     color: inherit;
 }
-
-.card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg,
-            transparent 0%,
-            rgba(32, 197, 181, 0.3) 20%,
-            rgba(47, 221, 204, 0.4) 50%,
-            rgba(56, 228, 213, 0.3) 80%,
-            transparent 100%);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
 .card:hover {
-    transform: translateY(-4px) scale(1.02);
     box-shadow: var(--shadow-md);
-}
-
-.card:hover::before {
-    opacity: 1;
 }
 
 .card[data-tone=subtle] {
@@ -612,7 +592,6 @@ a.card {
 
 .card[data-tone=accent]:hover {
     background: color-mix(in srgb, var(--color-accent-400) 26%, var(--color-surface));
-    transform: translateY(-6px) scale(1.03);
     box-shadow: var(--shadow-lg);
 }
 
@@ -645,8 +624,9 @@ a.card {
 }
 
 .card h3 {
-    margin: .1rem 0 .3rem;
-    font-size: 1.15rem;
+    margin: var(--space-1) 0 var(--space-2);
+    font-size: var(--text-lg);
+    line-height: var(--leading-tight);
 }
 
 /* Sleek Form Controls — Precision Linear Architecture */
