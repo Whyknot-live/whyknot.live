@@ -14,7 +14,7 @@
 .launch-board-tabs .tab-count {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 0.85em;
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--color-text-muted);
 }

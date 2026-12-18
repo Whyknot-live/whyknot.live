@@ -158,7 +158,6 @@
 
 .waitlist-form .form-input::placeholder {
     color: var(--color-text-muted);
-    opacity: 0.7;
 }
 
 .form-note {

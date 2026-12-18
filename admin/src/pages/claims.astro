@@ -113,7 +113,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return undefined;
     });
+
+    interface AdminClaimRow {
+      claimId?: string;
+      _id: string;
+      makerHandle?: string;
+      domain?: string;
+      method?: string;
+      ownerEmail?: string;
+      status?: string;
+      checkLog?: unknown[];
+      checks?: number;
+      createdAt?: string;
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -216,7 +230,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((claim: any) => {
+        data.data.forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
 
           const handleCell = document.createElement('td');
@@ -240,9 +254,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           statusCell.textContent = claim.status ?? '';
 
           const checksCell = document.createElement('td');
+          checksCell.className = 'cell-num';
           checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
 
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');
@@ -307,7 +323,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       searchTimeout = window.setTimeout(() => { loadClaims(1); }, 300);
     });
     methodFilter.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
+      const target = event.target instanceof window.Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
       if (!target || !methodFilter.contains(target)) return;
       currentMethod = target.dataset.method ?? '';
       methodFilter.querySelectorAll<HTMLButtonElement>('.status-filter').forEach((btn) => {
@@ -316,7 +332,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       loadClaims(1);
     });
     statusFilter.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
+      const target = event.target instanceof window.Element ? event.target.closest<HTMLButtonElement>('.status-filter') : null;
       if (!target || !statusFilter.contains(target)) return;
       currentStatus = target.dataset.status ?? '';
       statusFilter.querySelectorAll<HTMLButtonElement>('.status-filter').forEach((btn) => {

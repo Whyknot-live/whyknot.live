@@ -14,7 +14,7 @@
   border: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 55%, transparent);
   color: var(--color-text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   font-weight: 600;
   cursor: pointer;
   transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
@@ -33,7 +33,7 @@
 .status-filter[aria-pressed='true'] {
   background: var(--color-accent-600);
   border-color: var(--color-accent-700);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 /* Custom admin listbox (mirrors frontend/src/styles/components/select.css) */
@@ -51,13 +51,13 @@
   gap: 0.5rem;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.7rem 0.9rem;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
   color: var(--color-text);
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   line-height: 1.4;
   text-align: left;
   cursor: pointer;
@@ -97,7 +97,7 @@
   list-style: none;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   z-index: 60;
   opacity: 0;
@@ -120,8 +120,8 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  font-size: 0.9rem;
+  border-radius: var(--radius-row);
+  font-size: var(--text-ui);
   color: var(--color-text);
   cursor: pointer;
   outline: none;

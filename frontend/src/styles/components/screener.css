@@ -554,8 +554,9 @@
 }
 
 .report-score-ring .score-ring-num {
-    font-family: var(--font-display);
+    font-family: var(--font-mono);
     font-size: var(--text-4xl);
+    font-variant-numeric: tabular-nums;
     color: var(--color-text);
     line-height: 1;
 }
@@ -753,6 +754,29 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .report-headers .report-header {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: baseline;
+        gap: var(--space-2) var(--space-3);
+    }
+
+    .report-headers .report-header-name {
+        min-width: 0;
+        overflow-wrap: break-word;
+    }
+
+    .report-headers .report-header-value {
+        grid-column: 1 / -1;
+        max-width: none;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+    }
 }
 
 .report-tech-list {

@@ -25,20 +25,29 @@
  * and only the emitted markers are judged (review fix 4, N-0402).
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { readSource, stripAstroComments } from './guard-helpers'
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+const read = (rel: string) => readSource(import.meta.url, rel)
 
 /** The source minus its comments, so explanatory prose can never satisfy a markup check. */
-const withoutComments = (source: string) =>
-    source
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
+const withoutComments = (source: string) => stripAstroComments(source)
 
 const COMPONENT = '../components/LaunchBoardTabs.astro'
+const COMPONENT_STYLES = '../styles/components/launch-board-tabs.css'
 const componentSource = () => withoutComments(read(COMPONENT))
+const componentStyleSource = () => withoutComments(read(COMPONENT_STYLES))
+
+const hasScopedTabCountStyles = (source: string): boolean => {
+    const clean = stripAstroComments(source)
+    return (
+        /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/.test(clean) &&
+        /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/.test(clean) &&
+        /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/.test(clean) &&
+        /\.tab\s*\{[^}]*white-space:\s*nowrap/.test(clean)
+    )
+}
 
 /** The boards, in the order the bar shows them: key, label and destination. */
 const CANONICAL: Array<{ key: string; label: string; href: string }> = [
@@ -336,11 +345,14 @@ describe('the launch-board tab bar', () => {
     })
 
     it('styles the count as mono secondary ink, in its own scoped block', () => {
-        const source = componentSource()
-        assert.match(source, /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/)
-        assert.match(source, /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/)
-        assert.match(source, /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/)
-        assert.match(source, /\.tab\s*\{[^}]*white-space:\s*nowrap/, 'label and count never split across lines')
+        assert.strictEqual(hasScopedTabCountStyles(componentStyleSource()), true)
+    })
+
+    it('negative control: dropping tabular-nums from .tab-count fails the style guard', () => {
+        assert.strictEqual(
+            hasScopedTabCountStyles(componentStyleSource().replace('tabular-nums', 'normal')),
+            false,
+        )
     })
 
     for (const [file, current] of BOARDS) {
