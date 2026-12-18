@@ -7,7 +7,9 @@ import {
     CLAIMS_COLLECTION,
     LAUNCH_VOTES_COLLECTION,
     VOTE_SOURCES,
+    VOTE_UNIQUE_INDEX,
     VOTE_WEIGHTS,
+    ensureVoteUniqueness,
     isApprovedClaim,
 } from '../utils/votes'
 
@@ -475,5 +477,20 @@ describe('the vote boundary', () => {
         assert.strictEqual(isApprovedClaim({ status: 'approved', makerHandle: 'Jay' }, 'jay'), true)
         assert.strictEqual(isApprovedClaim({ status: 'pending', makerHandle: 'jay' }, 'jay'), false)
         assert.strictEqual(isApprovedClaim(null, 'jay'), false)
+    })
+
+    it('creates the unique vote index using the three-argument overload without background', async () => {
+        let receivedArgs: unknown[] = []
+        const ok = await ensureVoteUniqueness({
+            createIndex: async (...args) => {
+                receivedArgs = args
+                return 'ok'
+            },
+        })
+        assert.strictEqual(ok, true)
+        assert.strictEqual(receivedArgs.length, 3)
+        assert.deepStrictEqual(receivedArgs[0], VOTE_UNIQUE_INDEX)
+        assert.deepStrictEqual(receivedArgs[1], { unique: true })
+        assert.strictEqual(receivedArgs[2], undefined)
     })
 })

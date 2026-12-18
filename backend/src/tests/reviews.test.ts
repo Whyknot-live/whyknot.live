@@ -107,9 +107,12 @@ function fakeDb(options: FakeOptions = {}) {
                     helpfulRows.splice(at, 1)
                     return { deletedCount: 1 }
                 },
-                createIndex: async () => {
+                createIndex: async (keys, indexOptions, commandOptions) => {
                     indexCalls += 1
                     if (options.refuseIndex) throw new Error('index refused')
+                    assert.deepStrictEqual(keys, { reviewId: 1, voterHandle: 1 })
+                    assert.deepStrictEqual(indexOptions, { unique: true })
+                    assert.strictEqual(commandOptions, undefined)
                     return 'ok'
                 },
             })
@@ -143,8 +146,10 @@ function fakeDb(options: FakeOptions = {}) {
                     return { matchedCount: 1, modifiedCount: 1 }
                 },
                 deleteOne: async () => ({ deletedCount: 0 }),
-                createIndex: async (keys) => {
+                createIndex: async (keys, indexOptions, commandOptions) => {
                     assert.deepStrictEqual(keys, { reviewId: 1, authorHandle: 1 })
+                    assert.deepStrictEqual(indexOptions, { unique: true })
+                    assert.strictEqual(commandOptions, undefined)
                     return 'ok'
                 },
             })
@@ -216,10 +221,12 @@ function fakeDb(options: FakeOptions = {}) {
                 return { matchedCount: 1, modifiedCount: 1 }
             },
             deleteOne: async () => ({ deletedCount: 0 }),
-            createIndex: async (keys) => {
+            createIndex: async (keys, indexOptions, commandOptions) => {
                 indexCalls += 1
                 if (options.refuseIndex) throw new Error('index refused')
                 assert.deepStrictEqual(keys, REVIEW_UNIQUE_INDEX)
+                assert.deepStrictEqual(indexOptions, { unique: true })
+                assert.strictEqual(commandOptions, undefined)
                 return 'ok'
             },
         })

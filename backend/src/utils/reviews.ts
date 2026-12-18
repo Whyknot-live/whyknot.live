@@ -237,7 +237,11 @@ export function isDuplicateReviewError(err: unknown): boolean {
 export const REVIEW_UNIQUE_INDEX: Record<string, 1 | -1> = { slug: 1, authorHandle: 1 }
 
 export interface ReviewIndexCollection {
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+    createIndex?(
+        keys: Record<string, 1 | -1>,
+        options?: Record<string, unknown>,
+        commandOptions?: Record<string, unknown>
+    ): Promise<unknown>
 }
 
 /**
@@ -249,7 +253,7 @@ export interface ReviewIndexCollection {
 export async function ensureReviewUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
     if (typeof collection.createIndex !== 'function') return true
     try {
-        await collection.createIndex(REVIEW_UNIQUE_INDEX, { unique: true, background: true })
+        await collection.createIndex(REVIEW_UNIQUE_INDEX, { unique: true }, undefined)
         return true
     } catch {
         return false
@@ -262,7 +266,7 @@ export const REVIEW_HELPFUL_UNIQUE_INDEX: Record<string, 1 | -1> = { reviewId: 1
 export async function ensureReviewHelpfulUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
     if (typeof collection.createIndex !== 'function') return true
     try {
-        await collection.createIndex(REVIEW_HELPFUL_UNIQUE_INDEX, { unique: true, background: true })
+        await collection.createIndex(REVIEW_HELPFUL_UNIQUE_INDEX, { unique: true }, undefined)
         return true
     } catch {
         return false
@@ -429,7 +433,7 @@ export const REVIEW_REPLY_UNIQUE_INDEX: Record<string, 1 | -1> = { reviewId: 1, 
 export async function ensureReviewReplyUniqueness(collection: ReviewIndexCollection): Promise<boolean> {
     if (typeof collection.createIndex !== 'function') return true
     try {
-        await collection.createIndex(REVIEW_REPLY_UNIQUE_INDEX, { unique: true, background: true })
+        await collection.createIndex(REVIEW_REPLY_UNIQUE_INDEX, { unique: true }, undefined)
         return true
     } catch {
         return false
