@@ -11,7 +11,8 @@ const { inputName = 'slotDate', days = 14 } = Astro.props;
 ---
 
 <div class="slot-picker" data-slot-picker data-days={days} data-input-name={inputName}>
-    <p class="form-note" data-slot-status>Scanning launch queue availability…</p>
+    <div data-slot-state></div>
+    <p class="form-note" data-slot-status hidden></p>
     <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Available launch dates"></div>
 </div>
 

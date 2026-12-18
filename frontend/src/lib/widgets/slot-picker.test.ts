@@ -154,4 +154,43 @@ describe('SlotPicker controller', () => {
         assert.strictEqual(fetchCount, 2);
         assert.strictEqual(second.querySelector('[data-slot-picker]')?.getAttribute('data-wired'), 'true');
     });
+
+    it('renders semantic error banner with Retry button and handles empty array [] cleanly when [data-slot-state] is present', async () => {
+        env = setupDom({
+            html: `
+                <div class="slot-picker" data-slot-picker data-days="14" data-input-name="slotDate">
+                    <div data-slot-state></div>
+                    <p class="form-note" data-slot-status hidden></p>
+                    <div class="slot-options-grid" data-slot-options role="radiogroup" aria-label="Available launch dates"></div>
+                </div>
+            `,
+        });
+
+        let attempt = 0;
+        env.stubFetch((async () => {
+            attempt += 1;
+            if (attempt === 1) return jsonResponse({ error: 'down' }, 503);
+            return jsonResponse([]);
+        }) as unknown as typeof fetch);
+
+        const origErr = console.error;
+        console.error = () => {};
+        try {
+            await initSlotPickers();
+            const stateEl = document.querySelector('[data-slot-state]') as HTMLElement;
+            assert.strictEqual(stateEl.getAttribute('role'), 'alert');
+            const retryBtn = stateEl.querySelector('.form-alert-retry') as HTMLButtonElement | null;
+            assert.ok(retryBtn, 'expected Retry button inside error banner');
+
+            retryBtn.click();
+            await flushMicrotasks();
+
+            assert.strictEqual(attempt, 2);
+            assert.strictEqual(stateEl.getAttribute('role'), 'status');
+            assert.strictEqual(stateEl.getAttribute('data-state'), 'empty');
+            assert.ok(stateEl.textContent?.includes('No free launch days remain in this window.'));
+        } finally {
+            console.error = origErr;
+        }
+    });
 });

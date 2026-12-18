@@ -222,4 +222,68 @@ describe('CheckoutButton controller', () => {
         const secondModal = document.getElementById('rzp-modal-team-two')?.closest('[data-modal-root]') as HTMLElement;
         assert.strictEqual(secondModal.getAttribute('data-modal-state'), 'open');
     });
+
+    it('recovers gracefully when /api/payments/verify throws a network error and restores both buttons', async () => {
+        env = setupDom({
+            html: checkoutHtml('verified', 'neterr', 'maker@example.com'),
+            reducedMotion: true,
+        });
+
+        const toasts: Array<{ message: string; tone?: string }> = [];
+        window.WhyKnotToast = {
+            show: (message, tone) => toasts.push({ message, tone }),
+        };
+
+        env.stubFetch((async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.endsWith('/api/payments/create-order')) {
+                return jsonResponse({ keyId: 'rzp_test_1', amount: 49900, currency: 'INR', orderId: 'order_err' });
+            }
+            if (url.endsWith('/api/payments/verify')) {
+                throw new Error('network down');
+            }
+            return jsonResponse({ error: 'unexpected' }, 404);
+        }) as unknown as typeof fetch);
+
+        let rzpOptions: Record<string, unknown> | null = null;
+        window.Razorpay = class FakeRazorpay {
+            constructor(opts: Record<string, unknown>) {
+                rzpOptions = opts;
+            }
+            open() {}
+        };
+
+        const origErr = console.error;
+        console.error = () => {};
+        try {
+            initCheckoutButtons();
+            const btn = document.getElementById('rzp-btn-verified-neterr') as HTMLButtonElement;
+            const modalSubmitBtn = document.getElementById('rzp-modal-verified-neterr-submit') as HTMLButtonElement;
+            const errorDiv = document.getElementById('rzp-modal-verified-neterr-error') as HTMLElement;
+            const root = document.querySelector('[data-modal-root]') as HTMLElement;
+
+            btn.click();
+            await flushMicrotasks();
+
+            assert.strictEqual(btn.disabled, true);
+            assert.strictEqual(modalSubmitBtn.disabled, true);
+
+            const handler = (rzpOptions as unknown as { handler: (resp: Record<string, string>) => Promise<void> }).handler;
+            await handler({
+                razorpay_order_id: 'order_err',
+                razorpay_payment_id: 'pay_err',
+                razorpay_signature: 'sig_err',
+            });
+
+            assert.strictEqual(btn.disabled, false);
+            assert.strictEqual(modalSubmitBtn.disabled, false);
+            assert.strictEqual(root.getAttribute('data-modal-state'), 'open');
+            assert.strictEqual(errorDiv.style.display, 'block');
+            assert.ok(errorDiv.textContent?.includes('Payment verification could not reach the server'));
+            assert.strictEqual(toasts.length, 1);
+            assert.strictEqual(toasts[0].tone, 'danger');
+        } finally {
+            console.error = origErr;
+        }
+    });
 });

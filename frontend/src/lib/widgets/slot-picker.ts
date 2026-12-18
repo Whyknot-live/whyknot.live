@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../api-base';
+import { renderStateBanner } from '../form-async-state';
 
 export interface SlotItem {
     date: string;
@@ -19,25 +20,47 @@ export function formatSlotDate(isoDate: string): string {
     return isoDate;
 }
 
-export async function hydrateSlotPicker(root: Element): Promise<void> {
-    if (root.hasAttribute('data-wired')) return;
-    root.setAttribute('data-wired', 'true');
-
-    const status = root.querySelector('[data-slot-status]');
+async function loadSlotPicker(root: Element): Promise<void> {
+    const stateEl = root.querySelector('[data-slot-state]') as HTMLElement | null;
+    const status = root.querySelector('[data-slot-status]') as HTMLElement | null;
     const options = root.querySelector('[data-slot-options]');
     const inputName = (root as HTMLElement).dataset.inputName || 'slotDate';
     const days = (root as HTMLElement).dataset.days || '14';
 
     if (!options) return;
 
+    options.textContent = '';
+    if (stateEl) {
+        if (status) {
+            status.textContent = '';
+            status.hidden = true;
+        }
+        renderStateBanner(stateEl, {
+            kind: 'loading',
+            message: 'Scanning launch queue availability...',
+        });
+    }
+
     try {
         const apiBase = getApiBaseUrl();
         const res = await fetch(`${apiBase}/api/slots/availability?days=${encodeURIComponent(days)}`);
         if (!res.ok) throw new Error('availability failed');
         const slots = (await res.json()) as SlotItem[];
-        if (!Array.isArray(slots) || slots.length === 0) throw new Error('no slots');
+        if (!Array.isArray(slots)) throw new Error('invalid slots');
 
-        options.textContent = '';
+        if (slots.length === 0) {
+            if (stateEl) {
+                renderStateBanner(stateEl, {
+                    kind: 'empty',
+                    message: 'No free launch days remain in this window.',
+                    detail: 'Use skip-the-queue below to pick an exact launch day.',
+                });
+            } else if (status) {
+                status.textContent = 'No free launch days remain in this window. Use skip-the-queue below.';
+            }
+            return;
+        }
+
         let checkedFirst = false;
         const cards: HTMLButtonElement[] = [];
 
@@ -135,17 +158,47 @@ export async function hydrateSlotPicker(root: Element): Promise<void> {
             cards.push(card);
         });
 
-        if (status) {
+        if (stateEl) {
+            if (checkedFirst) {
+                renderStateBanner(stateEl, { kind: 'idle' });
+                if (status) {
+                    status.textContent = 'Available launch dates: pick your deployment day.';
+                    status.hidden = false;
+                }
+            } else {
+                renderStateBanner(stateEl, {
+                    kind: 'empty',
+                    message: 'Current queue is at capacity.',
+                    detail: 'Select skip-the-queue below to pick an exact launch day.',
+                });
+            }
+        } else if (status) {
             status.textContent = checkedFirst
                 ? 'Available launch dates: pick your deployment day.'
                 : 'Current queue is at capacity. Select skip-the-queue below.';
         }
     } catch (error) {
         console.error('Slot picker error:', error);
-        if (status) {
+        if (stateEl) {
+            renderStateBanner(stateEl, {
+                kind: 'error',
+                message: 'Queue schedule is temporarily offline.',
+                detail: 'Check your connection and retry without losing your launch details.',
+                retryLabel: 'Retry availability',
+                onRetry: () => {
+                    void loadSlotPicker(root);
+                },
+            });
+        } else if (status) {
             status.textContent = 'Queue schedule is temporarily offline. Please retry shortly.';
         }
     }
+}
+
+export async function hydrateSlotPicker(root: Element): Promise<void> {
+    if (root.hasAttribute('data-wired')) return;
+    root.setAttribute('data-wired', 'true');
+    await loadSlotPicker(root);
 }
 
 export function initSlotPickers(): Promise<void[]> {

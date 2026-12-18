@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../api-base';
+import { setButtonLoading } from '../form-async-state';
 
 export interface RazorpayInstance {
     open: () => void;
@@ -81,11 +82,17 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
         const modalId = btn.id.replace('rzp-btn-', 'rzp-modal-');
         const dialog = document.getElementById(modalId) as HTMLElement | null;
         const form = document.getElementById(`${modalId}-form`) as HTMLFormElement | null;
+        const modalSubmitBtn = document.getElementById(`${modalId}-submit`) as HTMLButtonElement | null;
         const emailInput = document.getElementById(
             modalId.replace('rzp-modal-', 'rzp-email-')
         ) as HTMLInputElement | null;
         const errorDiv = document.getElementById(`${modalId}-error`);
         const root = dialog?.closest('[data-modal-root]') as HTMLElement | null;
+
+        function setCheckoutLoading(loading: boolean): void {
+            setButtonLoading(btn, loading, 'Initializing checkout…');
+            setButtonLoading(modalSubmitBtn, loading, 'Initializing checkout…');
+        }
 
         function openCheckoutModal(): void {
             if (window.WhyKnotModal) {
@@ -159,9 +166,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
         }
 
         async function startCheckout(targetEmail: string): Promise<void> {
-            btn.disabled = true;
-            const orig = btn.textContent;
-            btn.textContent = 'Initializing checkout…';
+            setCheckoutLoading(true);
 
             try {
                 const apiBase = getApiBaseUrl();
@@ -187,24 +192,35 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                         prefill: { email: targetEmail },
                         theme: { color: '#20c5b5' },
                         handler: async (resp: Record<string, string>) => {
-                            const v = await fetch(`${apiBase}/api/payments/verify`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    email: targetEmail,
-                                    plan: 'verified',
-                                    razorpay_order_id: resp.razorpay_order_id,
-                                    razorpay_payment_id: resp.razorpay_payment_id,
-                                    razorpay_signature: resp.razorpay_signature,
-                                }),
-                            });
-                            if (v.ok) navigate('/payment/success?plan=verified');
-                            else navigate('/payment/failure?reason=verify');
+                            try {
+                                const v = await fetch(`${apiBase}/api/payments/verify`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        email: targetEmail,
+                                        plan: 'verified',
+                                        razorpay_order_id: resp.razorpay_order_id,
+                                        razorpay_payment_id: resp.razorpay_payment_id,
+                                        razorpay_signature: resp.razorpay_signature,
+                                    }),
+                                });
+                                if (v.ok) navigate('/payment/success?plan=verified');
+                                else navigate('/payment/failure?reason=verify');
+                            } catch (verifyErr) {
+                                console.error('Payment verification error:', verifyErr);
+                                const verifyMessage = 'Payment verification could not reach the server. Check your connection or contact support with your receipt email.';
+                                if (errorDiv) {
+                                    errorDiv.textContent = verifyMessage;
+                                    errorDiv.style.display = 'block';
+                                }
+                                notify(verifyMessage, 'danger');
+                                setCheckoutLoading(false);
+                                openCheckoutModal();
+                            }
                         },
                         modal: {
                             ondismiss: () => {
-                                btn.disabled = false;
-                                btn.textContent = orig;
+                                setCheckoutLoading(false);
                             },
                         },
                     });
@@ -237,8 +253,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                         },
                         modal: {
                             ondismiss: () => {
-                                btn.disabled = false;
-                                btn.textContent = orig;
+                                setCheckoutLoading(false);
                             },
                         },
                     });
@@ -252,8 +267,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                     errorDiv.style.display = 'block';
                 }
                 notify(message, 'danger');
-                btn.disabled = false;
-                btn.textContent = orig;
+                setCheckoutLoading(false);
             }
         }
 
