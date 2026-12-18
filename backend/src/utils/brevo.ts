@@ -19,7 +19,7 @@ export const MAIL_ADDRESS_MAX_LENGTH = 254
 export const MAIL_SUBJECT_MAX_LENGTH = 200
 export const MAIL_TEXT_MAX_LENGTH = 20_000
 
-const addressSchema = z.string().email().max(MAIL_ADDRESS_MAX_LENGTH)
+const addressSchema = z.email().max(MAIL_ADDRESS_MAX_LENGTH)
 
 /** The same rule the newsletter route uses (zod email, 254 max), in one place for mail. */
 export function isValidMailAddress(value: unknown): boolean {

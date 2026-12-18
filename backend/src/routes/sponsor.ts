@@ -109,7 +109,7 @@ export function isEligibleForSponsorship(input: { listed: boolean; screened: boo
     return input.listed === true && input.screened === true
 }
 
-const emailSchema = z.string().email().max(254)
+const emailSchema = z.email().max(254)
 
 const boostQuerySchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
@@ -119,7 +119,7 @@ const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.url().max(2048)
 })
 
 /** The slice of the driver the sponsor routes need, so a test can pass a fake. */

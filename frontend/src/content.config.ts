@@ -4,7 +4,7 @@ import { z } from 'astro/zod';
 
 const siteSchema = z.object({
   name: z.string(),
-  url: z.string().url(),
+  url: z.url(),
   tagline: z.string(),
   type: z.string(),
   category: z.string(),
@@ -45,7 +45,7 @@ const launchSchema = z.object({
   maker: z.string(),
   makerHandle: z.string().optional(),
   siteSlug: z.string().optional(),
-  url: z.string().url().regex(/^https?:\/\//i, 'url must be http or https').optional(),
+  url: z.url().regex(/^https?:\/\//i, 'url must be http or https').optional(),
   votes: z.number().int().nonnegative(),
   // The per-source tally the vote route writes. Optional because every curated entry predates it,
   // and two keys only: `ranking.ts` publishes a weight for exactly these (verified, unverified).
@@ -83,9 +83,9 @@ const makerSchema = z.object({
   bio: z.string(),
   location: z.string().optional(),
   links: z.object({
-    website: z.string().url().optional(),
-    twitter: z.string().url().optional(),
-    github: z.string().url().optional(),
+    website: z.url().optional(),
+    twitter: z.url().optional(),
+    github: z.url().optional(),
   }).default({}),
   joinedAt: z.coerce.date(),
   // P1 maker-claim (C4: no new badge states — claim marking is separate copy, not a badge)

@@ -26,7 +26,7 @@ export default defineConfig({
     },
     vite: {
         build: {
-            rollupOptions: {
+            rolldownOptions: {
                 output: {
                     manualChunks: undefined
                 }
