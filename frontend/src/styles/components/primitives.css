@@ -1140,7 +1140,14 @@ a.card-tagline {
 @media (max-width: 760px) {
     .maker-launch-row { grid-template-columns: 1fr; align-items: stretch; gap: var(--space-3); padding: var(--space-4); }
     .maker-launch-when { display: flex; align-items: baseline; gap: var(--space-2); }
-    .maker-launch-stats { justify-content: space-between; border-top: 1px solid var(--color-border); padding-top: var(--space-3); }
+    /* Reference mobile rows: comments + round vote sit together, right-aligned. */
+    .maker-launch-stats {
+        align-self: flex-end;
+        justify-content: flex-end;
+        gap: var(--space-3);
+        border-top: 1px solid var(--color-border);
+        padding-top: var(--space-2);
+    }
 }
 
 .maker-product-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
@@ -2015,9 +2022,14 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 @media (min-width: 960px) {
     .feature-grid { grid-template-columns: 1.15fr 0.85fr; align-items: stretch; }
 }
-/* Keep the right shortlist cards tight instead of stretching two rows to the
-   feature card's full height; the group centres vertically beside it. */
-.feature-grid .leaderboard { align-content: center; }
+/* Desktop reference pass: the shortlist column fills the feature card's height
+   edge-to-edge — rows share it equally with a 12px gap, top and bottom aligned. */
+@media (min-width: 960px) {
+    .feature-grid .leaderboard {
+        grid-auto-rows: minmax(0, 1fr);
+        gap: var(--space-3);
+    }
+}
 .feature-card .site-shot { aspect-ratio: 16 / 8; font-size: 3rem; }
 .feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 4; }
 .feature-rings { display: flex; gap: var(--space-4); flex-wrap: wrap; }
