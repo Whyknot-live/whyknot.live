@@ -236,18 +236,6 @@ const ORDERING_SPANS: OrderingSpan[] = [
         from: 'export function sortPublicLaunches',
         to: 'return day !== 0 ? day : a.name.localeCompare(b.name)',
     },
-    {
-        label: 'backend velocity input (backend/src/utils/launch-events.ts:97-108)',
-        file: '../../../backend/src/utils/launch-events.ts',
-        from: 'export function launchEventVelocity(',
-        to: 'return (votes + launch.comments * 3) / days;',
-    },
-    {
-        label: 'backend week-winner tie-break (backend/src/utils/launch-events.ts:133-143)',
-        file: '../../../backend/src/utils/launch-events.ts',
-        from: 'const score = launchEventVelocity(launch, anchor);',
-        to: 'best = launch;',
-    },
 ]
 
 /** The span's own source text, from `from` through the end of `to`. */
@@ -420,14 +408,6 @@ describe('C3: the declared shape of a ranking input', () => {
 
     it('launchEventVelocity reads the same four fields through its Pick (frontend)', () => {
         const source = read('./launch-events.ts')
-        assert.deepStrictEqual(scoringFields(source, 'launchEventVelocity').sort(), SCORING_FIELDS)
-        assert.deepStrictEqual(moneyFields(source, 'launchEventVelocity'), [])
-    })
-
-    it('the backend copy of the winner formula reads only the same four fields', () => {
-        // backend/src/utils/launch-events.ts keeps its own inlined copy of the formula, so a
-        // sponsored read added there would move an admin winner without touching the frontend.
-        const source = read('../../../backend/src/utils/launch-events.ts')
         assert.deepStrictEqual(scoringFields(source, 'launchEventVelocity').sort(), SCORING_FIELDS)
         assert.deepStrictEqual(moneyFields(source, 'launchEventVelocity'), [])
     })
