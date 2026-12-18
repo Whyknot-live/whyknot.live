@@ -10,6 +10,7 @@
    it the moment the listing is approved and the site rebuilds. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import ErrorState from '../../components/ErrorState.astro';
 import KnotSkeleton from '../../components/KnotSkeleton.astro';
 import BundleFallback from '../../components/BundleFallback.astro';
 import { badgeVariant, ERROR } from '../../lib/launch-status';
@@ -25,7 +26,7 @@ const description = 'Where this listing sits in review.';
         <section class="card" id="listing-root" aria-live="polite">
             <span class="badge" id="listing-eyebrow" hidden></span>
             <h1 id="listing-headline">Launch status</h1>
-            <p class="card-tagline" id="listing-loading">
+            <p class="card-tagline" id="listing-loading" role="status">
                 Reading this listing&rsquo;s status.
             </p>
             <div id="listing-skeleton">
@@ -50,6 +51,17 @@ const description = 'Where this listing sits in review.';
                 <p class="card-tagline" id="listing-status"></p>
             </div>
 
+            <ErrorState
+                id="listing-error"
+                compact
+                hidden
+                title={ERROR.headline}
+                body={ERROR.body}
+                code="LISTING_UNAVAILABLE"
+                retryId="listing-retry"
+                retryLabel="Try again"
+            />
+
             <div class="cluster" id="listing-actions">
                 <a class="btn btn-ghost" href="/submit">Submit a launch</a>
                 <a class="btn" href="/launches">See the board</a>
@@ -61,6 +73,7 @@ const description = 'Where this listing sits in review.';
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
+    import { setRetryBusy } from '../../lib/async-read';
     import { badgeVariant, ERROR, fetchListing, readListingSlug } from '../../lib/launch-status';
     import { readMakerSession } from '../../lib/maker-session';
 
@@ -77,10 +90,23 @@ const description = 'Where this listing sits in review.';
     const tagline = document.getElementById('listing-tagline');
     const status = document.getElementById('listing-status');
     const editLink = document.getElementById('listing-edit') as HTMLAnchorElement | null;
+    const errorEl = document.getElementById('listing-error');
+    const errorTitleEl = errorEl?.querySelector<HTMLElement>('[data-error-title]') ?? null;
+    const errorBodyEl = errorEl?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+    const retryBtn = document.getElementById('listing-retry') as HTMLButtonElement | null;
 
-    function show(copy: { eyebrow: string; headline: string; body: string }, state = 'unknown') {
+    function show(copy: { eyebrow: string; headline: string; body: string }, state = 'unknown', isError = false) {
         if (skeleton instanceof HTMLElement) skeleton.hidden = true;
         if (loading) loading.hidden = true;
+        if (isError && errorEl) {
+            if (body) body.hidden = true;
+            if (eyebrow) eyebrow.hidden = true;
+            if (errorTitleEl) errorTitleEl.textContent = copy.headline;
+            if (errorBodyEl) errorBodyEl.textContent = copy.body;
+            errorEl.hidden = false;
+            return;
+        }
+        if (errorEl) errorEl.hidden = true;
         if (eyebrow) {
             eyebrow.textContent = copy.eyebrow;
             eyebrow.setAttribute('data-variant', badgeVariant(state));
@@ -91,7 +117,21 @@ const description = 'Where this listing sits in review.';
         if (body) body.hidden = false;
     }
 
+    let inFlight = false;
+
     async function load() {
+        if (inFlight) return;
+        inFlight = true;
+        setRetryBusy(retryBtn, true);
+        if (skeleton instanceof HTMLElement) skeleton.hidden = false;
+        if (loading) loading.hidden = false;
+        if (body) body.hidden = true;
+        if (eyebrow) eyebrow.hidden = true;
+        if (errorEl) errorEl.hidden = true;
+        if (name) name.hidden = true;
+        if (tagline) tagline.hidden = true;
+        if (editLink) editLink.hidden = true;
+        if (headline) headline.textContent = 'Launch status';
         try {
             const slug = readListingSlug(window.location.pathname);
             if (!slug) {
@@ -114,8 +154,8 @@ const description = 'Where this listing sits in review.';
                 makerSession,
             });
             if (outcome.state !== 'ok') {
-                // A missing or unreachable listing still gets an honest, neutral badge.
-                show(outcome.copy, 'unknown');
+                // A missing listing gets an honest, neutral badge; a transport error gets an in-place retry.
+                show(outcome.copy, 'unknown', outcome.state === 'error');
                 return;
             }
 
@@ -138,9 +178,16 @@ const description = 'Where this listing sits in review.';
             }
             document.title = `${outcome.copy.headline} | WhyKnot`;
         } catch {
-            show(ERROR, 'unknown');
+            show(ERROR, 'unknown', true);
+        } finally {
+            setRetryBusy(retryBtn, false);
+            inFlight = false;
         }
     }
+
+    retryBtn?.addEventListener('click', () => {
+        void load();
+    });
 
     load();
 </script>

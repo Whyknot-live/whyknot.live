@@ -10,7 +10,7 @@ import BundleFallback from '../components/BundleFallback.astro';
         <SectionHeader level={1} eyebrow="By the numbers" title="What we can count."
             description="Five figures, each read from our own database when this page loads. No estimate, no third-party analytics." />
 
-        <p id="stats-readat" class="method-note" role="status">Reading the numbers…</p>
+        <p id="stats-readat" class="method-note" role="status" aria-live="polite">Reading the numbers…</p>
 
         <KnotSkeleton id="stats-skeleton" variant="cells" count={5} punSeed="stats-loading" />
 
@@ -85,6 +85,7 @@ import BundleFallback from '../components/BundleFallback.astro';
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { setRetryBusy } from '../lib/async-read';
     import { createAsyncState } from '../lib/async-state';
     import { formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
 
@@ -97,7 +98,7 @@ import BundleFallback from '../components/BundleFallback.astro';
     const readAt = document.getElementById('stats-readat');
     const empty = document.getElementById('stats-empty');
     const error = document.getElementById('stats-error');
-    const retry = document.getElementById('stats-retry');
+    const retry = document.getElementById('stats-retry') as HTMLButtonElement | null;
 
     const asyncState = createAsyncState({
         loading: skeleton,
@@ -112,6 +113,7 @@ import BundleFallback from '../components/BundleFallback.astro';
 
     async function loadStats() {
         await asyncState.run(async () => {
+            setRetryBusy(retry, true);
             // Retry start (no-op panel state on first load): back to honest pending
             // before the fetch settles, so error and pending never show together.
             asyncState.setLoading({ statusText: 'Reading the numbers…' });
@@ -152,13 +154,15 @@ import BundleFallback from '../components/BundleFallback.astro';
             } catch {
                 // Never fall back to zeros: zero is a real reading and would be a false statement here.
                 asyncState.setError({ statusText: '' });
+            } finally {
+                setRetryBusy(retry, false);
             }
         });
     }
 
     retry?.addEventListener('click', () => { void loadStats(); });
 
-    loadStats();
+    void loadStats();
 </script>
 
 <style>
@@ -168,6 +172,9 @@ import BundleFallback from '../components/BundleFallback.astro';
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-3);
+        margin-block: var(--space-4);
+    }
+    :global(#stats-error) {
         margin-block: var(--space-4);
     }
 

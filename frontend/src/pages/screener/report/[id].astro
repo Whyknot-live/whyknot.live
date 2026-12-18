@@ -1,6 +1,8 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import EmptyState from '../../../components/EmptyState.astro';
+import ErrorState from '../../../components/ErrorState.astro';
 
 const title = 'Audit Report | WhyKnot Screener';
 const description = 'A transparent technical audit with the evidence behind every score.';
@@ -24,7 +26,7 @@ export async function getStaticPaths() {
         <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
 
         <section class="report-shell" id="report-root" aria-labelledby="report-title">
-            <div class="report-loading" id="report-loading">
+            <div class="report-loading" id="report-loading" role="status" aria-live="polite">
                 <span class="pulse-dot" aria-hidden="true"></span>
                 <p>Loading the audit report.</p>
             </div>
@@ -41,11 +43,16 @@ export async function getStaticPaths() {
             </div>
 
             <div class="report-empty" id="report-unavailable" hidden>
-                <h1 class="report-empty-title">Report temporarily unavailable</h1>
-                <p class="report-empty-desc">
-                    We could not reach the saved reports just now. Try this link again in a little while, or run the audit again to see fresh results.
-                </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <ErrorState
+                    id="report-error"
+                    title="Report temporarily unavailable"
+                    body="We could not reach the saved reports just now. Try again in a moment, or run the audit again to see fresh results."
+                    code="REPORT_UNAVAILABLE"
+                    retryId="report-retry"
+                    retryLabel="Try again"
+                >
+                    <a slot="actions" href="/screener" class="btn btn-ghost">Run a new scan</a>
+                </ErrorState>
             </div>
 
             <div class="report-body" id="report-body" hidden>
@@ -132,6 +139,7 @@ export async function getStaticPaths() {
 
 <script>
     import { getApiBaseUrl } from '../../../lib/api-base';
+    import { createAsyncRead } from '../../../lib/async-read';
     import { CARD_PALETTES, isPng, type CardThemeName, type Measure } from '../../../lib/og-card';
     import { buildReceiptInput, clampScore, drawReceiptCard, isRenderableAudit, layoutReceiptCard, receiptFilename } from '../../../lib/screener-receipt';
 
@@ -139,7 +147,9 @@ export async function getStaticPaths() {
 
     const loadingEl = document.getElementById('report-loading');
     const emptyEl = document.getElementById('report-empty');
-    const unavailableEl = document.getElementById('report-unavailable');
+    const errorWrap = document.getElementById('report-unavailable');
+    const errorBodyEl = errorWrap?.querySelector<HTMLElement>('[data-error-body]') ?? null;
+    const retryBtn = document.getElementById('report-retry') as HTMLButtonElement | null;
     const bodyEl = document.getElementById('report-body');
     const receiptDescEl = document.getElementById('report-receipt-desc');
 
@@ -183,24 +193,18 @@ export async function getStaticPaths() {
         return (n / (1024 * 1024)).toFixed(2) + ' MB';
     }
 
-    function showEmpty() {
-        if (loadingEl) loadingEl.hidden = true;
-        if (bodyEl) bodyEl.hidden = true;
-        if (unavailableEl) unavailableEl.hidden = true;
-        if (emptyEl) emptyEl.hidden = false;
-    }
-
-    function showUnavailable() {
-        if (loadingEl) loadingEl.hidden = true;
-        if (bodyEl) bodyEl.hidden = true;
-        if (emptyEl) emptyEl.hidden = true;
-        if (unavailableEl) unavailableEl.hidden = false;
-    }
-
     function render(audit: Audit, persisted: boolean) {
         if (!loadingEl || !bodyEl) return;
         loadingEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errorWrap) errorWrap.hidden = true;
         bodyEl.hidden = false;
+
+        barsEl?.replaceChildren();
+        metaEl?.replaceChildren();
+        headersEl?.replaceChildren();
+        techEl?.replaceChildren();
+        findingsEl?.replaceChildren();
 
         // M1: the non-expiring promise is only made for a scan the backend
         // actually persisted; anything else says plainly that it may vanish.
@@ -377,58 +381,110 @@ export async function getStaticPaths() {
         });
     }
 
-    async function load() {
-        if (!scanId) {
-            showEmpty();
-            return;
-        }
+    type LoadedAudit = { audit: Audit; persisted: boolean; paint?: () => void };
 
-        // Prefer the audit cached by the scan page (freshest, same tab). The
-        // parsed value is shape-checked before any cast (m4): a wrong-shape
-        // cached audit shows the empty state instead of throwing in render.
-        try {
-            const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
-            if (cached) {
-                const parsed: unknown = JSON.parse(cached);
-                if (!isRenderableAudit(parsed, scanId)) {
-                    showEmpty();
-                    return;
-                }
-                const persisted = sessionStorage.getItem('whyknot_audit_' + scanId + '_persisted') === '1';
-                render(parsed as Audit, persisted);
-                return;
+    const controller = createAsyncRead<LoadedAudit>({
+        retryButton: retryBtn,
+        read: async (signal) => {
+            if (!scanId) {
+                return { status: 'empty' };
             }
-        } catch {
-            // ignore malformed cache (unparseable falls through to the fetch)
-        }
 
-        let apiBase = '';
-        try {
-            apiBase = getApiBaseUrl();
-        } catch {
-            showUnavailable();
-            return;
-        }
+            // Prefer the audit cached by the scan page (freshest, same tab). The
+            // parsed value is shape-checked before any cast (m4): a wrong-shape
+            // cached audit shows the empty state instead of throwing in render.
+            try {
+                const cached = sessionStorage.getItem('whyknot_audit_' + scanId);
+                if (cached) {
+                    const parsed: unknown = JSON.parse(cached);
+                    if (!isRenderableAudit(parsed, scanId)) {
+                        return { status: 'empty' };
+                    }
+                    const persisted = sessionStorage.getItem('whyknot_audit_' + scanId + '_persisted') === '1';
+                    return {
+                        status: 'ready',
+                        data: {
+                            audit: parsed as Audit,
+                            persisted,
+                            paint: () => render(parsed as Audit, persisted),
+                        },
+                    };
+                }
+            } catch {
+                // ignore malformed cache (unparseable falls through to the fetch)
+            }
 
-        try {
-            const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`);
+            let apiBase = '';
+            try {
+                apiBase = getApiBaseUrl();
+            } catch {
+                return {
+                    status: 'error',
+                    message: 'The screener service is not configured for this build.',
+                };
+            }
+
+            const res = await fetch(`${apiBase}/api/screener/report/${encodeURIComponent(scanId)}`, {
+                signal,
+            });
+            if (res.status === 404) {
+                return { status: 'empty' };
+            }
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.audit) {
                 if (!isRenderableAudit(data.audit, scanId)) {
-                    showEmpty();
-                    return;
+                    return { status: 'empty' };
                 }
-                render(data.audit as Audit, data.persisted === true);
-            } else if (res.status === 503 || res.status === 429 || (data && data.error === 'report_unavailable')) {
-                // A store outage (or miss-limit) is not "no such report" (M1).
-                showUnavailable();
-            } else {
-                showEmpty();
+                return {
+                    status: 'ready',
+                    data: { audit: data.audit as Audit, persisted: data.persisted === true },
+                };
             }
-        } catch {
-            showUnavailable();
-        }
-    }
+            if (res.status === 503 || res.status === 429 || (data && data.error === 'report_unavailable')) {
+                // A store outage (or miss-limit) is not "no such report" (M1).
+                return {
+                    status: 'error',
+                    message: 'We could not reach the saved reports just now. Try again in a moment, or run the audit again to see fresh results.',
+                };
+            }
+            return {
+                status: 'error',
+                message: 'We could not reach the saved reports just now. Try again in a moment, or run the audit again to see fresh results.',
+            };
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                if (loadingEl) loadingEl.hidden = false;
+                if (emptyEl) emptyEl.hidden = true;
+                if (errorWrap) errorWrap.hidden = true;
+                if (bodyEl) bodyEl.hidden = true;
+                return;
+            }
+            if (state.status === 'ready') {
+                if (state.data.paint) {
+                    state.data.paint();
+                } else {
+                    render(state.data.audit, state.data.persisted);
+                }
+                return;
+            }
+            if (state.status === 'empty') {
+                if (loadingEl) loadingEl.hidden = true;
+                if (bodyEl) bodyEl.hidden = true;
+                if (errorWrap) errorWrap.hidden = true;
+                if (emptyEl) emptyEl.hidden = false;
+                return;
+            }
+            if (loadingEl) loadingEl.hidden = true;
+            if (bodyEl) bodyEl.hidden = true;
+            if (emptyEl) emptyEl.hidden = true;
+            if (errorBodyEl) {
+                errorBodyEl.textContent =
+                    state.message ?? 'We could not reach the saved reports just now. Try again in a moment, or run the audit again to see fresh results.';
+            }
+            if (errorWrap) errorWrap.hidden = false;
+        },
+    });
 
-    load();
+    void controller.run();
 </script>

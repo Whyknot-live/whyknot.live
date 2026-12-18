@@ -1146,6 +1146,10 @@ const showcaseCollections = (await getCollection('collections'))
  <ErrorState title="Could not read the numbers" body="The numbers could not be read just now, so this page will not show an old or partial figure. Try again shortly." code="STATS_UNAVAILABLE" retryType="button" retryLabel="Try again" punSeed="design-system-button" />
  <ErrorState compact title="Could not read site totals" body="The totals could not be read just now, so this frame shows no figure. Try again shortly." code="FRAME_UNAVAILABLE" retryType="button" retryLabel="Try again" punSeed="design-system-compact" />
  </div>
+ <div class="card-grid ds-mt-5" data-cols="2">
+ <ErrorState title="The numbers could not be read" body="The stats service did not answer. No old or partial figures are shown." code="STATS_UNAVAILABLE" retryButton retryLabel="Try again" />
+ <ErrorState compact title="Reviews could not load" body="The review service did not answer. Try again without reloading the page." retryButton retryLabel="Try again" />
+ </div>
  <div class="ds-mt-5">
  <Breadcrumbs trail={[{ label: 'Discover', href: '/discover' }, { label: 'Demo Studio' }]} />
  </div>

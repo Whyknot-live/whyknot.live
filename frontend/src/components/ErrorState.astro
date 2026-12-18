@@ -16,6 +16,7 @@ export interface Props {
     retryLabel?: string;
     retryType?: "link" | "button";
     retryId?: string;
+    retryButton?: boolean;
     retryClass?: string;
     retryOnClick?: string;
     knot?: boolean;
@@ -25,7 +26,7 @@ export interface Props {
 
 const {
     id,
-    hidden,
+    hidden = false,
     compact = false,
     role = "alert",
     title,
@@ -33,43 +34,56 @@ const {
     code,
     retryHref,
     retryLabel = "Try again",
-    retryType = "link",
+    retryType,
     retryId,
+    retryButton = false,
     retryClass,
     retryOnClick,
     knot = true,
     note,
     punSeed = code ?? title,
 } = Astro.props;
+
+const showButton = retryType === "button" || retryButton || (Boolean(retryId) && !retryHref);
+const showLink = !showButton && Boolean(retryHref);
+const hasExtraActions = Astro.slots.has("actions");
+const hasActions = showButton || showLink || hasExtraActions;
 ---
 
 <div
     id={id}
     class:list={["error-state", "state-card", { "error-state--compact": compact }]}
     role={role}
-    hidden={hidden}
+    hidden={hidden || undefined}
 >
     {knot && <HeroKnot size={compact ? "xs" : "sm"} static tone="ghost" caption={null} punSeed={punSeed} />}
     <h3 data-error-title>{title}</h3>
-    {body && <p data-error-body>{body}</p>}
+    {body !== undefined && <p data-error-body>{body}</p>}
     {note && <p class="hand-note">{note}</p>}
-    {code && <span class="state-code" data-error-code>{code}</span>}
-    {retryType === "button" ? (
-        <button
-            type="button"
-            id={retryId}
-            class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
-            onclick={retryOnClick}
-        >
-            {retryLabel}
-        </button>
-    ) : retryHref ? (
-        <a
-            id={retryId}
-            class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
-            href={retryHref}
-        >
-            {retryLabel}
-        </a>
-    ) : null}
+    {code !== undefined && <span class="state-code" data-error-code>{code}</span>}
+    {hasActions && (
+        <div class="error-state-actions">
+            {showButton && (
+                <button
+                    type="button"
+                    id={retryId}
+                    class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
+                    data-error-retry
+                    onclick={retryOnClick}
+                >
+                    {retryLabel}
+                </button>
+            )}
+            {showLink && (
+                <a
+                    id={retryId}
+                    class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
+                    href={retryHref}
+                >
+                    {retryLabel}
+                </a>
+            )}
+            <slot name="actions" />
+        </div>
+    )}
 </div>

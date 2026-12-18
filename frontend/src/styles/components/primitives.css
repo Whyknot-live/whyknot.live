@@ -1441,6 +1441,20 @@ a.card-tagline {
     padding: var(--space-1) var(--space-2-5);
     border-radius: var(--radius-sm);
 }
+.error-state .state-code:empty,
+.error-state p:empty { display: none; }
+.error-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-top: var(--space-1);
+}
+.error-state .btn {
+    min-height: 2.75rem;
+    border-radius: var(--radius-full);
+}
 .error-state .error-state-retry {
     min-height: 2.75rem;
     min-width: 2.75rem;
@@ -1454,8 +1468,9 @@ a.card-tagline {
     align-content: center;
     border-radius: var(--radius-md);
 }
-.error-state--compact h3 { font-size: var(--text-md); }
-.error-state--compact p { font-size: var(--text-sm); }
+.error-state--compact h3 { font-size: var(--text-md); font-weight: 600; }
+.error-state--compact p { font-size: var(--text-sm); max-width: 60ch; }
+.error-state--compact .error-state-actions { margin-top: var(--space-1); }
 
 /* ---------- Pagination / breadcrumbs ---------- */
 .pagination { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

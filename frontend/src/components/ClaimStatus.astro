@@ -31,9 +31,12 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
     <span data-claim-badge>
         <VerifyBadge state={initialState} />
     </span>
+    <div data-claim-error hidden></div>
 </div>
 
 <script>
+    import { createAsyncRead, renderCompactError } from '../lib/async-read';
+
     // Mirror of VerifyBadge META (6 states only — no new badge states per C4).
     const CLAIM_BADGES: Record<string, { svg: string; label: string }> = {
         verified: {
@@ -113,11 +116,12 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
             el.setAttribute('data-claim-done', 'true');
             const handle = el.getAttribute('data-claim-status') ?? '';
             const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
-            const badgeSlot = el.querySelector('[data-claim-badge]');
+            const badgeSlot = el.querySelector<HTMLElement>('[data-claim-badge]');
             // The domain/claim line and claim link sit under the bio, outside the
             // name row; this script owns both through the external data attributes.
-            const label = document.querySelector(`[data-claim-label="${handle}"]`) as HTMLElement | null;
-            const claimLink = document.querySelector(`[data-claim-link="${handle}"]`) as HTMLAnchorElement | null;
+            const label = document.querySelector<HTMLElement>(`[data-claim-label="${handle}"]`);
+            const claimLink = document.querySelector<HTMLAnchorElement>(`[data-claim-link="${handle}"]`);
+            const errorSlot = el.querySelector<HTMLElement>('[data-claim-error]');
 
             // Change-guard: initialise signatures from the SSR chip/sentence so a
             // poll that confirms the same state repaints nothing (no DOM churn).
@@ -129,15 +133,41 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
             let lastLinkVisible = claimLink ? !claimLink.hidden : false;
             let liveDate: string | undefined;
             let liveDomain: string | undefined;
+            let lastErrorMessage = 'Claim status unavailable right now.';
 
             const render = (status: string | null, failed = false) => {
-                const state = failed ? lastGoodState : claimToBadge(status);
+                if (failed) {
+                    // Never disguise a fetch failure as Unclaimed / Unverified.
+                    if (badgeSlot) badgeSlot.hidden = true;
+                    if (claimLink) {
+                        claimLink.hidden = true;
+                        lastLinkVisible = false;
+                    }
+                    if (label) {
+                        label.textContent = '';
+                        label.hidden = true;
+                        lastLabelSig = '';
+                    }
+                    if (errorSlot) {
+                        renderCompactError(errorSlot, {
+                            message: lastErrorMessage || 'Claim status unavailable right now.',
+                            onRetry: () => {
+                                void controller.retry();
+                            },
+                        });
+                    }
+                    return;
+                }
+                const state = claimToBadge(status);
                 const dated = state === 'verified' || state === 'stale' || state === 'expired';
-                const dateText = dated ? (failed ? lastGoodDate : (liveDate ?? lastGoodDate)) : undefined;
-                const dom = failed ? lastGoodDomain : (liveDomain ?? lastGoodDomain);
-                const labelText = failed ? 'Claim status unavailable right now.' : claimLabel(status, dateText, dom);
-                const linkVisible = failed ? lastLinkVisible : status === null;
+                const dateText = dated ? (liveDate ?? lastGoodDate) : undefined;
+                const dom = liveDomain ?? lastGoodDomain;
+                const labelText = claimLabel(status, dateText, dom);
+                const linkVisible = status === null;
                 const chipSig = state;
+                if (badgeSlot) {
+                    badgeSlot.hidden = false;
+                }
                 if (badgeSlot && chipSig !== lastChipSig) {
                     const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                     badgeSlot.innerHTML = '';
@@ -154,37 +184,94 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
                     badgeSlot.appendChild(badge);
                     lastChipSig = chipSig;
                 }
-                if (label && labelText !== lastLabelSig) {
-                    label.textContent = labelText;
-                    lastLabelSig = labelText;
+                if (label) {
+                    label.hidden = false;
+                    if (labelText !== lastLabelSig) {
+                        label.textContent = labelText;
+                        lastLabelSig = labelText;
+                    }
                 }
                 if (claimLink && claimLink.hidden === linkVisible) {
                     claimLink.hidden = !linkVisible;
                     lastLinkVisible = linkVisible;
                 }
-                if (!failed) {
-                    lastGoodState = state;
-                    lastGoodDate = dateText;
-                    lastGoodDomain = dom;
-                }
+                lastGoodState = state;
+                lastGoodDate = dateText;
+                lastGoodDomain = dom;
             };
 
-            const load = async () => {
-                if (!apiBase || !handle) { render(null, true); return; }
-                try {
-                    const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
-                    if (!response.ok) { render(null, true); return; }
-                    const data = await response.json();
-                    liveDate = fmtDate(data.claim?.updatedAt);
-                    liveDomain = typeof data.claim?.domain === 'string' ? data.claim.domain : undefined;
-                    render(data.claim?.status ?? null);
-                } catch {
+            const controller = createAsyncRead<{ status: string | null; date?: string; domain?: string }>({
+                read: async (signal) => {
+                    if (!handle) {
+                        return { status: 'ready', data: { status: null } };
+                    }
+                    if (!apiBase) {
+                        return {
+                            status: 'error',
+                            message: 'Claim status unavailable right now.',
+                        };
+                    }
+                    const response = await fetch(
+                        `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
+                        { signal }
+                    );
+                    if (!response.ok) {
+                        return {
+                            status: 'error',
+                            message: 'Claim status could not be loaded.',
+                        };
+                    }
+                    const data = await response.json().catch(() => null);
+                    if (!data || typeof data !== 'object') {
+                        return {
+                            status: 'error',
+                            message: 'Claim status could not be loaded.',
+                        };
+                    }
+                    return {
+                        status: 'ready',
+                        data: {
+                            status: data.claim?.status ?? null,
+                            date: fmtDate(data.claim?.updatedAt),
+                            domain: typeof data.claim?.domain === 'string' ? data.claim.domain : undefined,
+                        },
+                    };
+                },
+                onState: (state) => {
+                    if (state.status === 'loading') {
+                        if (errorSlot && !errorSlot.hidden) {
+                            errorSlot.hidden = true;
+                            if (label) {
+                                label.hidden = false;
+                                label.textContent = 'Checking claim status…';
+                                lastLabelSig = label.textContent;
+                            }
+                        }
+                        return;
+                    }
+                    if (state.status === 'ready') {
+                        if (errorSlot) errorSlot.hidden = true;
+                        liveDate = state.data.date;
+                        liveDomain = state.data.domain;
+                        render(state.data.status);
+                        return;
+                    }
+                    if (state.status === 'error') {
+                        lastErrorMessage = state.message || 'Claim status unavailable right now.';
+                        render(null, true);
+                        return;
+                    }
+                    lastErrorMessage = 'Claim status unavailable right now.';
                     render(null, true);
-                }
-            };
+                },
+            });
 
-            await load();
-            window.setInterval(() => { void load(); }, pollMs);
+            await controller.run();
+            window.setInterval(() => {
+                if (controller.getStatus() !== 'error') {
+                    void controller.run();
+                }
+            }, pollMs);
         }
     }
 

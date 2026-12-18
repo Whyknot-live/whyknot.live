@@ -8,12 +8,14 @@ import {
     type WatchState,
 } from '../watches';
 import { resolveApiBaseUrl } from '../api-base';
+import { createAsyncRead, renderCompactError } from '../async-read';
 
 type Parts = {
     button: HTMLButtonElement;
     label: HTMLElement | null;
     count: HTMLElement | null;
     note: HTMLElement | null;
+    error: HTMLElement | null;
 };
 
 function partsOf(wrap: HTMLElement): Parts | null {
@@ -24,6 +26,7 @@ function partsOf(wrap: HTMLElement): Parts | null {
         label: button.querySelector<HTMLElement>('.watch-label'),
         count: button.querySelector<HTMLElement>('[data-watch-count]'),
         note: wrap.querySelector<HTMLElement>('[data-watch-note]'),
+        error: wrap.querySelector<HTMLElement>('[data-watch-error]'),
     };
 }
 
@@ -81,26 +84,73 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
         return;
     }
 
-    parts.button.disabled = true;
-    const read = await readWatch({ apiBase, slug, deviceKey, fetchImpl: options.fetchImpl });
-    if (read.kind !== 'ok') {
-        say(
-            parts,
-            read.kind === 'unavailable'
-                ? 'Watchers could not be loaded just now. Reload the page to try again.'
-                : 'Watchers could not be loaded.'
-        );
-        return;
-    }
+    const applyLoadedState = (state: WatchState, broadcast: boolean): void => {
+        if (parts.error) parts.error.hidden = true;
+        paint(parts, state);
+        parts.button.disabled = false;
+        say(parts, '');
+        if (broadcast) {
+            wrap.dispatchEvent(
+                new CustomEvent('wk-watch-state', {
+                    bubbles: true,
+                    detail: { slug, state },
+                })
+            );
+        }
+    };
 
-    paint(parts, read.state);
-    parts.button.disabled = false;
-    wrap.dispatchEvent(
-        new CustomEvent('wk-watch-state', {
-            bubbles: true,
-            detail: { slug, state: read.state },
-        })
-    );
+    const controller = createAsyncRead<WatchState>({
+        read: async () => {
+            const read = await readWatch({ apiBase, slug, deviceKey, fetchImpl: options.fetchImpl });
+            if (read.kind === 'ok') {
+                return { status: 'ready', data: read.state };
+            }
+            return {
+                status: 'error',
+                message:
+                    read.kind === 'unavailable'
+                        ? parts.error
+                            ? 'Watchers are unavailable right now.'
+                            : 'Watchers could not be loaded just now. Reload the page to try again.'
+                        : 'Watchers could not be loaded.',
+            };
+        },
+        onState: (state) => {
+            if (state.status === 'loading') {
+                parts.button.disabled = true;
+                if (parts.error) parts.error.hidden = true;
+                say(parts, 'Loading watch status…');
+                return;
+            }
+            if (state.status === 'ready') {
+                applyLoadedState(state.data, true);
+                return;
+            }
+            parts.button.disabled = true;
+            const message =
+                state.status === 'error' && state.message
+                    ? state.message
+                    : 'Watchers could not be loaded.';
+            if (parts.error) {
+                say(parts, '');
+                renderCompactError(parts.error, {
+                    message,
+                    onRetry: () => {
+                        void controller.retry();
+                    },
+                });
+            } else {
+                say(parts, message);
+            }
+        },
+    });
+
+    document.addEventListener('wk-watch-state', (event) => {
+        if (!document.contains(wrap) || event.target === wrap) return;
+        const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
+        if (!detail || detail.slug !== slug) return;
+        applyLoadedState(detail.state, false);
+    });
 
     parts.button.addEventListener('click', async () => {
         if (parts.button.disabled) return;
@@ -141,6 +191,8 @@ export async function initWatchWrap(wrap: HTMLElement, options: WatchInitOptions
         );
         say(parts, result.state.watching ? 'Saved to your watchlist.' : 'Removed from your watchlist.');
     });
+
+    await controller.run();
 }
 
 export function initWatchButtons(options: WatchInitOptions = {}): Promise<void[]> {
