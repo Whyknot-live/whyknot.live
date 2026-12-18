@@ -393,9 +393,9 @@ describe('wiring across all 6 pointer handlers', () => {
     const targets = [
         '../layouts/Layout.astro',
         '../components/react/SpotlightCard.tsx',
-        '../components/SectionEggs.astro',
-        '../components/HeroKnot.astro',
-        '../components/HeroPrism.astro',
+        './widgets/section-eggs.ts',
+        './widgets/hero-knot.ts',
+        './widgets/hero-prism.ts',
     ];
 
     for (const relPath of targets) {
