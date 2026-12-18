@@ -552,7 +552,7 @@
 
 /* 404 Page */
 .error-title { margin: 0 0 .5rem; font-size: clamp(2rem, 5vw, 3rem); }
-.error-text { margin: 0 0 1.25rem; color: var(--color-on-accent-muted); max-width: 60ch; }
+.error-text { margin: 0 0 1.25rem; color: var(--color-text-muted); max-width: 60ch; }
 
 /* Simple utilities used sparingly */
 .center-800 { max-width: 800px; margin: 0 auto; text-align: center; }

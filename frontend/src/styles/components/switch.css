@@ -67,9 +67,17 @@
   border-color: var(--color-border);
 }
 
+:root[data-theme='dark'] .wk-switch-thumb {
+  background: var(--color-text);
+}
+
 :root[data-theme='dark'] .wk-switch[aria-checked="true"] .wk-switch-track {
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+:root[data-theme='dark'] .wk-switch[aria-checked="true"] .wk-switch-thumb {
+  background: var(--color-on-accent);
 }
 
 /* Reduced motion */
