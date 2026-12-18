@@ -151,22 +151,23 @@ const wiresBoardStatFrameSkeleton = (frameSrc: string, globalStyle: string, prim
     const clean = stripAstroComments(frameSrc)
     const skeletonAt = clean.indexOf('id="board-stats-skeleton"')
     const gridAt = clean.indexOf('id="board-stats-grid"')
-    const revealAt = clean.indexOf('grid.hidden = false')
+    const revealAt = clean.indexOf('asyncState.setReady(')
     const catchAt = clean.indexOf('} catch {')
     const gateAt = clean.indexOf('isReadableCount(stats[key])')
     if (skeletonAt < 0 || gridAt <= skeletonAt || revealAt < 0 || catchAt < 0 || gateAt < 0 || gateAt >= revealAt) return false
-    const success = clean.slice(Math.max(0, revealAt - 400), revealAt)
     const caught = clean.slice(catchAt)
     return (
         /import KnotSkeleton from/.test(clean) &&
         (clean.match(/<KnotSkeleton /g) ?? []).length === 1 &&
         /<div id="board-stats-skeleton">\s*<KnotSkeleton variant="cells"/.test(clean) &&
         !/id="board-stats-skeleton"[^>]*hidden/.test(clean) &&
-        /board-stats-skeleton[^;]*hidden = true|getElementById\('board-stats-skeleton'\)/.test(clean) &&
-        /skeleton[^;]*hidden = true/.test(success) &&
-        /skeleton[^;]*hidden = true/.test(caught) &&
+        /getElementById\('board-stats-skeleton'\)/.test(clean) &&
+        /const asyncState = createAsyncState\(\{[\s\S]*?loading:\s*skeleton[\s\S]*?ready:\s*grid/.test(clean) &&
+        /asyncState\.setReady\(/.test(clean.slice(gateAt)) &&
+        /asyncState\.setError\(/.test(caught) &&
+        /<ErrorState[\s\S]*?id="board-stats-error"[\s\S]*?\bhidden\b/.test(clean) &&
         /id="board-stats-readat"[^>]*role="status"/.test(clean) &&
-        /id="board-stats-error"[^>]*role="status"/.test(clean) &&
+        /id="board-stats-error"[\s\S]*?role="status"/.test(clean) &&
         /<noscript>[\s\S]*?#board-stats-skeleton\{display:none\}/.test(clean) &&
         /\[hidden\]\s*\{\s*display:\s*none !important;/.test(stripCssComments(globalStyle)) &&
         !/#board-stats-skeleton/.test(stripCssComments(primitivesCss)) &&
@@ -306,10 +307,18 @@ describe('board stat frame: skeleton only during the real fetch', () => {
         assert.strictEqual(wiresBoardStatFrameSkeleton(frame, globalCss, primitives), true)
     })
 
-    it('negative control: shipping the board skeleton hidden fails the board-stat-frame guard', () => {
+    it('negative control: shipping the board skeleton hidden or dropping asyncState.setError fails the board-stat-frame guard', () => {
         assert.strictEqual(
             wiresBoardStatFrameSkeleton(
                 frame.replace('id="board-stats-skeleton"', 'id="board-stats-skeleton" hidden'),
+                globalCss,
+                primitives,
+            ),
+            false,
+        )
+        assert.strictEqual(
+            wiresBoardStatFrameSkeleton(
+                frame.replace('asyncState.setError(', 'void('),
                 globalCss,
                 primitives,
             ),
@@ -345,7 +354,7 @@ describe('bundle-failure fallback: a dead bundle cannot strand the skeleton (sta
 })
 
 describe('no fake loading anywhere else', () => {
-    it('SSG boards, search and newsletter render no skeleton', () => {
+    it('pure SSG boards and newsletter render no skeleton', () => {
         for (const rel of [
             'pages/launches/index.astro',
             'pages/launches/week.astro',
@@ -353,18 +362,29 @@ describe('no fake loading anywhere else', () => {
             'pages/launches/rising.astro',
             'pages/launches/upcoming.astro',
             'pages/launches/winners/index.astro',
-            'pages/search/index.astro',
             'pages/newsletter/index.astro',
-            'pages/stats.astro',
         ]) {
-            assert.doesNotMatch(stripAstroComments(read(rel)), /KnotSkeleton/, `${rel} carries no skeleton (SSG or named remainder)`)
+            assert.doesNotMatch(stripAstroComments(read(rel)), /KnotSkeleton/, `${rel} carries no skeleton (pure SSG page)`)
         }
     })
 
-    it('design-system showcases the knot skeleton', () => {
+    it('verified client-fetch routes (stats, search) are separated from pure SSG pages', () => {
+        const statsPage = stripAstroComments(read('pages/stats.astro'))
+        const searchPage = stripAstroComments(read('pages/search/index.astro'))
+        assert.match(statsPage, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/, 'stats.astro performs a real client fetch')
+        assert.match(statsPage, /import KnotSkeleton from/, 'stats.astro uses KnotSkeleton while fetching')
+        assert.match(statsPage, /<KnotSkeleton id="stats-skeleton"/, 'stats.astro renders KnotSkeleton with direct id toggle')
+        assert.match(statsPage, /<noscript>[\s\S]*?#stats-skeleton\{display:none\}/, 'stats.astro hides skeleton when JS is disabled')
+        assert.match(statsPage, /<BundleFallback[\s\S]*?flag="wkStatsAlive"/, 'stats.astro protects skeleton with BundleFallback')
+        assert.match(searchPage, /pagefind\.search\(/, 'search/index.astro performs a real client-side Pagefind query')
+    })
+
+    it('design-system showcases the knot skeleton and upgraded ErrorState variants', () => {
         const cleanDs = stripAstroComments(designSystem)
         assert.match(cleanDs, /import KnotSkeleton from/)
         assert.match(cleanDs, /<KnotSkeleton variant="lines"/)
         assert.match(cleanDs, /<KnotSkeleton variant="cells"/)
+        assert.match(cleanDs, /<ErrorState[\s\S]*?retryType="button"/)
+        assert.match(cleanDs, /<ErrorState[\s\S]*?compact/)
     })
 })
