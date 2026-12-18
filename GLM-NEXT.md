@@ -1,3 +1,5 @@
+> REFRESHED 17 Dec 2026: this file was a 17 Nov next-steps pointer. The newer surface is DESIGN.md (6 Dec) - read it before acting on any visual or product step. Sections below are history unless DESIGN.md defers to them.
+
 # WhyKnot.live — start here (GLM/ZCode handoff, 2026-10-29)
 
 Written for the next Z.ai ZCode (GLM) agent. Three ZCode sessions have worked this repo; the books
