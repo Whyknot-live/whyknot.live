@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { bodyLimit } from 'hono/body-limit';
@@ -6,6 +7,7 @@ import { validateEnv } from '../utils/env';
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay';
 import { connectRedis, rateLimitCheck } from '../utils/redis';
 import { getClientAddress } from '../utils/request';
+import { rateLimitMiddleware } from '../middleware/security';
 import { verify } from 'hono/jwt';
 import { getCookie } from 'hono/cookie';
 import { apiLogger } from '../utils/logger';
@@ -50,6 +52,13 @@ export const SLOT_WINDOW_DAYS = 30;
 // not block the date for long (the old unique index blocked it forever).
 export const SLOT_PENDING_HOLD_MINUTES = 15;
 export const SLOT_PENDING_HOLD_MS = SLOT_PENDING_HOLD_MINUTES * 60 * 1000;
+
+// Strict per-route throttle and active-hold caps for unauthenticated order creation
+// so a single IP or email cannot exhaust the 60-slot calendar.
+export const SPONSOR_ORDER_RATE_LIMIT_MAX = 5;
+export const SPONSOR_ORDER_RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
+export const SPONSOR_MAX_ACTIVE_HOLDS_PER_IP = 2;
+export const SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL = 2;
 
 // True while an unfinished order still holds its date. A row without a usable
 // createdAt is treated as expired: an unknown age must never block a date
@@ -100,10 +109,39 @@ export function isEligibleForSponsorship(input: { listed: boolean; screened: boo
     return input.listed === true && input.screened === true;
 }
 
-/** The slice of the driver the order route needs, so a test can pass a fake. */
+const emailSchema = z.string().email().max(254);
+
+const boostQuerySchema = z.object({
+    date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+});
+
+const orderSchema = z.object({
+    email: emailSchema,
+    slot: z.enum(SPONSORED_SLOTS),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    url: z.string().url().max(2048),
+});
+
+/** The slice of the driver the sponsor routes need, so a test can pass a fake. */
 export interface SponsorCollection {
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>;
     insertOne(doc: Record<string, unknown>): Promise<{ insertedId?: unknown }>;
+    find?(filter: Record<string, unknown>): {
+        project(projection: Record<string, unknown>): {
+            toArray(): Promise<Array<Record<string, unknown>>>;
+        };
+    };
+    countDocuments?(filter: Record<string, unknown>): Promise<number>;
+    findOneAndUpdate?(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options?: Record<string, unknown>,
+    ): Promise<Record<string, unknown> | null>;
+    updateOne?(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<{ matchedCount?: number }>;
+    deleteOne?(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>;
 }
 
 export interface SponsorDb {
@@ -118,7 +156,7 @@ export type RazorpayOrderInput = {
 };
 
 export interface SponsorDeps {
-    /** Resolve the database per order request; production connects lazily, a test hands over a fake. */
+    /** Resolve the database per request; production connects lazily, a test hands over a fake. */
     db?: () => Promise<SponsorDb>;
     /** The maker-session key; a test signs its own tokens with a fixed secret. */
     secret?: () => string;
@@ -126,6 +164,9 @@ export interface SponsorDeps {
     createRazorpayOrder?: (input: RazorpayOrderInput) => Promise<{ id: string; amount: number; currency: string }>;
     keyId?: () => string | undefined;
     currency?: () => string;
+    now?: () => Date;
+    /** Rate-limit key prefix for POST /sponsor/order (defaults to 'sponsor-order'). */
+    rateLimitKeyPrefix?: string;
 }
 
 async function defaultDb(): Promise<SponsorDb> {
@@ -181,6 +222,17 @@ export type SlotOrderDoc = {
     // rows written before auth-first; always the SESSION identity, never payload.
     makerHandle?: string;
     slug?: string;
+};
+
+export type SlotHoldDoc = {
+    slot: SponsoredSlot;
+    date: string;
+    email: string;
+    clientIp: string;
+    holdToken: string;
+    orderId?: string;
+    createdAt: Date;
+    expiresAt: Date;
 };
 
 export type SlotEventDoc = {
@@ -348,40 +400,50 @@ const eventSchema = z.object({
 });
 export type SlotEventInput = z.infer<typeof eventSchema>;
 
+// Availability — next 30d, capacity 1/day per slot.
+// Taken = a paid order, or an unfinished checkout still inside its hold
+// window. Both are excluded here so this endpoint and the order insert agree
+// on what a sponsor can buy (the two used to disagree: availability counted
+// paid orders only while the database blocked on every status).
 export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
-    const router = new Hono();
     const resolveDb = deps.db ?? defaultDb;
     const resolveSecret = deps.secret ?? defaultSecret;
     const resolvePaymentsConfigured = deps.paymentsConfigured ?? isPaymentsConfigured;
     const resolveCreateOrder = deps.createRazorpayOrder ?? defaultCreateRazorpayOrder;
     const resolveKeyId = deps.keyId ?? (() => validateEnv().RAZORPAY_KEY_ID);
     const resolveCurrency = deps.currency ?? (() => validateEnv().RAZORPAY_CURRENCY ?? SLOT_CURRENCY);
+    const getNow = deps.now ?? (() => new Date());
+
+    const router = new Hono();
 
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }));
 
-    const emailSchema = z.string().email().max(254);
-
-    // Availability — next 30d, capacity 1/day per slot.
-    // Taken = a paid order, or an unfinished checkout still inside its hold
-    // window. Both are excluded here so this endpoint and the order insert agree
-    // on what a sponsor can buy (the two used to disagree: availability counted
-    // paid orders only while the database blocked on every status).
     router.get('/sponsor/availability', async (c) => {
-        const env = validateEnv();
-        await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
         try {
-            const db = getDb();
-            const dates = getSlotDateRange();
-            const holdCutoff = new Date(Date.now() - SLOT_PENDING_HOLD_MS);
-            const orders = await db
-                .collection<SlotOrderDoc>('slot_orders')
-                .find({
+            const db = await resolveDb();
+            const now = getNow();
+            const dates = getSlotDateRange(now);
+            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS);
+            const ordersCollection = db.collection('slot_orders');
+            const holdsCollection = db.collection('slot_holds');
+            const [orders, holds] = await Promise.all([
+                ordersCollection.find!({
                     date: { $in: dates },
                     $or: [{ status: 'paid' }, { status: 'created', createdAt: { $gte: holdCutoff } }],
                 })
-                .project({ slot: 1, date: 1 })
-                .toArray();
-            const takenSet = new Set(orders.map((t) => `${t.slot}|${t.date}`));
+                    .project({ slot: 1, date: 1 })
+                    .toArray(),
+                holdsCollection.find!({
+                    date: { $in: dates },
+                    expiresAt: { $gt: now },
+                })
+                    .project({ slot: 1, date: 1 })
+                    .toArray(),
+            ]);
+            const takenSet = new Set([
+                ...orders.map((t) => `${String(t.slot)}|${String(t.date)}`),
+                ...holds.map((h) => `${String(h.slot)}|${String(h.date)}`),
+            ]);
             return c.json({
                 currency: SLOT_CURRENCY,
                 capacityPerDay: SLOT_CAPACITY_PER_DAY,
@@ -404,33 +466,14 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         }
     });
 
-    // ---------- Boost-slot campaign read (the static board's beacon gate) ----------
-    // The launch board is static: <BoostSlot /> cannot know at build time whether a
-    // sponsor paid for today, so it fetches this endpoint client-side and arms its
-    // impression/click beacons ONLY when a paid campaign exists. An open slot must
-    // record nothing, or the first sponsor's CTR is diluted forever (sponsors are
-    // shown these numbers — C3). Public read, deliberately tiny: slot id + title +
-    // url only. Never revenue, occupancy, email, or any other order field. Rate
-    // limiting/CORS/security headers come from the global /api middleware; errors
-    // stay generic like the other routes in this file.
-
-    // Query: optional board date (YYYY-MM-DD inside the 30d window), today by default.
-    const boostQuerySchema = z.object({
-        date: z
-            .string()
-            .regex(/^\d{4}-\d{2}-\d{2}$/)
-            .optional(),
-    });
-
-    // The order form collects only email/slot/date/url, so the destination host is
-    // the honest campaign title (no invented copy). Leading "www." dropped.
     router.get('/sponsor/boost', async (c) => {
         const parsed = boostQuerySchema.safeParse(c.req.query());
         if (!parsed.success) {
             return c.json({ error: 'invalid_request' }, 400);
         }
-        const date = parsed.data.date ?? formatSlotDate(new Date());
-        if (!isValidSlotDate(date)) {
+        const now = getNow();
+        const date = parsed.data.date ?? formatSlotDate(now);
+        if (!isValidSlotDate(date, now)) {
             return c.json({ error: 'invalid_date' }, 400);
         }
         const env = validateEnv();
@@ -444,14 +487,13 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         }
     });
 
-    const orderSchema = z.object({
-        email: emailSchema,
-        slot: z.enum(SPONSORED_SLOTS),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        url: z.string().url().max(2048),
+    const orderRateLimit = rateLimitMiddleware({
+        maxRequests: SPONSOR_ORDER_RATE_LIMIT_MAX,
+        windowSeconds: SPONSOR_ORDER_RATE_LIMIT_WINDOW_SECONDS,
+        keyPrefix: deps.rateLimitKeyPrefix ?? 'sponsor-order',
     });
 
-    router.post('/sponsor/order', async (c) => {
+    router.post('/sponsor/order', orderRateLimit, async (c) => {
         // Auth-first (ruling #9): a maker session, checked before any database
         // work — the same gate as comments/submit. Anonymous attribution never
         // creates an order; the owner match below binds the claim to this session.
@@ -469,7 +511,8 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         if (!parsed.success) {
             return c.json({ error: 'invalid_request' }, 400);
         }
-        if (!isValidSlotDate(parsed.data.date)) {
+        const now = getNow();
+        if (!isValidSlotDate(parsed.data.date, now)) {
             return c.json({ error: 'invalid_date' }, 400);
         }
         try {
@@ -514,7 +557,13 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 apiLogger.warn('Sponsor order for an unlisted/unscreened launch', { slug: session.slug });
                 return c.json({ error: 'not_eligible' }, 403);
             }
-            const existing = await db.collection('slot_orders').findOne({
+
+            const ordersCollection = db.collection('slot_orders');
+            const holdsCollection = db.collection('slot_holds');
+            const normalizedEmail = parsed.data.email.toLowerCase();
+            const clientIp = getClientAddress(c);
+
+            const existing = await ordersCollection.findOne({
                 slot: parsed.data.slot,
                 date: parsed.data.date,
                 status: 'paid',
@@ -522,11 +571,29 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
             if (existing) {
                 return c.json({ error: 'slot_taken' }, 409);
             }
-            // A checkout that is still in flight holds its date. Without this the
-            // paid-only unique index would let a second sponsor pay for a date the
-            // first one already bought.
-            const holdCutoff = new Date(Date.now() - SLOT_PENDING_HOLD_MS);
-            const pending = await db.collection('slot_orders').findOne({
+
+            // Cap active unexpired holds per IP and per email before claiming a slot
+            // or touching Razorpay so one caller cannot exhaust the 60-slot calendar.
+            const [ipActiveHolds, emailActiveHolds] = await Promise.all([
+                holdsCollection.countDocuments!({ clientIp, expiresAt: { $gt: now } }),
+                holdsCollection.countDocuments!({ email: normalizedEmail, expiresAt: { $gt: now } }),
+            ]);
+            if (
+                ipActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_IP ||
+                emailActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL
+            ) {
+                apiLogger.warn('sponsor active hold cap exceeded', {
+                    ip: clientIp,
+                    slot: parsed.data.slot,
+                    date: parsed.data.date,
+                });
+                return c.json({ error: 'too_many_pending_holds' }, 429);
+            }
+
+            // A checkout that is still in flight holds its date (covers any legacy
+            // created order written before slot_holds existed).
+            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS);
+            const pending = await ordersCollection.findOne({
                 slot: parsed.data.slot,
                 date: parsed.data.date,
                 status: 'created',
@@ -535,37 +602,118 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
             if (pending) {
                 return c.json({ error: 'slot_pending' }, 409);
             }
-            const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot];
-            const currency = resolveCurrency();
-            const receipt = `spon_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-            const order = await resolveCreateOrder({
-                amount,
-                currency,
-                receipt,
-                notes: {
-                    email: parsed.data.email.toLowerCase(),
+
+            // Atomically reserve the hold in slot_holds (unique index on { slot, date })
+            // BEFORE calling Razorpay. Parallel callers race here; the loser gets E11000
+            // and returns 409 slot_pending without creating an upstream order.
+            const holdToken = randomUUID();
+            const expiresAt = new Date(now.getTime() + SLOT_PENDING_HOLD_MS);
+            let claimedHold: Record<string, unknown> | null = null;
+            try {
+                claimedHold = await holdsCollection.findOneAndUpdate!(
+                    {
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        expiresAt: { $lte: now },
+                    },
+                    {
+                        $set: {
+                            slot: parsed.data.slot,
+                            date: parsed.data.date,
+                            email: normalizedEmail,
+                            clientIp,
+                            holdToken,
+                            createdAt: now,
+                            expiresAt,
+                        },
+                        $unset: { orderId: '' },
+                    },
+                    {
+                        upsert: true,
+                        returnDocument: 'after',
+                    },
+                );
+            } catch (err) {
+                if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
+                    return c.json({ error: 'slot_pending' }, 409);
+                }
+                throw err;
+            }
+            if (!claimedHold || claimedHold.holdToken !== holdToken) {
+                return c.json({ error: 'slot_pending' }, 409);
+            }
+
+            const releaseHold = async () => {
+                try {
+                    await holdsCollection.deleteOne!({
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        holdToken,
+                    });
+                } catch (releaseErr) {
+                    apiLogger.warn('sponsor slot hold release failed', {
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        error: releaseErr instanceof Error ? releaseErr.message : 'Unknown',
+                    });
+                }
+            };
+
+            // Re-verify per-IP and per-email caps after claiming so concurrent
+            // requests across different dates cannot bypass the cap.
+            const [postIpHolds, postEmailHolds] = await Promise.all([
+                holdsCollection.countDocuments!({ clientIp, expiresAt: { $gt: now } }),
+                holdsCollection.countDocuments!({ email: normalizedEmail, expiresAt: { $gt: now } }),
+            ]);
+            if (postIpHolds > SPONSOR_MAX_ACTIVE_HOLDS_PER_IP || postEmailHolds > SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL) {
+                await releaseHold();
+                apiLogger.warn('sponsor active hold cap exceeded (concurrent)', {
+                    ip: clientIp,
                     slot: parsed.data.slot,
                     date: parsed.data.date,
-                    url: parsed.data.url,
-                },
-            });
+                });
+                return c.json({ error: 'too_many_pending_holds' }, 429);
+            }
+
+            const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot];
+            const currency = resolveCurrency();
+            const receipt = `spon_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+            let order: { id: string; amount: number; currency: string };
+            try {
+                order = await resolveCreateOrder({
+                    amount,
+                    currency,
+                    receipt,
+                    notes: {
+                        email: normalizedEmail,
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        url: parsed.data.url,
+                    },
+                });
+            } catch (err) {
+                await releaseHold();
+                throw err;
+            }
+
             const doc: SlotOrderDoc = {
                 orderId: order.id,
-                email: parsed.data.email.toLowerCase(),
+                email: normalizedEmail,
                 slot: parsed.data.slot,
                 date: parsed.data.date,
                 url: parsed.data.url,
                 amount: order.amount,
                 currency: order.currency,
                 status: 'created',
-                createdAt: new Date(),
+                createdAt: now,
                 // Stamped from the verified session (ruling #9) — never from payload fields.
                 makerHandle: session.makerHandle,
                 slug: session.slug,
             };
             try {
-                await db.collection('slot_orders').insertOne(doc as unknown as Record<string, unknown>);
+                await ordersCollection.insertOne(doc as unknown as Record<string, unknown>);
             } catch (err) {
+                await releaseHold();
                 if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
                     apiLogger.warn('sponsor slot race (duplicate key)', {
                         slot: parsed.data.slot,
@@ -575,6 +723,12 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 }
                 throw err;
             }
+
+            await holdsCollection.updateOne!(
+                { slot: parsed.data.slot, date: parsed.data.date, holdToken },
+                { $set: { orderId: order.id } },
+            );
+
             return c.json({
                 orderId: order.id,
                 amount: order.amount,
@@ -593,85 +747,6 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         }
     });
 
-    // ---------- Slot event ingest (CTR input; fields exactly what metrics reads) ----------
-
-    // Pure parse shared with tests. Zod strips unknown keys, so a client-supplied
-    // timestamp (or anything else) can never reach slot_events — server time only.
-    // Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
-    // configured, in-memory otherwise). Separate from the shared /api limiter so
-    // impressions cannot starve other API calls from the same visitor.
-    type LocalRateEntry = { count: number; expiresAt: number };
-    const recentEvents = new Map<string, LocalRateEntry>();
-    const EVENT_WINDOW = 60 * 1000; // 1 minute
-    const EVENT_MAX_PER_WINDOW = 30;
-    const EVENT_MAX_TRACKED_IPS = 1000;
-
-    function pruneEventRecent(now: number) {
-        for (const [key, entry] of recentEvents) {
-            if (entry.expiresAt <= now) {
-                recentEvents.delete(key);
-            }
-        }
-        if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-            return;
-        }
-        const entries = Array.from(recentEvents.entries());
-        entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt);
-        for (const [key] of entries) {
-            recentEvents.delete(key);
-            if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-                break;
-            }
-        }
-    }
-
-    async function enforceEventRateLimit(c: Context): Promise<Response | null> {
-        const env = validateEnv();
-        const ip = getClientAddress(c);
-        const key = `sponsor-event:${ip}`;
-        const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL;
-
-        if (useRedis && env.REDIS_URL) {
-            try {
-                await connectRedis(env.REDIS_URL);
-                const rateLimit = await rateLimitCheck(key, EVENT_MAX_PER_WINDOW, 60);
-                c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
-                c.header('X-RateLimit-Remaining', String(rateLimit.remaining));
-                c.header('X-RateLimit-Reset', String(rateLimit.resetAt));
-                if (!rateLimit.allowed) {
-                    apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'sponsor-event' });
-                    return c.json({ error: 'rate_limited' }, 429);
-                }
-                return null;
-            } catch (redisError) {
-                apiLogger.error('Redis rate limit error, falling back to in-memory', {
-                    error: redisError instanceof Error ? redisError.message : 'Unknown error',
-                });
-            }
-        }
-
-        const now = Date.now();
-        pruneEventRecent(now);
-        const entry = recentEvents.get(key);
-        if (!entry || entry.expiresAt <= now) {
-            const resetAt = now + EVENT_WINDOW;
-            recentEvents.set(key, { count: 1, expiresAt: resetAt });
-            c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
-            c.header('X-RateLimit-Remaining', String(EVENT_MAX_PER_WINDOW - 1));
-            c.header('X-RateLimit-Reset', String(resetAt));
-            return null;
-        }
-        entry.count += 1;
-        c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
-        c.header('X-RateLimit-Remaining', String(Math.max(0, EVENT_MAX_PER_WINDOW - entry.count)));
-        c.header('X-RateLimit-Reset', String(entry.expiresAt));
-        if (entry.count > EVENT_MAX_PER_WINDOW) {
-            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'sponsor-event' });
-            return c.json({ error: 'rate_limited' }, 429);
-        }
-        return null;
-    }
-
     // POST /sponsor/event — public beacon: records a slot impression or click.
     // No PII: slot id + event type only. The timestamp is server time; no client
     // input beyond the two enum fields (Zod-validated). Errors stay generic.
@@ -687,7 +762,7 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
         try {
             const db = getDb();
-            await db.collection<SlotEventDoc>('slot_events').insertOne(buildSlotEvent(parsed));
+            await db.collection<SlotEventDoc>('slot_events').insertOne(buildSlotEvent(parsed, getNow()));
             return c.json({ ok: true });
         } catch (err) {
             apiLogger.error('sponsor event ingest failed', { error: err instanceof Error ? err.message : 'Unknown' });
@@ -695,18 +770,6 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         }
     });
 
-    // Metrics — the proof of separation (C3): label coverage, zero rank input,
-    // CTR per slot from slot_events, occupancy, revenue.
-    // Pure computation, shared with tests: given the paid orders and the events
-    // that A (paid flip) and B (ingest) wrote, every number below is real.
-
-    // The fields launch-board ordering actually reads: the stored `rank` (archive
-    // order) plus the velocity inputs every boost-adjacent board sorts by —
-    // votes + triple-weighted comments per day live over publishedAt (see
-    // launchEventVelocity in utils/launch-events.ts, mirrored in the frontend lib).
-    // This is the single source the C3 proof derives from: /sponsor/metrics counts
-    // how many of these contain a sponsored string, so a sponsored field leaking
-    // into ranking flips the metric (and its test) off zero instead of passing.
     router.get('/sponsor/metrics', async (c) => {
         // Admin-only: this returns lifetime revenue and CTR, not a public methodology
         // page (see /legal/methodology#sponsored-metrics for the public explanation).
@@ -727,7 +790,7 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         await connectMongo(env.MONGODB_URI, env.MONGODB_DB);
         try {
             const db = getDb();
-            const dates = getSlotDateRange();
+            const dates = getSlotDateRange(getNow());
             const [paidOrders, events, conflictOrders] = await Promise.all([
                 db
                     .collection<SlotOrderDoc>('slot_orders')
@@ -749,6 +812,85 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
     });
 
     return router;
+}
+
+// ---------- Slot event ingest (CTR input; fields exactly what metrics reads) ----------
+
+// Pure parse shared with tests. Zod strips unknown keys, so a client-supplied
+// timestamp (or anything else) can never reach slot_events — server time only.
+// Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
+// configured, in-memory otherwise). Separate from the shared /api limiter so
+// impressions cannot starve other API calls from the same visitor.
+type LocalRateEntry = { count: number; expiresAt: number };
+const recentEvents = new Map<string, LocalRateEntry>();
+const EVENT_WINDOW = 60 * 1000; // 1 minute
+const EVENT_MAX_PER_WINDOW = 30;
+const EVENT_MAX_TRACKED_IPS = 1000;
+
+function pruneEventRecent(now: number) {
+    for (const [key, entry] of recentEvents) {
+        if (entry.expiresAt <= now) {
+            recentEvents.delete(key);
+        }
+    }
+    if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
+        return;
+    }
+    const entries = Array.from(recentEvents.entries());
+    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt);
+    for (const [key] of entries) {
+        recentEvents.delete(key);
+        if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
+            break;
+        }
+    }
+}
+
+async function enforceEventRateLimit(c: Context): Promise<Response | null> {
+    const env = validateEnv();
+    const ip = getClientAddress(c);
+    const key = `sponsor-event:${ip}`;
+    const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL;
+
+    if (useRedis && env.REDIS_URL) {
+        try {
+            await connectRedis(env.REDIS_URL);
+            const rateLimit = await rateLimitCheck(key, EVENT_MAX_PER_WINDOW, 60);
+            c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
+            c.header('X-RateLimit-Remaining', String(rateLimit.remaining));
+            c.header('X-RateLimit-Reset', String(rateLimit.resetAt));
+            if (!rateLimit.allowed) {
+                apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'sponsor-event' });
+                return c.json({ error: 'rate_limited' }, 429);
+            }
+            return null;
+        } catch (redisError) {
+            apiLogger.error('Redis rate limit error, falling back to in-memory', {
+                error: redisError instanceof Error ? redisError.message : 'Unknown error',
+            });
+        }
+    }
+
+    const now = Date.now();
+    pruneEventRecent(now);
+    const entry = recentEvents.get(key);
+    if (!entry || entry.expiresAt <= now) {
+        const resetAt = now + EVENT_WINDOW;
+        recentEvents.set(key, { count: 1, expiresAt: resetAt });
+        c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
+        c.header('X-RateLimit-Remaining', String(EVENT_MAX_PER_WINDOW - 1));
+        c.header('X-RateLimit-Reset', String(resetAt));
+        return null;
+    }
+    entry.count += 1;
+    c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW));
+    c.header('X-RateLimit-Remaining', String(Math.max(0, EVENT_MAX_PER_WINDOW - entry.count)));
+    c.header('X-RateLimit-Reset', String(entry.expiresAt));
+    if (entry.count > EVENT_MAX_PER_WINDOW) {
+        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'sponsor-event' });
+        return c.json({ error: 'rate_limited' }, 429);
+    }
+    return null;
 }
 
 export default createSponsorRouter();

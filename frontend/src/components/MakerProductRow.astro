@@ -1,0 +1,44 @@
+---
+/* MakerProductRow — compact product row on a maker profile: name, domain,
+   the site's own verification chip, category. Reference: TrustMRR-style maker
+   profile, rendered in WhyKnot tokens. */
+import VerifyBadge, { type VerifyState } from './VerifyBadge.astro';
+
+export interface MakerProductRowSite {
+    slug: string;
+    name: string;
+    url: string;
+    category: string;
+    verified: boolean;
+    verifiedAt?: Date;
+    verifyState?: VerifyState;
+}
+
+export interface Props {
+    site: MakerProductRowSite;
+}
+
+const { site } = Astro.props;
+const domain = site.url
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '')
+    .replace(/^www\./, '');
+---
+
+<li class="maker-product-row">
+    <a class="maker-product-name" href={`/sites/${site.slug}`}>
+        {site.name}
+    </a>
+    <span class="maker-product-domain">{domain}</span>
+    <VerifyBadge
+        state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+        date={
+            site.verifiedAt
+                ? site.verifiedAt instanceof Date
+                    ? site.verifiedAt.toISOString().slice(0, 10)
+                    : String(site.verifiedAt).slice(0, 10)
+                : undefined
+        }
+    />
+    <span class="maker-product-cat">{site.category}</span>
+</li>

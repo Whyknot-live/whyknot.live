@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { extractCollectionArgs, readSource, stripJsComments } from './guard-helpers';
 import { createStatsRouter, type StatsDb } from '../routes/stats';
 import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes';
 import { PAGE_VIEWS_COLLECTION } from '../utils/page-views';
@@ -171,50 +171,97 @@ describe('GET /stats', () => {
 });
 
 describe('the numbers on /stats are counts, not constants', () => {
-    const source = readFileSync(new URL('../routes/stats.ts', import.meta.url), 'utf8');
+    const source = readSource(import.meta.url, '../routes/stats.ts');
+
+    const COLLECTION_VALUES: Record<string, string> = {
+        SUBMISSIONS_COLLECTION: SUBMISSIONS,
+        SITE_SCANS_COLLECTION,
+        LAUNCH_VOTES_COLLECTION,
+        CLAIMS_COLLECTION,
+        PAGE_VIEWS_COLLECTION,
+    };
+    const EXPECTED_COLLECTIONS = [
+        SUBMISSIONS,
+        SITE_SCANS_COLLECTION,
+        LAUNCH_VOTES_COLLECTION,
+        CLAIMS_COLLECTION,
+        PAGE_VIEWS_COLLECTION,
+    ].sort();
+    const FORBIDDEN_COLLECTIONS = ['waitlist', 'payment', 'subscription', 'newsletter', 'mail_'];
+
+    const hasNumericFigureLiteral = (src: string): boolean =>
+        /\b(launches|sites|votes|claims)\s*[:=]\s*-?\d/.test(stripJsComments(src));
+
+    const resolveCollectionNames = (src: string): { raw: string[]; resolved: string[] } => {
+        const raw = extractCollectionArgs(src).map((arg) => {
+            const quoted = /^(['"`])([\s\S]*)\1$/.exec(arg);
+            return quoted ? quoted[2] : arg;
+        });
+        const resolved = [...new Set(raw)].map((name) => COLLECTION_VALUES[name] ?? name).sort();
+        return { raw, resolved };
+    };
+
+    const readsOnlyFivePublicCollections = (src: string): boolean => {
+        const { raw, resolved } = resolveCollectionNames(src);
+        if (resolved.length !== EXPECTED_COLLECTIONS.length) return false;
+        for (let i = 0; i < EXPECTED_COLLECTIONS.length; i++) {
+            if (resolved[i] !== EXPECTED_COLLECTIONS[i]) return false;
+        }
+        for (const name of resolved) {
+            for (const forbidden of FORBIDDEN_COLLECTIONS) {
+                if (name.includes(forbidden)) return false;
+            }
+        }
+        return raw.includes('SUBMISSIONS_COLLECTION') || raw.includes(SUBMISSIONS);
+    };
 
     it('every figure is a countDocuments result, so a fresh store reads zero', () => {
         // A literal beside a figure name is the failure mode this guards: a page that says
         // "1,204 launches" no matter what the store holds.
-        const literal = /\b(launches|sites|votes|claims)\s*[:=]\s*-?\d/;
-        assert.strictEqual(literal.test(source), false, 'a figure is assigned a numeric literal');
+        assert.strictEqual(hasNumericFigureLiteral(source), false, 'a figure is assigned a numeric literal');
+    });
+
+    it('negative control: a hardcoded numeric figure fails the literal guard', () => {
+        assert.strictEqual(hasNumericFigureLiteral('const stats = { launches: 1204, sites: 0 }'), true);
+        assert.strictEqual(hasNumericFigureLiteral('// launches: 1204\nconst ok = true'), false);
     });
 
     it('reads the five public collections and nothing else', () => {
-        // Matched by the constant each call passes, then resolved through the same constant the
-        // route uses, so the comparison is between collection names and an unknown constant is
-        // reported by its own name rather than quietly ignored.
-        const values: Record<string, string> = {
-            SUBMISSIONS_COLLECTION: SUBMISSIONS,
-            SITE_SCANS_COLLECTION,
-            LAUNCH_VOTES_COLLECTION,
-            CLAIMS_COLLECTION,
-            PAGE_VIEWS_COLLECTION,
-        };
-        const names = [...source.matchAll(/collection\(\s*([A-Z_]+|'[a-z_]+')\s*\)/g)].map((m) =>
-            m[1].replace(/'/g, ''),
-        );
-        const resolved = [...new Set(names)].map((name) => values[name] ?? name);
-        assert.deepStrictEqual(
-            resolved.sort(),
-            [
-                SUBMISSIONS,
-                SITE_SCANS_COLLECTION,
-                LAUNCH_VOTES_COLLECTION,
-                CLAIMS_COLLECTION,
-                PAGE_VIEWS_COLLECTION,
-            ].sort(),
-        );
-        // Nothing personal and nothing gated. Checked on the resolved collection names rather
-        // than the whole file, so the comment that explains WHY these are excluded does not trip
-        // it and a constant cannot hide a forbidden collection behind a short alias.
+        // Matched by every argument passed to collection(...), then resolved through the same
+        // constants the route uses, so single-quoted, double-quoted, template, and identifier
+        // arguments are all checked rather than silently bypassed.
+        const { raw, resolved } = resolveCollectionNames(source);
+        assert.deepStrictEqual(resolved, EXPECTED_COLLECTIONS);
         for (const name of resolved) {
-            for (const forbidden of ['waitlist', 'payment', 'subscription', 'newsletter', 'mail_']) {
+            for (const forbidden of FORBIDDEN_COLLECTIONS) {
                 assert.ok(!name.includes(forbidden), `stats reads ${name}`);
             }
         }
-        // The local alias is the only indirection allowed: anything else must be a real collection.
-        assert.ok(names.includes('SUBMISSIONS_COLLECTION') || names.includes(SUBMISSIONS));
+        assert.ok(raw.includes('SUBMISSIONS_COLLECTION') || raw.includes(SUBMISSIONS));
+        assert.strictEqual(readsOnlyFivePublicCollections(source), true);
+    });
+
+    it('negative control: double-quoted, template, or identifier forbidden collections fail the guard', () => {
+        assert.strictEqual(
+            readsOnlyFivePublicCollections(`${source}\ndb.collection("waitlist").countDocuments()`),
+            false,
+            'double-quoted waitlist collection must fail',
+        );
+        assert.strictEqual(
+            readsOnlyFivePublicCollections(`${source}\ndb.collection(\`newsletter\`).countDocuments()`),
+            false,
+            'template-literal newsletter collection must fail',
+        );
+        assert.strictEqual(
+            readsOnlyFivePublicCollections(`${source}\ndb.collection(WAITLIST_COLLECTION).countDocuments()`),
+            false,
+            'unknown identifier collection must fail',
+        );
+        assert.strictEqual(
+            readsOnlyFivePublicCollections(`${source}\n// db.collection("waitlist").countDocuments()`),
+            true,
+            'commented-out collection reference is ignored',
+        );
     });
 });
 

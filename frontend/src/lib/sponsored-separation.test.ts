@@ -138,7 +138,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-35)',
         file: '../pages/launches/winners/[week].astro',
         from: 'const weekBoard = liveLaunches',
-        to: '.sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));',
+        to: '(a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)',
     },
     {
         label: 'today filter (frontend/src/lib/launch-boards.ts:116-119)',
@@ -219,9 +219,9 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: "return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score'));",
     },
     {
-        label: 'rss order (frontend/src/pages/rss.xml.ts:9)',
-        file: '../pages/rss.xml.ts',
-        from: 'const sites = [...(await getFlatSites())].sort',
+        label: 'rss order (frontend/src/lib/rss-feed.ts:17)',
+        file: './rss-feed.ts',
+        from: 'const ordered = [...sites].sort',
         to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {
@@ -252,20 +252,11 @@ const ORDERING_SPANS: OrderingSpan[] = [
 
 /** The span's own source text, from `from` through the end of `to`. */
 function sliceSpan(span: OrderingSpan, source = withoutComments(read(span.file))): string {
-    const norm = (s: string) =>
-        s
-            .replace(/\s+/g, ' ')
-            .replace(/\(\s+/g, '(')
-            .replace(/,\s*\)/g, ')')
-            .replace(/\s+\)/g, ')');
-    const haystack = norm(source);
-    const fromNorm = norm(span.from);
-    const toNorm = norm(span.to);
-    const start = haystack.indexOf(fromNorm);
+    const start = source.indexOf(span.from);
     assert.ok(start >= 0, `${span.label}: its start anchor is missing (${JSON.stringify(span.from)})`);
-    const end = haystack.indexOf(toNorm, start);
+    const end = source.indexOf(span.to, start);
     assert.ok(end >= 0, `${span.label}: its end anchor is missing (${JSON.stringify(span.to)})`);
-    return haystack.slice(start, end + toNorm.length);
+    return source.slice(start, end + span.to.length);
 }
 
 function assertNoSponsoredIn(span: string, label: string): void {

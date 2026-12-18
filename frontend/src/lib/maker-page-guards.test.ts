@@ -139,4 +139,53 @@ describe('the maker page header', () => {
         const asideAt = page.indexOf('Sponsored placement (does not affect rank)');
         assert.ok(productsAt > -1 && asideAt > productsAt, 'the sponsored aside comes after the Products section');
     });
+
+    it('the maker profile carries the reference fact grid (launches / best rank / upvotes / verified claims)', () => {
+        assert.match(page, /class="maker-facts"/, 'maker page renders the fact grid');
+        for (const label of ['Launches', 'Best rank', 'Upvotes', 'Verified claims']) {
+            assert.match(
+                page,
+                new RegExp(`class="maker-fact-label">${label}<`),
+                `fact grid carries the ${label} label`,
+            );
+        }
+        assert.strictEqual((page.match(/class="maker-fact"/g) ?? []).length, 4, 'exactly four fact cells');
+    });
+
+    it('the maker profile uses reference-shape launch rows and compact product rows', () => {
+        assert.match(page, /import\s+MakerLaunchRow\s+from/, 'maker page imports MakerLaunchRow');
+        assert.match(page, /import\s+MakerProductRow\s+from/, 'maker page imports MakerProductRow');
+        assert.match(page, /<ol class="maker-launch-list"/, 'launches render as a row list');
+        assert.match(page, /<ul class="maker-product-list"/, 'products render as a compact list');
+        assert.doesNotMatch(page, /<LaunchCard\b/, 'maker page no longer renders the launch card grid');
+        assert.doesNotMatch(page, /<SiteCard\b/, 'maker page no longer renders the site card grid');
+    });
+
+    it('the maker hero matches the reference: xl avatar, chip in the name row, domain line under the bio', () => {
+        assert.match(page, /<header class="maker-hero"/, 'maker hero wrapper exists');
+        assert.match(page, /<Avatar name=\{maker\.name\} size="xl" \/>/, 'hero avatar uses the xl size');
+        const nameRow = page.match(/<div class="maker-name-row">([\s\S]*?)<\/div>/)?.[1] ?? '';
+        assert.match(nameRow, /<h1>\{maker\.name\}<\/h1>/, 'name renders in the name row');
+        assert.match(nameRow, /<ClaimStatus\b/, 'ClaimStatus chip sits inline in the name row');
+        const bioAt = page.indexOf('maker-bio-line');
+        const lineAt = page.indexOf('data-claim-label={maker.slug}');
+        assert.ok(bioAt > -1 && lineAt > bioAt, 'the domain/claim line sits under the bio, outside the hero top');
+        assert.match(
+            page,
+            /Domain \$\{maker\.domain\} · approved \$\{claimDate\}/,
+            'domain line uses the reference wording',
+        );
+    });
+
+    it('maker launch rows use the reference vertical round vote control and sans meta domain', () => {
+        const prim = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8');
+        const vote = prim.match(/\.maker-launch-row \.boost-button \{([^}]*)\}/)?.[1] ?? '';
+        assert.match(vote, /flex-direction:\s*column/, 'vote control stacks arrow over count');
+        assert.match(vote, /border-radius:\s*var\(--radius-full\)/, 'vote control is round');
+        assert.match(
+            prim,
+            /\.maker-launch-domain\s*\{\s*font-family:\s*var\(--font-sans\);\s*\}/,
+            'meta domain uses sans, not mono',
+        );
+    });
 });

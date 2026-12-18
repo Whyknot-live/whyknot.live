@@ -11,50 +11,46 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { extractCssRuleBlocks, readSource, stripCssComments } from './guard-helpers';
 
-const source = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const source = readSource(import.meta.url, '../styles/tokens.css');
 
-// The base `.card {` rule only. `.card:hover`, `.card::before` and
-// `.card[data-tone=…]` all carry something between the class and `{`.
-function cardBlock(): string {
-    const match = source.match(/\.card\s*\{([^}]*)\}/);
-    assert.ok(match, 'tokens.css must define a base .card rule');
-    return match[1];
-}
-
-function radiusDeclaration(): string {
-    const decl = cardBlock().match(/border-radius\s*:\s*([^;]+);/);
-    assert.ok(decl, '.card must declare border-radius');
-    return decl[1].trim();
-}
-
-function radiusTokens(): Map<string, number> {
+function hasValidCardRadius(cssSrc: string): boolean {
+    const clean = stripCssComments(cssSrc);
+    const cardBlocks = extractCssRuleBlocks(clean, /^\.card$/);
+    if (cardBlocks.length === 0) return false;
+    const decl = cardBlocks[0].match(/border-radius\s*:\s*([^;]+);/);
+    if (!decl) return false;
+    const value = decl[1].trim();
+    const token = value.match(/^var\((--radius-(?:xs|sm|md|lg|xl|full))\)$/)?.[1];
+    if (!token) return false;
     const tokens = new Map<string, number>();
-    for (const m of source.matchAll(/--radius-([a-z]+)\s*:\s*([0-9.]+)px/g)) {
+    for (const m of clean.matchAll(/--radius-([a-z]+)\s*:\s*([0-9.]+)px/g)) {
         tokens.set(`--radius-${m[1]}`, Number(m[2]));
     }
-    return tokens;
+    const px = tokens.get(token);
+    return px === 12 || px === 16;
 }
 
 describe('the shared .card radius', () => {
-    it('takes its radius from a --radius-* design token, not a hand-rolled value', () => {
-        assert.match(
-            radiusDeclaration(),
-            /^var\(--radius-(xs|sm|md|lg|xl|full)\)$/,
-            `.card must use a --radius-* token; found "${radiusDeclaration()}"`,
-        );
+    it('takes its radius from a --radius-* token resolving to 12px or 16px', () => {
+        assert.strictEqual(hasValidCardRadius(source), true, '.card must use a 12px or 16px --radius-* token');
     });
 
-    it('resolves inside the 12-16px range DESIGN.md:71 allows for a large surface', () => {
-        const token = radiusDeclaration().match(/^var\((--radius-[a-z]+)\)$/)?.[1];
-        assert.ok(token, 'border-radius must be a single --radius-* token');
-        const tokens = radiusTokens();
-        assert.ok(tokens.has(token), `${token} must be defined in tokens.css`);
-        const px = tokens.get(token);
-        assert.ok(
-            px === 12 || px === 16,
-            `.card radius ${token} resolves to ${px}px; DESIGN.md:71 allows lg 12px or xl 16px`,
+    it('negative control: hand-rolled clamp() or out-of-range radius token fails the guard', () => {
+        assert.strictEqual(
+            hasValidCardRadius(':root { --radius-lg: 12px; } .card { border-radius: clamp(1.2rem, 3vw, 2.2rem); }'),
+            false,
+        );
+        assert.strictEqual(
+            hasValidCardRadius(':root { --radius-sm: 4px; } .card { border-radius: var(--radius-sm); }'),
+            false,
+        );
+        assert.strictEqual(
+            hasValidCardRadius(
+                ':root { --radius-lg: 12px; } /* .card { border-radius: var(--radius-lg); } */ .card { border-radius: 24px; }',
+            ),
+            false,
         );
     });
 });

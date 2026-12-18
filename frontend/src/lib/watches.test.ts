@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import assert from 'node:assert/strict';
+import { extractBlock, readSource, stripAstroComments, stripJsComments } from './guard-helpers';
 import {
     ALERT_OPTIONS,
     DEVICE_KEY_STORAGE,
@@ -293,54 +294,60 @@ describe('talking to the server', () => {
         assert.strictEqual('email' in bareBody, false);
     });
 
-    it('the AlertPrefs card offers a confirmed-email alert, never the old not-switched-on copy', async () => {
-        const { readFileSync } = await import('node:fs');
-        const source = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8');
-        assert.ok(source.includes('data-alert-email'), 'the card must carry the alert email input');
-        assert.ok(source.includes('data-alert-email-state'), 'the card must show the confirm state');
-        assert.strictEqual(source.includes('not switched on yet'), false, 'stale no-mail copy must be gone');
+    it('the AlertPrefs card offers a confirmed-email alert, never the old not-switched-on copy', () => {
+        const hasConfirmedEmailCard = (src: string): boolean => {
+            const clean = stripAstroComments(src);
+            return (
+                clean.includes('data-alert-email') &&
+                clean.includes('data-alert-email-state') &&
+                !clean.includes('not switched on yet')
+            );
+        };
+        const source = readSource(import.meta.url, '../components/AlertPrefs.astro');
+        assert.strictEqual(hasConfirmedEmailCard(source), true);
+        assert.strictEqual(hasConfirmedEmailCard(`${source}\n<p>not switched on yet</p>`), false);
     });
 
-    it('alertcopy-fix: email state copy never paints over an empty or unsaved email field', async () => {
-        // Deliberate pin (alertcopy-fix defect 1): the server never returns the alert
-        // address itself — state only (`backend/src/utils/watches.ts` toWatchState,
-        // "Confirmation state only, never the address") — so the confirmed/pending
-        // line may describe the field only while the field actually holds the
-        // address that state belongs to: non-empty and not edited since the save.
-        const { readFileSync } = await import('node:fs');
-        const source = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8');
-        const paintStart = source.indexOf('function paintEmail');
-        const paintEnd = source.indexOf('function emailMessageFor', paintStart);
-        assert.ok(paintStart >= 0 && paintEnd > paintStart, 'paintEmail must exist');
-        const paint = source.slice(paintStart, paintEnd);
-        assert.match(
-            paint,
-            /function paintEmail\(card: Card, state: WatchState, emailDirty: boolean\)/,
-            'paintEmail must know whether the field was edited since the last server state',
-        );
-        assert.match(paint, /emailDirty/, 'paintEmail must suppress state copy for an unsaved edit');
-        assert.match(paint, /\.trim\(\)/, 'paintEmail must read the trimmed field value');
-        assert.match(paint, /=== ''/, 'paintEmail must suppress state copy for an empty field');
-        const guardAt = paint.search(/=== ''/);
-        const copyAt = paint.indexOf('Alert email confirmed');
-        assert.ok(copyAt > guardAt, 'the empty-field guard must precede the confirmed copy');
-        assert.match(
-            source,
-            /addEventListener\('input'[\s\S]{0,400}paintEmail\(/,
-            'editing the field must repaint at once, so stale state copy clears before the next save',
+    it('alertcopy-fix: email state copy never paints over an empty or unsaved email field', () => {
+        const guardsEmptyOrUnsavedEmailState = (src: string): boolean => {
+            const clean = stripAstroComments(src);
+            const paint = extractBlock(clean, /function paintEmail\s*\(/);
+            if (!paint) return false;
+            const guardAt = paint.search(/=== ''/);
+            const copyAt = paint.indexOf('Alert email confirmed');
+            return (
+                /function paintEmail\(card: Card, state: WatchState, emailDirty: boolean\)/.test(clean) &&
+                /emailDirty/.test(paint) &&
+                /\.trim\(\)/.test(paint) &&
+                guardAt > -1 &&
+                copyAt > guardAt &&
+                /addEventListener\('input'[\s\S]{0,400}paintEmail\(/.test(clean)
+            );
+        };
+        const source = readSource(import.meta.url, '../components/AlertPrefs.astro');
+        assert.strictEqual(guardsEmptyOrUnsavedEmailState(source), true);
+        assert.strictEqual(
+            guardsEmptyOrUnsavedEmailState(source.replace("=== ''", '=== "never"')),
+            false,
+            'negative control: dropping the empty-field check must fail the guard',
         );
     });
 
-    it('round-2 copy: one inbox instruction, coming-later only on undelivered types, scoped footer', async () => {
-        const { readFileSync } = await import('node:fs');
-        const prefs = readFileSync(new URL('../components/AlertPrefs.astro', import.meta.url), 'utf8');
-        assert.ok(
-            (prefs.match(/check your inbox/g) ?? []).length <= 1,
-            'the inbox instruction must appear at most once (no duplicated status line)',
-        );
-        // Deliberate pin update (alertcopy unit): score + verification now deliver
-        // (alert-slices d218352 — rescan score move, recheck badge flip), so only
-        // digest, which has no event/trigger yet, keeps the coming-later qualifier.
+    it('round-2 copy: one inbox instruction, coming-later only on undelivered types, scoped footer', () => {
+        const hasHonestWatchAlertCopy = (prefsSrc: string, templateSrc: string, senderSrc: string): boolean => {
+            const cleanPrefs = stripAstroComments(prefsSrc);
+            const cleanTemplate = stripJsComments(templateSrc);
+            const cleanSender = stripJsComments(senderSrc);
+            return (
+                (cleanPrefs.match(/check your inbox/g) ?? []).length <= 1 &&
+                !cleanTemplate.includes("stay subscribed to the site's other alert choices") &&
+                cleanTemplate.includes('confirmed ${safeKind}') &&
+                cleanTemplate.includes('This email only covers ${safeKind}') &&
+                cleanTemplate.includes('Unsubscribe from ${safeKind}') &&
+                !cleanTemplate.includes('digest') &&
+                !/alertKey:\s*'digest'/.test(cleanSender)
+            );
+        };
         for (const option of ALERT_OPTIONS) {
             if (option.key === 'digest') {
                 assert.ok(
@@ -355,37 +362,19 @@ describe('talking to the server', () => {
                 );
             }
         }
-        const template = readFileSync(
-            new URL('../../../backend/src/templates/watch-alert.ts', import.meta.url),
-            'utf8',
+        const prefs = readSource(import.meta.url, '../components/AlertPrefs.astro');
+        const template = readSource(import.meta.url, '../../../backend/src/templates/watch-alert.ts');
+        const sender = readSource(import.meta.url, '../../../backend/src/jobs/send-watch-alerts.ts');
+        assert.strictEqual(hasHonestWatchAlertCopy(prefs, template, sender), true);
+        assert.strictEqual(
+            hasHonestWatchAlertCopy(prefs, `${template}\nconst x = 'digest';`, sender),
+            false,
+            'negative control: mentioning digest in watch-alert.ts must fail the guard',
         );
         assert.strictEqual(
-            template.includes("stay subscribed to the site's other alert choices"),
+            hasHonestWatchAlertCopy(prefs, template, `${sender}\nconst row = { alertKey: 'digest' };`),
             false,
-            'the footer must not imply other alert types deliver',
-        );
-        // Deliberate pin update (alert-slices round 2, grade 9141297a79 red): the footer
-        // no longer hardcodes "confirmed review alerts" — it scopes per alert kind via
-        // safeKind, which is the same honesty at per-type grain. Pinned equivalently:
-        assert.ok(
-            template.includes('confirmed ${safeKind}'),
-            'the footer must scope confirmation to the specific alert kind',
-        );
-        assert.ok(
-            template.includes('This email only covers ${safeKind}'),
-            'the footer must scope this email to only that kind',
-        );
-        assert.ok(template.includes('Unsubscribe from ${safeKind}'), 'per-kind unsubscribe wording must be present');
-        assert.strictEqual(
-            template.includes('digest'),
-            false,
-            'the template must carry no digest copy: digest delivery is deferred (no event source), never implied',
-        );
-        const sender = readFileSync(new URL('../../../backend/src/jobs/send-watch-alerts.ts', import.meta.url), 'utf8');
-        assert.strictEqual(
-            /alertKey:\s*'digest'/.test(sender),
-            false,
-            'the sender must never claim a digest outbox row while digest delivery is deferred',
+            'negative control: claiming digest outbox rows in send-watch-alerts.ts must fail the guard',
         );
     });
 });

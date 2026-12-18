@@ -191,8 +191,14 @@ describe('other boolean-only verified claims found by the grep sweep', () => {
 
     it('llms-full reports the effective verification state, not the boolean', () => {
         const page = read('pages/llms-full.txt.ts');
-        assert.match(page, /effectiveVerifyState\(site\)/, 'llms-full must report effective state');
-        assert.doesNotMatch(page, /site\.verified \? 'verified domain ownership'/, 'boolean-only line is the defect');
+        const builder = read('lib/llms-full.ts');
+        assert.match(page, /buildLlmsFullResponse\(/, 'llms-full endpoint must delegate to the pure builder');
+        assert.match(builder, /effectiveVerifyState\(site\)/, 'llms-full must report effective state');
+        assert.doesNotMatch(
+            builder,
+            /site\.verified \? 'verified domain ownership'/,
+            'boolean-only line is the defect',
+        );
     });
 
     it('the hero constellation counts only currently verified sites as verified', () => {

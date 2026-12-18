@@ -100,6 +100,35 @@ describe('scrape helpers', () => {
         assert.ok(detectStackHints(html).includes('nextjs'));
     });
 
+    it('detects Astro from generator meta tag and astro-island element', () => {
+        assert.deepStrictEqual(
+            detectStackHints('<html><head><meta name="generator" content="Astro v4.0"></head></html>'),
+            ['astro'],
+        );
+        assert.deepStrictEqual(
+            detectStackHints('<html><head><META NAME="GENERATOR" CONTENT="Astro v5.0"></head></html>'),
+            ['astro'],
+        );
+        assert.deepStrictEqual(detectStackHints('<html><body><astro-island uid="abc"></astro-island></body></html>'), [
+            'astro',
+        ]);
+    });
+
+    it('does not falsely detect Astro when generator and astro appear in separate tags', () => {
+        const html =
+            '<html><head><meta name="generator" content="Hugo"><meta name="description" content="astro"></head></html>';
+        assert.strictEqual(detectStackHints(html).includes('astro'), false);
+    });
+
+    it('scans repeated unclosed meta generator tokens in linear time', () => {
+        const malicious = '<meta generator'.repeat(1500);
+        const start = performance.now();
+        const hints = detectStackHints(malicious);
+        const elapsedMs = performance.now() - start;
+        assert.deepStrictEqual(hints, []);
+        assert.ok(elapsedMs < 50, `Expected < 50ms, got ${elapsedMs.toFixed(2)}ms`);
+    });
+
     it('extracts title and meta description', () => {
         const html =
             '<html><head><title>  My Tool </title><meta name="description" content="Does things fast."></head></html>';

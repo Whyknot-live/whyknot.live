@@ -1,13 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { createWatchesRouter, type WatchesCollection, type WatchesDb } from '../routes/watches';
+import { SITE_SCANS_COLLECTION } from '../utils/sites';
 import {
     DEFAULT_ALERTS,
     WATCHES_COLLECTION,
+    WATCH_SLUG_MAX_LENGTH,
     WATCH_UNIQUE_INDEX,
     countWatchers,
     normaliseAlerts,
     normaliseDeviceKey,
+    normaliseWatchSlug,
     parseWatchInput,
 } from '../utils/watches';
 
@@ -33,8 +36,14 @@ function makeCollection(overrides: Partial<WatchesCollection> = {}): WatchesColl
 
 interface FakeOptions {
     rows?: Row[];
+    /** Hosts present in `site_scans` (defaults to the test fixtures). */
+    sites?: string[];
     /** Any database access throws: the outage path. */
     throwOnUse?: boolean;
+    /** The `site_scans` lookup throws: outage path during existence check. */
+    throwOnSiteLookup?: boolean;
+    /** `countDocuments` throws: outage path during count read. */
+    throwOnCount?: boolean;
     /** The store refuses to build the unique fence. */
     refuseIndex?: boolean;
     /** The first upsert throws MongoDB's duplicate-key error (two devices racing). */
@@ -44,8 +53,11 @@ interface FakeOptions {
 /** A fake driver over plain rows that enforces the (slug, deviceKey) fence on upsert. */
 function fakeDb(options: FakeOptions = {}) {
     const rows = options.rows ?? [];
+    const sites = new Set(options.sites ?? ['acme.test', 'one.test', 'two.test']);
     let writes = 0;
     let indexCalls = 0;
+    let findCalls = 0;
+    let countCalls = 0;
     let raced = false;
 
     function matches(row: Row, filter: Row): boolean {
@@ -54,13 +66,30 @@ function fakeDb(options: FakeOptions = {}) {
 
     function collection(name: string): WatchesCollection {
         if (options.throwOnUse) throw new Error('the database must not be touched');
+        if (name === SITE_SCANS_COLLECTION) {
+            return makeCollection({
+                findOne: async (filter) => {
+                    if (options.throwOnSiteLookup) throw new Error('site_scans lookup failed');
+                    const host = typeof filter.host === 'string' ? filter.host : null;
+                    return host && sites.has(host) ? { host, slug: host } : null;
+                },
+            });
+        }
         if (name !== WATCHES_COLLECTION) throw new Error(`unexpected collection ${name}`);
 
         return makeCollection({
             find: ((filter: Row) => ({
-                toArray: async () => rows.filter((row) => matches(row, filter)),
+                toArray: async () => {
+                    findCalls += 1;
+                    return rows.filter((row) => matches(row, filter));
+                },
             })) as unknown as WatchesCollection['find'],
             findOne: async (filter) => rows.find((row) => matches(row, filter)) ?? null,
+            countDocuments: async (filter) => {
+                countCalls += 1;
+                if (options.throwOnCount) throw new Error('countDocuments failed');
+                return rows.filter((row) => matches(row, filter)).length;
+            },
             updateOne: async (filter, update, settings) => {
                 writes += 1;
                 // A racing upsert is refused by the store's fence even when the row is already
@@ -103,6 +132,8 @@ function fakeDb(options: FakeOptions = {}) {
         rows,
         writes: () => writes,
         indexes: () => indexCalls,
+        findCalls: () => findCalls,
+        countCalls: () => countCalls,
     };
 }
 
@@ -176,6 +207,24 @@ describe('watch rules', () => {
         assert.strictEqual(countWatchers([{ deviceKey: KEY_A }, { deviceKey: KEY_B }]), 2);
         assert.strictEqual(countWatchers([{ deviceKey: 'short' }, { deviceKey: KEY_A }]), 1);
     });
+
+    it('validates site slugs up to 253 lowercase hostname/slug characters and rejects malformed ones', () => {
+        assert.strictEqual(normaliseWatchSlug('acme.test'), 'acme.test');
+        assert.strictEqual(normaliseWatchSlug('nonexistent-test-slug'), 'nonexistent-test-slug');
+        assert.strictEqual(normaliseWatchSlug('a'), 'a');
+        assert.strictEqual(normaliseWatchSlug('a'.repeat(WATCH_SLUG_MAX_LENGTH)), 'a'.repeat(WATCH_SLUG_MAX_LENGTH));
+        assert.strictEqual(normaliseWatchSlug('a'.repeat(WATCH_SLUG_MAX_LENGTH + 1)), null);
+        assert.strictEqual(normaliseWatchSlug(''), null);
+        assert.strictEqual(normaliseWatchSlug('   '), null);
+        assert.strictEqual(normaliseWatchSlug('.acme.test'), null);
+        assert.strictEqual(normaliseWatchSlug('acme.test.'), null);
+        assert.strictEqual(normaliseWatchSlug('-acme.test'), null);
+        assert.strictEqual(normaliseWatchSlug('acme..test'), null);
+        assert.strictEqual(normaliseWatchSlug('ACME.test'), null);
+        assert.strictEqual(normaliseWatchSlug('acme$test'), null);
+        assert.strictEqual(normaliseWatchSlug('acme test'), null);
+        assert.strictEqual(normaliseWatchSlug(null), null);
+    });
 });
 
 describe('GET /api/sites/:slug/watches', () => {
@@ -215,6 +264,33 @@ describe('GET /api/sites/:slug/watches', () => {
         const body = (await response.json()) as Row;
         assert.deepStrictEqual(body, { ok: false });
         assert.ok(!('count' in body));
+    });
+
+    it('returns 404 for malformed or overlong slugs without touching the database', async () => {
+        const router = routerFor(fakeDb({ throwOnUse: true }).db);
+        assert.strictEqual((await read(router, 'a'.repeat(WATCH_SLUG_MAX_LENGTH + 1))).status, 404);
+        assert.strictEqual((await read(router, 'bad..slug')).status, 404);
+        assert.strictEqual((await read(router, 'bad$slug')).status, 404);
+    });
+
+    it('uses countDocuments({ slug }) instead of loading watch documents with find().toArray()', async () => {
+        const fake = fakeDb({
+            rows: [
+                { slug: 'acme.test', deviceKey: KEY_A, alerts: DEFAULT_ALERTS },
+                { slug: 'acme.test', deviceKey: KEY_B, alerts: DEFAULT_ALERTS },
+            ],
+        });
+        const response = await read(routerFor(fake.db), 'acme.test');
+        assert.strictEqual(response.status, 200);
+        assert.deepStrictEqual(await response.json(), { ok: true, count: 2 });
+        assert.strictEqual(fake.countCalls(), 1);
+        assert.strictEqual(fake.findCalls(), 0);
+    });
+
+    it('answers 503 when countDocuments throws', async () => {
+        const response = await read(routerFor(fakeDb({ throwOnCount: true }).db), 'acme.test');
+        assert.strictEqual(response.status, 503);
+        assert.deepStrictEqual(await response.json(), { ok: false });
     });
 });
 
@@ -319,5 +395,78 @@ describe('PUT /api/sites/:slug/watches', () => {
         assert.strictEqual(response.status, 503);
         const body = (await response.json()) as Row;
         assert.deepStrictEqual(body, { ok: false });
+    });
+
+    it('rejects oversized bodies with 413 Payload Too Large before touching the database', async () => {
+        const fake = fakeDb({ throwOnUse: true });
+        const response = await put(routerFor(fake.db), 'nonexistent-test-slug', KEY_A, {
+            watching: true,
+            padding: 'x'.repeat(32 * 1024),
+        });
+        assert.strictEqual(response.status, 413);
+        assert.strictEqual(fake.writes(), 0);
+        assert.strictEqual(fake.rows.length, 0);
+    });
+
+    it('returns 404 for malformed or overlong slugs without touching the database', async () => {
+        const fake = fakeDb({ throwOnUse: true });
+        const router = routerFor(fake.db);
+        assert.strictEqual(
+            (await put(router, 'a'.repeat(WATCH_SLUG_MAX_LENGTH + 1), KEY_A, { watching: true })).status,
+            404,
+        );
+        assert.strictEqual((await put(router, 'bad..slug', KEY_A, { watching: true })).status, 404);
+        assert.strictEqual((await put(router, 'bad$slug', KEY_A, { watching: true })).status, 404);
+        assert.strictEqual(fake.writes(), 0);
+    });
+
+    it('returns 404 and inserts nothing when watching a slug not in site_scans', async () => {
+        const fake = fakeDb({ sites: ['acme.test'] });
+        const longSlug = 'nonexistent-test-slug-' + 'a'.repeat(178);
+        const response = await put(routerFor(fake.db), longSlug, KEY_A, { watching: true });
+        assert.strictEqual(response.status, 404);
+        assert.deepStrictEqual(await response.json(), { ok: false, error: 'not_found' });
+        assert.strictEqual(fake.writes(), 0);
+        assert.strictEqual(fake.rows.length, 0);
+    });
+
+    it('keeps unwatch idempotent even when the site was removed from site_scans', async () => {
+        const fake = fakeDb({
+            sites: [],
+            rows: [{ slug: 'removed.test', deviceKey: KEY_A, alerts: DEFAULT_ALERTS }],
+        });
+        const response = await put(routerFor(fake.db), 'removed.test', KEY_A, { watching: false });
+        assert.strictEqual(response.status, 200);
+        assert.deepStrictEqual(await response.json(), {
+            ok: true,
+            count: 0,
+            watching: false,
+            alerts: DEFAULT_ALERTS,
+        });
+        assert.strictEqual(fake.rows.length, 0);
+        assert.strictEqual(fake.countCalls(), 1);
+        assert.strictEqual(fake.findCalls(), 0);
+    });
+
+    it('uses countDocuments({ slug }) on PUT instead of find().toArray()', async () => {
+        const fake = fakeDb();
+        const response = await put(routerFor(fake.db), 'acme.test', KEY_A, { watching: true });
+        assert.strictEqual(response.status, 200);
+        assert.strictEqual(fake.countCalls(), 1);
+        assert.strictEqual(fake.findCalls(), 0);
+    });
+
+    it('answers 503 when site_scans lookup or countDocuments throws on PUT', async () => {
+        const lookupFail = await put(routerFor(fakeDb({ throwOnSiteLookup: true }).db), 'acme.test', KEY_A, {
+            watching: true,
+        });
+        assert.strictEqual(lookupFail.status, 503);
+        assert.deepStrictEqual(await lookupFail.json(), { ok: false });
+
+        const countFail = await put(routerFor(fakeDb({ throwOnCount: true }).db), 'acme.test', KEY_A, {
+            watching: true,
+        });
+        assert.strictEqual(countFail.status, 503);
+        assert.deepStrictEqual(await countFail.json(), { ok: false });
     });
 });

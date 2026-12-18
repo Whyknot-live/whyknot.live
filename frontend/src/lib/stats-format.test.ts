@@ -112,72 +112,64 @@ describe('the page reads its numbers from the API, never from the build', () => 
         // Zero is a real reading on a fresh store; showing it after a failure would be a lie.
         const catchBlock = page.slice(page.indexOf('} catch {'));
         assert.strictEqual(/formatCount\(\s*0\s*\)/.test(catchBlock), false);
-        // The failure path unhides the error paragraph, declared once in the markup. Asserted as
-        // the unhide plus the declaration rather than the bare id inside the catch, so this bites
-        // on the behaviour and not on where the string happens to sit.
-        assert.match(page, /id="stats-error"/);
-        assert.match(catchBlock, /error\.hidden\s*=\s*false/);
+        // The failure path reveals the shared ErrorState, declared once in the markup.
+        assert.match(page, /<ErrorState[\s\S]*?id="stats-error"/);
+        assert.match(catchBlock, /asyncState\.setError\(/);
     });
 
-    it('gives the error sentence its own live region, like the board frame', () => {
+    it('gives the error state its own live region, like the board frame', () => {
         // The catch empties the read-at status line, so role=status on that line alone
-        // announces nothing on a failed read. The error paragraph carries its own
-        // (BoardStatFrame precedent: board-frame.test.ts, board-stats-error).
-        assert.match(page, /id="stats-error"[^>]*role="status"/, 'error sentence carries its own live region');
-    });
-
-    it('error state is a compact centred panel with a working Try again (B8)', () => {
-        // SCR-44: the error sentence alone was the whole page face (~70% dead
-        // void, no way forward). The panel carries the button; the button is a
-        // real <button>, wired below to the same loadStats fetcher.
+        // announces nothing on a failed read. ErrorState carries its own live region.
         assert.match(
             page,
-            /id="stats-error"[^>]*class="stats-error-panel"[^>]*hidden/,
-            'error ships as a hidden panel',
+            /<ErrorState[\s\S]*?id="stats-error"[\s\S]*?role="status"/,
+            'error state carries its own live region',
         );
-        const panelAt = page.indexOf('id="stats-error"');
-        const panelEnd = page.indexOf('</div>', panelAt);
-        assert.ok(panelEnd > panelAt, 'error panel closes');
-        const panel = page.slice(panelAt, panelEnd);
-        assert.match(
-            panel,
-            /<button[^>]*type="button"[^>]*id="stats-retry"/,
-            'retry is a button inside the error panel',
-        );
-        assert.match(panel, /Try again/, 'retry is labelled Try again');
-        assert.match(panel, /The numbers could not be read just now/, 'honest error copy is kept verbatim');
-        assert.doesNotMatch(panel, /<a\s[^>]*href=/, 'retry is not a reload-only anchor');
-        const rule = page.slice(page.indexOf('.stats-error-panel'));
-        assert.match(rule, /text-align:\s*center/, 'panel copy is centred, not a stranded left note');
-        assert.match(rule, /margin:[^;]*auto/, 'panel is bounded and centred horizontally (no dead void face)');
-        assert.match(rule, /max-width:/, 'panel width is bounded');
     });
 
-    it('Try again re-invokes the real fetcher, and the retry start returns to honest pending (B8)', () => {
+    it('error state uses shared ErrorState with STATS_UNAVAILABLE and a working Try again button (B8)', () => {
+        const errorAt = page.indexOf('<ErrorState');
+        const errorEnd = page.indexOf('/>', errorAt);
+        assert.ok(errorAt > -1 && errorEnd > errorAt, 'shared ErrorState is rendered');
+        const errorTag = page.slice(errorAt, errorEnd);
+        assert.match(errorTag, /id="stats-error"/, 'error state carries stats-error id');
+        assert.match(errorTag, /\bhidden\b/, 'error state ships hidden');
+        assert.match(errorTag, /code="STATS_UNAVAILABLE"/, 'error state carries machine code badge');
+        assert.match(errorTag, /retryType="button"/, 'retry is a real button, not a reload-only anchor');
+        assert.match(errorTag, /retryId="stats-retry"/, 'retry button exposes stats-retry id');
+        assert.match(errorTag, /retryLabel="Try again"/, 'retry is labelled Try again');
+        assert.match(errorTag, /The numbers could not be read just now/, 'honest error copy is kept verbatim');
+        assert.match(
+            errorTag,
+            /retryOnClick="if \(!window\.wkStatsAlive\) location\.reload\(\)"/,
+            'dead-bundle reload fallback is wired',
+        );
+        assert.doesNotMatch(errorTag, /retryHref=/, 'retry is not a reload-only anchor');
+        const rule = page.slice(page.indexOf('.stats-error-wrap'));
+        assert.match(rule, /margin:[^;]*auto/, 'error wrapper is bounded and centred horizontally');
+        assert.match(rule, /max-width:/, 'error wrapper width is bounded');
+    });
+
+    it('Try again re-invokes the real fetcher via asyncState.run, and retry start returns to honest pending (B8)', () => {
         assert.match(page, /getElementById\('stats-retry'\)/, 'script finds the retry button');
         assert.match(
             page,
             /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadStats\(\);\s*\}\)/,
             'click re-invokes loadStats (same fetcher, not a fake button)',
         );
-        // Retry start (inside loadStats, before the fetch): error leaves and
-        // the reading line returns, so a slow retry never shows error+pending
-        // at once and never passes the old failure off as current.
+        // Retry start (inside loadStats, before the fetch): asyncState.setLoading hides
+        // the error panel and restores the loading skeleton + reading line.
         const loadAt = page.indexOf('async function loadStats()');
         const fetchAt = page.indexOf('fetch(`${getApiBaseUrl()}/api/stats`', loadAt);
         const prologue = page.slice(loadAt, fetchAt);
-        assert.match(prologue, /error\.hidden\s*=\s*true/, 'retry start hides the error panel before fetching');
+        assert.match(prologue, /asyncState\.run\(/, 'concurrent retry clicks are deduplicated');
         assert.match(
             prologue,
-            /readAt\.textContent\s*=\s*'Reading the numbers…'/,
-            'retry start restores the reading line',
+            /asyncState\.setLoading\(\{\s*statusText:\s*'Reading the numbers…'\s*\}\)/,
+            'retry start hides error and restores pending state',
         );
-        // Success path clears any stale panel state explicitly.
-        assert.match(
-            page,
-            /if \(error instanceof HTMLElement\) error\.hidden = true;/,
-            'success hides the error panel',
-        );
+        // Success path clears any stale panel state explicitly via setReady.
+        assert.match(page, /asyncState\.setReady\(\{/, 'success transitions cleanly to ready');
     });
 
     it('negative control: a dead retry button (no fetcher wiring) fails the B8 pin', () => {

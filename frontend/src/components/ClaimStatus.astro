@@ -1,9 +1,11 @@
 ---
 /* ClaimStatus — live claim state for a maker handle.
-   One-chip ruling (12 Dec 2026): this component owns the maker's ONE dated
-   verification chip. The page passes SSR initialState + initialDate (the
-   build-time statement) so first paint already shows the dated chip; the poll
-   then updates that same chip element only when state/date actually change.
+   One-chip ruling (12 Dec 2026) + 18 Dec reference pass: this component owns
+   the maker's ONE verification chip, now inline right of the name. The chip
+   shows state only; the approved date lives on the domain/claim line under
+   the bio, updated live through the page's external data-claim-label /
+   data-claim-link hooks. The page passes SSR initialState + initialDate for
+   that line; the poll updates only when state/date actually change.
    C4-safe: renders ONLY the existing 6 VerifyBadge states, never a new badge.
    Claim -> badge mapping: approved => verified, rejected => failed,
    pending/verified (auto-check passed, awaiting manual review) => pending,
@@ -23,21 +25,10 @@ export interface Props {
 }
 
 const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, domain } = Astro.props;
-
-const initialSentence =
-    initialState === 'verified'
-        ? domain && initialDate
-            ? `Maker-owned — domain ${domain} verified ${initialDate}.`
-            : 'Maker-owned: claim approved.'
-        : initialState === 'pending'
-          ? 'Claim pending: place the token, then verify.'
-          : initialState === 'failed'
-            ? 'Token not resolving: re-check after placing it.'
-            : 'Unclaimed: editor-maintained.';
 ---
 
 <div
-    class="cluster"
+    class="claim-status"
     data-claim-status={makerHandle}
     data-poll-ms={pollMs}
     data-initial-state={initialState}
@@ -45,14 +36,8 @@ const initialSentence =
     data-domain={domain ?? ''}
 >
     <span data-claim-badge>
-        <VerifyBadge state={initialState} date={initialDate} />
+        <VerifyBadge state={initialState} />
     </span>
-    <span class="method-note" data-claim-label>
-        {initialSentence}
-    </span>
-    <a data-claim-link href={`/maker/claim?handle=${makerHandle}`} hidden={initialState !== 'unverified'}>
-        Claim this profile →
-    </a>
 </div>
 
 <script>
@@ -95,8 +80,10 @@ const initialSentence =
     function claimLabel(status: string | null, dateText?: string, dom?: string): string {
         if (status === 'approved') {
             return dom && dateText
-                ? `Maker-owned — domain ${dom} verified ${dateText}.`
-                : 'Maker-owned: claim approved.';
+                ? `Domain ${dom} · approved ${dateText}`
+                : dom
+                  ? `Domain ${dom} · approved`
+                  : 'Maker-owned: claim approved.';
         }
         if (status === 'rejected') return 'Claim not approved.';
         if (status === 'verified') return 'Token verified: in manual review (within 48 hours).';
@@ -138,15 +125,17 @@ const initialSentence =
             const handle = el.getAttribute('data-claim-status') ?? '';
             const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
             const badgeSlot = el.querySelector('[data-claim-badge]');
-            const label = el.querySelector('[data-claim-label]');
-            const claimLink = el.querySelector('[data-claim-link]') as HTMLAnchorElement | null;
+            // The domain/claim line and claim link sit under the bio, outside the
+            // name row; this script owns both through the external data attributes.
+            const label = document.querySelector(`[data-claim-label="${handle}"]`) as HTMLElement | null;
+            const claimLink = document.querySelector(`[data-claim-link="${handle}"]`) as HTMLAnchorElement | null;
 
             // Change-guard: initialise signatures from the SSR chip/sentence so a
             // poll that confirms the same state repaints nothing (no DOM churn).
             let lastGoodState = el.getAttribute('data-initial-state') ?? 'unverified';
             let lastGoodDate: string | undefined = el.getAttribute('data-initial-date') || undefined;
             let lastGoodDomain: string | undefined = el.getAttribute('data-domain') || undefined;
-            let lastChipSig = `${lastGoodState}|${lastGoodDate ?? ''}`;
+            let lastChipSig = lastGoodState;
             let lastLabelSig = label?.textContent ?? '';
             let lastLinkVisible = claimLink ? !claimLink.hidden : false;
             let liveDate: string | undefined;
@@ -159,7 +148,7 @@ const initialSentence =
                 const dom = failed ? lastGoodDomain : (liveDomain ?? lastGoodDomain);
                 const labelText = failed ? 'Claim status unavailable right now.' : claimLabel(status, dateText, dom);
                 const linkVisible = failed ? lastLinkVisible : status === null;
-                const chipSig = `${state}|${dateText ?? ''}`;
+                const chipSig = state;
                 if (badgeSlot && chipSig !== lastChipSig) {
                     const meta = CLAIM_BADGES[state] ?? CLAIM_BADGES.unverified;
                     badgeSlot.innerHTML = '';
@@ -172,7 +161,7 @@ const initialSentence =
                     dot.setAttribute('aria-hidden', 'true');
                     dot.innerHTML = meta.svg;
                     badge.appendChild(dot);
-                    badge.appendChild(document.createTextNode(dateText ? `${meta.label} · ${dateText}` : meta.label));
+                    badge.appendChild(document.createTextNode(meta.label));
                     badgeSlot.appendChild(badge);
                     lastChipSig = chipSig;
                 }

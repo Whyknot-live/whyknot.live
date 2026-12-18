@@ -250,36 +250,9 @@ export function launchVelocity(launch: FlatLaunch, now: number): number {
     return backingVelocity(launch, now);
 }
 
-/** Single-value taxonomy facets present on a site. */
-export type SiteFacetKey = 'category' | 'intent' | 'industry' | 'style';
-
-export interface TaxonomyTerm {
-    value: string;
-    slug: string;
-    count: number;
-}
-
-export function facetTerms(sites: FlatSite[], key: SiteFacetKey): TaxonomyTerm[] {
-    const counts = new Map<string, { value: string; count: number }>();
-    for (const site of sites) {
-        const raw = site[key];
-        if (!raw) continue;
-        const slug = slugify(raw);
-        const current = counts.get(slug) ?? { value: raw, count: 0 };
-        current.count += 1;
-        counts.set(slug, current);
-    }
-    return [...counts.entries()]
-        .map(([slug, term]) => ({ ...term, slug }))
-        .sort((a, b) => a.value.localeCompare(b.value));
-}
-
-export function sitesForFacet(sites: FlatSite[], key: SiteFacetKey, slug: string): FlatSite[] {
-    return sites.filter((site) => site[key] && slugify(site[key] as string) === slug);
-}
-
-// The stack taxonomy lives in an Astro-free module so the bidirectional-link test can load it;
-// this re-export keeps every page's import unchanged (row 13, alternatives graph).
+// Single-value and stack taxonomy helpers live in Astro-free modules so tests can load them;
+// these re-exports keep every page's import unchanged.
+export { facetTerms, sitesForFacet, type SiteFacetKey, type TaxonomyTerm } from './facet-terms';
 export { stackTerms, sitesForStack } from './stack-terms';
 
 /** Same-category first, then top-scored remainder. */

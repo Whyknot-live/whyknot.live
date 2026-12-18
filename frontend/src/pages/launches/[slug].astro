@@ -24,6 +24,7 @@ import {
     formatDayRange,
 } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import { validHttpsImageUrl } from '../../lib/og-meta';
 import { launchWeekContext } from '../../lib/launch-events';
 import { launchFaqPairs, launchSchemaGraph } from '../../lib/launch-schema';
 import { buildRankBadgeHtml } from '../../lib/embed-badges';
@@ -74,11 +75,15 @@ const facts = launchFacts(launch, site, formatDate, {
 // week board numeral is newest-first position — label the measure so the two
 // numbers never read as a contradiction (SCR-33).
 const honestFacts = facts.map((fact) => (fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact));
+const ogImage = validHttpsImageUrl(site?.screenshot);
+const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undefined;
 ---
 
 <Layout
     title={title}
     description={description}
+    image={ogImage}
+    imageAlt={ogImageAlt}
     type="product"
     publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()}
     schema={schema}

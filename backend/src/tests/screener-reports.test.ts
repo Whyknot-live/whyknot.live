@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import {
+    extractBlock,
+    extractCallExpression,
+    extractCollectionStatements,
+    readSource,
+    stripJsComments,
+} from './guard-helpers';
 import {
     SCREENER_REPORTS_COLLECTION,
     buildReportDocument,
@@ -204,59 +210,108 @@ describe('screener_reports document', () => {
 });
 
 describe('report route wiring', () => {
-    const route = readFileSync(new URL('../routes/screener.ts', import.meta.url), 'utf8');
-    const mongo = readFileSync(new URL('../utils/mongo.ts', import.meta.url), 'utf8');
-    const store = readFileSync(new URL('../utils/screener-reports.ts', import.meta.url), 'utf8');
+    const route = readSource(import.meta.url, '../routes/screener.ts');
+    const mongo = readSource(import.meta.url, '../utils/mongo.ts');
+    const store = readSource(import.meta.url, '../utils/screener-reports.ts');
 
     // m1: guards are scoped to call sites inside the handlers, so the import
     // alone (no call paren) can never satisfy them.
-    const storeRegion = () => {
-        const start = route.indexOf('function storeCompletedScan');
-        assert.ok(start > 0, 'storeCompletedScan located');
-        return route.slice(start, route.indexOf('const scanSchema', start));
+    const wiresReportPersistence = (routeSource: string): boolean => {
+        const storeRegion = extractBlock(routeSource, 'async function storeCompletedScan');
+        const depsRegion = extractBlock(routeSource, 'const defaultDeps');
+        const postRegion = extractCallExpression(routeSource, /router\.post\s*\(\s*['"]\/screener\/scan['"]/);
+        if (!storeRegion || !depsRegion || !postRegion) return false;
+        return (
+            storeRegion.includes('persistScreenerReport(') &&
+            depsRegion.includes('SCREENER_REPORTS_COLLECTION') &&
+            postRegion.includes('storeCompletedScan(') &&
+            postRegion.includes('persisted')
+        );
     };
-    const postRegion = () => {
-        const start = route.indexOf("router.post('/screener/scan'");
-        assert.ok(start > 0, 'POST scan handler located');
-        return route.slice(start, route.indexOf("router.get('/screener/report/:id'", start));
+
+    const wiresReportFallback = (routeSource: string): boolean => {
+        const getRegion = extractCallExpression(routeSource, /router\.get\s*\(\s*['"]\/screener\/report\/:id['"]/);
+        if (!getRegion) return false;
+        return getRegion.includes('loadScreenerReport(') && getRegion.includes('report_unavailable');
     };
-    const getRegion = () => {
-        const start = route.indexOf("router.get('/screener/report/:id'");
-        assert.ok(start > 0, 'GET report handler located');
-        return route.slice(start, route.indexOf("router.get('/screener/domain/:domain'", start));
+
+    const hasNoExpiredCopy = (routeSource: string): boolean => {
+        const clean = stripJsComments(routeSource);
+        return !clean.includes('not found or expired') && !clean.includes('Scan report not found or expired');
+    };
+
+    const hasNonExpiringReportsIndex = (mongoSource: string, storeSource: string): boolean => {
+        const stmts = extractCollectionStatements(mongoSource, 'screener_reports');
+        if (stmts.length === 0) return false;
+        if (stmts.some((stmt) => stmt.includes('expireAfterSeconds'))) return false;
+        return !stripJsComments(storeSource).includes('expireAfterSeconds');
     };
 
     it('persists every completed scan as a report', () => {
-        assert.ok(storeRegion().includes('persistScreenerReport('), 'storeCompletedScan CALLS persistScreenerReport');
-        const depsRegion = route.slice(
-            route.indexOf('const defaultDeps'),
-            route.indexOf('async function storeCompletedScan'),
+        assert.strictEqual(
+            wiresReportPersistence(route),
+            true,
+            'screener route must wire persistScreenerReport and storeCompletedScan',
         );
-        assert.ok(depsRegion.includes('SCREENER_REPORTS_COLLECTION'), 'default wiring names the reports collection');
-        assert.ok(postRegion().includes('storeCompletedScan('), 'scan handler CALLS storeCompletedScan');
-        assert.ok(postRegion().includes('persisted'), 'scan response carries the persisted flag');
+    });
+
+    it('negative control: dropping persistScreenerReport breaks the persistence guard', () => {
+        assert.strictEqual(wiresReportPersistence(route.replace(/persistScreenerReport\(/g, 'noop(')), false);
     });
 
     it('falls back to the persisted report when the in-memory cache misses', () => {
-        assert.ok(getRegion().includes('loadScreenerReport('), 'report handler CALLS loadScreenerReport');
-        assert.ok(
-            getRegion().includes('report_unavailable'),
-            'store outage answers unavailable, not the unknown-id 404',
+        assert.strictEqual(
+            wiresReportFallback(route),
+            true,
+            'GET report handler must call loadScreenerReport and answer report_unavailable on outage',
         );
     });
 
-    // NC: put "or expired" back in the 404 and this guard goes red.
+    it('negative control: dropping loadScreenerReport breaks the fallback guard', () => {
+        assert.strictEqual(wiresReportFallback(route.replace(/loadScreenerReport\(/g, 'noop(')), false);
+    });
+
     it('never tells a visitor their report expired', () => {
-        assert.strictEqual(route.includes('not found or expired'), false, 'no expired 404 copy');
-        assert.strictEqual(route.includes('Scan report not found or expired'), false, 'no expired 404 copy (2)');
+        assert.strictEqual(hasNoExpiredCopy(route), true, 'no expired 404 copy in screener route');
+    });
+
+    it('negative control: reintroducing "not found or expired" copy fails the guard', () => {
+        assert.strictEqual(
+            hasNoExpiredCopy("return c.json({ error: 'Scan report not found or expired' }, 404)"),
+            false,
+        );
+        assert.strictEqual(
+            hasNoExpiredCopy("// old: Scan report not found or expired\nreturn c.json({ error: 'not found' }, 404)"),
+            true,
+        );
     });
 
     it('creates the reports index with no TTL: nothing deletes a report by age', () => {
-        assert.ok(mongo.includes("collection('screener_reports')"), 'mongo indexes screener_reports');
-        const at = mongo.indexOf("collection('screener_reports')");
-        const block = mongo.slice(at, at + 400);
-        assert.strictEqual(block.includes('expireAfterSeconds'), false, 'no TTL index on screener_reports');
-        assert.strictEqual(store.includes('expireAfterSeconds'), false, 'store module sets no expiry');
+        assert.strictEqual(
+            hasNonExpiringReportsIndex(mongo, store),
+            true,
+            'screener_reports index must exist with no expireAfterSeconds',
+        );
         assert.strictEqual(SCREENER_REPORTS_COLLECTION, 'screener_reports');
+    });
+
+    it('negative control: adding expireAfterSeconds to screener_reports fails, while TTL on another collection does not false-trigger', () => {
+        const withTtl = `
+            await db.collection('screener_reports').createIndex(
+                { createdAt: 1 },
+                { expireAfterSeconds: 86400, background: true }
+            )
+        `;
+        assert.strictEqual(hasNonExpiringReportsIndex(withTtl, store), false, 'TTL on screener_reports must fail');
+
+        const ttlOnOther = `
+            await db.collection('screener_reports').createIndex({ scanId: 1 }, { unique: true })
+            await db.collection('waitlist').createIndex({ createdAt: 1 }, { expireAfterSeconds: 86400 })
+        `;
+        assert.strictEqual(
+            hasNonExpiringReportsIndex(ttlOnOther, store),
+            true,
+            'TTL on an unrelated collection must not contaminate screener_reports',
+        );
     });
 });

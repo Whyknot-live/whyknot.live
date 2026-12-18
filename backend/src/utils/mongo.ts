@@ -115,10 +115,39 @@ export async function connectMongo(uri: string, dbName: string) {
             }
         }
         await db.collection('slot_orders').createIndex({ orderId: 1 }, { unique: true, background: true });
+        // Atomic sponsor checkout holds: one hold document per slot+date.
+        // Claims race on this unique index before calling Razorpay; TTL cleans up
+        // expired holds in the background while queries always check expiresAt > now.
+        await db
+            .collection('slot_holds')
+            .createIndex({ slot: 1, date: 1 }, { unique: true, background: true, name: 'slot_holds_slot_date_unique' });
+        await db
+            .collection('slot_holds')
+            .createIndex(
+                { expiresAt: 1 },
+                { expireAfterSeconds: 0, background: true, name: 'slot_holds_expires_at_ttl' },
+            );
+        await db.collection('slot_holds').createIndex({ clientIp: 1, expiresAt: 1 }, { background: true });
+        await db.collection('slot_holds').createIndex({ email: 1, expiresAt: 1 }, { background: true });
         await db.collection('slot_events').createIndex({ slot: 1, kind: 1 }, { background: true });
         await db.collection('claims').createIndex({ claimId: 1 }, { unique: true, background: true });
         await db.collection('claims').createIndex({ makerHandle: 1, createdAt: -1 }, { background: true });
         await db.collection('claims').createIndex({ status: 1, createdAt: -1 }, { background: true });
+        try {
+            await db.collection('claims').createIndex(
+                { makerHandle: 1 },
+                {
+                    unique: true,
+                    background: true,
+                    partialFilterExpression: { status: 'approved' },
+                    name: 'claims_makerHandle_approved_unique',
+                },
+            );
+        } catch (error) {
+            dbLogger.warn('claims approved-only unique index not created', {
+                error: error instanceof Error ? error.message : 'Unknown error',
+            });
+        }
         await db.collection('newsletter_subscribers').createIndex({ email: 1 }, { unique: true, background: true });
         await db.collection('newsletter_subscribers').createIndex({ confirmToken: 1 }, { background: true });
         await db

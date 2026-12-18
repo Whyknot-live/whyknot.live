@@ -12,18 +12,27 @@
 import HeroKnot from './HeroKnot.astro';
 
 export interface Props {
+    id?: string;
+    hidden?: boolean;
     variant?: 'cells' | 'lines';
     count?: number;
     punSeed?: string;
 }
 
-const { variant = 'lines', count = 3, punSeed = 'knot-skeleton' } = Astro.props;
+const { id, hidden, variant = 'lines', count = 3, punSeed = 'knot-skeleton' } = Astro.props;
 const isCells = variant === 'cells';
 const cells = Array.from({ length: count }, (_, i) => i);
 const lineWidths = ['long', 'mid', 'short'] as const;
 ---
 
-<div class="knot-skeleton" data-variant={variant} data-cells={isCells ? count : undefined} aria-hidden="true">
+<div
+    id={id}
+    class="knot-skeleton"
+    data-variant={variant}
+    data-cells={isCells ? count : undefined}
+    aria-hidden="true"
+    hidden={hidden}
+>
     <span class="knot-skeleton-mark">
         <HeroKnot size={isCells ? 'xs' : 'sm'} static tone="ghost" caption={null} punSeed={punSeed} />
     </span>

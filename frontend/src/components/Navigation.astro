@@ -3,6 +3,7 @@
    "Soon" tag (aria-disabled) and flip to live links as phases land. */
 import Logo from './Logo.astro';
 import ThemeToggle from './ThemeToggle.astro';
+import Icon from './Icon.astro';
 
 export interface Props {
     transparent?: boolean;
@@ -11,24 +12,53 @@ export interface Props {
 const { transparent = false } = Astro.props;
 const pathname = Astro.url.pathname;
 
+interface NavChild {
+    label: string;
+    href: string;
+}
+
 interface NavItem {
     label: string;
     href: string;
     live: boolean;
+    children?: NavChild[];
 }
 
 const ITEMS: NavItem[] = [
     { label: 'Discover', href: '/discover', live: true },
-    { label: 'Launches', href: '/launches', live: true },
+    {
+        label: 'Launches',
+        href: '/launches',
+        live: true,
+        children: [
+            { label: 'Today', href: '/launches' },
+            { label: 'This week', href: '/launches/week' },
+            { label: 'Winners', href: '/launches/winners' },
+        ],
+    },
     { label: 'Collections', href: '/collections', live: true },
     { label: 'Makers', href: '/makers', live: true },
     { label: 'Topics', href: '/topics', live: true },
     { label: 'Pricing', href: '/pricing', live: true },
+    { label: 'Search', href: '/search', live: true },
 ];
+
+function normalizePath(path: string): string {
+    return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
 
 function isActive(href: string): boolean {
     if (href === '/') return pathname === '/';
-    return pathname === href || pathname.startsWith(`${href}/`);
+    const current = normalizePath(pathname);
+    return current === href || current.startsWith(`${href}/`);
+}
+
+function isCurrent(href: string): boolean {
+    return normalizePath(pathname) === href;
+}
+
+function menuId(href: string): string {
+    return `nav-menu-${href.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}`;
 }
 ---
 
@@ -42,13 +72,47 @@ function isActive(href: string): boolean {
         <div class="nav-links">
             {ITEMS.map((item) =>
                 item.live ? (
-                    <a
-                        href={item.href}
-                        class={`nav-link${isActive(item.href) ? ' nav-link--active' : ''}`}
-                        aria-current={isActive(item.href) ? 'page' : undefined}
-                    >
-                        {item.label}
-                    </a>
+                    item.children ? (
+                        <div class="dropdown nav-dropdown" data-dropdown>
+                            <button
+                                type="button"
+                                class={`nav-link nav-dropdown-btn${isActive(item.href) ? ' nav-link--active' : ''}`}
+                                aria-expanded="false"
+                                aria-haspopup="menu"
+                                aria-controls={menuId(item.href)}
+                                data-dropdown-button
+                            >
+                                {item.label} <Icon name="chevron-down" size="sm" />
+                            </button>
+                            <ul
+                                class="dropdown-menu nav-dropdown-menu"
+                                id={menuId(item.href)}
+                                role="menu"
+                                aria-label={item.label}
+                                data-dropdown-menu
+                            >
+                                {item.children.map((child) => (
+                                    <li role="none">
+                                        <a
+                                            role="menuitem"
+                                            href={child.href}
+                                            aria-current={isCurrent(child.href) ? 'page' : undefined}
+                                        >
+                                            {child.label}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : (
+                        <a
+                            href={item.href}
+                            class={`nav-link${isActive(item.href) ? ' nav-link--active' : ''}`}
+                            aria-current={isActive(item.href) ? 'page' : undefined}
+                        >
+                            {item.label}
+                        </a>
+                    )
                 ) : (
                     <span>
                         <a
@@ -87,13 +151,26 @@ function isActive(href: string): boolean {
         <div class="mobile-nav-content">
             {ITEMS.map((item) =>
                 item.live ? (
-                    <a
-                        href={item.href}
-                        class={`mobile-nav-link${isActive(item.href) ? ' mobile-nav-link--active' : ''}`}
-                        aria-current={isActive(item.href) ? 'page' : undefined}
-                    >
-                        {item.label}
-                    </a>
+                    <>
+                        <a
+                            href={item.href}
+                            class={`mobile-nav-link${isActive(item.href) ? ' mobile-nav-link--active' : ''}`}
+                            aria-current={isActive(item.href) ? 'page' : undefined}
+                        >
+                            {item.label}
+                        </a>
+                        {item.children
+                            ?.filter((child) => child.href !== item.href)
+                            .map((child) => (
+                                <a
+                                    href={child.href}
+                                    class={`mobile-nav-link mobile-nav-link--child${isCurrent(child.href) ? ' mobile-nav-link--active' : ''}`}
+                                    aria-current={isCurrent(child.href) ? 'page' : undefined}
+                                >
+                                    {child.label}
+                                </a>
+                            ))}
+                    </>
                 ) : (
                     <a
                         href={item.href}
@@ -119,75 +196,8 @@ function isActive(href: string): boolean {
 </nav>
 
 <script>
-    function initProductNav() {
-        const btn = document.querySelector('[data-menu-btn]');
-        const panel = document.querySelector('[data-mobile-nav]');
-        if (!(btn instanceof HTMLButtonElement) || !(panel instanceof HTMLElement)) return;
-        // Re-runs on astro:page-load — wire once (see data-wired guards below).
-        if (btn.hasAttribute('data-nav-wired')) {
-            syncThemeToggles();
-            return;
-        }
-        btn.setAttribute('data-nav-wired', 'true');
-
-        const setOpen = (open) => {
-            btn.setAttribute('aria-expanded', String(open));
-            btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-            panel.setAttribute('aria-hidden', String(!open));
-        };
-
-        btn.addEventListener('click', () => {
-            setOpen(btn.getAttribute('aria-expanded') !== 'true');
-        });
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') {
-                if (panel.getAttribute('aria-hidden') !== 'false') return;
-                setOpen(false);
-                btn.focus();
-            }
-        });
-        panel.querySelectorAll('a:not([aria-disabled="true"])').forEach((link) => {
-            link.addEventListener('click', () => setOpen(false));
-        });
-
-        const nav = btn.closest('.main-nav');
-        const onScroll = () => {
-            if (!(nav instanceof HTMLElement)) return;
-            nav.classList.toggle('nav-scrolled', window.scrollY > 24);
-        };
-        onScroll();
-        window.addEventListener('scroll', onScroll, { passive: true });
-
-        document.querySelectorAll('[data-theme-toggle]:not([data-wired])').forEach((toggle) => {
-            toggle.setAttribute('data-wired', 'true');
-            toggle.addEventListener('click', () => {
-                const current = document.documentElement.getAttribute('data-theme');
-                const next = current === 'dark' ? 'light' : 'dark';
-                document.documentElement.setAttribute('data-theme', next);
-                syncThemeToggles();
-                try {
-                    localStorage.setItem('theme', next);
-                } catch {
-                    /* storage unavailable — theme still applies for session */
-                }
-            });
-        });
-        syncThemeToggles();
-    }
-
-    function syncThemeToggles() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const dark = current === 'dark';
-        document.querySelectorAll('[data-theme-toggle]').forEach((other) => {
-            other.setAttribute('aria-pressed', String(dark));
-            other.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initProductNav);
-    } else {
-        initProductNav();
-    }
-    document.addEventListener('astro:page-load', initProductNav);
+    import { bootProductNav } from '../lib/widgets/navigation';
+    import { bootDropdowns } from '../lib/widgets/dropdown';
+    bootProductNav();
+    bootDropdowns();
 </script>

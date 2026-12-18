@@ -302,7 +302,7 @@ describe('the pricing page: the sponsor door exists in both switch states', () =
         assert.match(door, /\{SPONSOR_LINK\.label\}/, 'open branch keeps the sponsor link label');
         assert.match(
             door,
-            />\s*Sponsored slots\s*<\/a>\s*are a separate,\s*labeled placement\. Booking opens at launch\./,
+            />\s*Sponsored slots\s*<\/a>\s*are a separate,\s*labeled placement\.\s*Booking opens at launch\./,
         );
         assert.doesNotMatch(pricingPage, /checkoutOpen && \(\s*<p class="method-note">/);
         assert.doesNotMatch(pricingPage, /checkoutOpen \? \(\s*<p class="method-note">/);
@@ -311,7 +311,7 @@ describe('the pricing page: the sponsor door exists in both switch states', () =
     it('closed copy names the separate placement and the closed booking state', () => {
         assert.match(
             pricingPage,
-            />\s*Sponsored slots\s*<\/a>\s*are a separate,\s*labeled placement\. Booking opens at launch\./,
+            />\s*Sponsored slots\s*<\/a>\s*are a separate,\s*labeled placement\.\s*Booking opens at launch\./,
         );
     });
 
@@ -344,7 +344,7 @@ describe('price strings equal backend paise (no invented amounts)', () => {
             assert.match(
                 sponsorPage,
                 new RegExp(
-                    `\\{\\s*value: '${selectValue}',\\s*label: checkoutOpen\\s*\\?\\s*'${name} \\(${shown}/${period}\\)'\\s*:\\s*'${name}',?\\s*\\}`,
+                    `\\{\\s*value:\\s*'${selectValue}',\\s*label:\\s*checkoutOpen\\s*\\?\\s*'${name} \\(${shown}/${period}\\)'\\s*:\\s*'${name}',?\\s*\\}`,
                 ),
                 `${name} slot-select amount ${shown} sits behind the checkoutOpen gate, plain name when closed`,
             );
@@ -392,16 +392,13 @@ describe('hide-amounts: no ₹ renders while checkout is unconfigured', () => {
     it('pricing renders the paid price only when checkout is open (Free tier always shows)', () => {
         assert.match(
             pricingPage,
-            /checkoutOpen \|\| !tier\.paid\)\s*&&\s*\(?\s*<strong/,
+            /checkoutOpen \|\| !tier\.paid\) && <strong/,
             'paid-tier price render is gated on checkoutOpen; the Free tier (paid=null) is exempt',
         );
     });
 
     it('sponsor cards and the preselect script string gate their amounts on the open state', () => {
-        assert.match(
-            sponsorPage,
-            /\{checkoutOpen\s*&&\s*\(?\s*<strong style="font-size: var\(--text-2xl\)">\{tier\.price\}/,
-        );
+        assert.match(sponsorPage, /\{checkoutOpen && <strong class="price-amount">\{tier\.price\}/);
         assert.match(sponsorPage, /checkoutAvailable\s*\?\s*'Newsletter \(₹15,000\/issue\)'\s*:\s*'Newsletter'/);
         assert.match(sponsorPage, /checkoutAvailable\s*\?\s*'Boost \(₹2,500\/day\)'\s*:\s*'Boost'/);
     });

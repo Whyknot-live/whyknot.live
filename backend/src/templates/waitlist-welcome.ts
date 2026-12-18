@@ -9,6 +9,9 @@ export interface WaitlistEmailProps {
     position?: number;
 }
 
+const FONT_SANS = "'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
+
 // Sanitize email for safe HTML display (prevent XSS)
 function escapeHtml(str: string): string {
     return str
@@ -58,7 +61,7 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
   <title>Welcome to whyknot.live</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     * {
       margin: 0;
@@ -72,7 +75,7 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
       word-break: break-word;
       -webkit-font-smoothing: antialiased;
       background-color: #f2fbfa;
-      font-family: 'Bebas Neue', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-family: ${FONT_SANS};
     }
     img {
       max-width: 100%;
@@ -94,11 +97,11 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
     }
   </style>
 </head>
-<body style="margin: 0; padding: 0; width: 100%; word-break: break-word; -webkit-font-smoothing: antialiased; background-color: #f2fbfa;">
+<body style="margin: 0; padding: 0; width: 100%; word-break: break-word; -webkit-font-smoothing: antialiased; background-color: #f2fbfa; font-family: ${FONT_SANS};">
   <div role="article" aria-roledescription="email" aria-label="Welcome to whyknot.live" lang="en">
     <!-- Preheader Text (hidden but shows in inbox preview) -->
     <div style="display: none;">
-      You're on the list! We'll keep you updated on our launch.
+      You're in the loop. Launch updates will arrive here.
       &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847; &#847;
     </div>
     
@@ -122,19 +125,19 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
             <tr>
               <td style="padding: 0 48px 24px;" class="sm-px-4">
                 <h1 style="margin: 0 0 16px; font-family: 'Bebas Neue', sans-serif; font-size: 36px; font-weight: 400; color: ${colors.onSurface}; line-height: 1.2; letter-spacing: 0.01em; text-transform: uppercase;">
-                  Welcome to the Waitlist
+                  You're in the loop
                 </h1>
                 <p style="margin: 0 0 24px; font-size: 16px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
-                  Thank you for joining us at <strong style="color: ${colors.onSurface};">whyknot.live</strong>. We're excited to have you on board.
+                  Your address is recorded in the <strong style="color: ${colors.onSurface};">whyknot.live</strong> loop.
                 </p>
                 ${
                     position
                         ? `
                 <div style="margin: 0 0 24px; padding: 20px; background-color: #e9fbfa; border-left: 4px solid ${colors.primary}; border-radius: 8px;">
                   <p style="margin: 0; font-size: 14px; color: ${colors.onSurfaceVariant};">
-                    Your Position
+                    Your position
                   </p>
-                  <p style="margin: 8px 0 0; font-size: 32px; font-weight: 700; color: ${colors.primary};">
+                  <p style="margin: 8px 0 0; font-family: ${FONT_MONO}; font-variant-numeric: tabular-nums; font-size: 32px; font-weight: 700; color: ${colors.primary};">
                     #${position}
                   </p>
                 </div>
@@ -142,10 +145,10 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
                         : ''
                 }
                 <p style="margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
-                  We're working hard to bring you something special. You'll be among the first to know when we launch.
+                  When the next release opens, you will hear from us directly.
                 </p>
                 <p style="margin: 0; font-size: 16px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
-                  In the meantime, stay tuned for updates and exclusive previews.
+                  No noise between milestones. Only product updates and launch notes.
                 </p>
               </td>
             </tr>
@@ -179,7 +182,7 @@ export function generateWaitlistWelcomeEmail(props: WaitlistEmailProps): string 
                   This email was sent to <strong style="color: ${colors.onSurface};">${safeEmail}</strong>
                 </p>
                 <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
-                  You received this because you signed up for our waitlist.
+                  You received this because you joined the whyknot.live loop.
                 </p>
                 <p style="margin: 0; font-size: 12px; line-height: 1.6; color: ${colors.onSurfaceVariant};">
                   <a href="https://www.whyknot.live/privacy-policy" style="color: ${colors.primary}; text-decoration: none;">Privacy Policy</a>
@@ -210,19 +213,18 @@ export function generateWaitlistWelcomeText(props: WaitlistEmailProps): string {
     return `
 Welcome to whyknot.live
 
-Thank you for joining our waitlist!
+Your address is recorded in the whyknot.live loop.
 
-${position ? `Your Position: #${position}\n` : ''}
-We're excited to have you on board. You'll be among the first to know when we launch.
+${position ? `Your position: #${position}\n\n` : ''}When the next release opens, you will hear from us directly.
 
-In the meantime, stay tuned for updates and exclusive previews.
+No noise between milestones. Only product updates and launch notes.
 
-Visit our website: https://www.whyknot.live
+Visit website: https://www.whyknot.live
 
 ---
 
 This email was sent to ${email}
-You received this because you signed up for our waitlist.
+You received this because you joined the whyknot.live loop.
 
 Privacy Policy: https://www.whyknot.live/privacy-policy
 Terms of Service: https://www.whyknot.live/terms-of-service

@@ -14,7 +14,7 @@
     "astro": "bun --bun ./node_modules/astro/bin/astro.mjs",
     "check": "bun run typecheck",
     "typecheck": "bun --bun ./node_modules/astro/bin/astro.mjs sync && tsc --noEmit",
-    "lint": "oxlint && bun scripts/sync-tokens.mjs --check && bun test",
+    "lint": "oxlint && bun scripts/sync-tokens.mjs --check && bun scripts/check-tokens.mjs && bun test",
     "test": "bun test",
     "tokens:check": "bun scripts/sync-tokens.mjs --check",
     "tokens:sync": "bun scripts/sync-tokens.mjs --write",
@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "happy-dom": "^21.0.4",
     "oxlint": "^1.93.0",
     "prettier": "^3.10.2",
     "prettier-plugin-astro": "^1.1.2",

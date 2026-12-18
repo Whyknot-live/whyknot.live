@@ -9,7 +9,7 @@
  * hand-counted number would make the tab bar lie without failing any other gate.
  */
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
     archiveWeekPaths,
@@ -38,9 +38,10 @@ function launch(slug: string, publishedAt: string, extra: Partial<BoardLaunch> =
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-/** Offsets from the real clock, so no fixture goes stale or jumps into the future. */
-const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
-const ahead = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+/** Fixed UTC wall clock (Wednesday of 2026-W51) so fixtures never cross a day or week boundary. */
+const FIXED_NOW = Date.parse('2026-12-16T12:00:00.000Z');
+const ago = (days: number) => new Date(FIXED_NOW - days * DAY).toISOString();
+const ahead = (days: number) => new Date(FIXED_NOW + days * DAY).toISOString();
 
 /** Live entries only, far enough in the past to be outside every wall-clock window. */
 const LIVE: BoardLaunch[] = [
@@ -72,10 +73,10 @@ describe('the board counts are the rows', () => {
         ['with scheduled entries', SCHEDULED],
     ] as const) {
         it(`counts exactly the rendered rows on all six keys (${name})`, () => {
-            const counts = boardCounts(fixture);
+            const counts = boardCounts(fixture, FIXED_NOW);
             for (const key of KEYS) {
                 assert.strictEqual(
-                    boardRows(key, fixture).length,
+                    boardRows(key, fixture, FIXED_NOW).length,
                     counts[key],
                     `${key}: the count must be the length of the rows, never a separate number`,
                 );
@@ -88,7 +89,7 @@ describe('the board counts are the rows', () => {
         // ruling #7), Week (calendar, #6a) and Month (F13) all count from the
         // wall clock now, so a fixture years in the past holds no rows on any of
         // them: today 1 -> 0, week 1 -> 0, month 2 -> 0.
-        assert.deepStrictEqual(boardCounts(LIVE), {
+        assert.deepStrictEqual(boardCounts(LIVE, FIXED_NOW), {
             today: 0,
             week: 0,
             month: 0,
@@ -97,7 +98,7 @@ describe('the board counts are the rows', () => {
             winners: 2,
         });
         assert.strictEqual(
-            boardRows('today', LIVE).length,
+            boardRows('today', LIVE, FIXED_NOW).length,
             0,
             'a-newest is on no wall-clock window; the page shows its fallback instead',
         );
@@ -108,24 +109,24 @@ describe('scheduled launches stay on the boards that show them', () => {
     const liveOnlyFixture = SCHEDULED.filter((entry) => entry.status !== 'scheduled');
 
     it('leaves Today, This week and Month unchanged', () => {
-        const full = boardCounts(SCHEDULED);
-        const live = boardCounts(liveOnlyFixture);
+        const full = boardCounts(SCHEDULED, FIXED_NOW);
+        const live = boardCounts(liveOnlyFixture, FIXED_NOW);
         assert.strictEqual(full.today, live.today);
         assert.strictEqual(full.week, live.week);
         assert.strictEqual(full.month, live.month);
 
         for (const rows of [
-            boardRows('today', SCHEDULED),
-            boardRows('week', SCHEDULED),
-            boardRows('month', SCHEDULED),
+            boardRows('today', SCHEDULED, FIXED_NOW),
+            boardRows('week', SCHEDULED, FIXED_NOW),
+            boardRows('month', SCHEDULED, FIXED_NOW),
         ] as Row[][]) {
             assert.ok(!slugs(rows).includes('b-scheduled-1'), 'a scheduled entry never reaches the day boards');
         }
     });
 
     it('appears on Upcoming only — never Rising or Winners, counts included (M5/SCR-27)', () => {
-        const full = boardCounts(SCHEDULED);
-        const live = boardCounts(liveOnlyFixture);
+        const full = boardCounts(SCHEDULED, FIXED_NOW);
+        const live = boardCounts(liveOnlyFixture, FIXED_NOW);
         // M5 (AUDIT-1213): Rising is sold as "gaining fastest backing" and its
         // empty state already says momentum is measured from live launches, so a
         // scheduled entry (no backing yet possible in rank terms) takes no
@@ -141,15 +142,15 @@ describe('scheduled launches stay on the boards that show them', () => {
         assert.strictEqual(full.winners, live.winners, 'a scheduled launch can never win its week');
 
         assert.ok(
-            !slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-1'),
+            !slugs(boardRows('rising', SCHEDULED, FIXED_NOW)).includes('b-scheduled-1'),
             'a scheduled entry never ranks on Rising',
         );
         assert.ok(
-            !slugs(boardRows('rising', SCHEDULED)).includes('b-scheduled-2'),
+            !slugs(boardRows('rising', SCHEDULED, FIXED_NOW)).includes('b-scheduled-2'),
             'a scheduled entry never ranks on Rising',
         );
-        assert.ok(slugs(boardRows('upcoming', SCHEDULED)).includes('b-scheduled-1'));
-        assert.ok(!slugs(boardRows('winners', SCHEDULED)).includes('b-scheduled-1'));
+        assert.ok(slugs(boardRows('upcoming', SCHEDULED, FIXED_NOW)).includes('b-scheduled-1'));
+        assert.ok(!slugs(boardRows('winners', SCHEDULED, FIXED_NOW)).includes('b-scheduled-1'));
     });
 
     it('keeps a would-be runaway scheduled entry out of every ranked Rising position (M5/SCR-27)', () => {
@@ -168,11 +169,11 @@ describe('scheduled launches stay on the boards that show them', () => {
             'fixture separates: the old sort ranked the scheduled entry #1',
         );
 
-        const rising = slugs(boardRows('rising', fixture));
+        const rising = slugs(boardRows('rising', fixture, FIXED_NOW));
         assert.ok(!rising.includes('runaway-scheduled'), 'live-only Rising excludes the scheduled entry entirely');
         assert.deepStrictEqual(
             rising,
-            slugs(boardRows('rising', liveOnlyFixture)),
+            slugs(boardRows('rising', liveOnlyFixture, FIXED_NOW)),
             'live Rising order is unchanged by adding the scheduled entry',
         );
     });
@@ -183,21 +184,22 @@ describe('each board keeps its own clock', () => {
         // F13: the whole LIVE fixture is years before today, so a wall-clock
         // window holds nothing — the count that used to be 2 on the newest-live
         // anchor is now 0, and the page shows its dated fallback instead.
-        assert.strictEqual(LIVE.filter((entry) => isIn30dWindow(entry.publishedAt, Date.now())).length, 0);
-        assert.strictEqual(boardRows('month', LIVE).length, 0);
+        assert.strictEqual(LIVE.filter((entry) => isIn30dWindow(entry.publishedAt, FIXED_NOW)).length, 0);
+        assert.strictEqual(boardRows('month', LIVE, FIXED_NOW).length, 0);
+        assert.strictEqual(boardClock('month', LIVE, FIXED_NOW), FIXED_NOW);
 
         // SCHEDULED's live entries (ago 10 and ago 2) sit inside the wall-clock
         // window; its scheduled entries stay off Month via liveOnly.
-        assert.deepStrictEqual(slugs(boardRows('month', SCHEDULED)), ['b-live-old', 'b-live-new']);
+        assert.deepStrictEqual(slugs(boardRows('month', SCHEDULED, FIXED_NOW)), ['b-live-old', 'b-live-new']);
     });
 
     it('anchors Rising on the newest launch, not the wall clock', () => {
-        const anchored = slugs(boardRows('rising', LIVE));
+        const anchored = slugs(boardRows('rising', LIVE, FIXED_NOW));
         assert.deepStrictEqual(anchored, ['a-newest', 'a-older']);
 
         // The same sort on the wall clock flips the order, so the assertion above
         // is evidence of the anchor and not of a coincidence in the fixtures.
-        const now = Date.now();
+        const now = FIXED_NOW;
         const velocity = (entry: BoardLaunch) => decayedVelocity(backingVelocity(entry, now), entry.publishedAt, now);
         const wallClock = [...LIVE].sort((a, b) => velocity(b) - velocity(a)).map((entry) => entry.slug);
         assert.notDeepStrictEqual(anchored, wallClock);
@@ -208,16 +210,17 @@ describe('each board keeps its own clock', () => {
             ...SCHEDULED.filter((entry) => entry.status !== 'scheduled').map((entry) => entry.publishedAt.valueOf()),
         );
         assert.strictEqual(
-            boardClock('rising', SCHEDULED),
+            boardClock('rising', SCHEDULED, FIXED_NOW),
             newestLiveAt,
             'the scheduled anchor is gone with the scheduled rows',
         );
         assert.deepStrictEqual(
-            slugs(boardRows('rising', SCHEDULED)),
+            slugs(boardRows('rising', SCHEDULED, FIXED_NOW)),
             slugs(
                 boardRows(
                     'rising',
                     SCHEDULED.filter((entry) => entry.status !== 'scheduled'),
+                    FIXED_NOW,
                 ),
             ),
             'adding scheduled entries cannot reorder the live Rising board',
@@ -228,7 +231,8 @@ describe('each board keeps its own clock', () => {
         // The newest entry is b-scheduled-2, forty days ahead. A filter anchored
         // there would call every entry past and return nothing, so a scheduled
         // launch that is still ahead of the real clock proves the board's anchor.
-        const upcoming = slugs(boardRows('upcoming', SCHEDULED));
+        assert.strictEqual(boardClock('upcoming', SCHEDULED, FIXED_NOW), FIXED_NOW);
+        const upcoming = slugs(boardRows('upcoming', SCHEDULED, FIXED_NOW));
         assert.ok(upcoming.includes('b-scheduled-1'));
         assert.deepStrictEqual(upcoming, ['b-scheduled-1', 'b-scheduled-2']);
     });
@@ -255,7 +259,8 @@ describe('the week board is anchored on the wall-clock calendar week', () => {
     // Timezone basis, pinned: UTC, Monday-first ISO weeks — the basis weekKey and
     // isoWeekBounds already use (launch-events.ts). This unit introduces no second
     // week definition; calendarWeekStart/nextWeekStart must agree with them.
-    const { monday } = isoWeekBounds(new Date());
+    const weekNow = FIXED_NOW; // Wednesday of 2026-W51 (Mon 2026-12-14 .. Sun 2026-12-20)
+    const { monday } = isoWeekBounds(weekNow);
     const at = (offsetMs: number) => new Date(monday.valueOf() + offsetMs).toISOString();
     const fixture = [
         launch('prev-sunday', at(-1), { votes: 9 }),
@@ -265,7 +270,8 @@ describe('the week board is anchored on the wall-clock calendar week', () => {
     ];
 
     it('includes this Monday 00:00 and midweek; excludes last Sunday and next Monday', () => {
-        assert.deepStrictEqual(slugs(boardRows('week', fixture)).sort(), ['midweek', 'this-monday']);
+        assert.strictEqual(boardClock('week', fixture, weekNow), monday.valueOf());
+        assert.deepStrictEqual(slugs(boardRows('week', fixture, weekNow)).sort(), ['midweek', 'this-monday']);
     });
 
     it('negative control: the old trailing-7d window from the newest launch WOULD include prev-sunday', () => {
@@ -279,16 +285,40 @@ describe('the week board is anchored on the wall-clock calendar week', () => {
             .filter((entry) => entry.publishedAt.valueOf() >= newest - 7 * DAY)
             .map((entry) => entry.slug);
         assert.ok(trailing.includes('prev-sunday'), 'the fixture really does separate trailing from calendar');
-        assert.ok(!slugs(boardRows('week', sub)).includes('prev-sunday'));
+        assert.ok(!slugs(boardRows('week', sub, weekNow)).includes('prev-sunday'));
     });
 
     it('uses the wall clock, not the newest launch: a newest launch 40 days old leaves the week empty', () => {
-        assert.deepStrictEqual(boardRows('week', [launch('old', ago(40))]), []);
+        assert.deepStrictEqual(boardRows('week', [launch('old', ago(40))], weekNow), []);
     });
 
     it('keeps scheduled entries off the calendar week even inside it', () => {
-        const rows = boardRows('week', [...fixture, launch('sched-monday', at(DAY), { status: 'scheduled' })]);
+        const rows = boardRows('week', [...fixture, launch('sched-monday', at(DAY), { status: 'scheduled' })], weekNow);
         assert.ok(!slugs(rows).includes('sched-monday'));
+    });
+
+    it('rolls over cleanly at UTC Monday 00:00 and across the ISO year boundary', () => {
+        const rolloverFixture = [
+            launch('w50-sunday', '2026-12-13T23:59:59.999Z'),
+            launch('w51-monday', '2026-12-14T00:00:00.000Z'),
+        ];
+        assert.deepStrictEqual(slugs(boardRows('week', rolloverFixture, Date.parse('2026-12-13T23:59:59.999Z'))), [
+            'w50-sunday',
+        ]);
+        assert.deepStrictEqual(slugs(boardRows('week', rolloverFixture, Date.parse('2026-12-14T00:00:00.000Z'))), [
+            'w51-monday',
+        ]);
+
+        const yearRolloverFixture = [
+            launch('w53-sunday', '2027-01-03T23:59:59.999Z'),
+            launch('w01-monday', '2027-01-04T00:00:00.000Z'),
+        ];
+        assert.deepStrictEqual(slugs(boardRows('week', yearRolloverFixture, Date.parse('2027-01-03T23:59:59.999Z'))), [
+            'w53-sunday',
+        ]);
+        assert.deepStrictEqual(slugs(boardRows('week', yearRolloverFixture, Date.parse('2027-01-04T00:00:00.000Z'))), [
+            'w01-monday',
+        ]);
     });
 
     it('calendarWeekStart/nextWeekStart agree with isoWeekBounds and weekKey, year boundary included', () => {
@@ -342,10 +372,11 @@ describe('the week fallback is the newest live launch, dated', () => {
 
 describe('the today board is anchored on the wall-clock calendar day (UTC)', () => {
     // Timezone basis, pinned: the UTC calendar day via toISOString slice — the
-    // same day truncation weekKey uses (launch-events.ts). Fixtures are relative
-    // to today's UTC midnight at runtime (research §4.2 pattern).
-    const now = new Date();
-    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    // same day truncation weekKey uses (launch-events.ts). Pinned to a fixed UTC
+    // day so UTC midnight rollover during a test run can never desynchronise the
+    // fixture from the clock.
+    const dayNow = FIXED_NOW; // 2026-12-16T12:00:00.000Z
+    const start = Date.UTC(2026, 11, 16);
     const at = (ms: number) => new Date(ms).toISOString();
     const dayFixture = [
         launch('yesterday-end', at(start - 1)),
@@ -355,8 +386,15 @@ describe('the today board is anchored on the wall-clock calendar day (UTC)', () 
     ];
 
     it('includes today 00:00 UTC through today 23:59:59.999; excludes yesterday and tomorrow', () => {
-        assert.deepStrictEqual(slugs(todayLaunches(dayFixture)).sort(), ['today-late', 'today-start']);
-        assert.deepStrictEqual(slugs(boardRows('today', dayFixture)).sort(), ['today-late', 'today-start']);
+        assert.deepStrictEqual(slugs(todayLaunches(dayFixture, dayNow)).sort(), ['today-late', 'today-start']);
+        assert.deepStrictEqual(slugs(boardRows('today', dayFixture, dayNow)).sort(), ['today-late', 'today-start']);
+    });
+
+    it('rolls over cleanly at UTC midnight', () => {
+        const beforeMidnight = Date.parse('2026-12-15T23:59:59.999Z');
+        const atMidnight = Date.parse('2026-12-16T00:00:00.000Z');
+        assert.deepStrictEqual(slugs(todayLaunches(dayFixture, beforeMidnight)), ['yesterday-end']);
+        assert.deepStrictEqual(slugs(todayLaunches(dayFixture, atMidnight)).sort(), ['today-late', 'today-start']);
     });
 
     it('negative control: the old newest-live-day filter WOULD return yesterday-only rows as "today"', () => {
@@ -367,18 +405,18 @@ describe('the today board is anchored on the wall-clock calendar day (UTC)', () 
         const { today } = launchDayBounds(sub);
         const trailing = sub.filter((entry) => entry.publishedAt.toISOString().slice(0, 10) === today);
         assert.strictEqual(trailing.length, 1, 'the fixture really does separate trailing-day from calendar-day');
-        assert.deepStrictEqual(todayLaunches(sub), []);
+        assert.deepStrictEqual(todayLaunches(sub, dayNow), []);
     });
 
     it('keeps scheduled entries off today even inside the day window', () => {
-        const rows = todayLaunches([
-            ...dayFixture,
-            launch('sched-today', at(start + 3600000), { status: 'scheduled' }),
-        ]);
+        const rows = todayLaunches(
+            [...dayFixture, launch('sched-today', at(start + 3600000), { status: 'scheduled' })],
+            dayNow,
+        );
         assert.ok(!slugs(rows).includes('sched-today'));
     });
 
-    it('boardClock(today) is the wall clock now, never the newest live launch', () => {
+    it('boardClock(today) defaults to the wall clock now and honours explicit nowMs injection', () => {
         const before = Date.now();
         const clock = boardClock('today', LIVE);
         const after = Date.now();
@@ -386,6 +424,7 @@ describe('the today board is anchored on the wall-clock calendar day (UTC)', () 
             clock >= before && clock <= after,
             'today anchors on Date.now() (research §3.1 pick), not newestLive',
         );
+        assert.strictEqual(boardClock('today', LIVE, dayNow), dayNow);
     });
 });
 
@@ -509,26 +548,65 @@ describe('the far-future week is generated, beyond-next weeks are not', () => {
 });
 
 describe('railWinner: the last completed week, module-owned (option B)', () => {
+    // Explicit ISO weeks: 2026-W50 (Mon 7 Dec .. Sun 13 Dec) and 2026-W51 (Mon 14 Dec .. Sun 20 Dec).
+    const lib = [
+        launch('last-winner', '2026-12-08T12:00:00.000Z', { votes: 50 }), // Tue of 2026-W50
+        launch('last-second', '2026-12-09T12:00:00.000Z', { votes: 30 }), // Wed of 2026-W50
+        launch('last-third', '2026-12-10T12:00:00.000Z', { votes: 10 }), // Thu of 2026-W50
+        launch('this-week', '2026-12-14T12:00:00.000Z', { votes: 99 }), // Mon of 2026-W51
+    ];
+
     it('picks the newest completed week winner with velocity runners-up', () => {
-        const lib = [
-            launch('last-winner', ago(9), { votes: 50 }),
-            launch('last-second', ago(8), { votes: 30 }),
-            launch('last-third', ago(7), { votes: 10 }),
-            launch('this-week', ago(1), { votes: 99 }),
-        ];
-        const rail = railWinner(lib, weekKey(new Date()));
+        const rail = railWinner(lib, '2026-W51');
         assert.ok(rail);
+        assert.strictEqual(rail.week, '2026-W50');
         assert.strictEqual(rail.winner.slug, 'last-winner');
-        assert.notStrictEqual(rail.week, weekKey(new Date()), 'never the current week');
+        assert.notStrictEqual(rail.week, '2026-W51', 'never the current week');
         assert.deepStrictEqual(
             rail.places.map((l) => l.slug),
             ['last-second', 'last-third'],
         );
     });
 
+    it('stays deterministic on Monday and Tuesday of the current week', () => {
+        for (const dayIso of ['2026-12-14T00:00:00.000Z', '2026-12-15T12:00:00.000Z']) {
+            const currentWeek = weekKey(dayIso);
+            assert.strictEqual(currentWeek, '2026-W51');
+            const rail = railWinner(lib, currentWeek);
+            assert.ok(rail);
+            assert.strictEqual(rail.week, '2026-W50');
+            assert.strictEqual(rail.winner.slug, 'last-winner');
+            assert.deepStrictEqual(
+                rail.places.map((l) => l.slug),
+                ['last-second', 'last-third'],
+            );
+        }
+    });
+
+    it('handles the ISO year boundary (2026-W53 -> 2027-W01)', () => {
+        const yearBoundaryLib = [
+            launch('w53-winner', '2026-12-31T12:00:00.000Z', { votes: 60 }), // Thu of 2026-W53
+            launch('w53-second', '2027-01-01T12:00:00.000Z', { votes: 25 }), // Fri of 2026-W53
+            launch('w01-current', '2027-01-04T12:00:00.000Z', { votes: 99 }), // Mon of 2027-W01
+        ];
+        const currentWeek = weekKey('2027-01-04T00:00:00.000Z');
+        assert.strictEqual(currentWeek, '2027-W01');
+        const rail = railWinner(yearBoundaryLib, currentWeek);
+        assert.ok(rail);
+        assert.strictEqual(rail.week, '2026-W53');
+        assert.strictEqual(rail.winner.slug, 'w53-winner');
+        assert.deepStrictEqual(
+            rail.places.map((l) => l.slug),
+            ['w53-second'],
+        );
+    });
+
     it('returns null when no completed week has a winner (quiet catalogue)', () => {
-        assert.strictEqual(railWinner([launch('only-this-week', ago(1), { votes: 5 })], weekKey(new Date())), null);
-        assert.strictEqual(railWinner([], weekKey(new Date())), null);
+        assert.strictEqual(
+            railWinner([launch('only-this-week', '2026-12-14T12:00:00.000Z', { votes: 5 })], '2026-W51'),
+            null,
+        );
+        assert.strictEqual(railWinner([], '2026-W51'), null);
     });
 });
 
@@ -707,10 +785,10 @@ describe('no board page keeps a private copy of its filter or its count', () => 
 describe('the Today page ranks the very rows the count is taken on', () => {
     it('builds the same list the module counts, on both fixtures', () => {
         for (const fixture of [LIVE, SCHEDULED]) {
-            const ranked = rankedBoard(todayLaunches(fixture), boardClock('today', fixture));
+            const ranked = rankedBoard(todayLaunches(fixture, FIXED_NOW), boardClock('today', fixture, FIXED_NOW));
             assert.deepStrictEqual(
                 slugs(ranked),
-                slugs(boardRows('today', fixture)),
+                slugs(boardRows('today', fixture, FIXED_NOW)),
                 'the page pair (filter + clock) and boardRows must produce one list',
             );
         }

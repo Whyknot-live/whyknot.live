@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { extractCssRuleBlocks, readSource, stripAstroComments, stripCssComments } from './guard-helpers';
 import {
     ALTERNATIVES_DERIVED_LABEL,
     ALTERNATIVES_METHOD_NOTE,
@@ -179,36 +179,44 @@ describe('derived labelling (pinned honest wording)', () => {
         );
     });
 
-    it('the built page renders through the pinned lib and the profile graph component', () => {
-        const page = readFileSync(new URL('../pages/alternatives/[slug].astro', import.meta.url), 'utf8');
-        // Usages must occur outside the import block: the import lines alone
-        // (helpers + AlternativesGraph) must not satisfy this guard.
-        const importEnd = page.indexOf("from '../../lib/alternatives-page';");
-        assert.ok(importEnd > 0, 'alternatives/[slug].astro must import from ../../lib/alternatives-page');
-        const body = page.slice(importEnd);
-        for (const needle of [
+    const usesAlternativesPageLib = (pageSrc: string): boolean => {
+        const clean = stripAstroComments(pageSrc);
+        const importEnd = clean.indexOf("from '../../lib/alternatives-page';");
+        if (importEnd <= 0) return false;
+        const body = clean.slice(importEnd + "from '../../lib/alternatives-page';".length);
+        return [
             'alternativesPageSubjects',
             'derivedAlternatives',
             'alternativesPageTitle',
             'alternativesPageDescription',
             'ALTERNATIVES_METHOD_NOTE',
             'AlternativesGraph',
-        ]) {
-            assert.ok(
-                body.includes(needle),
-                `alternatives/[slug].astro must use ${needle} outside its import block, not a copy`,
-            );
-        }
+        ].every((needle) => body.includes(needle));
+    };
+
+    const wrapsAltGraphHead = (cssSrc: string): boolean => {
+        const blocks = extractCssRuleBlocks(stripCssComments(cssSrc), /^\.alt-graph-head$/);
+        return blocks.some((b) => b.includes('flex-wrap: wrap'));
+    };
+
+    it('the built page renders through the pinned lib and the profile graph component', () => {
+        const page = readSource(import.meta.url, '../pages/alternatives/[slug].astro');
+        assert.strictEqual(usesAlternativesPageLib(page), true);
+    });
+
+    it('negative control: importing without using the alternatives lib fails the guard', () => {
+        const importOnly =
+            "import { alternativesPageSubjects, derivedAlternatives, alternativesPageTitle, alternativesPageDescription, ALTERNATIVES_METHOD_NOTE } from '../../lib/alternatives-page';\n<main>hardcoded</main>";
+        assert.strictEqual(usesAlternativesPageLib(importOnly), false);
     });
 
     it('the shared graph head wraps in primitives.css, so the profile button is not truncated at phone width', () => {
-        const css = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8');
-        const head = css.match(/\.alt-graph-head\s*\{([^}]*)\}/);
-        assert.ok(head, 'primitives.css must define .alt-graph-head');
-        assert.ok(
-            head[1].includes('flex-wrap: wrap'),
-            '.alt-graph-head must wrap (flex-wrap: wrap), as the alternatives page already did page-locally',
-        );
+        const css = readSource(import.meta.url, '../styles/components/primitives.css');
+        assert.strictEqual(wrapsAltGraphHead(css), true);
+    });
+
+    it('negative control: .alt-graph-head without flex-wrap: wrap fails the CSS guard', () => {
+        assert.strictEqual(wrapsAltGraphHead('.alt-graph-head { display: flex; flex-wrap: nowrap; }'), false);
     });
 });
 

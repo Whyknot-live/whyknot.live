@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+    extractBlock,
+    extractCallExpression,
+    extractCollectionStatements,
+    readSource,
+    stripJsComments,
+} from './guard-helpers';
 import {
     MAIL_MAX_BYTES,
     buildInboundMessage,
@@ -245,27 +251,61 @@ test('the stored headers and full body never reach the list wire', async () => {
 
 // ---------- wiring guards ----------
 
-test('the list read is admin-only, newest first, capped, and projects no body field', () => {
-    const source = readFileSync(new URL('../routes/mail.ts', import.meta.url), 'utf8');
-    const listStart = source.indexOf("mailRouter.get('/mail'");
-    assert.ok(listStart > -1, 'the /mail list route must exist');
-    const listEnd = source.indexOf("mailRouter.get('/mail/:id'");
-    assert.ok(listEnd > listStart, 'the /mail/:id route must follow the list route');
-    const listRoute = source.slice(listStart, listEnd);
-    assert.ok(listRoute.includes('verifyAdminToken'), 'the list read must require the admin token');
-    assert.ok(listRoute.includes('sort({ receivedAt: -1 })'), 'the list must be newest first');
-    assert.ok(listRoute.includes('listRow'), 'the list must go through the whitelist row builder');
+function hasSafeMailListRoute(source: string): boolean {
+    const listRoute = extractCallExpression(source, /mailRouter\.get\s*\(\s*['"]\/mail['"]/);
+    if (!listRoute) return false;
+    const projectionBlock = extractBlock(source, 'MAIL_LIST_PROJECTION');
+    if (!projectionBlock) return false;
+    return (
+        listRoute.includes('verifyAdminToken') &&
+        listRoute.includes('sort({ receivedAt: -1 })') &&
+        listRoute.includes('listRow') &&
+        !/html\s*:/.test(projectionBlock) &&
+        !/headers\s*:/.test(projectionBlock)
+    );
+}
 
-    const projection = source.slice(source.indexOf('MAIL_LIST_PROJECTION'));
-    const projectionBlock = projection.slice(0, projection.indexOf('}'));
-    assert.ok(!/html\s*:/.test(projectionBlock), 'the list must not read html off the store');
-    assert.ok(!/headers\s*:/.test(projectionBlock), 'the list must not read headers off the store');
+function hasCorrectMailMounts(source: string): boolean {
+    const clean = stripJsComments(source);
+    return clean.includes("app.route('/api', mailRouter)") && clean.includes("app.route('/', internalMailRouter)");
+}
+
+function hasMailMessagesIndexes(mongoSource: string): boolean {
+    const stmts = extractCollectionStatements(mongoSource, 'mail_messages');
+    const hasUniqueKey = stmts.some((stmt) => stmt.includes('{ messageKey: 1 }') && stmt.includes('unique: true'));
+    const hasReceivedAt = stmts.some((stmt) => stmt.includes('{ receivedAt: -1 }'));
+    return hasUniqueKey && hasReceivedAt;
+}
+
+test('the list read is admin-only, newest first, capped, and projects no body field', () => {
+    const source = readSource(import.meta.url, '../routes/mail.ts');
+    assert.equal(
+        hasSafeMailListRoute(source),
+        true,
+        'mail list route must be admin-only, newest-first, and omit html/headers',
+    );
+});
+
+test('negative control: projecting html or dropping verifyAdminToken fails the list guard', () => {
+    const source = readSource(import.meta.url, '../routes/mail.ts');
+    const leaksHtml = source.replace('MAIL_LIST_PROJECTION = {', 'MAIL_LIST_PROJECTION = { html: 1,');
+    assert.equal(hasSafeMailListRoute(leaksHtml), false, 'projecting html must fail');
+    const noAuth = `
+    const MAIL_LIST_PROJECTION = { subject: 1 }
+    mailRouter.get('/mail', async (c) => { sort({ receivedAt: -1 }); return listRow() })
+    mailRouter.get('/mail/:id', verifyAdminToken, async (c) => c.json({}))
+  `;
+    assert.equal(hasSafeMailListRoute(noAuth), false, 'dropping verifyAdminToken from /mail must fail');
 });
 
 test('the internal route is mounted at the root, not under /api', () => {
-    const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    assert.ok(source.includes("app.route('/api', mailRouter)"));
-    assert.ok(source.includes("app.route('/', internalMailRouter)"));
+    const source = readSource(import.meta.url, '../index.ts');
+    assert.equal(hasCorrectMailMounts(source), true);
+});
+
+test('negative control: mounting internalMailRouter under /api fails the mount guard', () => {
+    const broken = "app.route('/api', mailRouter)\napp.route('/api', internalMailRouter)";
+    assert.equal(hasCorrectMailMounts(broken), false);
 });
 
 // ---------- the real mounted app: both reads answer 401 before touching the store ----------
@@ -305,11 +345,33 @@ test('the mounted app refuses both mail reads without an admin token', async () 
 });
 
 test('the store keeps one row per messageKey and sorts by receivedAt', () => {
-    const source = readFileSync(new URL('../utils/mongo.ts', import.meta.url), 'utf8');
-    const collection = source.indexOf("collection('mail_messages')");
-    assert.ok(collection > -1, 'the mail_messages collection must be indexed on connect');
-    const block = source.slice(collection);
-    assert.ok(block.includes('{ messageKey: 1 }'));
-    assert.ok(block.includes('unique: true'));
-    assert.ok(block.includes('{ receivedAt: -1 }'));
+    const source = readSource(import.meta.url, '../utils/mongo.ts');
+    assert.equal(
+        hasMailMessagesIndexes(source),
+        true,
+        'mail_messages must define unique messageKey and receivedAt indexes',
+    );
+});
+
+test('negative control: dropping a mail_messages index fails even when later collections have unique: true', () => {
+    const missingUnique = `
+    await db.collection('mail_messages').createIndex({ messageKey: 1 }, { background: true })
+    await db.collection('mail_messages').createIndex({ receivedAt: -1 }, { background: true })
+    await db.collection('site_scans').createIndex({ host: 1 }, { unique: true, background: true })
+  `;
+    assert.equal(
+        hasMailMessagesIndexes(missingUnique),
+        false,
+        'unique: true on a later collection must not satisfy mail_messages',
+    );
+
+    const missingSort = `
+    await db.collection('mail_messages').createIndex({ messageKey: 1 }, { unique: true })
+    await db.collection('other').createIndex({ receivedAt: -1 })
+  `;
+    assert.equal(
+        hasMailMessagesIndexes(missingSort),
+        false,
+        'receivedAt index on another collection must not satisfy mail_messages',
+    );
 });

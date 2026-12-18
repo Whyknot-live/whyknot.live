@@ -377,10 +377,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
             const slotCell = document.createElement('td');
             slotCell.className = 'sub-date-cell';
+            slotCell.classList.add('cell-num');
             slotCell.textContent = sub.slotDate ?? '-';
 
             const dateCell = document.createElement('td');
             dateCell.className = 'sub-date-cell';
+            dateCell.classList.add('cell-num');
             dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
             const actionsCell = document.createElement('td');

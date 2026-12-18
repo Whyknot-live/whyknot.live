@@ -9,14 +9,13 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readSource, stripAstroComments, stripCssComments } from './guard-helpers';
 
-const pagesDir = new URL('../pages/', import.meta.url);
-const compDir = new URL('../components/', import.meta.url);
-const stylesDir = new URL('../styles/', import.meta.url);
-const read = (rel: string, base = pagesDir) => readFileSync(new URL(rel, base), 'utf8');
+const readPage = (rel: string) => readSource(import.meta.url, `../pages/${rel}`);
+const readComp = (rel: string) => readSource(import.meta.url, `../components/${rel}`);
+const readStyle = (rel: string) => readSource(import.meta.url, `../styles/${rel}`);
 
-const tokensCss = read('tokens.css', stylesDir);
+const tokensCss = readStyle('tokens.css');
 
 type Rgb = { r: number; g: number; b: number };
 const hex = (s: string): Rgb => ({
@@ -35,109 +34,164 @@ const ratio = (a: Rgb, b: Rgb): number => {
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
 };
-const tok = (block: string, name: string): string => {
+const tok = (block: string, name: string): string | null => {
     const m = block.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*(#[0-9a-fA-F]{6})`));
-    assert.ok(m, `${name} hex not found`);
-    return m[1];
+    return m ? m[1] : null;
 };
-const lightBlock = tokensCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
-const darkBlock = tokensCss.match(/:root\[data-theme=["']?dark["']?\]\s*\{([^}]*)\}/)?.[1] ?? '';
+
+const hasEmptyStateFootSlot = (emptySrc: string): boolean =>
+    /<\/div>\s*<slot name="foot" \/>\s*<\/div>/.test(stripAstroComments(emptySrc));
+
+const hasBlogLinksInsideEmptyPanel = (blogSrc: string): boolean => {
+    const clean = stripAstroComments(blogSrc);
+    const panel = clean.match(/<EmptyState[\s\S]*?<\/EmptyState>/)?.[0] ?? '';
+    if (!panel) return false;
+    const after = clean.slice(clean.indexOf('</EmptyState>'));
+    return (
+        /actionLabel="Read the methodology"/.test(panel) &&
+        /<a href="\/newsletter#subscribe">Subscribe to the newsletter<\/a>/.test(panel) &&
+        /<a href="\/rss\.xml">follow the RSS feed<\/a>/.test(panel) &&
+        !/Subscribe to the newsletter/.test(after)
+    );
+};
+
+const hasPageScopedMethodologyCodeChips = (methodologySrc: string, tokensSrc: string): boolean => {
+    const cleanPage = stripAstroComments(methodologySrc);
+    const cleanTokens = stripCssComments(tokensSrc);
+    return (
+        /<style>[\s\S]*?code\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(cleanPage) &&
+        /code,\s*pre\s*\{[^}]*font-size:\s*0?\.9em/.test(cleanTokens)
+    );
+};
+
+const hasAccessibleChipTokens = (tokensSrc: string): boolean => {
+    const clean = stripCssComments(tokensSrc);
+    const light = clean.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
+    const dark = clean.match(/:root\[data-theme=["']?dark["']?\]\s*\{([^}]*)\}/)?.[1] ?? '';
+    const lightFg = tok(light, '--color-accent-700');
+    const lightBg = tok(light, '--color-surface-alt');
+    const darkFg = tok(light, '--color-accent-150');
+    const darkBg = tok(dark, '--color-surface-alt');
+    if (!lightFg || !lightBg || !darkFg || !darkBg) return false;
+    return ratio(hex(lightFg), hex(lightBg)) >= 4.5 && ratio(hex(darkFg), hex(darkBg)) >= 4.5;
+};
+
+const hasSplitLaunchStatusActions = (src: string): boolean => {
+    const clean = stripAstroComments(src);
+    const board = clean.match(/<a\s+class="([^"]*)"\s+href="\/launches">\s*See the board\s*<\/a>/);
+    const submit = clean.match(/<a\s+class="([^"]*)"\s+href="\/submit">\s*Submit a launch\s*<\/a>/);
+    return board?.[1] === 'btn' && submit?.[1] === 'btn btn-ghost';
+};
+
+const hasEditScopedStatusMessage = (editSrc: string, waitlistCssSrc: string): boolean => {
+    const cleanEdit = stripAstroComments(editSrc);
+    const cleanWaitlist = stripCssComments(waitlistCssSrc);
+    const rule = cleanEdit.match(/\[data-edit-status\]\s*\{([^}]*)\}/)?.[1] ?? '';
+    if (!rule) return false;
+    return (
+        /font-size:\s*var\(--text-base\)/.test(rule) &&
+        /font-family:\s*inherit/.test(rule) &&
+        /color:\s*var\(--color-text\)/.test(rule) &&
+        /text-align:\s*left/.test(rule) &&
+        /\.form-note\s*\{[^}]*font-size:\s*var\(--text-xs\)[^}]*font-family:\s*var\(--font-mono\)/.test(cleanWaitlist)
+    );
+};
+
+const hasAccessibleStatusTextTokens = (tokensSrc: string): boolean => {
+    const clean = stripCssComments(tokensSrc);
+    const light = clean.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
+    const dark = clean.match(/:root\[data-theme=["']?dark["']?\]\s*\{([^}]*)\}/)?.[1] ?? '';
+    for (const block of [light, dark]) {
+        const fg = tok(block, '--color-text');
+        const bg = tok(block, '--color-surface');
+        if (!fg || !bg || ratio(hex(fg), hex(bg)) < 4.5) return false;
+    }
+    return true;
+};
 
 describe('SCR-54: blog Subscribe/RSS links sit inside the empty panel', () => {
     it('EmptyState exposes a bare foot slot — no wrapper, so other callers render nothing extra', () => {
-        const empty = read('EmptyState.astro', compDir);
-        assert.match(
-            empty,
-            /<\/div>\s*<slot name="foot" \/>\s*<\/div>/,
-            'foot slot must be a bare child of the panel after the actions cluster',
-        );
+        assert.strictEqual(hasEmptyStateFootSlot(readComp('EmptyState.astro')), true);
+    });
+
+    it('negative control: removing the foot slot fails the EmptyState guard', () => {
+        assert.strictEqual(hasEmptyStateFootSlot('<div class="panel"><div></div></div>'), false);
     });
 
     it('blog passes its existing Subscribe/RSS paragraph as the foot slot, under the CTA', () => {
-        const blog = read('blog.astro');
-        const panel = blog.match(/<EmptyState[\s\S]*?<\/EmptyState>/)?.[0] ?? '';
-        assert.ok(panel, 'blog EmptyState must wrap its foot content (open/close, not self-closing)');
-        assert.match(panel, /actionLabel="Read the methodology"/, 'CTA stays the panel action');
-        assert.match(
-            panel,
-            /<a href="\/newsletter#subscribe">Subscribe to the newsletter<\/a>/,
-            'Subscribe link inside the panel',
-        );
-        assert.match(panel, /<a href="\/rss\.xml">follow the RSS feed<\/a>/, 'RSS link inside the panel');
-        const after = blog.slice(blog.indexOf('</EmptyState>'));
-        assert.doesNotMatch(after, /Subscribe to the newsletter/, 'links must not remain detached below the panel');
+        assert.strictEqual(hasBlogLinksInsideEmptyPanel(readPage('blog.astro')), true);
+    });
+
+    it('negative control: detaching the Subscribe link below </EmptyState> fails the guard', () => {
+        const blog = readPage('blog.astro');
+        const detached = blog + '\n<p><a href="/newsletter#subscribe">Subscribe to the newsletter</a></p>';
+        assert.strictEqual(hasBlogLinksInsideEmptyPanel(detached), false);
     });
 });
 
 describe('SCR-58: methodology code chips bump one token step, page-scoped', () => {
-    it('methodology carries a page-scoped code size at --text-md', () => {
-        const src = read('legal/methodology.astro');
-        assert.match(
-            src,
-            /<style>[\s\S]*?code\s*\{[^}]*font-size:\s*var\(--text-md\)/,
-            'page-scoped chip size bump missing',
-        );
+    it('methodology carries a page-scoped code size at --text-md while global code stays .9em', () => {
+        assert.strictEqual(hasPageScopedMethodologyCodeChips(readPage('legal/methodology.astro'), tokensCss), true);
     });
 
-    it('the global code rule stays .9em site-wide (scope proof)', () => {
-        assert.match(
-            tokensCss,
-            /code,\s*pre\s*\{[^}]*font-size:\s*0?\.9em/,
-            'global code size changed — bump must stay page-scoped',
+    it('negative control: changing global code size away from .9em fails the scope guard', () => {
+        assert.strictEqual(
+            hasPageScopedMethodologyCodeChips(
+                readPage('legal/methodology.astro'),
+                'code, pre { font-size: var(--text-md); }',
+            ),
+            false,
         );
     });
 
     it('chip colours clear 4.5:1 on the chip surface in both themes', () => {
-        const lightFg = hex(tok(lightBlock, '--color-accent-700'));
-        const lightBg = hex(tok(lightBlock, '--color-surface-alt'));
-        assert.ok(ratio(lightFg, lightBg) >= 4.5, `light chip ${ratio(lightFg, lightBg).toFixed(2)}:1`);
-        // --color-accent-150 is defined once in :root and inherited by the dark theme.
-        const darkFg = hex(tok(lightBlock, '--color-accent-150'));
-        const darkBg = hex(tok(darkBlock, '--color-surface-alt'));
-        assert.ok(ratio(darkFg, darkBg) >= 4.5, `dark chip ${ratio(darkFg, darkBg).toFixed(2)}:1`);
+        assert.strictEqual(hasAccessibleChipTokens(tokensCss), true);
+    });
+
+    it('negative control: low-contrast chip tokens fail the contrast guard', () => {
+        assert.strictEqual(
+            hasAccessibleChipTokens(
+                ':root { --color-accent-700: #cccccc; --color-surface-alt: #ffffff; --color-accent-150: #eeeeee; } :root[data-theme=dark] { --color-surface-alt: #111111; }',
+            ),
+            false,
+        );
     });
 });
 
 describe('SCR-34: launch-status actions split primary vs quiet ghost', () => {
     it('"See the board" is the solid primary; "Submit a launch" stays quiet ghost', () => {
-        const src = read('launch-status/index.astro');
-        const board = src.match(/<a\s+class="([^"]*)"\s+href="\/launches"\s*>\s*See the board\s*<\/a>/);
-        assert.ok(board, 'See the board link not found');
-        assert.strictEqual(board[1], 'btn', 'See the board must be the solid primary');
-        const submit = src.match(/<a\s+class="([^"]*)"\s+href="\/submit"\s*>\s*Submit a launch\s*<\/a>/);
-        assert.ok(submit, 'Submit a launch link not found');
-        assert.strictEqual(submit[1], 'btn btn-ghost', 'Submit a launch must stay the quiet ghost');
+        assert.strictEqual(hasSplitLaunchStatusActions(readPage('launch-status/index.astro')), true);
+    });
+
+    it('negative control: making both actions solid primary fails the weighting guard', () => {
+        assert.strictEqual(
+            hasSplitLaunchStatusActions(
+                '<a class="btn" href="/launches">See the board</a><a class="btn" href="/submit">Submit a launch</a>',
+            ),
+            false,
+        );
     });
 });
 
 describe('SCR-36: edit status reads as a standard body message, edit-scoped', () => {
-    it('edit page overrides the status to body size, sans, full-strength text', () => {
-        const src = read('edit.astro');
-        const rule = src.match(/\[data-edit-status\]\s*\{([^}]*)\}/)?.[1] ?? '';
-        assert.ok(rule, 'edit-scoped status rule missing');
-        assert.match(rule, /font-size:\s*var\(--text-base\)/, 'status must be body size');
-        assert.match(rule, /font-family:\s*inherit/, 'status must leave the mono pill font');
-        assert.match(rule, /color:\s*var\(--color-text\)/, 'status must use full-strength text colour');
-        assert.match(rule, /text-align:\s*left/, 'status must leave centred pill alignment');
+    it('edit page overrides the status to body size, sans, full-strength text without altering .form-note', () => {
+        assert.strictEqual(
+            hasEditScopedStatusMessage(readPage('edit.astro'), readStyle('components/waitlist.css')),
+            true,
+        );
     });
 
-    it('the shared .form-note rule is untouched (waitlist keeps its mono xs note)', () => {
-        const waitlistCss = read('components/waitlist.css', stylesDir);
-        assert.match(
-            waitlistCss,
-            /\.form-note\s*\{[^}]*font-size:\s*var\(--text-xs\)[^}]*font-family:\s*var\(--font-mono\)/,
-            'shared .form-note changed — restyle must stay edit-scoped',
+    it('negative control: mutating shared .form-note away from mono xs fails the scope guard', () => {
+        assert.strictEqual(
+            hasEditScopedStatusMessage(
+                readPage('edit.astro'),
+                '.form-note { font-size: var(--text-base); font-family: inherit; }',
+            ),
+            false,
         );
     });
 
     it('full-strength text on the card surface clears 4.5:1 in both themes', () => {
-        for (const [name, block] of [
-            ['light', lightBlock],
-            ['dark', darkBlock],
-        ] as const) {
-            const fg = hex(tok(block, '--color-text'));
-            const bg = hex(tok(block, '--color-surface'));
-            assert.ok(ratio(fg, bg) >= 4.5, `${name} status text ${ratio(fg, bg).toFixed(2)}:1 on surface`);
-        }
+        assert.strictEqual(hasAccessibleStatusTextTokens(tokensCss), true);
     });
 });

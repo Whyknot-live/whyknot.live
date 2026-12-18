@@ -12,6 +12,7 @@
    their read timestamp — never old-as-fresh, never invented figures. */
 import KnotSkeleton from './KnotSkeleton.astro';
 import BundleFallback from './BundleFallback.astro';
+import ErrorState from './ErrorState.astro';
 ---
 
 <section class="board-stats" aria-label="Site totals">
@@ -65,16 +66,19 @@ import BundleFallback from './BundleFallback.astro';
         <p class="method-note">Daily page views, last 14 days</p>
     </div>
 
-    <div id="board-stats-error" class="board-stats-notice" role="status" hidden>
-        <p>The totals could not be read just now, so this frame shows no figure. Try again shortly.</p>
-        <button
-            type="button"
-            class="btn btn-secondary board-stats-retry"
-            onclick="if (!window.wkBoardStatsAlive) location.reload()"
-        >
-            Try again
-        </button>
-    </div>
+    <ErrorState
+        id="board-stats-error"
+        hidden
+        compact
+        role="status"
+        title="Could not read site totals"
+        body="The totals could not be read just now, so this frame shows no figure. Try again shortly."
+        retryType="button"
+        retryClass="board-stats-retry"
+        retryLabel="Try again"
+        retryOnClick="if (!window.wkBoardStatsAlive) location.reload()"
+        punSeed="board-stats-error"
+    />
 
     <p id="board-stats-stale" class="board-stats-notice" role="status" hidden>
         <span id="board-stats-stale-text">Showing the last totals we could read. They may no longer be current.</span>
@@ -106,6 +110,7 @@ import BundleFallback from './BundleFallback.astro';
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { createAsyncState } from '../lib/async-state';
     import { dailyViewsSeries, formatCount, isReadableCount, readAtLabel } from '../lib/stats-format';
 
     // Alive before anything else runs: if this bundle executes, the inline
@@ -119,6 +124,15 @@ import BundleFallback from './BundleFallback.astro';
     const stale = document.getElementById('board-stats-stale');
     const staleText = document.getElementById('board-stats-stale-text');
 
+    const asyncState = createAsyncState({
+        loading: skeleton,
+        ready: grid,
+        error,
+        stale,
+        staleText,
+        status: readAt,
+    });
+
     type Stats = {
         launches: number;
         sites: number;
@@ -131,99 +145,88 @@ import BundleFallback from './BundleFallback.astro';
 
     let hasLoaded = false;
     let lastReadAtLabel = '';
-    let boardStatsLoading = false;
 
     async function loadBoardStats() {
-        if (boardStatsLoading) return;
-        boardStatsLoading = true;
-        // Retry start (panels ship hidden, so a no-op on first load): failure
-        // faces leave before the fetch settles — the error never shows during
-        // pending (J-23). Loaded figures and their timestamp stay on screen
-        // during a refetch; only a never-loaded frame returns to pending.
-        if (error instanceof HTMLElement) error.hidden = true;
-        if (stale instanceof HTMLElement) stale.hidden = true;
-        if (!hasLoaded) {
-            if (skeleton instanceof HTMLElement) skeleton.hidden = false;
-            if (readAt) readAt.textContent = 'Reading the numbers…';
-        }
-        try {
-            const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
-                cache: 'no-store',
-                signal: AbortSignal.timeout(10000),
+        await asyncState.run(async () => {
+            // Retry start (panels ship hidden, so a no-op on first load): failure
+            // faces leave before the fetch settles — the error never shows during
+            // pending (J-23). Loaded figures and their timestamp stay on screen
+            // during a refetch; only a never-loaded frame returns to pending.
+            asyncState.setLoading({
+                preserveReady: hasLoaded,
+                statusText: hasLoaded ? undefined : 'Reading the numbers…',
             });
-            const body = (await response.json()) as Payload;
-            if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
+            try {
+                const response = await fetch(`${getApiBaseUrl()}/api/stats`, {
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(10000),
+                });
+                const body = (await response.json()) as Payload;
+                if (!response.ok || !body.ok || !body.stats) throw new Error('not ok');
 
-            const stats = body.stats;
-            const keys = ['launches', 'votes', 'views'] as const;
-            // Every shown figure is checked before any is drawn, so an unreadable
-            // count shows the error sentence instead of a partial frame (/stats rule).
-            if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
-            for (const key of keys) {
-                const cell = document.querySelector(`[data-board-stat="${key}"]`);
-                if (cell) cell.textContent = formatCount(stats[key]);
-            }
-
-            hasLoaded = true;
-            lastReadAtLabel = readAtLabel(body.readAt);
-            if (skeleton instanceof HTMLElement) skeleton.hidden = true;
-            if (grid instanceof HTMLElement) grid.hidden = false;
-            if (readAt) readAt.textContent = lastReadAtLabel;
-            if (error instanceof HTMLElement) error.hidden = true;
-            if (stale instanceof HTMLElement) stale.hidden = true;
-
-            // Daily-views sparkline (decider #10 pick A): only on the success path, only
-            // from the served series — never pending, never on error, never invented.
-            // Geometry (SCR-24/25): a 280x72 stage padded at every edge so the trend
-            // reads as a line with an area under it — the old 120x36 fragment put a
-            // flat series on the viewBox floor, merging with the tile border. A flat
-            // series now sits mid-stage (padY both extremes), which reads as flat,
-            // not clipped.
-            const sparkSeries = dailyViewsSeries(body.stats.viewsByDay);
-            const spark = document.getElementById('board-stats-spark');
-            if (spark && sparkSeries) {
-                const width = 280;
-                const height = 72;
-                const padX = 6;
-                const padY = 10;
-                const lo = Math.min(...sparkSeries);
-                const span = Math.max(...sparkSeries) - lo || 1;
-                const step = (width - padX * 2) / (sparkSeries.length - 1);
-                const coords = sparkSeries.map((value, i) => [
-                    padX + step * i,
-                    padY + (1 - (value - lo) / span) * (height - padY * 2),
-                ]);
-                const points = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-                const areaPoints = `${padX},${height - padY} ${points} ${width - padX},${height - padY}`;
-                const last = coords[coords.length - 1] ?? [0, 0];
-                const line = document.getElementById('board-stats-spark-line');
-                const area = document.getElementById('board-stats-spark-area');
-                const dot = document.getElementById('board-stats-spark-dot');
-                if (area) area.setAttribute('points', areaPoints);
-                if (line) line.setAttribute('points', points);
-                if (dot) {
-                    dot.setAttribute('cx', last[0].toFixed(1));
-                    dot.setAttribute('cy', last[1].toFixed(1));
+                const stats = body.stats;
+                const keys = ['launches', 'votes', 'views'] as const;
+                // Every shown figure is checked before any is drawn, so an unreadable
+                // count shows the error sentence instead of a partial frame (/stats rule).
+                if (!keys.every((key) => isReadableCount(stats[key]))) throw new Error('not a count');
+                for (const key of keys) {
+                    const cell = document.querySelector(`[data-board-stat="${key}"]`);
+                    if (cell) cell.textContent = formatCount(stats[key]);
                 }
-                spark.hidden = false;
+
+                hasLoaded = true;
+                lastReadAtLabel = readAtLabel(body.readAt);
+                asyncState.setReady({ statusText: lastReadAtLabel });
+
+                // Daily-views sparkline (decider #10 pick A): only on the success path, only
+                // from the served series — never pending, never on error, never invented.
+                // Geometry (SCR-24/25): a 280x72 stage padded at every edge so the trend
+                // reads as a line with an area under it — the old 120x36 fragment put a
+                // flat series on the viewBox floor, merging with the tile border. A flat
+                // series now sits mid-stage (padY both extremes), which reads as flat,
+                // not clipped.
+                const sparkSeries = dailyViewsSeries(body.stats.viewsByDay);
+                const spark = document.getElementById('board-stats-spark');
+                if (spark && sparkSeries) {
+                    const width = 280;
+                    const height = 72;
+                    const padX = 6;
+                    const padY = 10;
+                    const lo = Math.min(...sparkSeries);
+                    const span = Math.max(...sparkSeries) - lo || 1;
+                    const step = (width - padX * 2) / (sparkSeries.length - 1);
+                    const coords = sparkSeries.map((value, i) => [
+                        padX + step * i,
+                        padY + (1 - (value - lo) / span) * (height - padY * 2),
+                    ]);
+                    const points = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+                    const areaPoints = `${padX},${height - padY} ${points} ${width - padX},${height - padY}`;
+                    const last = coords[coords.length - 1] ?? [0, 0];
+                    const line = document.getElementById('board-stats-spark-line');
+                    const area = document.getElementById('board-stats-spark-area');
+                    const dot = document.getElementById('board-stats-spark-dot');
+                    if (area) area.setAttribute('points', areaPoints);
+                    if (line) line.setAttribute('points', points);
+                    if (dot) {
+                        dot.setAttribute('cx', last[0].toFixed(1));
+                        dot.setAttribute('cy', last[1].toFixed(1));
+                    }
+                    spark.hidden = false;
+                }
+            } catch {
+                // Never fall back to zeros: zero is a real reading, not an error state.
+                if (hasLoaded) {
+                    // Figures from the last good read stay, labelled stale with
+                    // their timestamp — never silently old-as-fresh, and no new
+                    // figure is drawn from the failed read.
+                    asyncState.setStale({
+                        text: `Showing the last totals we could read (${lastReadAtLabel.replace(/\.$/, '')}). They may no longer be current.`,
+                    });
+                } else {
+                    asyncState.setError({ statusText: '' });
+                }
             }
-        } catch {
-            // Never fall back to zeros: zero is a real reading, not an error state.
-            if (hasLoaded) {
-                // Figures from the last good read stay, labelled stale with
-                // their timestamp — never silently old-as-fresh, and no new
-                // figure is drawn from the failed read.
-                if (staleText)
-                    staleText.textContent = `Showing the last totals we could read (${lastReadAtLabel.replace(/\.$/, '')}). They may no longer be current.`;
-                if (stale instanceof HTMLElement) stale.hidden = false;
-            } else {
-                if (skeleton instanceof HTMLElement) skeleton.hidden = true;
-                if (readAt) readAt.textContent = '';
-                if (error instanceof HTMLElement) error.hidden = false;
-            }
-        } finally {
-            boardStatsLoading = false;
-        }
+        });
     }
 
     for (const retry of document.querySelectorAll('.board-stats-retry')) {
@@ -254,6 +257,13 @@ import BundleFallback from './BundleFallback.astro';
 
     .board-stats-notice p {
         margin: 0;
+    }
+
+    .board-stats-notice .board-stats-retry {
+        min-height: 2.75rem;
+        min-width: 2.75rem;
+        height: auto;
+        border-radius: var(--radius-full);
     }
 
     /* Spark box (SCR-24/25): its own bordered surface below the tiles, so the

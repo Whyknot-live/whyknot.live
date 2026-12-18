@@ -54,31 +54,6 @@ const pad = (n: number) => String(n).padStart(2, '0');
 </div>
 
 <script>
-    (() => {
-        if (window.whyknotCountdownInit) return;
-        window.whyknotCountdownInit = true;
-        const pad2 = (n) => String(n).padStart(2, '0');
-        const tick = () => {
-            const now = Date.now();
-            document.querySelectorAll('[data-countdown]').forEach((root) => {
-                const iso = root.getAttribute('data-countdown');
-                if (!iso) return;
-                const target = new Date(iso).valueOf();
-                let diff = target - now;
-                if (!Number.isFinite(diff) || diff < 0) diff = 0;
-                const parts = {
-                    days: pad2(Math.floor(diff / 86400000)),
-                    hours: pad2(Math.floor((diff % 86400000) / 3600000)),
-                    mins: pad2(Math.floor((diff % 3600000) / 60000)),
-                    secs: pad2(Math.floor((diff % 60000) / 1000)),
-                };
-                for (const [key, value] of Object.entries(parts)) {
-                    const el = root.querySelector('[data-part="' + key + '"]');
-                    if (el && el.textContent !== value) el.textContent = value;
-                }
-            });
-        };
-        tick();
-        window.setInterval(tick, 1000);
-    })();
+    import { bootCountdowns } from '../lib/widgets/countdown';
+    bootCountdowns();
 </script>

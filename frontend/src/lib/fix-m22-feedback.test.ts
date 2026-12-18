@@ -24,10 +24,10 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readSource, stripAstroComments, stripJsComments } from './guard-helpers';
 
-const readPage = (rel: string) => readFileSync(new URL(`../pages/${rel}`, import.meta.url), 'utf8');
-const readSrc = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const readPage = (rel: string) => readSource(import.meta.url, `../pages/${rel}`);
+const readSrc = (rel: string) => readSource(import.meta.url, `../${rel}`);
 
 const feedback = readPage('feedback.astro');
 const layout = readSrc('layouts/Layout.astro');
@@ -35,77 +35,95 @@ const contact = readPage('contact.astro');
 const status = readPage('status.astro');
 const sitemapPages = readSrc('lib/sitemap-pages.ts');
 
+const hasHonestEmailUsPage = (src: string): boolean => {
+    const clean = stripAstroComments(src);
+    return (
+        /title="Email us \| WhyKnot"/.test(clean) &&
+        !/title="Feedback/.test(clean) &&
+        /eyebrow="Email us"/.test(clean) &&
+        /title="Email us about what gets in the way\."/.test(clean) &&
+        /email is the channel/i.test(clean) &&
+        /no form on this page/i.test(clean) &&
+        !/<form[\s>]/.test(clean) &&
+        /<a\s+class="btn"\s+href="mailto:hello@whyknot\.live\?subject=WhyKnot%20feedback">\s*Email hello@whyknot\.live\s*<\/a>/.test(
+            clean,
+        ) &&
+        /Nothing is sent until the message is sent there\./.test(clean) &&
+        /write to hello@whyknot\.live/.test(clean) &&
+        /Make it reproducible/.test(clean) &&
+        /Never include passwords, verification tokens or payment card details\./.test(clean) &&
+        !/within \d+\s*(hours?|days?|working days?)/i.test(clean) &&
+        !/guaranteed|we (will|always) reply/i.test(clean) &&
+        /class="section stage-center"/.test(clean)
+    );
+};
+
+const hasEmailLinkLabels = (
+    layoutSrc: string,
+    contactSrc: string,
+    statusSrc: string,
+    sitemapSrc: string,
+    feedbackSrc: string,
+): boolean => {
+    const cleanLayout = stripAstroComments(layoutSrc);
+    const cleanContact = stripAstroComments(contactSrc);
+    const cleanStatus = stripAstroComments(statusSrc);
+    const cleanSitemap = stripJsComments(sitemapSrc);
+    const cleanFeedback = stripAstroComments(feedbackSrc);
+    return (
+        /<a\s+href="\/feedback"\s+class="footer-link">\s*Email us\s*<\/a>/.test(cleanLayout) &&
+        !/href="\/feedback"[^>]*>\s*Feedback\s*</.test(cleanLayout) &&
+        /<a\s+href="\/feedback">\s*Email us about a problem or an idea\s*<\/a>/.test(cleanContact) &&
+        !/Share product feedback/.test(cleanContact) &&
+        /<a\s+href="\/feedback">\s*Email us about a problem\s*<\/a>/.test(cleanStatus) &&
+        /\{ url: '\/feedback', changefreq: 'monthly', priority: '0\.4' \}/.test(cleanSitemap) &&
+        !/Astro\.redirect/.test(cleanFeedback)
+    );
+};
+
 describe('M22: the /feedback page is honestly an "Email us" page', () => {
-    it('carries Email us in the document title, eyebrow and H1 — never a bare Feedback promise', () => {
-        assert.match(feedback, /title="Email us \| WhyKnot"/, 'document title must be Email us, not Feedback');
-        assert.doesNotMatch(feedback, /title="Feedback/, 'document title must not promise Feedback');
-        assert.match(feedback, /eyebrow="Email us"/, 'eyebrow must say Email us');
-        assert.match(feedback, /title="Email us about what gets in the way\."/, 'H1 must lead with Email us');
+    it('carries honest Email us copy, mailto CTA, no form, and no reply-time promises', () => {
+        assert.strictEqual(hasHonestEmailUsPage(feedback), true);
     });
 
-    it('says email is the channel and there is no form on this page', () => {
-        assert.match(feedback, /email is the channel/i, 'copy must name email as the channel');
-        assert.match(feedback, /no form on this page/i, 'copy must say plainly there is no form here');
-    });
-
-    it('has no form element — nothing pretends a submission happens in-page', () => {
-        assert.doesNotMatch(feedback, /<form[\s>]/, 'no <form> may exist on the retitled page');
-    });
-
-    it('makes the mailto to hello@whyknot.live the primary CTA, with the honest nothing-sent-yet note', () => {
-        assert.match(
-            feedback,
-            /<a\s+class="btn"\s+href="mailto:hello@whyknot\.live\?subject=WhyKnot%20feedback"\s*>\s*Email hello@whyknot\.live\s*<\/a>/,
-            'primary CTA must be the hello@ mailto naming the address',
+    it('negative control: pre-fix Feedback title, <form>, or reply-time guarantee fails the guard', () => {
+        assert.strictEqual(
+            hasHonestEmailUsPage(feedback.replace('title="Email us | WhyKnot"', 'title="Feedback | WhyKnot"')),
+            false,
         );
-        assert.match(
-            feedback,
-            /Nothing is sent until the message is sent there\./,
-            'method note must stay honest about when sending happens',
-        );
-        assert.match(
-            feedback,
-            /write to hello@whyknot\.live/,
-            'fallback address must stay visible for readers with no mail app',
-        );
-    });
-
-    it('keeps the reproducible-report guidance and the never-send-secrets line', () => {
-        assert.match(feedback, /Make it reproducible/, 'report guidance must survive the retitle');
-        assert.match(feedback, /Never include passwords, verification tokens or payment card details\./);
-    });
-
-    it('does not overpromise delivery or a reply time (hello@ delivery proof is still open, C-069)', () => {
-        assert.doesNotMatch(feedback, /within \d+\s*(hours?|days?|working days?)/i, 'no reply-time promise');
-        assert.doesNotMatch(feedback, /guaranteed|we (will|always) reply/i, 'no delivery/reply guarantee');
-    });
-
-    it('keeps the shared stage-center centring the M8 fix landed on this page', () => {
-        assert.match(feedback, /class="section stage-center"/);
+        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<form><textarea></textarea></form>`), false);
+        assert.strictEqual(hasHonestEmailUsPage(`${feedback}\n<p>We reply within 24 hours.</p>`), false);
     });
 });
 
 describe('M22: every link to /feedback labels it as email, and the route stays consistent', () => {
-    it('footer link says Email us (not bare Feedback)', () => {
-        assert.match(layout, /<a\s+href="\/feedback"\s+class="footer-link"\s*>\s*Email us\s*<\/a>/);
-        assert.doesNotMatch(layout, /href="\/feedback"[^>]*>Feedback</);
+    it('footer, contact, status, and sitemap all match the Email us route contract', () => {
+        assert.strictEqual(hasEmailLinkLabels(layout, contact, status, sitemapPages, feedback), true);
     });
 
-    it('contact page link says email, not "Share product feedback"', () => {
-        assert.match(contact, /<a href="\/feedback">Email us about a problem or an idea<\/a>/);
-        assert.doesNotMatch(contact, /Share product feedback/);
-    });
-
-    it('status page link says email about a problem', () => {
-        assert.match(status, /<a href="\/feedback">Email us about a problem<\/a>/);
-    });
-
-    it('the /feedback route stays listed in the sitemap (no redirect, no second route)', () => {
-        assert.match(sitemapPages, /\{ url: '\/feedback', changefreq: 'monthly', priority: '0\.4' \}/);
-        assert.doesNotMatch(
-            feedback,
-            /Astro\.redirect/,
-            'the page stays a real page at /feedback, not a redirect stub',
+    it('negative control: reverting footer or contact link labels fails the link guard', () => {
+        assert.strictEqual(
+            hasEmailLinkLabels(
+                layout.replace(
+                    /<a href="\/feedback" class="footer-link">\s*Email us\s*<\/a>/,
+                    '<a href="/feedback" class="footer-link">Feedback</a>',
+                ),
+                contact,
+                status,
+                sitemapPages,
+                feedback,
+            ),
+            false,
+        );
+        assert.strictEqual(
+            hasEmailLinkLabels(
+                layout,
+                contact.replace('Email us about a problem or an idea', 'Share product feedback'),
+                status,
+                sitemapPages,
+                feedback,
+            ),
+            false,
         );
     });
 });

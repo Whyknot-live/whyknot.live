@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { readSource, stripAstroComments, stripJsComments } from './guard-helpers';
 import {
     PAGE_VIEW_MAX_PATH_LENGTH,
     buildViewKey,
@@ -263,21 +263,52 @@ describe('the read cap', () => {
 });
 
 describe('the beacon in the frontend is first-party and gated on visibility', () => {
-    const source = readFileSync(new URL('../../../frontend/src/lib/page-counter.ts', import.meta.url), 'utf8');
+    const source = readSource(import.meta.url, '../../../frontend/src/lib/page-counter.ts');
+
+    const isPrivacySafeBeacon = (src: string): boolean => {
+        const clean = stripJsComments(src);
+        return (
+            /visibilityState/.test(clean) &&
+            /\/api\/views/.test(clean) &&
+            !/document\.cookie|localStorage|sessionStorage|navigator\.userAgent/.test(clean)
+        );
+    };
+
+    const isLayoutWiredOnce = (layoutSrc: string): boolean => {
+        const clean = stripAstroComments(layoutSrc);
+        return /import \{ pageCounter \}/.test(clean) && clean.split('/api/views').length - 1 === 0;
+    };
 
     it('sends nothing but the path and keeps no browser storage', () => {
-        assert.match(source, /visibilityState/);
-        assert.match(source, /\/api\/views/);
-        assert.doesNotMatch(source, /document\.cookie|localStorage|sessionStorage|navigator\.userAgent/);
+        assert.strictEqual(
+            isPrivacySafeBeacon(source),
+            true,
+            'page-counter.ts must gate on visibilityState and avoid browser storage',
+        );
+    });
+
+    it('negative control: reading localStorage or document.cookie fails the beacon guard', () => {
+        assert.strictEqual(isPrivacySafeBeacon(`${source}\nconst id = localStorage.getItem('uid')`), false);
+        assert.strictEqual(isPrivacySafeBeacon(`${source}\nconst c = document.cookie`), false);
+        assert.strictEqual(isPrivacySafeBeacon(`// document.cookie\n${source}`), true);
     });
 
     it('is wired into the layout exactly once', () => {
-        const layout = readFileSync(new URL('../../../frontend/src/layouts/Layout.astro', import.meta.url), 'utf8');
-        assert.match(layout, /import \{ pageCounter \}/);
+        const layout = readSource(import.meta.url, '../../../frontend/src/layouts/Layout.astro');
         assert.strictEqual(
-            layout.split('/api/views').length - 1,
-            0,
-            'the path is built in the lib, not duplicated in the layout',
+            isLayoutWiredOnce(layout),
+            true,
+            'Layout.astro must import pageCounter without duplicating /api/views',
         );
+    });
+
+    it('negative control: duplicating /api/views or dropping pageCounter import fails the layout guard', () => {
+        assert.strictEqual(
+            isLayoutWiredOnce(
+                '<script>import { pageCounter } from "../lib/page-counter"; fetch("/api/views")</script>',
+            ),
+            false,
+        );
+        assert.strictEqual(isLayoutWiredOnce('<script>console.log("no counter")</script>'), false);
     });
 });

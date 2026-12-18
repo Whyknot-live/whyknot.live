@@ -88,7 +88,7 @@ html {
 .nav-links {
     display: flex;
     align-items: center;
-    gap: 2rem;
+    gap: var(--space-5);
 }
 
 .nav-link {
@@ -131,6 +131,40 @@ html {
 
 .nav-cta {
     margin-left: 0.5rem;
+}
+
+/* Launches dropdown (Launch board: Today, This week, Winners) */
+.nav-dropdown {
+    display: inline-flex;
+    align-items: center;
+}
+
+.nav-dropdown-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.nav-dropdown-btn .wk-icon--chevron-down {
+    flex: none;
+}
+
+.nav-dropdown-menu {
+    left: 0;
+    right: auto;
+}
+
+.nav-dropdown-menu a[aria-current="page"] {
+    color: var(--color-accent-600);
+    font-weight: 500;
+}
+
+:root[data-theme="dark"] .nav-dropdown-menu a[aria-current="page"] {
+    color: var(--color-accent-300);
 }
 
 /* Mobile Menu Button */
@@ -182,6 +216,10 @@ html {
     top: 100%;
     left: 0;
     right: 0;
+    max-height: calc(100vh - 5.5rem);
+    max-height: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: color-mix(in srgb, var(--color-bg) 94%, transparent);
     backdrop-filter: blur(12px) saturate(140%);
     -webkit-backdrop-filter: blur(12px) saturate(140%);
@@ -210,6 +248,10 @@ html {
 }
 
 .mobile-nav-link {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
     color: var(--color-text);
     text-decoration: none;
     font-weight: 500;
@@ -233,18 +275,46 @@ html {
     color: var(--color-accent-300);
 }
 
+.mobile-nav-link--child {
+    padding-left: var(--space-8);
+    font-size: var(--text-base);
+}
+
+/* Light only: accent-300 text drops to 1.49:1 on the light drawer wash; accent-600 clears 4.5:1.
+   Dark keeps the bright accent-300 step. */
+:root:not([data-theme="dark"]) .mobile-nav-link--active,
+:root:not([data-theme="dark"]) .mobile-nav-link:hover,
+:root:not([data-theme="dark"]) .mobile-nav-link:focus-visible,
+:root:not([data-theme="dark"]) .mobile-nav .theme-toggle:hover,
+:root:not([data-theme="dark"]) .mobile-nav .theme-toggle:focus-visible {
+    color: var(--color-accent-600);
+}
+
 .mobile-nav-cta {
     margin-top: 1rem;
     padding-top: 1rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid var(--color-border);
 }
 
-.mobile-nav-btn {
+.mobile-nav .mobile-nav-btn {
     width: 100%;
     justify-content: center;
+    min-height: 2.75rem;
+    height: auto;
+    padding: 0.625rem 1rem;
 }
 
 /* Responsive Breakpoints */
+@media (max-width: 1024px) {
+    .nav-links {
+        gap: var(--space-2);
+    }
+
+    .nav-link {
+        padding: 0.5rem var(--space-2);
+    }
+}
+
 @media (max-width: 768px) {
     .main-nav {
         top: 0.5rem;
@@ -255,6 +325,12 @@ html {
 
     .nav-container {
         padding: 0.5rem 0.75rem;
+    }
+
+    .nav-logo {
+        min-width: var(--input-height-lg);
+        min-height: var(--input-height-lg);
+        justify-content: center;
     }
 
     .nav-links {
@@ -292,17 +368,19 @@ html {
 }
 
 /* Focus States */
+.nav-logo:focus-visible,
 .nav-link:focus-visible,
 .mobile-nav-link:focus-visible,
 .mobile-menu-btn:focus-visible {
     outline: 2px solid var(--color-outline-focus);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }
 
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
     .main-nav,
+    .nav-logo,
     .nav-link,
     .mobile-nav,
     .hamburger-line,

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { readSource } from './guard-helpers';
 import {
     EDITORIAL_SITES,
     bareSiteHost,
@@ -55,13 +55,28 @@ describe('editorial slug resolution (FSA-03 follow-up)', () => {
         assert.strictEqual(bareSiteHost('https://WWW.Acme.Test:8443/path'), 'acme.test');
     });
 
+    const isRegistryInSync = (registry: EditorialSiteRegistry, onDisk: Record<string, { url?: unknown }>): boolean => {
+        const regKeys = Object.keys(registry).sort();
+        const diskKeys = Object.keys(onDisk).sort();
+        if (regKeys.length !== diskKeys.length) return false;
+        for (let i = 0; i < regKeys.length; i++) {
+            const key = regKeys[i];
+            if (key !== diskKeys[i]) return false;
+            if (JSON.stringify(registry[key]) !== JSON.stringify(onDisk[key])) return false;
+        }
+        return true;
+    };
+
     it('the default registry IS the checked-in frontend sites collection (single source, no copy)', () => {
         // Read the file the frontend loads, by an independent path (fs, not the
         // module import), and pin the backend default to exactly its contents:
         // if the backend ever resolves from a divergent copy, this fails.
-        const url = new URL('../../../frontend/src/content/sites.json', import.meta.url);
-        const onDisk = JSON.parse(readFileSync(url, 'utf8')) as Record<string, { url?: unknown }>;
+        const onDisk = JSON.parse(readSource(import.meta.url, '../../../frontend/src/content/sites.json')) as Record<
+            string,
+            { url?: unknown }
+        >;
         assert.deepStrictEqual(EDITORIAL_SITES, onDisk);
+        assert.strictEqual(isRegistryInSync(EDITORIAL_SITES, onDisk), true);
         for (const [slug, entry] of Object.entries(onDisk)) {
             let expected = '';
             try {
@@ -72,5 +87,11 @@ describe('editorial slug resolution (FSA-03 follow-up)', () => {
             assert.strictEqual(editorialHostForSlug(slug), expected, slug);
             assert.strictEqual(replyTargetHost(slug), expected, slug);
         }
+    });
+
+    it('negative control: a divergent or missing entry fails the registry sync guard', () => {
+        const onDisk = { 'arcade-atlas': { url: 'https://arcade-atlas.example' } };
+        assert.strictEqual(isRegistryInSync({ 'arcade-atlas': { url: 'https://other.example' } }, onDisk), false);
+        assert.strictEqual(isRegistryInSync({}, onDisk), false);
     });
 });

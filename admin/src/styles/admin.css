@@ -148,7 +148,6 @@ body {
 
 .form-input::placeholder {
     color: var(--color-text-muted);
-    opacity: 0.7;
 }
 
 /* Primary Button */
@@ -254,7 +253,6 @@ body {
 }
 
 .admin-header p {
-    opacity: 0.8;
     font-size: 1rem;
     color: var(--color-text-muted);
 }
@@ -295,8 +293,9 @@ body {
 }
 
 .stat-value {
-    font-family: "Bebas Neue", var(--font-sans);
-    font-size: 2.5rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.75rem, 3.5vw, 2.25rem);
     font-weight: 700;
     color: var(--color-text);
     line-height: 1;
@@ -364,6 +363,8 @@ body {
 }
 
 .result-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 0.9rem;
     line-height: 1.4;
     color: var(--color-text-muted);
@@ -375,6 +376,9 @@ body {
 }
 
 .control-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 2.75rem;
     padding: 0.75rem 1.4rem;
     border-radius: 0.75rem;
@@ -389,6 +393,7 @@ body {
 .control-button:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 8px 20px -8px rgba(32, 197, 181, 0.4);
+    border-color: var(--color-accent-400);
     background: var(--color-surface-alt);
 }
 
@@ -399,7 +404,7 @@ body {
 }
 
 .control-button:focus-visible {
-    outline: 2px solid rgba(32, 197, 181, 0.45);
+    outline: 2px solid var(--color-outline-focus);
     outline-offset: 2px;
     box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
 }
@@ -432,6 +437,8 @@ body {
 }
 
 .interest-summary {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 0.9rem;
     color: var(--color-text-muted);
 }
@@ -456,6 +463,11 @@ body {
     justify-content: space-between;
     font-size: 0.95rem;
     color: var(--color-text);
+}
+
+.interest-label span:last-child {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
 }
 
 .interest-meter {
@@ -532,6 +544,12 @@ body {
     border-bottom: 1px solid var(--color-border);
 }
 
+.cell-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .data-table tbody tr {
     transition: background-color 0.2s ease;
 }
@@ -559,6 +577,10 @@ body {
 
 /* Logout Button */
 .logout-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--input-height-lg);
     margin-left: auto;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -575,6 +597,11 @@ body {
     border-color: var(--color-accent-400);
 }
 
+.logout-btn:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
+}
+
 /* Pagination */
 .pagination {
     display: flex;
@@ -587,19 +614,29 @@ body {
 }
 
 .pagination button {
-    padding: 0.75rem 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--input-height-lg);
+    padding: var(--space-2) var(--space-5);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: 0.75rem;
     color: var(--color-text);
+    font-weight: 600;
     cursor: pointer;
     transition: all 0.3s ease;
 }
 
 .pagination button:hover:not(:disabled) {
-    background: rgba(32, 197, 181, 0.1);
-    border-color: var(--color-accent-300);
+    background: var(--color-surface-alt);
+    border-color: var(--color-accent-400);
     transform: translateY(-2px);
+}
+
+.pagination button:focus-visible {
+    outline: 2px solid var(--color-outline-focus);
+    outline-offset: 2px;
 }
 
 .pagination button:disabled {
@@ -608,6 +645,8 @@ body {
 }
 
 .pagination-info {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 0.875rem;
     color: var(--color-text-muted);
 }

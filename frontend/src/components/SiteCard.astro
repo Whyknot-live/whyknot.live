@@ -1,9 +1,10 @@
 ---
 /* SiteCard — discovery grid unit. Screenshot-led, score-backed, trust-labeled.
-   Links to /sites/[slug] (Phase 2 route). */
+   Links to /sites/[slug] (Phase 2 route).
+   One rhythm, top to bottom: what it is (kicker) → its name → one line about it
+   → the two numbers that decide a click. Nothing brackets the name twice. */
 import ScoreRing from './ScoreRing.astro';
 import VerifyBadge, { type VerifyState } from './VerifyBadge.astro';
-import TechBadge from './TechBadge.astro';
 
 export interface SiteCardData {
     slug: string;
@@ -73,33 +74,21 @@ const verifiedDateStr = site.verifiedAt
                 </span>
             </div>
         )}
-        <div class="card-meta-row">
-            <span>{site.type}</span>
-            <span class="meta-sep" aria-hidden="true">
-                ·
-            </span>
-            <span>{site.category}</span>
-            <span class="meta-sep" aria-hidden="true">
-                ·
-            </span>
-            <VerifyBadge
-                state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
-                date={site.verifiedAt ? verifiedDateStr : undefined}
-            />
-        </div>
+        <p class="card-kicker">
+            {site.type} · {site.category}
+        </p>
         <h3>{site.name}</h3>
         <p class="card-tagline">{site.tagline}</p>
-        {site.stack.length > 0 && (
-            <div class="card-meta-row" aria-label={`Built with ${site.stack.join(', ')}`}>
-                {site.stack.slice(0, 3).map((tech) => (
-                    <TechBadge name={tech} />
-                ))}
-            </div>
-        )}
         <div class="card-foot">
             <ScoreRing score={site.score} size="sm" />
-            <span class="perf-note">
-                Perf <strong>{site.performance}</strong> · {date}
+            <span class="card-foot-stats">
+                <span class="perf-note">
+                    Perf <strong>{site.performance}</strong> · <time datetime={date}>{date}</time>
+                </span>
+                <VerifyBadge
+                    state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')}
+                    date={site.verifiedAt ? verifiedDateStr : undefined}
+                />
             </span>
         </div>
     </a>

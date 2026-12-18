@@ -24,7 +24,11 @@
 }
 .cookie-consent .btn {
     min-height: var(--space-8);
+    border-radius: var(--radius-md);
 }
+/* The notice buttons are secondary actions, not calls to action, so they take the
+   6px control radius instead of the --btn-radius CTA pill (row
+   whyknot-close-settings-pill-2026-12-06, option A: revert to the 6px secondary style). */
 .empty-standard {
     display: flex;
     flex-wrap: wrap;
@@ -36,6 +40,12 @@
     list-style-position: inside;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+}
+@media (max-width: 768px) {
+    .cookie-consent .btn {
+        min-height: var(--input-height-lg);
+        height: auto;
+    }
 }
 @media (max-width: 480px) {
     .cookie-consent .cluster {

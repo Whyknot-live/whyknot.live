@@ -1,6 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stripAstroComments } from '../src/lib/guard-helpers';
 
 function astroFiles(directory: string): string[] {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -11,20 +13,22 @@ function astroFiles(directory: string): string[] {
 }
 
 function hasClosedScripts(source: string): boolean {
-    const template = source.replace(/^---[\s\S]*?^---/m, '').replace(/<!--[\s\S]*?-->/g, '');
+    const clean = stripAstroComments(source);
+    const template = clean.replace(/^---[\s\S]*?^---/m, '');
     const openings = (template.match(/<script\b[^>]*>/g) ?? []).filter((tag) => !tag.endsWith('/>'));
     return openings.length === (template.match(/<\/script\s*>/g) ?? []).length;
 }
 
 describe('Astro client-script boundaries', () => {
-    test('rejects a missing script terminator', () => {
-        expect(hasClosedScripts('<div>Claim</div><script>const step = 1;')).toBe(false);
-        expect(hasClosedScripts('<div>Claim</div><script>const step = 1;</script>')).toBe(true);
+    it('negative control: rejects a missing script terminator and ignores commented scripts', () => {
+        assert.strictEqual(hasClosedScripts('<div>Claim</div><script>const step = 1;'), false);
+        assert.strictEqual(hasClosedScripts('<div>Claim</div><script>const step = 1;</script>'), true);
+        assert.strictEqual(hasClosedScripts('<!-- <script>unclosed --><div>ok</div>'), true);
     });
 
     for (const path of astroFiles(new URL('../src', import.meta.url).pathname)) {
-        test(`${path.split('/src/')[1]} closes every client script`, () => {
-            expect(hasClosedScripts(readFileSync(path, 'utf8'))).toBe(true);
+        it(`${path.split('/src/')[1]} closes every client script`, () => {
+            assert.strictEqual(hasClosedScripts(readFileSync(path, 'utf8')), true);
         });
     }
 });
