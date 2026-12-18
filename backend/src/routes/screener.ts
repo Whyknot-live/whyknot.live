@@ -6,7 +6,7 @@ import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
-import { SITE_SCANS_COLLECTION, buildSiteScanDocument, persistSiteScan, type SiteScansCollection } from '../utils/sites'
+import { SITE_SCANS_COLLECTION, buildSiteScanDocument, isRootUrl, persistSiteScan, type SiteScansCollection } from '../utils/sites'
 import { queueScoreChangedAlerts, type WatchAlertsDb } from '../jobs/send-watch-alerts'
 import { SCREENER_REPORTS_COLLECTION, loadScreenerReport, persistScreenerReport, type ScreenerReportsCollection } from '../utils/screener-reports'
 
@@ -52,48 +52,53 @@ const defaultDeps: ScreenerDeps = {
 }
 
 /**
- * A completed scan becomes one stored listing (backend/src/utils/sites.ts).
+ * A completed scan becomes one stored listing (backend/src/utils/sites.ts) for root homepage
+ * URLs and one persisted report (backend/src/utils/screener-reports.ts) per scanId.
  *
- * Failure is logged and swallowed on purpose: the visitor's audit is already real, and a
- * database outage is not a reason to answer a scan with an error. The returned flag says
- * whether the report itself persisted (M1): when it is false the scan still answers 200,
- * but the client is told the report link is not saved, so the report page can say so
- * instead of promising a link that does not expire.
+ * Only root homepage URLs are persisted to `site_scans` so sub-path scans cannot overwrite a
+ * host's canonical listing. Failure is logged and swallowed on purpose: the visitor's audit is
+ * already real, and a database outage is not a reason to answer a scan with an error. The
+ * returned flag says whether the report itself persisted (M1): when it is false the scan still
+ * answers 200, but the client is told the report link is not saved, so the report page can say
+ * so instead of promising a link that does not expire.
  */
 async function storeCompletedScan(deps: ScreenerDeps, audit: ScreenerAuditResult): Promise<boolean> {
     try {
         const { siteScans, reports } = await deps.collections()
-        // Score-change slice (gap 4): read the stored score before the upsert overwrites
-        // it, so a rescan that actually moved the score can claim watch alerts. A fake
-        // collection without findOne simply yields no previous score (no claim).
-        const doc = buildSiteScanDocument(audit, new Date())
-        let previousScore: number | undefined
-        try {
-            const finder = siteScans as unknown as { findOne?: (f: Record<string, unknown>) => Promise<Record<string, unknown> | null> }
-            const prev = await finder.findOne?.({ host: doc.host })
-            if (prev && typeof prev.score === 'number' && Number.isFinite(prev.score)) previousScore = prev.score
-        } catch {
-            previousScore = undefined
-        }
-        const stored = await withTimeout(
-            persistSiteScan(siteScans, audit, new Date()),
-            STORE_TIMEOUT_MS
-        )
-        if (stored && previousScore !== undefined && previousScore !== doc.score) {
-            // Fire-and-forget like the reviews fan-out (F3): the scan answer never waits
-            // on mail, and a claim failure is logged, never surfaced to the scanner.
-            void queueScoreChangedAlerts(getDb() as unknown as WatchAlertsDb, {
-                slug: doc.slug,
-                scanId: audit.scanId,
-                previousScore,
-                score: doc.score,
-                scannedAt: new Date(),
-            }).catch((err) => {
-                apiLogger.warn('score alert claim failed; scan unaffected', {
+        let siteScanStored: boolean | null = true
+        if (isRootUrl(audit.url)) {
+            // Score-change slice (gap 4): read the stored score before the upsert overwrites
+            // it, so a rescan that actually moved the score can claim watch alerts. A fake
+            // collection without findOne simply yields no previous score (no claim).
+            const doc = buildSiteScanDocument(audit, new Date())
+            let previousScore: number | undefined
+            try {
+                const finder = siteScans as unknown as { findOne?: (f: Record<string, unknown>) => Promise<Record<string, unknown> | null> }
+                const prev = await finder.findOne?.({ host: doc.host })
+                if (prev && typeof prev.score === 'number' && Number.isFinite(prev.score)) previousScore = prev.score
+            } catch {
+                previousScore = undefined
+            }
+            siteScanStored = await withTimeout(
+                persistSiteScan(siteScans, audit, new Date()),
+                STORE_TIMEOUT_MS
+            )
+            if (siteScanStored && previousScore !== undefined && previousScore !== doc.score) {
+                // Fire-and-forget like the reviews fan-out (F3): the scan answer never waits
+                // on mail, and a claim failure is logged, never surfaced to the scanner.
+                void queueScoreChangedAlerts(getDb() as unknown as WatchAlertsDb, {
                     slug: doc.slug,
-                    error: err instanceof Error ? err.message : 'unknown_error',
+                    scanId: audit.scanId,
+                    previousScore,
+                    score: doc.score,
+                    scannedAt: new Date(),
+                }).catch((err) => {
+                    apiLogger.warn('score alert claim failed; scan unaffected', {
+                        slug: doc.slug,
+                        error: err instanceof Error ? err.message : 'unknown_error',
+                    })
                 })
-            })
+            }
         }
         // The report link must outlive this process (T-080): persist the whole
         // audit per scanId, with no expiry, beside the one-per-host site summary.
@@ -101,7 +106,7 @@ async function storeCompletedScan(deps: ScreenerDeps, audit: ScreenerAuditResult
             persistScreenerReport(reports, audit, new Date()),
             STORE_TIMEOUT_MS
         )
-        if (!stored || !reportStored) {
+        if (!siteScanStored || !reportStored) {
             apiLogger.warn('Screener scan not stored', { scanId: audit.scanId })
         }
         return reportStored === true

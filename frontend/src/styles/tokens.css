@@ -112,12 +112,15 @@
     --color-info-bg: var(--color-blue-50);
     --color-info-border: var(--color-blue-200);
     --color-success: #0d9488;
+    --color-success-ink: #0a6b63;
     --color-success-bg: #cdfbf6;
     --color-success-border: #85f4ea;
     --color-warning: #d9850f;
+    --color-warning-ink: #8a4f00;
     --color-warning-bg: #fff3d9;
     --color-warning-border: #f2cf8f;
     --color-danger: #e04f44;
+    --color-danger-ink: #a6261e;
     --color-danger-bg: #fde5e3;
     --color-danger-border: #f6b5ae;
 
@@ -316,8 +319,8 @@
     --color-text: #c5efe9;
     --color-text-muted: #7bd2c6;
     --color-text-inverse: #061716;
-    --color-link: var(--color-blue-300);
-    --color-link-hover: var(--color-blue-200);
+    --color-link: var(--color-blue-100);
+    --color-link-hover: var(--color-blue-50);
 
     --color-accent: var(--color-accent-300);
     --color-accent-emphasis: var(--color-accent-200);
@@ -359,16 +362,19 @@
     --color-error-container: var(--color-danger-bg);
     --color-on-error-container: #ffcec9;
 
-    --color-info: var(--color-blue-300);
+    --color-info: var(--color-blue-100);
     --color-info-bg: color-mix(in srgb, var(--color-blue-800) 45%, transparent);
     --color-info-border: var(--color-blue-500);
     --color-success: #20c5b5;
+    --color-success-ink: #67e8db;
     --color-success-bg: color-mix(in srgb, #0d9488 14%, transparent);
     --color-success-border: #0d9488;
     --color-warning: #e1ac46;
+    --color-warning-ink: #f5ca6e;
     --color-warning-bg: color-mix(in srgb, #d9850f 14%, transparent);
     --color-warning-border: #d9850f;
     --color-danger: #ff877c;
+    --color-danger-ink: #ffb3ac;
     --color-danger-bg: color-mix(in srgb, #e04f44 14%, transparent);
     --color-danger-border: #e04f44;
     --color-on-accent: #ffffff;
@@ -415,14 +421,16 @@ body {
 
 a {
     color: var(--color-link);
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+    text-decoration-skip-ink: auto;
 }
 
 a:hover,
 a:focus-visible {
     color: var(--color-link-hover);
-    /* Removed underline per landing style request */
-    text-decoration: none;
+    text-decoration-thickness: 2px;
 }
 
 code,
@@ -544,6 +552,11 @@ section p {
     box-shadow: var(--shadow-sm);
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     overflow: hidden;
+}
+
+a.card {
+    text-decoration: none;
+    color: inherit;
 }
 
 .card::before {
@@ -699,7 +712,7 @@ select:focus {
 input::placeholder,
 textarea::placeholder {
     color: var(--color-text-muted);
-    opacity: 0.75;
+    opacity: 1;
 }
 
 /* Disabled state */
@@ -969,6 +982,7 @@ select {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     gap: .6ch;
     height: var(--input-height);
     background: var(--btn-bg);
@@ -2250,8 +2264,10 @@ select {
 }
 
 .stat-number {
+    font-family: var(--font-mono);
     font-size: var(--text-title-lg);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     color: var(--color-accent-300);
     line-height: 1;
 }
@@ -2752,6 +2768,7 @@ select {
 }
 
 .timer-number {
+    font-family: var(--font-mono);
     font-size: clamp(2.5rem, 6vw, 4rem);
     font-weight: 800;
     /* Strong accent step for timer text (static, no gradient): light
@@ -3546,7 +3563,6 @@ select {
     color: var(--color-text-muted);
     margin: 1rem 0 0;
     text-align: center;
-    opacity: 0.9;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4166,7 +4182,10 @@ select {
     border-radius: var(--radius-md);
     font-size: var(--text-ui);
     line-height: 1.4;
-    white-space: nowrap;
+    white-space: normal;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - var(--space-8)));
+    overflow-wrap: break-word;
     box-shadow:
         0 8px 32px -8px rgba(0, 0, 0, 0.15),
         0 0 0 1px rgba(255, 255, 255, 0.1) inset;
@@ -4250,6 +4269,38 @@ select {
     border-right: 6px solid var(--color-surface-container-high);
     border-right-color: var(--color-outline-variant);
     border-left: none;
+}
+
+@media (max-width: 768px) {
+    .tooltip[data-placement=left] .tooltip-content,
+    .tooltip[data-placement=right] .tooltip-content {
+        top: auto;
+        bottom: 100%;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+    }
+
+    .tooltip[data-placement=left]:hover .tooltip-content,
+    .tooltip[data-placement=left]:focus-within .tooltip-content,
+    .tooltip[data-placement=right]:hover .tooltip-content,
+    .tooltip[data-placement=right]:focus-within .tooltip-content {
+        transform: translateX(-50%) translateY(-4px);
+    }
+
+    .tooltip[data-placement=left] .tooltip-content::after,
+    .tooltip[data-placement=right] .tooltip-content::after {
+        top: 100%;
+        bottom: auto;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 6px solid var(--color-surface-container-high);
+        border-top-color: var(--color-outline-variant);
+        border-bottom: none;
+    }
 }
 
 @media (max-width: 400px) {
@@ -4375,8 +4426,10 @@ select {
 }
 
 .stat-number {
+    font-family: var(--font-mono);
     font-size: clamp(2rem, 4vw, 3rem);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     color: var(--color-accent-300);
     line-height: 1;
     margin-bottom: 0.5rem;
@@ -5271,8 +5324,10 @@ select {
 }
 
 .timer-number {
+    font-family: var(--font-mono);
     font-size: clamp(3rem, 8vw, 5rem);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     line-height: 1;
     margin-bottom: 0.5rem;
 }
@@ -5387,7 +5442,6 @@ select {
 
 .form-note {
     font-size: var(--text-ui);
-    opacity: 0.8;
     text-align: center;
     margin: 1rem 0 0;
     display: flex;
@@ -5802,30 +5856,30 @@ html.snap-scroll-container {
     --color-sponsored-border: var(--color-border);
 }
 
-/* Existing illustration colors, centralized without introducing a new palette. */
+/* Dual-theme note and shot tokens mapped to existing WhyKnot palette scales. */
 :root {
-    --shot-coral-start: #f2796b;
-    --shot-coral-end: #8f352b;
-    --shot-blue-end: #0b4f7a;
-    --shot-green-end: #0d5f56;
-    --shot-yellow-start: #e8b93e;
-    --shot-yellow-end: #7d560d;
-    --note-paper: #e8d9a8;
-    --note-paper-ink: #5c4a1f;
-    --note-paper-ink-muted: #6b5830;
-    --note-tape: #efe3b8;
-    --note-tape-border: #8a6f3f;
+    --shot-coral-start: var(--color-secondary-300);
+    --shot-coral-end: var(--color-blue-700);
+    --shot-blue-end: var(--color-blue-700);
+    --shot-green-end: var(--color-accent-700);
+    --shot-yellow-start: var(--color-neutral-400);
+    --shot-yellow-end: var(--color-accent-600);
+    --note-paper: var(--color-surface-container-highest);
+    --note-paper-ink: var(--note-ink);
+    --note-paper-ink-muted: var(--color-text-muted);
+    --note-tape: var(--color-accent-100);
+    --note-tape-border: var(--color-accent-500);
 }
 :root[data-theme="dark"] {
-    --shot-coral-start: #f2796b;
-    --shot-coral-end: #8f352b;
-    --shot-blue-end: #0b4f7a;
-    --shot-green-end: #0d5f56;
-    --shot-yellow-start: #e8b93e;
-    --shot-yellow-end: #7d560d;
-    --note-paper: #e8d9a8;
-    --note-paper-ink: #5c4a1f;
-    --note-paper-ink-muted: #6b5830;
-    --note-tape: #efe3b8;
-    --note-tape-border: #8a6f3f;
+    --shot-coral-start: var(--color-secondary-200);
+    --shot-coral-end: var(--color-blue-500);
+    --shot-blue-end: var(--color-blue-500);
+    --shot-green-end: var(--color-accent-500);
+    --shot-yellow-start: var(--color-neutral-300);
+    --shot-yellow-end: var(--color-accent-400);
+    --note-paper: var(--color-surface-container-highest);
+    --note-paper-ink: var(--note-ink);
+    --note-paper-ink-muted: var(--color-text-muted);
+    --note-tape: var(--color-accent-800);
+    --note-tape-border: var(--color-accent-400);
 }

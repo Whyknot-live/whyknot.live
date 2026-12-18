@@ -18,8 +18,7 @@
  * labelled as a ranking, never as a "winner".
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
 import {
     archivedYearBoard,
     archiveYearPaths,
@@ -30,6 +29,7 @@ import {
     type BoardLaunch,
 } from './launch-boards'
 import { weekKey } from './launch-events'
+import { readSource, stripAstroComments, stripJsComments } from './guard-helpers'
 
 function launch(slug: string, publishedAt: string, extra: Partial<BoardLaunch> = {}): BoardLaunch {
     return { slug, publishedAt: new Date(publishedAt), votes: 0, comments: 0, status: 'live', ...extra }
@@ -160,49 +160,66 @@ describe('the six board keys and counts are untouched by the year archive', () =
 })
 
 describe('the year archive page source', () => {
-    const src = readFileSync(new URL('../pages/launches/years/[year].astro', import.meta.url), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
+    const src = readSource(import.meta.url, '../pages/launches/years/[year].astro')
+    const sitemap = readSource(import.meta.url, './sitemap-pages.ts')
 
-    it('builds static paths from archiveYearPaths off one raw launch list', () => {
-        assert.match(src, /archiveYearPaths\(launches\)/)
-        assert.match(src, /archivedYearBoard\(launches, year\)/)
-        assert.strictEqual((src.match(/getFlatLaunches\(/g) ?? []).length, 1, 'the page reads the raw launch list exactly once')
+    const buildsYearArchiveFromModule = (source: string): boolean => {
+        const clean = stripAstroComments(source)
+        return (
+            /archiveYearPaths\(launches\)/.test(clean) &&
+            /archivedYearBoard\(launches, year\)/.test(clean) &&
+            (clean.match(/getFlatLaunches\(/g) ?? []).length === 1 &&
+            ![/isIn30dWindow\(/, /isUpcoming\(/, /weeklyWinners\(/, /launchDayBounds\(/, /weekKey\(/, /\.sort\(/, /2026|2027/].some((re) => re.test(clean))
+        )
+    }
+
+    const rendersHonestYearArchivePage = (source: string): boolean => {
+        const clean = stripAstroComments(source)
+        return (
+            /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/.test(clean) &&
+            /href=\{`\/launches\/years\/\$\{prev\}`\}/.test(clean) &&
+            /href=\{`\/launches\/years\/\$\{next\}`\}/.test(clean) &&
+            /aria-label=\{`Previous year \$\{prev\}`\}/.test(clean) &&
+            /aria-label=\{`Next year \$\{next\}`\}/.test(clean) &&
+            !/<LaunchBoardTabs/.test(clean) &&
+            !/year(?:ly)? winner/i.test(clean) &&
+            !/winner:/i.test(clean) &&
+            /board\.length > 0 \?/.test(clean) &&
+            /<EmptyState/.test(clean) &&
+            /Nothing scheduled yet/.test(clean) &&
+            !/BoardStatFrame/.test(clean) &&
+            !/BoardRail/.test(clean)
+        )
+    }
+
+    const sitemapExcludesYearArchives = (sitemapSrc: string): boolean => {
+        const clean = stripJsComments(sitemapSrc)
+        return !/archiveYearPaths|nextYearKey/.test(clean) && !/\/launches\/years\/\$\{/.test(clean)
+    }
+
+    it('builds static paths from archiveYearPaths off one raw launch list without private sorting or hardcoded years', () => {
+        assert.strictEqual(buildsYearArchiveFromModule(src), true)
     })
 
-    it('holds no private board filter and never re-sorts the board', () => {
-        for (const filter of [/isIn30dWindow\(/, /isUpcoming\(/, /weeklyWinners\(/, /launchDayBounds\(/, /weekKey\(/]) {
-            assert.doesNotMatch(src, filter, `years/[year] must not own ${filter.source}: launch-boards owns every board filter`)
-        }
-        assert.doesNotMatch(src, /\.sort\(/, 'the module orders the archive board; the page renders it as-is')
-        assert.doesNotMatch(src, /2026|2027/, 'no fabricated year is hardcoded in the page')
+    it('negative control: hardcoding 2026 or calling .sort() fails the year archive data guard', () => {
+        assert.strictEqual(buildsYearArchiveFromModule(`${src}\nconst y = 2026;`), false)
+        assert.strictEqual(buildsYearArchiveFromModule(`${src}\nboard.sort();`), false)
     })
 
-    it('renders ranked rows and the prev/next pager, with no tab bar and no yearly winner claim', () => {
-        assert.match(src, /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/)
-        assert.match(src, /href=\{`\/launches\/years\/\$\{prev\}`\}/)
-        assert.match(src, /href=\{`\/launches\/years\/\$\{next\}`\}/)
-        assert.match(src, /aria-label=\{`Previous year \$\{prev\}`\}/)
-        assert.match(src, /aria-label=\{`Next year \$\{next\}`\}/)
-        assert.doesNotMatch(src, /<LaunchBoardTabs/, 'a NON_BOARD archive page: no tab is marked current by a lie')
-        assert.doesNotMatch(src, /year(?:ly)? winner/i, 'no yearly winner is crowned: no such rule exists')
-        assert.doesNotMatch(src, /winner:/i, 'row 1 is never labelled a winner')
+    it('renders ranked rows, prev/next pager, empty state, and no tab bar, winner claim, or board frame', () => {
+        assert.strictEqual(rendersHonestYearArchivePage(src), true)
     })
 
-    it('renders the designed empty state for a year with no launches', () => {
-        assert.match(src, /board\.length > 0 \?/, 'rows branch is gated on rows existing')
-        assert.match(src, /<EmptyState/, 'an empty generated year renders the designed state, not a bare list')
-        assert.match(src, /Nothing scheduled yet/, 'empty copy states the fact before the CTA (the week-archive wording)')
-    })
-
-    it('carries no BoardStatFrame or BoardRail (archive pages carry neither; board-frame pins the frame to today+week)', () => {
-        assert.doesNotMatch(src, /BoardStatFrame/)
-        assert.doesNotMatch(src, /BoardRail/)
+    it('negative control: adding <LaunchBoardTabs or a yearly winner claim fails the page guard', () => {
+        assert.strictEqual(rendersHonestYearArchivePage(`${src}\n<LaunchBoardTabs current="week" />`), false)
+        assert.strictEqual(rendersHonestYearArchivePage(`${src}\n<p>Yearly winner</p>`), false)
     })
 
     it('the sitemap never enumerates year-archive URLs, so the next year stays out by construction', () => {
-        const sitemap = readFileSync(new URL('./sitemap-pages.ts', import.meta.url), 'utf8')
-        assert.doesNotMatch(sitemap, /archiveYearPaths|nextYearKey/, 'sitemap does not read the far-future helper')
-        assert.doesNotMatch(sitemap, /\/launches\/years\/\$\{/, 'no year-archive URL template in the sitemap source')
+        assert.strictEqual(sitemapExcludesYearArchives(sitemap), true)
+    })
+
+    it('negative control: referencing archiveYearPaths in sitemap-pages.ts fails the sitemap guard', () => {
+        assert.strictEqual(sitemapExcludesYearArchives(`${sitemap}\narchiveYearPaths(launches)`), false)
     })
 })
