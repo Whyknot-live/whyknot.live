@@ -128,6 +128,12 @@
     box-shadow: var(--shadow-sm);
 }
 
+@media (max-width: 600px), (pointer: coarse) {
+    .tool-seg button {
+        min-height: 2.75rem;
+    }
+}
+
 .tool-url-form {
     display: flex;
     flex-direction: column;

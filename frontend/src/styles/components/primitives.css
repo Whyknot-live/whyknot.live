@@ -1502,6 +1502,12 @@ a.card-tagline {
     .breadcrumbs > :not(:nth-last-child(-n+3)) { display: none; }
     .breadcrumbs::before { content: "…"; color: var(--color-text-muted); }
 }
+@media (max-width: 600px), (pointer: coarse) {
+    .breadcrumbs a {
+        min-height: 2.75rem;
+        padding-block: var(--space-2);
+    }
+}
 
 /* ---------- Filter bar ---------- */
 .filter-bar {
@@ -1526,7 +1532,7 @@ a.card-tagline {
     font-family: var(--font-sans);
 }
 .filter-bar .filter-select {
-    height: var(--chip-height-lg);
+    min-height: var(--chip-height-lg);
     font-size: var(--input-font-size-sm);
     padding: 0 2rem 0 0.75rem;
     border-radius: var(--chip-radius);

@@ -16,6 +16,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+@media (max-width: 600px), (pointer: coarse) {
+  .wk-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
 .wk-switch-track {
   display: block;
   width: 40px;
