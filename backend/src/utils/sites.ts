@@ -55,6 +55,27 @@ export interface SiteScanDocument {
 }
 
 /**
+ * True only for root homepage URLs (http/https, pathname === '/', and no query string).
+ *
+ * Sub-path scans (for example `/pricing` or `/?ref=1`) still run and return a live audit,
+ * but must never overwrite the canonical host listing in `site_scans`.
+ */
+export function isRootUrl(raw: string): boolean {
+    if (typeof raw !== 'string') return false
+    const trimmed = raw.trim()
+    if (!trimmed) return false
+    try {
+        const parsed = new URL(trimmed)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+        if (!parsed.hostname) return false
+        const beforeHash = trimmed.split('#')[0] ?? ''
+        return parsed.pathname === '/' && parsed.search === '' && !beforeHash.includes('?')
+    } catch {
+        return false
+    }
+}
+
+/**
  * The host is the identity: lowercased, no port, no trailing dot. `www.` is kept on purpose,
  * because the scanner was given that exact host and the site may answer differently without it.
  */
@@ -140,19 +161,27 @@ export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): Si
 }
 
 export interface SiteScanUpsert {
-    filter: { host: string }
+    filter: { host: string; reviewed: { $ne: true } }
     update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> }
     options: { upsert: true }
+}
+
+export interface SiteScanScoreUpdate {
+    filter: { host: string; reviewed: true }
+    update: { $set: Record<string, unknown> }
+    options: { upsert: false }
 }
 
 /**
  * The upsert, split out from the driver so a test can apply it to a plain in-memory collection.
  *
  * `category` is deliberately absent from `$set`: a rescan must not wipe an editor's category.
+ * The filter excludes `reviewed: true` rows so an unauthenticated scan can never overwrite
+ * editorially reviewed display fields (`url`, `name`, `tagline`, `screenshot`).
  */
 export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
     return {
-        filter: { host: doc.host },
+        filter: { host: doc.host, reviewed: { $ne: true } },
         update: {
             $set: {
                 url: doc.url,
@@ -186,26 +215,75 @@ export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
     }
 }
 
+/**
+ * Score-only refresh for a root-URL rescan of an already-reviewed host.
+ *
+ * Keeps canonical display fields (`url`, `name`, `tagline`, `screenshot`, `stack`, `category`)
+ * and editorial/verification flags untouched while refreshing measured scores.
+ */
+export function siteScanReviewedScoreUpdate(doc: SiteScanDocument): SiteScanScoreUpdate {
+    return {
+        filter: { host: doc.host, reviewed: true },
+        update: {
+            $set: {
+                score: doc.score,
+                performance: doc.performance,
+                accessibility: doc.accessibility,
+                seo: doc.seo,
+                bestPractices: doc.bestPractices,
+                scanId: doc.scanId,
+                scannedAt: doc.scannedAt,
+            },
+        },
+        options: { upsert: false },
+    }
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false
+    const code = (err as { code?: unknown }).code
+    return code === 11000
+}
+
 /** The slice of the driver this module needs; a fake in a test can be three fields wide. */
 export interface SiteScansCollection {
     updateOne(
-        filter: SiteScanUpsert['filter'],
-        update: SiteScanUpsert['update'],
-        options: SiteScanUpsert['options']
+        filter: SiteScanUpsert['filter'] | SiteScanScoreUpdate['filter'],
+        update: SiteScanUpsert['update'] | SiteScanScoreUpdate['update'],
+        options: SiteScanUpsert['options'] | SiteScanScoreUpdate['options']
     ): Promise<unknown>
 }
 
-/** Store one completed scan. Never throws: a store outage must not fail the scan it describes. */
+/**
+ * Store one completed scan for a root homepage URL.
+ *
+ * Non-root URLs (sub-paths or query strings) are skipped and return false without touching the
+ * store. Reviewed rows keep their canonical display fields intact and only refresh measured
+ * scores on root rescans. Never throws: a store outage must not fail the scan it describes.
+ */
 export async function persistSiteScan(
     collection: SiteScansCollection,
     audit: ScreenerAuditResult,
     now: Date
 ): Promise<boolean> {
+    if (!isRootUrl(audit.url)) {
+        return false
+    }
+    const doc = buildSiteScanDocument(audit, now)
     try {
-        const op = siteScanUpsert(buildSiteScanDocument(audit, now))
+        const op = siteScanUpsert(doc)
         await collection.updateOne(op.filter, op.update, op.options)
         return true
-    } catch {
+    } catch (err: unknown) {
+        if (isDuplicateKeyError(err)) {
+            try {
+                const scoreOp = siteScanReviewedScoreUpdate(doc)
+                await collection.updateOne(scoreOp.filter, scoreOp.update, scoreOp.options)
+                return true
+            } catch {
+                return false
+            }
+        }
         return false
     }
 }

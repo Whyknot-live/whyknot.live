@@ -10,31 +10,42 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource, stripAstroComments } from './guard-helpers'
 
-const page = readFileSync(new URL('../pages/launches/index.astro', import.meta.url), 'utf8')
-
-// The board is the page's one conditional region: rows, or the empty state.
-// Everything outside it renders both ways, which is the only place a note about
-// the board can hold whether or not the board has anything on it.
-const branchStart = page.indexOf('{board.length > 0 ? (')
-const branchClose = page.indexOf(')}', page.indexOf('punSeed="launches-empty"'))
-const conditional =
-    branchStart === -1 || branchClose === -1 || branchClose < branchStart
-        ? null
-        : page.slice(branchStart, branchClose)
+const page = readSource(import.meta.url, '../pages/launches/index.astro')
 
 const LINE = 'Only launches that have already gone live appear here.'
 
+const hasNoRunwayClaim = (source: string): boolean => {
+    const clean = stripAstroComments(source)
+    return !/runway is clear/i.test(clean) && !/your move, makers/i.test(clean)
+}
+
+const placesBoardNoteOutsideConditional = (source: string): boolean => {
+    const clean = stripAstroComments(source)
+    const branchStart = clean.indexOf('{board.length > 0 ? (')
+    const punAt = clean.indexOf('punSeed="launches-empty"')
+    const branchClose = punAt === -1 ? -1 : clean.indexOf(')}', punAt)
+    if (branchStart === -1 || branchClose === -1 || branchClose < branchStart) return false
+    const conditional = clean.slice(branchStart, branchClose)
+    return clean.includes(LINE) && !conditional.includes(LINE)
+}
+
 describe('the launches board copy', () => {
     it('never claims the runway is clear', () => {
-        assert.doesNotMatch(page, /runway is clear/i, 'the page holds no queue or capacity data to prove it')
-        assert.doesNotMatch(page, /your move, makers/i, 'a note inside the empty state is a claim with nothing behind it')
+        assert.strictEqual(hasNoRunwayClaim(page), true)
+    })
+
+    it('negative control: restoring runway-is-clear copy fails the claim guard', () => {
+        assert.strictEqual(hasNoRunwayClaim('<p>The runway is clear: your move, makers.</p>'), false)
     })
 
     it('states the one thing the board can prove, where every reader sees it', () => {
-        assert.ok(page.includes(LINE), 'the board note is missing')
-        assert.ok(conditional !== null, 'the board conditional moved: re-check where the note renders')
-        assert.ok(!conditional.includes(LINE), 'the note must render with rows and with none')
+        assert.strictEqual(placesBoardNoteOutsideConditional(page), true)
+    })
+
+    it('negative control: moving the board note inside the empty branch fails the placement guard', () => {
+        const insideBranch = `{board.length > 0 ? (<ol></ol>) : (<EmptyState punSeed="launches-empty" body="${LINE}" />)}`
+        assert.strictEqual(placesBoardNoteOutsideConditional(insideBranch), false)
     })
 })

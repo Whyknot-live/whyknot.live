@@ -3,13 +3,18 @@ import assert from 'node:assert'
 import {
     buildSiteScanDocument,
     hostFromUrl,
+    isRootUrl,
     persistSiteScan,
+    siteScanReviewedScoreUpdate,
     siteScanUpsert,
     siteSlugFromHost,
     toPublicSite,
+    type SiteScanScoreUpdate,
     type SiteScansCollection,
+    type SiteScanUpsert,
     type StoredSiteScan,
 } from '../utils/sites'
+import { createSitesRouter, type SitesDb } from '../routes/sites'
 import type { ScreenerAuditResult } from '../utils/screener'
 
 /** A complete screener result, as `runScreenerAudit` builds one. */
@@ -59,17 +64,37 @@ function audit(overrides: Partial<ScreenerAuditResult> = {}): ScreenerAuditResul
     }
 }
 
-/** The upsert applied to a plain array, the way Mongo would apply it. */
+/** The upsert applied to a plain array, the way Mongo would apply it (including the unique host index). */
 class MemoryCollection implements SiteScansCollection {
     rows: Record<string, unknown>[] = []
 
+    private matches(
+        row: Record<string, unknown>,
+        filter: SiteScanUpsert['filter'] | SiteScanScoreUpdate['filter'],
+    ): boolean {
+        if (row.host !== filter.host) return false
+        if (filter.reviewed === true) return row.reviewed === true
+        return row.reviewed !== true
+    }
+
     async updateOne(
-        filter: { host: string },
-        update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> },
+        filter: SiteScanUpsert['filter'] | SiteScanScoreUpdate['filter'],
+        update: SiteScanUpsert['update'] | SiteScanScoreUpdate['update'],
+        options: SiteScanUpsert['options'] | SiteScanScoreUpdate['options'],
     ): Promise<unknown> {
-        const index = this.rows.findIndex((row) => row.host === filter.host)
+        const index = this.rows.findIndex((row) => this.matches(row, filter))
         if (index === -1) {
-            this.rows.push({ ...update.$setOnInsert, ...update.$set })
+            if (!options.upsert) {
+                return { matchedCount: 0, upsertedCount: 0 }
+            }
+            const setOnInsert = '$setOnInsert' in update ? update.$setOnInsert : {}
+            const nextRow = { ...setOnInsert, ...update.$set }
+            if (this.rows.some((row) => row.host === nextRow.host)) {
+                const err = new Error('E11000 duplicate key error') as Error & { code: number }
+                err.code = 11000
+                throw err
+            }
+            this.rows.push(nextRow)
             return { matchedCount: 0, upsertedCount: 1 }
         }
         this.rows[index] = { ...this.rows[index], ...update.$set }
@@ -212,6 +237,205 @@ describe('site scan upsert', () => {
             },
         }
         assert.strictEqual(await persistSiteScan(failing, audit(), new Date()), false)
+    })
+
+    it('identifies root homepage URLs with or without trailing slash and rejects sub-paths and queries', () => {
+        assert.strictEqual(isRootUrl('https://example.com'), true)
+        assert.strictEqual(isRootUrl('https://example.com/'), true)
+        assert.strictEqual(isRootUrl('http://example.com'), true)
+        assert.strictEqual(isRootUrl('http://example.com/'), true)
+        assert.strictEqual(isRootUrl('https://example.com/#top'), true)
+        assert.strictEqual(isRootUrl('https://example.com/?q=1'), false)
+        assert.strictEqual(isRootUrl('https://example.com?q=1'), false)
+        assert.strictEqual(isRootUrl('https://example.com/?'), false)
+        assert.strictEqual(isRootUrl('https://example.com/pricing'), false)
+        assert.strictEqual(isRootUrl('https://example.com/inert-subpage?ref=inert'), false)
+        assert.strictEqual(isRootUrl('javascript:alert(1)'), false)
+        assert.strictEqual(isRootUrl('not a url'), false)
+    })
+
+    it('skips persistence for sub-path and query-string scans without touching a reviewed listing', async () => {
+        const collection = new MemoryCollection()
+        const homeAudit = audit({
+            url: 'https://example.com',
+            domain: 'example.com',
+            scores: { overall: 95, performance: 95, accessibility: 95, bestPractices: 95, seo: 95 },
+            meta: {
+                ...audit().meta,
+                title: 'Example Home',
+                description: 'Canonical example homepage',
+                ogImage: 'https://example.com/home-og.png',
+            },
+        })
+        assert.strictEqual(
+            await persistSiteScan(collection, homeAudit, new Date('2026-12-01T00:00:00.000Z')),
+            true,
+        )
+        collection.rows[0].reviewed = true
+        collection.rows[0].verified = true
+
+        const subpageAudit = audit({
+            url: 'https://example.com/inert-subpage?ref=inert',
+            domain: 'example.com',
+            scores: { overall: 35, performance: 35, accessibility: 35, bestPractices: 35, seo: 35 },
+            meta: {
+                ...audit().meta,
+                title: 'Inert Subpage',
+                description: 'Untrusted subpage copy',
+                ogImage: 'https://example.com/subpage-og.png',
+            },
+        })
+        assert.strictEqual(
+            await persistSiteScan(collection, subpageAudit, new Date('2026-12-12T00:00:00.000Z')),
+            false,
+        )
+
+        const queryAudit = audit({
+            url: 'https://example.com/?q=1',
+            domain: 'example.com',
+            scores: { overall: 20, performance: 20, accessibility: 20, bestPractices: 20, seo: 20 },
+            meta: {
+                ...audit().meta,
+                title: 'Query Variant',
+            },
+        })
+        assert.strictEqual(
+            await persistSiteScan(collection, queryAudit, new Date('2026-12-12T01:00:00.000Z')),
+            false,
+        )
+
+        const fakeDb: SitesDb = {
+            collection: () => ({
+                find: () => ({
+                    sort: () => ({
+                        skip: () => ({
+                            limit: () => ({
+                                toArray: async () => collection.rows as StoredSiteScan[],
+                            }),
+                        }),
+                    }),
+                }),
+                findOne: async (filter: Record<string, unknown>) =>
+                    (collection.rows.find((row) => row.host === filter.host) as StoredSiteScan | undefined) ?? null,
+            }),
+        }
+        const sitesRouter = createSitesRouter({ db: async () => fakeDb })
+        const res = await sitesRouter.request('/sites/example.com')
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as {
+            ok: boolean
+            site: { url: string; name: string; tagline: string | null; screenshot: string | null; score: number; reviewed: boolean; verified: boolean }
+        }
+        assert.strictEqual(body.site.url, 'https://example.com')
+        assert.strictEqual(body.site.name, 'Example Home')
+        assert.strictEqual(body.site.tagline, 'Canonical example homepage')
+        assert.strictEqual(body.site.screenshot, 'https://example.com/home-og.png')
+        assert.strictEqual(body.site.score, 95)
+        assert.strictEqual(body.site.reviewed, true)
+        assert.strictEqual(body.site.verified, true)
+    })
+
+    it('protects canonical display fields of a reviewed listing on root-URL rescans while refreshing scores', async () => {
+        const collection = new MemoryCollection()
+        const first = new Date('2026-12-01T00:00:00.000Z')
+        const second = new Date('2026-12-12T00:00:00.000Z')
+
+        assert.strictEqual(
+            await persistSiteScan(
+                collection,
+                audit({
+                    url: 'https://example.com',
+                    domain: 'example.com',
+                    scores: { overall: 95, performance: 94, accessibility: 96, bestPractices: 95, seo: 95 },
+                    meta: {
+                        ...audit().meta,
+                        title: 'Example Home',
+                        description: 'Reviewed homepage copy',
+                        ogImage: 'https://example.com/home-og.png',
+                    },
+                }),
+                first,
+            ),
+            true,
+        )
+        collection.rows[0].reviewed = true
+        collection.rows[0].verified = true
+
+        assert.strictEqual(
+            await persistSiteScan(
+                collection,
+                audit({
+                    url: 'https://example.com/',
+                    domain: 'example.com',
+                    scores: { overall: 82, performance: 80, accessibility: 84, bestPractices: 81, seo: 83 },
+                    meta: {
+                        ...audit().meta,
+                        title: 'Defaced Title',
+                        description: 'Defaced tagline',
+                        ogImage: 'https://example.com/defaced.png',
+                    },
+                }),
+                second,
+            ),
+            true,
+        )
+
+        const row = collection.rows[0]
+        assert.strictEqual(row.url, 'https://example.com')
+        assert.strictEqual(row.name, 'Example Home')
+        assert.strictEqual(row.tagline, 'Reviewed homepage copy')
+        assert.strictEqual(row.screenshot, 'https://example.com/home-og.png')
+        assert.strictEqual(row.reviewed, true)
+        assert.strictEqual(row.verified, true)
+        assert.strictEqual(row.score, 82)
+        assert.strictEqual(row.performance, 80)
+        assert.strictEqual(row.scannedAt instanceof Date && row.scannedAt.toISOString(), second.toISOString())
+
+        const upsertOp = siteScanUpsert(buildSiteScanDocument(audit(), second))
+        assert.deepStrictEqual(upsertOp.filter, { host: 'linear.app', reviewed: { $ne: true } })
+
+        const scoreOp = siteScanReviewedScoreUpdate(buildSiteScanDocument(audit(), second))
+        assert.deepStrictEqual(scoreOp.filter, { host: 'linear.app', reviewed: true })
+        assert.strictEqual('url' in scoreOp.update.$set, false)
+        assert.strictEqual('name' in scoreOp.update.$set, false)
+        assert.strictEqual('tagline' in scoreOp.update.$set, false)
+        assert.strictEqual('screenshot' in scoreOp.update.$set, false)
+    })
+
+    it('upserts root URLs with or without trailing slash normally for unreviewed hosts', async () => {
+        const collection = new MemoryCollection()
+        const first = new Date('2026-12-01T00:00:00.000Z')
+        const second = new Date('2026-12-02T00:00:00.000Z')
+
+        assert.strictEqual(
+            await persistSiteScan(
+                collection,
+                audit({
+                    url: 'https://fresh.example',
+                    domain: 'fresh.example',
+                    meta: { ...audit().meta, title: 'Fresh v1' },
+                }),
+                first,
+            ),
+            true,
+        )
+        assert.strictEqual(collection.rows.length, 1)
+        assert.strictEqual(collection.rows[0].name, 'Fresh v1')
+
+        assert.strictEqual(
+            await persistSiteScan(
+                collection,
+                audit({
+                    url: 'https://fresh.example/',
+                    domain: 'fresh.example',
+                    meta: { ...audit().meta, title: 'Fresh v2' },
+                }),
+                second,
+            ),
+            true,
+        )
+        assert.strictEqual(collection.rows.length, 1)
+        assert.strictEqual(collection.rows[0].name, 'Fresh v2')
     })
 })
 
