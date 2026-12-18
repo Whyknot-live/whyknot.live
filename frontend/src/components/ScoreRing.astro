@@ -67,8 +67,10 @@ const description = score === null ? `${label ?? 'Score'} unavailable` : `${labe
         transition: stroke-dashoffset 0.6s ease;
     }
     .score-ring .ring-num {
+        font-family: var(--font-mono);
         font-size: var(--text-md);
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
         fill: var(--color-text);
     }
     .score-ring[data-size="sm"] { --ring-size: 2.5rem; }
