@@ -65,8 +65,8 @@ const envSchema = z.object({
   BREVO_SENDER_NAME: z.string().optional()
 })
 
-export function validateEnv() {
-  const result = envSchema.safeParse(process.env)
+export function validateEnv(source: NodeJS.ProcessEnv = process.env) {
+  const result = envSchema.safeParse(source)
   if (!result.success) {
     console.error('Invalid environment variables:', result.error.format())
     throw new Error('Invalid environment variables')
