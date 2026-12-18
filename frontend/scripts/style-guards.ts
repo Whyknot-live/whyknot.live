@@ -19,16 +19,20 @@ export interface StyleViolation {
 }
 
 export const PILL_ALLOWLIST = new Set<string>([
-    // 4 CTA buttons outside tokens.css (plus .boost-button's celebration ring)
+    // CTA buttons outside tokens.css (plus .boost-button's celebration ring)
     '.prism-secondary',
     '.boost-button',
+    '.maker-launch-row .boost-button',
     '.boost-ring',
     '.screener-btn',
+    '.error-state .error-state-retry',
+    '.board-stats-notice .board-stats-retry',
     '.logout-btn',
     // Admin grouped count+Refresh pill unit guarded by admin/src/queue-r2.test.ts
     '.queue-result-group',
     '.queue-result-group .control-button',
     // Circular dots, avatars, switches, and progress tracks
+    '.maker-launch-row .boost-chip',
     '.boost-sparks i',
     '.feature-icon',
     '.team-avatar',

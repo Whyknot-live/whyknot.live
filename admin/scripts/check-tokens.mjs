@@ -1,11 +1,10 @@
-// Guards admin stylesheets against DESIGN.md Section 6 drift:
-//   1. No :root redefinition of core brand tokens owned by tokens.css
-//   2. No raw non-token border-radius literals outside tokens.css
-//   3. No non-allowlisted var(--radius-full) / 999px pill usage outside tokens.css
-//   4. No non-focus border widths above 1px outside tokens.css
+// Guards the single-source token architecture and DESIGN.md Section 6 rules for admin/.
+// Delegates scanning and ratcheting baseline checks to scripts/design-tokens/,
+// and enforces strict radius, non-CTA pill, and hairline border guards.
 //
-// Self-contained inside admin/scripts/ so admin/tsconfig.json keeps rootDir: "."
-// with zero cross-package source imports.
+//   bun scripts/check-tokens.mjs                    verify against token-baseline.json + strict style guards
+//   bun scripts/check-tokens.mjs --update-baseline  ratchet token-baseline.json to current counts
+//   bun scripts/check-tokens.mjs --dir <path>       run strict style guards on a fixture directory
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,9 +42,28 @@ const ALLOWED_RADIUS_KEYWORDS = new Set([
 
 const args = process.argv.slice(2);
 const targetArgIdx = args.indexOf('--dir');
-const SRC_DIR = targetArgIdx !== -1 && args[targetArgIdx + 1]
-    ? args[targetArgIdx + 1]
-    : fileURLToPath(new URL('../src/', import.meta.url));
+const customDir = targetArgIdx !== -1 && args[targetArgIdx + 1] ? args[targetArgIdx + 1] : null;
+const PACKAGE_ROOT = fileURLToPath(new URL('../', import.meta.url));
+const SRC_DIR = customDir ?? fileURLToPath(new URL('../src/', import.meta.url));
+const BASELINE_PATH = fileURLToPath(new URL('./token-baseline.json', import.meta.url));
+
+let baselineExitCode = 0;
+if (!customDir) {
+    const cliUrl = new URL('../../scripts/design-tokens/cli.mjs', import.meta.url).href;
+    const { runTokenLinter } = await import(cliUrl);
+    const { exitCode, report } = runTokenLinter({
+        srcDir: SRC_DIR,
+        packageRoot: PACKAGE_ROOT,
+        baselinePath: BASELINE_PATH,
+        packageName: 'admin',
+        updateCommand: 'bun scripts/check-tokens.mjs --update-baseline',
+    });
+    baselineExitCode = exitCode;
+    for (const line of report) {
+        if (exitCode === 0) console.info(line);
+        else console.error(line);
+    }
+}
 
 function normalizeSelector(selector) {
     return selector.replace(/\s+/g, ' ').trim();
@@ -204,12 +222,14 @@ for (const { file, text } of cssChunks(SRC_DIR)) {
     const base = file.split('/').pop();
     if (base === OWNER) continue;
 
-    const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const body of rootBlocks(clean)) {
-        for (const token of GUARDED) {
-            if (new RegExp(`${token.replace(/-/g, '\\-')}\\s*:`).test(body)) {
-                console.error(`admin-token-guard: ${relative(process.cwd(), file)} redefines ${token} (owned by ${OWNER})`);
-                failures += 1;
+    if (customDir) {
+        const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const body of rootBlocks(clean)) {
+            for (const token of GUARDED) {
+                if (new RegExp(`${token.replace(/-/g, '\\-')}\\s*:`).test(body)) {
+                    console.error(`admin-token-guard: ${relative(process.cwd(), file)} redefines ${token} (owned by ${OWNER})`);
+                    failures += 1;
+                }
             }
         }
     }
@@ -227,8 +247,10 @@ reportSummary('non-focus borders thicker than 1px outside tokens.css', thickBord
 
 failures += rawRadiusHits.length + nonCtaPillHits.length + thickBorderHits.length;
 
-if (failures > 0) {
-    console.error(`\nadmin-token-guard: ${failures} style-guard violation(s).`);
+if (failures > 0 || baselineExitCode !== 0) {
+    if (failures > 0) {
+        console.error(`\nadmin-token-guard: ${failures} style-guard violation(s).`);
+    }
     process.exit(1);
 }
 console.info('admin-token-guard: OK — admin stylesheets follow WhyKnot radius and hairline rules');
