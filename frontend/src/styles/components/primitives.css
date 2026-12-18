@@ -1002,8 +1002,34 @@ a.card-tagline {
 }
 
 .maker-top { display: flex; gap: var(--space-3); align-items: center; }
-/* Maker page header (Jay audit, 11 Dec): name + its one badge on one row, one quiet
-   meta line under it, domain and claim each on their own line. One left edge. */
+/* Maker page header (18 Dec reference): big display name with the one chip
+   inline right of it, quiet meta line, bio, domain/claim line, then links.
+   The ClaimStatus children flatten into the hero grid (display: contents). */
+.maker-hero { display: flex; align-items: flex-start; gap: var(--space-4); }
+.maker-hero .maker-id { flex: 1; min-width: 0; display: grid; gap: var(--space-1); }
+.maker-hero .maker-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.maker-hero .maker-name-row h1 {
+    margin: 0;
+    font-size: var(--text-title-lg);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+}
+.maker-hero .maker-name-row .verify-badge { border-radius: var(--radius-md); }
+.profile-tagline.maker-bio-line { margin: var(--space-4) 0 0; max-width: 44rem; }
+.maker-claim-line { margin: var(--space-3) 0 0; font-size: var(--text-md); color: var(--color-text-muted); }
+.maker-claim-line .claim-link { margin-left: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.maker-links { margin-top: var(--space-4); }
+@media (min-width: 768px) {
+    .maker-hero .maker-name-row h1 { font-size: var(--text-display-sm); }
+}
+@media (max-width: 767px) {
+    .maker-hero { gap: var(--space-3); }
+    .maker-hero .avatar[data-size="xl"] { width: 4rem; height: 4rem; font-size: var(--text-xl); }
+}
+@media (max-width: 420px) {
+    .maker-hero .maker-name-row { column-gap: var(--space-2); }
+    .maker-hero .maker-name-row .verify-badge { padding: var(--space-1) var(--space-2); }
+}
 .maker-id { display: grid; gap: var(--space-1); min-width: 0; }
 .maker-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .maker-name-row h1 { margin: 0; }
@@ -1088,12 +1114,29 @@ a.card-tagline {
 .maker-launch-top h3 a:hover { color: var(--color-link); }
 .maker-launch-row .badge { border-radius: var(--radius-sm); }
 .maker-launch-row .card-tagline { margin: var(--space-1) 0 0; font-size: var(--text-sm); line-height: var(--leading-base); color: var(--color-text-muted); }
-.maker-launch-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.maker-launch-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 .maker-launch-cat { font-weight: 600; color: var(--color-accent-700); }
 :root[data-theme="dark"] .maker-launch-cat { color: var(--color-accent-200); }
-.maker-launch-domain { font-family: var(--font-mono); }
+.maker-launch-domain { font-family: var(--font-sans); }
 .maker-launch-meta .meta-sep { opacity: 0.5; }
 .maker-launch-stats { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+/* Reference vote control on maker rows: round vertical button, arrow over count. */
+.maker-launch-row .boost-button {
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 3rem;
+    min-height: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+}
+.maker-launch-row .boost-chip { width: 1.5rem; height: 1.5rem; border-radius: var(--radius-full); }
+.maker-launch-row .boost-arrow { width: 0.85rem; height: 0.85rem; }
+.maker-launch-row .boost-count { font-size: var(--text-sm); font-weight: 700; }
+.maker-launch-row .boost-sparks i { left: calc(50% - 2px); top: calc(var(--space-2) + 0.75rem - 2px); }
+.card.maker-sponsor-aside { padding: var(--space-4); gap: var(--space-2); }
+.maker-sponsor-aside h3 { margin: 0; font-size: var(--text-lg); }
+.maker-sponsor-aside .card-tagline { margin: 0; font-size: var(--text-sm); }
 @media (max-width: 760px) {
     .maker-launch-row { grid-template-columns: 1fr; align-items: stretch; gap: var(--space-3); padding: var(--space-4); }
     .maker-launch-when { display: flex; align-items: baseline; gap: var(--space-2); }
@@ -1656,16 +1699,18 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-weight: 700;
-    /* J-6: white initials on the darkened token stops — ≥4.5:1 against BOTH
-       stops in both themes (measured; accent-400/blue-500 failed at 2.16
-       light / 4.20 dark). Existing tokens only; tokens.css untouched. */
-    color: white;
-    background: linear-gradient(135deg, var(--color-accent-600), var(--color-blue-600));
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    /* Reference maker avatar gradient: existing accent→cyan→blue stops, dark
+       accent-900 initials (7:1+ on the lightest stop, both themes). */
+    color: var(--color-accent-900);
+    background: linear-gradient(135deg, var(--color-accent-400), var(--color-accent-200) 40%, var(--color-secondary-100) 70%, var(--color-blue-300));
     flex-shrink: 0;
 }
 .avatar[data-size="sm"] { width: 2rem; height: 2rem; font-size: var(--text-sm); }
 .avatar[data-size="lg"] { width: 4rem; height: 4rem; font-size: var(--text-xl); }
+.avatar[data-size="xl"] { width: 5.5rem; height: 5.5rem; font-size: var(--text-3xl); }
 
 /* ---------- Form field ---------- */
 .field { display: grid; gap: 0.35rem; }
@@ -1970,6 +2015,9 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 @media (min-width: 960px) {
     .feature-grid { grid-template-columns: 1.15fr 0.85fr; align-items: stretch; }
 }
+/* Keep the right shortlist cards tight instead of stretching two rows to the
+   feature card's full height; the group centres vertically beside it. */
+.feature-grid .leaderboard { align-content: center; }
 .feature-card .site-shot { aspect-ratio: 16 / 8; font-size: 3rem; }
 .feature-card .site-shot.is-placeholder { aspect-ratio: 16 / 4; }
 .feature-rings { display: flex; gap: var(--space-4); flex-wrap: wrap; }

@@ -48,16 +48,30 @@ const products = [...byDomain, ...byLaunch];
 const title = `${maker.name} (@${maker.slug}) | WhyKnot Maker`;
 const description = `${maker.name}: ${maker.bio}`;
 const linkEntries = Object.entries(maker.links);
+const claimState = maker.verifyState ?? (maker.verified ? 'verified' : 'unverified');
+const claimDate = maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined;
+const claimLine =
+    claimState === 'verified'
+        ? maker.domain && claimDate
+            ? `Domain ${maker.domain} · approved ${claimDate}`
+            : maker.domain ? `Domain ${maker.domain} · approved` : 'Maker-owned: claim approved.'
+        : claimState === 'pending'
+          ? 'Claim pending: place the token, then verify.'
+          : claimState === 'failed'
+            ? 'Token not resolving: re-check after placing it.'
+            : 'Unclaimed: editor-maintained.';
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Makers', href: '/makers' }, { label: maker.name }]} />
-        <div class="maker-top" data-reveal>
-            <Avatar name={maker.name} size="lg" />
+        <header class="maker-hero" data-reveal>
+            <Avatar name={maker.name} size="xl" />
             <div class="maker-id">
                 <div class="maker-name-row">
                     <h1>{maker.name}</h1>
+                    {/* One chip, owned by ClaimStatus: SSR state+date here, live updates in place. */}
+                    <ClaimStatus makerHandle={maker.slug} initialState={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} initialDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} domain={maker.domain} />
                 </div>
                 <div class="maker-meta">
                     <span>@{maker.slug}</span>
@@ -67,13 +81,12 @@ const linkEntries = Object.entries(maker.links);
                         what we only know once. */}
                     {maker.origin !== 'claim' && <><span class="meta-sep" aria-hidden="true">·</span><span>Joined <TimeStamp date={maker.joinedAt} /></span></>}
                 </div>
-                {/* One chip, owned by ClaimStatus: SSR state+date here, live updates in place. */}
-                <ClaimStatus makerHandle={maker.slug} initialState={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} initialDate={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} domain={maker.domain} />
             </div>
-        </div>
-        <p class="profile-tagline" data-reveal style="--reveal-delay: 80ms; margin-top: var(--space-4)">{maker.bio}</p>
+        </header>
+        <p class="profile-tagline maker-bio-line" data-reveal style="--reveal-delay: 80ms">{maker.bio}</p>
+        <p class="claim-line maker-claim-line" data-reveal style="--reveal-delay: 120ms"><span data-claim-label={maker.slug}>{claimLine}</span><a class="claim-link" data-claim-link={maker.slug} href={`/maker/claim?handle=${maker.slug}`} hidden={claimState !== 'unverified'}>Claim this profile →</a></p>
         {linkEntries.length > 0 && (
-            <div class="cluster" style="margin-top: var(--space-3)">
+            <div class="cluster maker-links" data-reveal style="--reveal-delay: 160ms">
                 {linkEntries.map(([network, href]) => (
                     <a class="btn btn-ghost" href={href}>{network}</a>
                 ))}
@@ -143,7 +156,7 @@ const linkEntries = Object.entries(maker.links);
             SponsoredTag + sponsor CTA, outside both grids, never ranked). No data-ad-slot
             here: that attribute stays single-owned by BoostSlot.astro (C3 guard) until a
             sold-state wiring unit adopts the component for this page. */}
-        <aside class="card spot-card sponsor-aside" aria-label="Sponsored placement (does not affect rank)" data-reveal="fade" style="margin-top: var(--space-12)">
+        <aside class="card spot-card sponsor-aside maker-sponsor-aside" aria-label="Sponsored placement (does not affect rank)" data-reveal="fade" style="margin-top: var(--space-10)">
             <div class="card-meta-row">
                 <SponsoredTag showWhy />
             </div>
