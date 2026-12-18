@@ -96,7 +96,7 @@ html {
   font-size: var(--text-md);
   transition: all 0.25s ease;
   position: relative;
-  padding: 0.5rem 0.6rem;
+  padding: var(--space-2) var(--space-2-5);
   border-radius: 999px;
 }
 
@@ -297,7 +297,7 @@ html {
   justify-content: center;
   min-height: 2.75rem;
   height: auto;
-  padding: 0.625rem 1rem;
+  padding: var(--space-2-5) var(--space-4);
 }
 
 /* Responsive Breakpoints */

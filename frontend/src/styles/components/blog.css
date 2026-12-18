@@ -37,7 +37,7 @@
 
 .reading-category { 
   display: inline-block; 
-  padding: .4rem .8rem; 
+  padding: var(--space-1-5) var(--space-3); 
   background: var(--color-accent-100); 
   color: var(--color-accent-700); 
   border-radius: 999px; 

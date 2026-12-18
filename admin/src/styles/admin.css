@@ -206,7 +206,7 @@ body {
   background: var(--color-error-container);
   border: 1px solid var(--color-danger-border);
   border-radius: var(--radius-lg);
-  padding: 0.875rem 1rem;
+  padding: var(--space-3-5) var(--space-4);
   margin-bottom: 1.5rem;
   color: var(--color-on-error-container);
   font-size: 0.875rem;
@@ -376,7 +376,7 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 2.75rem;
-  padding: 0.75rem 1.4rem;
+  padding: var(--space-3) var(--space-6);
   border-radius: 0.75rem;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -556,13 +556,13 @@ body {
 /* Interest Badge */
 .interest-badge {
   display: inline-block;
-  padding: 0.25rem 0.625rem;
+  padding: var(--space-1) var(--space-2-5);
   background: linear-gradient(135deg, rgba(32, 197, 181, 0.15), rgba(47, 221, 204, 0.1));
   border: 1px solid rgba(32, 197, 181, 0.3);
   border-radius: var(--radius-full);
   font-size: 0.75rem;
-  margin-right: 0.375rem;
-  margin-bottom: 0.375rem;
+  margin-right: var(--space-1-5);
+  margin-bottom: var(--space-1-5);
   color: var(--color-accent-200);
 }
 

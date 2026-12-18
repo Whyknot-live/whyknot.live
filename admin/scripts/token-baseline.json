@@ -15,16 +15,11 @@
     "src/styles/admin.css": {
       "disallowed-font-family": 1,
       "literal-font-size": 23,
-      "off-grid-spacing": 5,
       "raw-border-radius": 3,
       "raw-color-function": 13
     },
-    "src/styles/mail.css": {
-      "off-grid-spacing": 5
-    },
     "src/styles/submissions.css": {
       "literal-font-size": 9,
-      "off-grid-spacing": 5,
       "raw-border-radius": 2,
       "raw-color-function": 2
     }

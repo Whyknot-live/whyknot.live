@@ -10,7 +10,7 @@
   position: relative;
   z-index: 1;
   margin-bottom: 1.5rem;
-  padding: 0.875rem 1.25rem;
+  padding: var(--space-3-5) var(--space-5);
   border-radius: 0.75rem;
   border: 1px solid transparent;
   font-size: 0.9rem;
@@ -81,7 +81,7 @@
 /* Status badge per submission state */
 .status-badge {
   display: inline-block;
-  padding: 0.25rem 0.625rem;
+  padding: var(--space-1) var(--space-2-5);
   border-radius: var(--radius-full);
   border: 1px solid transparent;
   font-size: 0.75rem;
@@ -122,7 +122,7 @@
 .action-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.375rem;
+  gap: var(--space-1-5);
   width: 100%;
 }
 
@@ -137,9 +137,9 @@
   min-height: 2.75rem;
   white-space: nowrap;
   text-align: center;
-  /* .45rem inline padding + .75rem type: the pair fits a 9.5rem cell whole,
+  /* .375rem (--space-1-5) inline padding + .75rem type: the pair fits a 9.5rem cell whole,
      buying the table ~25px of margin inside its container at 1140px. */
-  padding: 0.5rem 0.45rem;
+  padding: var(--space-2) var(--space-1-5);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
@@ -272,7 +272,7 @@
    without clipping (shared .data-table padding stays 1rem elsewhere). */
 .submissions-table th,
 .submissions-table td {
-  padding: 0.75rem 0.375rem;
+  padding: var(--space-3) var(--space-1-5);
 }
 
 /* R3-68 (reverses R2-68 clamp): SITE column — name and tagline wrap WHOLE.

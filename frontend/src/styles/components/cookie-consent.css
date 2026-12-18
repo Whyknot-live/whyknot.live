@@ -73,7 +73,7 @@
   
   .cookie-table code {
     background: var(--color-surface-container);
-    padding: 0.15rem 0.4rem;
+    padding: var(--space-0-5) var(--space-1-5);
     border-radius: 0.25rem;
     font-size: 0.85em;
   }

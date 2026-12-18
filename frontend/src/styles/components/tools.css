@@ -93,8 +93,8 @@
 .tool-seg {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 2px;
-    padding: 2px;
+    gap: var(--space-0-5);
+    padding: var(--space-0-5);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface-alt);
@@ -297,7 +297,7 @@
 
 .tool-state {
     align-self: start;
-    padding: 1px var(--space-2);
+    padding: var(--space-0-5) var(--space-2);
     border: 1px solid;
     border-radius: var(--radius-full);
     font-size: var(--text-xs);
