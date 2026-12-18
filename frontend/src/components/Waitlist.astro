@@ -21,7 +21,7 @@ import Icon from './Icon.astro';
                     <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
                     <path d="M12 7v5l3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                <span>Early Access · Knot #1</span>
+                <span>Early Access · Wave 1</span>
             </div>
 
             <!-- Main Title -->
@@ -31,7 +31,7 @@ import Icon from './Icon.astro';
 
             <!-- Description -->
             <p class="waitlist-description">
-                Join makers and designers getting weekly curated drops, verified audits, and launch priority. No spam, no CEO essays.
+                Weekly curated drops, verified audits, and launch priority for makers and designers. One dispatch per week.
             </p>
 
             <!-- Waitlist Form -->
@@ -77,7 +77,7 @@ import Icon from './Icon.astro';
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-inline" aria-hidden="true">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                         </svg>
-                        Zero spam. One-click unsubscribe. We hate marketing sludge as much as you do.
+                        One dispatch per week. One-click unsubscribe in every email.
                     </p>
                 </div>
 
@@ -105,7 +105,7 @@ import Icon from './Icon.astro';
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-inline" aria-hidden="true">
                         <path d="M20 6L9 17l-5-5"/>
                     </svg>
-                    <span>You're in the loop! Check your inbox to confirm your spot.</span>
+                    <span>You are in the loop. Check your inbox to confirm your spot.</span>
                 </div>
                 
                 <div class="form-error" id="form-error" role="alert">
@@ -114,7 +114,7 @@ import Icon from './Icon.astro';
                         <line x1="12" y1="8" x2="12" y2="12"/>
                         <line x1="12" y1="16" x2="12.01" y2="16"/>
                     </svg>
-                    <span id="error-text">That email looks tangled. Double-check and try again.</span>
+                    <span id="error-text">Invalid email address. Check the spelling and try again.</span>
                 </div>
             </form>
         </div>
@@ -191,7 +191,7 @@ import Icon from './Icon.astro';
 
             // Honeypot check
             if (trapInput && trapInput.value.trim().length > 0) {
-                showSuccess("You're in the loop! Check your inbox to confirm your spot.");
+                showSuccess("You are in the loop. Check your inbox to confirm your spot.");
                 return;
             }
 
@@ -217,7 +217,7 @@ import Icon from './Icon.astro';
                 });
 
                 if (res.status === 409) {
-                    showSuccess("You're already on the list! We haven't forgotten you.");
+                    showSuccess("This address is already on the list.");
                     if (emailInput) emailInput.value = '';
                     return;
                 }
@@ -228,12 +228,12 @@ import Icon from './Icon.astro';
                     return;
                 }
 
-                showSuccess("You're in the loop! Check your inbox to confirm your spot.");
+                showSuccess("You are in the loop. Check your inbox to confirm your spot.");
                 if (emailInput) emailInput.value = '';
                 interestChips.forEach((chip) => chip.setAttribute('aria-pressed', 'false'));
                 selectedInterests.clear();
             } catch (err) {
-                showError('Connection snag. Check your network and try again.');
+                showError('Connection failed. Check your network and try again.');
             } finally {
                 setLoading(false);
             }

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { extractBlock, extractCssRuleBlocks, readSource, stripAstroComments, stripCssComments } from './guard-helpers'
 
 // REVERSE-ENGINEER §10 step 2 (11 Dec 2026): motion tokens + full vote anatomy (§6.2)
 // + page-in 0.38s on page roots + list stagger 55ms. Timings are the reference spec's
@@ -8,257 +8,253 @@ import { readFileSync } from 'node:fs'
 // Source guards, same pattern as boost-control.test.ts: every one of these builds and
 // typechecks whatever the CSS says, so the source itself is the thing under test.
 
-const root = new URL('../', import.meta.url)
-const read = (rel: string) => readFileSync(new URL(rel, root), 'utf8')
+const tokens = readSource(import.meta.url, '../styles/tokens.css')
+const primitives = readSource(import.meta.url, '../styles/components/primitives.css')
+const layoutCss = readSource(import.meta.url, '../styles/components/layout.css')
+const button = readSource(import.meta.url, '../components/BoostButton.astro')
+const layoutAstro = readSource(import.meta.url, '../layouts/Layout.astro')
 
-const tokens = read('styles/tokens.css')
-const primitives = read('styles/components/primitives.css')
-const layoutCss = read('styles/components/layout.css')
-const button = read('components/BoostButton.astro')
-const layoutAstro = read('layouts/Layout.astro')
-
-const rule = (source: string, selector: string): string => {
+const ruleOf = (source: string, selector: string): string | null => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const match = source.match(new RegExp(`(?:^|\\n)[ \\t]*${escaped}[^{]*\\{([^}]*)\\}`))
-    assert.ok(match, `${selector} rule exists`)
-    return match![1]
+    const blocks = extractCssRuleBlocks(stripCssComments(source), new RegExp(`^${escaped}(?:\\s|,|$)`))
+    return blocks[0] ?? null
 }
 
-const keyframes = (source: string, name: string): string => {
-    const match = source.match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?)\\n\\}`))
-    assert.ok(match, `@keyframes ${name} exists`)
-    return match![1]
+const keyframesOf = (source: string, name: string): string | null =>
+    extractBlock(stripCssComments(source), new RegExp(`@keyframes\\s+${name}\\b`))
+
+const hasMotionTokens = (tokensCss: string): boolean => {
+    const clean = stripCssComments(tokensCss)
+    return (
+        /--ease-out-soft:\s*cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)/.test(clean) &&
+        /--ease-bounce:\s*cubic-bezier\(0\.3,\s*1\.6,\s*0\.5,\s*1\)/.test(clean) &&
+        /--transition-fast:\s*120ms cubic-bezier\(\.4,\s*0,\s*\.2,\s*1\)/.test(clean) &&
+        /--transition-base:\s*200ms cubic-bezier\(\.4,\s*0,\s*\.2,\s*1\)/.test(clean)
+    )
 }
 
-const block = (source: string, header: RegExp, label: string): string => {
-    const match = source.match(new RegExp(`${header.source} \\{([\\s\\S]*?)\\n\\}`))
-    assert.ok(match, `${label} block exists`)
-    return match![1]
+const hasVoteAnatomy = (buttonSrc: string): boolean => {
+    const clean = stripAstroComments(buttonSrc)
+    const start = clean.indexOf('<button')
+    const end = clean.indexOf('</button>')
+    if (start < 0 || end <= start) return false
+    const markup = clean.slice(start, end)
+    const paintFn = extractBlock(clean, /function paint\s*\(/)
+    if (!paintFn) return false
+    return (
+        /class="boost-chip"/.test(markup) &&
+        /class="boost-arrow"/.test(markup) &&
+        /class="boost-count"[^>]*data-boost-count-wrap/.test(markup) &&
+        /class="boost-count-inner" data-boost-count/.test(markup) &&
+        /class="boost-shine"/.test(markup) &&
+        /class="boost-ring"/.test(markup) &&
+        /class="boost-plus"[^>]*>\+1</.test(markup) &&
+        /class="boost-sparks"/.test(markup) &&
+        (markup.match(/<i><\/i>/g) ?? []).length === 8 &&
+        !/>\s*Boost\s*</.test(markup) &&
+        /aria-label=\{`Boost \$\{slug\}, \$\{boosts\.toLocaleString\('en-US'\)\} votes/.test(clean) &&
+        /setAttribute\('aria-label', `Boost \$\{button\.dataset\.launch \?\? ''\}, \$\{votes\.toLocaleString\('en-US'\)\} votes/.test(paintFn) &&
+        /aria-pressed=\{boosted \? 'true' : 'false'\}/.test(markup) &&
+        /setAttribute\('aria-pressed', boosted \? 'true' : 'false'\)/.test(paintFn) &&
+        /if \(result\.created\) celebrate\(button\);/.test(clean) &&
+        (clean.match(/celebrate\(button\)/g) ?? []).length === 1 &&
+        /is-dropping/.test(clean) &&
+        /is-unvoting/.test(clean) &&
+        /if \(direction < 0\) \{[\s\S]*?classList\.add\('is-unvoting'\)/.test(paintFn) &&
+        !/method:\s*'DELETE'/.test(clean) &&
+        !/\)\s*-\s*1/.test(clean)
+    )
+}
+
+const hasVoteBeats = (primitivesCss: string): boolean => {
+    const clean = stripCssComments(primitivesCss)
+    const btn = ruleOf(clean, '.boost-button')
+    const hover = extractBlock(clean, /@media \(hover:\s*hover\)/)
+    const active = ruleOf(clean, '.boost-button:active')
+    const settle = keyframesOf(clean, 'boost-settle')
+    const arrowRule = ruleOf(clean, '.boost-button.is-celebrating .boost-arrow')
+    const flick = keyframesOf(clean, 'boost-arrow-flick')
+    const chipRule = ruleOf(clean, '.boost-button.is-celebrating .boost-chip')
+    const wobble = keyframesOf(clean, 'boost-chip-wobble')
+    const viewport = ruleOf(clean, '.boost-count')
+    const rollRule = ruleOf(clean, '.boost-count.is-rolling .boost-count-inner')
+    const roll = keyframesOf(clean, 'boost-count-roll')
+    const dropRule = ruleOf(clean, '.boost-count.is-dropping .boost-count-inner')
+    const drop = keyframesOf(clean, 'boost-count-drop')
+    const unvoteRule = ruleOf(clean, '.boost-button.is-unvoting .boost-arrow')
+    const unvote = keyframesOf(clean, 'boost-arrow-drop')
+    const plusRule = ruleOf(clean, '.boost-button.is-celebrating .boost-plus')
+    const plus = keyframesOf(clean, 'boost-vote-plus')
+    const sparksRule = ruleOf(clean, '.boost-button.is-celebrating .boost-sparks i')
+    const sparkBase = ruleOf(clean, '.boost-sparks i')
+    const spark = keyframesOf(clean, 'boost-spark')
+    const ringRule = ruleOf(clean, '.boost-button.is-celebrating .boost-ring')
+    const ring = keyframesOf(clean, 'boost-ring')
+    const shineRule = ruleOf(clean, '.boost-shine')
+    const shine = keyframesOf(clean, 'boost-shine')
+    if (
+        !btn || !hover || !active || !settle || !arrowRule || !flick || !chipRule || !wobble ||
+        !viewport || !rollRule || !roll || !dropRule || !drop || !unvoteRule || !unvote ||
+        !plusRule || !plus || !sparksRule || !sparkBase || !spark || !ringRule || !ring ||
+        !shineRule || !shine
+    ) {
+        return false
+    }
+    const hoverBtn = ruleOf(hover, '.boost-button:hover')
+    const hoverChip = ruleOf(hover, '.boost-button:hover .boost-chip')
+    const hoverArrow = ruleOf(hover, '.boost-button:hover .boost-arrow')
+    if (!hoverBtn || !hoverChip || !hoverArrow) return false
+    return (
+        /flex-direction:\s*row/.test(btn) &&
+        /min-width:\s*3\.5rem/.test(btn) &&
+        /min-height:\s*2\.75rem/.test(btn) &&
+        /border-radius:\s*var\(--radius-full\)/.test(btn) &&
+        /position:\s*relative/.test(btn) &&
+        /transition:[^;]*transform 0\.24s cubic-bezier\(0\.3,\s*1\.4,\s*0\.5,\s*1\)/.test(btn) &&
+        /background-color 0\.22s/.test(btn) &&
+        /box-shadow 0\.26s/.test(btn) &&
+        /translateY\(-2px\)/.test(hoverBtn) &&
+        /scale\(1\.08\)/.test(hoverChip) &&
+        /var\(--color-accent-400\)/.test(hoverChip) &&
+        /inset 0 1px/.test(hoverChip) &&
+        /translateY\(-1\.5px\)/.test(hoverArrow) &&
+        /transform:\s*scale\(0\.9\);/.test(active) &&
+        /0%\s*\{\s*transform:\s*scale\(0\.9\)/.test(settle) &&
+        /animation:[^;]*boost-arrow-flick 460ms cubic-bezier\(0\.3,\s*1\.5,\s*0\.5,\s*1\)/.test(arrowRule) &&
+        /translateY\(-7px\) scale\(1\.15\)/.test(flick) &&
+        /translateY\(1px\)/.test(flick) &&
+        /animation:[^;]*boost-chip-wobble 460ms var\(--ease-bounce\)/.test(chipRule) &&
+        /scale\(\.7\) rotate\(-8deg\)/.test(wobble) &&
+        /scale\(1\.18\) rotate\(4deg\)/.test(wobble) &&
+        /height:\s*1\.2em/.test(viewport) &&
+        /overflow:\s*hidden/.test(viewport) &&
+        /font-family:\s*var\(--font-mono\)/.test(viewport) &&
+        /font-variant-numeric:\s*tabular-nums/.test(viewport) &&
+        /animation:[^;]*boost-count-roll 280ms var\(--ease-out-soft\)/.test(rollRule) &&
+        /from\s*\{\s*transform:\s*translateY\(100%\)/.test(roll) &&
+        /animation:[^;]*boost-count-drop 280ms var\(--ease-out-soft\)/.test(dropRule) &&
+        /from\s*\{\s*transform:\s*translateY\(-100%\)/.test(drop) &&
+        /animation:[^;]*boost-arrow-drop 320ms cubic-bezier\(0\.3,\s*1\.4,\s*0\.5,\s*1\)/.test(unvoteRule) &&
+        /translateY\(7px\)/.test(unvote) &&
+        /animation:[^;]*boost-vote-plus 780ms var\(--ease-out-soft\)/.test(plusRule) &&
+        /translateY\(-26px\)/.test(plus) &&
+        /animation:[^;]*boost-spark 620ms var\(--ease-out-soft\)/.test(sparksRule) &&
+        /background:\s*var\(--color-accent-700\)/.test(sparkBase) &&
+        /rotate\(var\(--a\)\)/.test(spark) &&
+        /translateY\(-34px\) scale\(\.3\)/.test(spark) &&
+        /\.boost-sparks i:nth-child\(1\) \{ --a: 0deg; \}/.test(clean) &&
+        /\.boost-sparks i:nth-child\(5\) \{ --a: 180deg; \}/.test(clean) &&
+        /--a:\s*315deg/.test(clean) &&
+        /animation:[^;]*boost-ring 520ms var\(--ease-out-soft\)/.test(ringRule) &&
+        /scale\(1\.45\)/.test(ring) &&
+        /animation:[^;]*boost-shine 5\.5s[^;]*infinite/.test(shineRule) &&
+        /translateX\(-140%\) skewX\(-12deg\)/.test(shine) &&
+        /translateX\(260%\) skewX\(-12deg\)/.test(shine) &&
+        ['.boost-ring', '.boost-plus', '.boost-sparks'].every((sel) => /pointer-events:\s*none/.test(ruleOf(clean, sel) ?? ''))
+    )
+}
+
+const hasPageInAndStagger = (layoutSrc: string, layoutStyle: string, primitivesCss: string): boolean => {
+    const cleanLayout = stripAstroComments(layoutSrc)
+    const cleanLayoutCss = stripCssComments(layoutStyle)
+    const cleanPrim = stripCssComments(primitivesCss)
+    const pageIn = ruleOf(cleanLayoutCss, '.page-in')
+    const enter = keyframesOf(cleanLayoutCss, 'page-in')
+    const allRows = extractCssRuleBlocks(cleanPrim, /^\.launch-rows > \*/)
+    const rows = allRows.find((body) => body.includes('stagger-in')) ?? ''
+    const staggerFrames = keyframesOf(cleanPrim, 'stagger-in')
+    if (!pageIn || !enter || !rows || !staggerFrames) return false
+    return (
+        /class="site-main page-in"/.test(cleanLayout) &&
+        /animation:[^;]*page-in 0\.38s var\(--ease-out-soft\) backwards/.test(pageIn) &&
+        /opacity:\s*0/.test(enter) &&
+        /translateY\(8px\)/.test(enter) &&
+        /animation:[^;]*stagger-in 0\.52s var\(--ease-out-soft\) backwards/.test(rows) &&
+        /animation-delay:\s*calc\(var\(--i,\s*0\) \* 55ms\)/.test(rows) &&
+        !/\.launch-rows > :nth-child\(1\) \{/.test(cleanPrim) &&
+        /nth-child\(2\)[^{]*\{\s*--i:\s*1;/.test(cleanPrim) &&
+        /nth-child\(20\)[^{]*\{\s*--i:\s*19/.test(cleanPrim) &&
+        /translateY\(8px\)/.test(staggerFrames)
+    )
+}
+
+const killsVoteReducedMotion = (primitivesCss: string, layoutStyle: string): boolean => {
+    const primReduced =
+        extractCssRuleBlocks(stripCssComments(primitivesCss), /^@media \(prefers-reduced-motion: reduce\)/).find((b) =>
+            b.includes('is-celebrating'),
+        ) ?? ''
+    const layoutReduced =
+        extractCssRuleBlocks(stripCssComments(layoutStyle), /^@media \(prefers-reduced-motion: reduce\)/).find((b) =>
+            b.includes('.page-in'),
+        ) ?? ''
+    if (!primReduced || !layoutReduced) return false
+    const primInner = primReduced.slice(primReduced.indexOf('{') + 1, -1)
+    const hoverChip = extractCssRuleBlocks(primInner, /\.boost-button:hover \.boost-chip/)[0] ?? ''
+    const hoverArrow = extractCssRuleBlocks(primInner, /\.boost-button:hover \.boost-arrow/)[0] ?? ''
+    return (
+        ['is-celebrating', 'boost-shine', 'is-dropping', 'is-unvoting', 'launch-rows', 'is-rolling', 'is-settling'].every((n) => primReduced.includes(n)) &&
+        /animation:\s*none/.test(primReduced) &&
+        /transform:\s*none/.test(hoverChip) &&
+        /transform:\s*none/.test(hoverArrow) &&
+        layoutReduced.includes('.page-in') &&
+        /animation:\s*none/.test(layoutReduced)
+    )
 }
 
 describe('motion tokens (§10.2)', () => {
-    it('adds --ease-out-soft beside the 120/200ms tokens', () => {
-        assert.match(tokens, /--ease-out-soft:\s*cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)/)
+    it('defines --ease-out-soft and --ease-bounce while preserving existing transition tokens', () => {
+        assert.strictEqual(hasMotionTokens(tokens), true)
     })
 
-    it('adds --ease-bounce with the §10.2 numbers', () => {
-        assert.match(tokens, /--ease-bounce:\s*cubic-bezier\(0\.3,\s*1\.6,\s*0\.5,\s*1\)/)
-    })
-
-    it('leaves the existing transition tokens untouched', () => {
-        assert.match(tokens, /--transition-fast:\s*120ms cubic-bezier\(\.4,\s*0,\s*\.2,\s*1\)/)
-        assert.match(tokens, /--transition-base:\s*200ms cubic-bezier\(\.4,\s*0,\s*\.2,\s*1\)/)
+    it('negative control: omitting --ease-bounce fails the motion tokens guard', () => {
+        assert.strictEqual(hasMotionTokens(tokens.replace('--ease-bounce', '--ease-removed')), false)
     })
 })
 
 describe('vote anatomy (§6.2)', () => {
-    const buttonMarkup = button.slice(button.indexOf('<button'), button.indexOf('</button>'))
-
-    // Deliberate pin update (AUDIT-1213 M6-5, FIXES M8): the §6.2 vertical chip-over-count
-    // oval is replaced by a horizontal pill (arrow + count) matching the other controls.
-    // Markup order and reward layers are unchanged; only the layout direction moved.
-    it('is a chip then an odometer count in one row, with reward layers', () => {
-        assert.match(buttonMarkup, /class="boost-chip"/)
-        assert.match(buttonMarkup, /class="boost-arrow"/)
-        assert.match(buttonMarkup, /class="boost-count"[^>]*data-boost-count-wrap/)
-        assert.match(buttonMarkup, /class="boost-count-inner" data-boost-count/)
-        assert.match(buttonMarkup, /class="boost-shine"/)
-        assert.match(buttonMarkup, /class="boost-ring"/)
-        assert.match(buttonMarkup, /class="boost-plus"[^>]*>\+1</)
-        assert.match(buttonMarkup, /class="boost-sparks"/)
-        assert.strictEqual((buttonMarkup.match(/<i><\/i>/g) ?? []).length, 8, 'eight sparks')
+    it('renders chip, odometer count, reward layers, accessible labels, and no fake un-vote', () => {
+        assert.strictEqual(hasVoteAnatomy(button), true)
     })
 
-    it('drops the visible Boost word — the label carries the words', () => {
-        assert.strictEqual(/>\s*Boost\s*</.test(buttonMarkup), false)
-    })
-
-    it('puts the real count in the label at SSR and in paint()', () => {
-        assert.match(button, /aria-label=\{`Boost \$\{slug\}, \$\{boosts\.toLocaleString\('en-US'\)\} votes/)
-        const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
-        assert.ok(paintFn, 'paint() exists')
-        assert.match(paintFn![0], /setAttribute\('aria-label'/)
-        assert.match(paintFn![0], /setAttribute\('aria-label', `Boost \$\{button\.dataset\.launch \?\? ''\}, \$\{votes\.toLocaleString\('en-US'\)\} votes/)
-    })
-
-    it('keeps aria-pressed wired to the boosted state', () => {
-        assert.match(buttonMarkup, /aria-pressed=\{boosted \? 'true' : 'false'\}/)
-        const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
-        assert.ok(paintFn, 'paint() exists')
-        assert.match(paintFn![0], /setAttribute\('aria-pressed', boosted \? 'true' : 'false'\)/)
-    })
-
-    it('celebrates only on a created vote, never on a duplicate', () => {
-        assert.match(button, /if \(result\.created\) celebrate\(button\);/)
-        assert.strictEqual((button.match(/celebrate\(button\)/g) ?? []).length, 1, 'exactly one celebrate(button) call site')
-    })
-
-    it('rolls down and drops the arrow only on a served decrease — no fake un-vote', () => {
-        assert.match(button, /is-dropping/)
-        assert.match(button, /is-unvoting/)
-        const paintFn = button.match(/function paint\([\s\S]*?\n    \}/)
-        assert.ok(paintFn, 'paint() exists')
-        assert.match(paintFn![0], /if \(direction < 0\) \{[\s\S]*?classList\.add\('is-unvoting'\)/)
-        assert.strictEqual(/method:\s*'DELETE'/.test(button), false, 'no un-vote request exists to fake')
-        assert.strictEqual(/\)\s*-\s*1/.test(button), false, 'no local decrement anywhere')
+    it('negative control: celebrating twice or adding a fake DELETE un-vote fails the anatomy guard', () => {
+        assert.strictEqual(hasVoteAnatomy(`${button}\n<script>fetch('/x', { method: 'DELETE' });</script>`), false)
+        assert.strictEqual(hasVoteAnatomy(`${button}\n<script>celebrate(button);</script>`), false)
     })
 })
 
 describe('vote beats (§6.2 timings)', () => {
-    // Deliberate pin update (AUDIT-1213 M6-5): row anatomy at pill height replaces the
-    // column anatomy (min-height 4.125rem) this pin held from §6.2.
-    it('keeps the pill on this CTA only, horizontal anatomy at reference size', () => {
-        const btn = rule(primitives, '.boost-button')
-        assert.match(btn, /flex-direction:\s*row/)
-        assert.match(btn, /min-width:\s*3\.5rem/)
-        assert.match(btn, /min-height:\s*2\.75rem/)
-        assert.match(btn, /border-radius:\s*var\(--radius-full\)/)
-        assert.match(btn, /position:\s*relative/)
+    it('carries every vote beat timing, keyframe, and pointer-events: none reward layer', () => {
+        assert.strictEqual(hasVoteBeats(primitives), true)
     })
 
-    it('uses the live button transition: transform .24s spring, colour .22s, shadow .26s', () => {
-        const btn = rule(primitives, '.boost-button')
-        assert.match(btn, /transition:[^;]*transform 0\.24s cubic-bezier\(0\.3,\s*1\.4,\s*0\.5,\s*1\)/)
-        assert.match(btn, /background-color 0\.22s/)
-        assert.match(btn, /box-shadow 0\.26s/)
-    })
-
-    it('hover rises −2px, chip scales 1.08 with accent wash + inset highlight, arrow −1.5px', () => {
-        const hover = block(primitives, /@media \(hover:\s*hover\)/, 'hover:hover')
-        assert.match(rule(hover, '.boost-button:hover'), /translateY\(-2px\)/)
-        const chip = rule(hover, '.boost-button:hover .boost-chip')
-        assert.match(chip, /scale\(1\.08\)/)
-        assert.match(chip, /var\(--color-accent-400\)/)
-        assert.match(chip, /inset 0 1px/)
-        assert.match(rule(hover, '.boost-button:hover .boost-arrow'), /translateY\(-1\.5px\)/)
-    })
-
-    it('presses to scale(0.9) exactly, settle starts there', () => {
-        assert.match(rule(primitives, '.boost-button:active'), /transform:\s*scale\(0\.9\);/)
-        assert.match(keyframes(primitives, 'boost-settle'), /0%\s*\{\s*transform:\s*scale\(0\.9\)/)
-    })
-
-    it('arrow flick: 460ms, up 7px at 1.15, back through +1px', () => {
-        assert.match(rule(primitives, '.boost-button.is-celebrating .boost-arrow'),
-            /animation:[^;]*boost-arrow-flick 460ms cubic-bezier\(0\.3,\s*1\.5,\s*0\.5,\s*1\)/)
-        const flick = keyframes(primitives, 'boost-arrow-flick')
-        assert.match(flick, /translateY\(-7px\) scale\(1\.15\)/)
-        assert.match(flick, /translateY\(1px\)/)
-    })
-
-    it('chip wobble: 460ms on --ease-bounce, .7/−8° → 1.18/4° → 1', () => {
-        assert.match(rule(primitives, '.boost-button.is-celebrating .boost-chip'),
-            /animation:[^;]*boost-chip-wobble 460ms var\(--ease-bounce\)/)
-        const wobble = keyframes(primitives, 'boost-chip-wobble')
-        assert.match(wobble, /scale\(\.7\) rotate\(-8deg\)/)
-        assert.match(wobble, /scale\(1\.18\) rotate\(4deg\)/)
-    })
-
-    it('odometer: 1.2em overflow-hidden viewport, mono tabular count, roll 280ms from 100%', () => {
-        const viewport = rule(primitives, '.boost-count')
-        assert.match(viewport, /height:\s*1\.2em/)
-        assert.match(viewport, /overflow:\s*hidden/)
-        assert.match(viewport, /font-family:\s*var\(--font-mono\)/)
-        assert.match(viewport, /font-variant-numeric:\s*tabular-nums/)
-        assert.match(rule(primitives, '.boost-count.is-rolling .boost-count-inner'),
-            /animation:[^;]*boost-count-roll 280ms var\(--ease-out-soft\)/)
-        assert.match(keyframes(primitives, 'boost-count-roll'), /from\s*\{\s*transform:\s*translateY\(100%\)/)
-    })
-
-    it('count drop (un-vote mirror): 280ms from −100%', () => {
-        assert.match(rule(primitives, '.boost-count.is-dropping .boost-count-inner'),
-            /animation:[^;]*boost-count-drop 280ms var\(--ease-out-soft\)/)
-        assert.match(keyframes(primitives, 'boost-count-drop'), /from\s*\{\s*transform:\s*translateY\(-100%\)/)
-    })
-
-    it('arrow drop (un-vote mirror): 320ms, down 7px', () => {
-        assert.match(rule(primitives, '.boost-button.is-unvoting .boost-arrow'),
-            /animation:[^;]*boost-arrow-drop 320ms cubic-bezier\(0\.3,\s*1\.4,\s*0\.5,\s*1\)/)
-        assert.match(keyframes(primitives, 'boost-arrow-drop'), /translateY\(7px\)/)
-    })
-
-    it('"+1" floats 780ms, rising to −26px and fading', () => {
-        assert.match(rule(primitives, '.boost-button.is-celebrating .boost-plus'),
-            /animation:[^;]*boost-vote-plus 780ms var\(--ease-out-soft\)/)
-        assert.match(keyframes(primitives, 'boost-vote-plus'), /translateY\(-26px\)/)
-    })
-
-    it('sparks fly radially 620ms on a per-spark --a angle', () => {
-        assert.match(rule(primitives, '.boost-button.is-celebrating .boost-sparks i'),
-            /animation:[^;]*boost-spark 620ms var\(--ease-out-soft\)/)
-        const spark = keyframes(primitives, 'boost-spark')
-        assert.match(rule(primitives, '.boost-sparks i'), /background:\s*var\(--color-accent-700\)/)
-        assert.match(spark, /rotate\(var\(--a\)\)/)
-        assert.match(spark, /translateY\(-34px\) scale\(\.3\)/)
-        assert.match(primitives, /\.boost-sparks i:nth-child\(1\) \{ --a: 0deg; \}/)
-        assert.match(primitives, /\.boost-sparks i:nth-child\(5\) \{ --a: 180deg; \}/)
-        assert.match(primitives, /--a:\s*315deg/)
-    })
-
-    it('burst ring scales to 1.45 and fades in 520ms', () => {
-        assert.match(rule(primitives, '.boost-button.is-celebrating .boost-ring'),
-            /animation:[^;]*boost-ring 520ms var\(--ease-out-soft\)/)
-        assert.match(keyframes(primitives, 'boost-ring'), /scale\(1\.45\)/)
-    })
-
-    it('idle shine sweeps the chip on a 5.5s loop with pause', () => {
-        assert.match(rule(primitives, '.boost-shine'), /animation:[^;]*boost-shine 5\.5s[^;]*infinite/)
-        const shine = keyframes(primitives, 'boost-shine')
-        assert.match(shine, /translateX\(-140%\) skewX\(-12deg\)/)
-        assert.match(shine, /translateX\(260%\) skewX\(-12deg\)/)
-    })
-
-    it('reward layers never block a re-click', () => {
-        for (const sel of ['.boost-ring', '.boost-plus', '.boost-sparks']) {
-            assert.match(rule(primitives, sel), /pointer-events:\s*none/, sel)
-        }
+    it('negative control: dropping pointer-events: none from .boost-ring fails the vote beats guard', () => {
+        const blocking = primitives.replace(/\.boost-ring\s*\{[^}]*\}/, '.boost-ring { position: absolute; }')
+        assert.strictEqual(hasVoteBeats(blocking), false)
     })
 })
 
 describe('page-in and stagger (§6.1)', () => {
-    it('page root mounts .page-in at 0.38s ease-out-soft', () => {
-        assert.match(layoutAstro, /class="site-main page-in"/)
-        assert.match(rule(layoutCss, '.page-in'), /animation:[^;]*page-in 0\.38s var\(--ease-out-soft\) backwards/)
-        const enter = keyframes(layoutCss, 'page-in')
-        assert.match(enter, /opacity:\s*0/)
-        assert.match(enter, /translateY\(8px\)/)
+    it('mounts .page-in at 0.38s and staggers board rows by 55ms', () => {
+        assert.strictEqual(hasPageInAndStagger(layoutAstro, layoutCss, primitives), true)
     })
 
-    it('board rows stagger 0.52s with delay --i × 55ms', () => {
-        // The reduced-motion block also lists .launch-rows > * (animation: none); the
-        // stagger rule is the match whose body carries stagger-in.
-        const all = [...primitives.matchAll(/(?:^|\n)[ \t]*\.launch-rows > \*[^{]*\{([^}]*)\}/g)].map((m) => m[1])
-        const rows = all.find((body) => body.includes('stagger-in')) ?? ''
-        assert.ok(rows, '.launch-rows > * stagger rule exists')
-        assert.match(rows, /animation:[^;]*stagger-in 0\.52s var\(--ease-out-soft\) backwards/)
-        assert.match(rows, /animation-delay:\s*calc\(var\(--i,\s*0\) \* 55ms\)/)
-        // nth-child(1) rung: no --i rule by design — the calc(var(--i, 0) * 55ms) fallback
-        // above gives row 1 a 0ms delay; nth-child(2) is the first explicit rung.
-        assert.strictEqual(/\.launch-rows > :nth-child\(1\) \{/.test(primitives), false, 'nth-child(1) has no --i rung (0ms via var(--i, 0) fallback)')
-        assert.match(primitives, /nth-child\(2\)[^{]*\{\s*--i:\s*1;/)
-        assert.match(primitives, /nth-child\(20\)[^{]*\{\s*--i:\s*19/)
-        assert.match(keyframes(primitives, 'stagger-in'), /translateY\(8px\)/)
+    it('negative control: adding an explicit nth-child(1) --i rung fails the stagger guard', () => {
+        assert.strictEqual(
+            hasPageInAndStagger(layoutAstro, layoutCss, `${primitives}\n.launch-rows > :nth-child(1) { --i: 0; }`),
+            false,
+        )
     })
 })
 
 describe('reduced motion kills every new family', () => {
-    it('primitives: celebrations, shine, rolls, drops and stagger all stop', () => {
-        const reduced = block(primitives, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion')
-        for (const needle of ['is-celebrating', 'boost-shine', 'is-dropping', 'is-unvoting', 'launch-rows', 'is-rolling', 'is-settling']) {
-            assert.ok(reduced.includes(needle), `reduced block covers ${needle}`)
-        }
-        assert.match(reduced, /animation:\s*none/)
+    it('stops celebrations, shine, rolls, drops, hover transforms, stagger, and page-in', () => {
+        assert.strictEqual(killsVoteReducedMotion(primitives, layoutCss), true)
     })
 
-    it('neutralises hover chip/arrow transforms under reduced motion (M1)', () => {
-        const reduced = block(primitives, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion')
-        assert.match(rule(reduced, '.boost-button:hover .boost-chip'), /transform:\s*none/)
-        assert.match(rule(reduced, '.boost-button:hover .boost-arrow'), /transform:\s*none/)
-    })
-
-    it('layout: page-in stops', () => {
-        const reduced = block(layoutCss, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion (layout)')
-        assert.ok(reduced.includes('.page-in'), 'reduced block covers .page-in')
-        assert.match(reduced, /animation:\s*none/)
+    it('negative control: dropping .page-in from layout reduced-motion fails the guard', () => {
+        assert.strictEqual(
+            killsVoteReducedMotion(primitives, layoutCss.replace(/\.page-in/g, '.other')),
+            false,
+        )
     })
 })
