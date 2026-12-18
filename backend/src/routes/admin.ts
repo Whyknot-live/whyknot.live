@@ -9,7 +9,7 @@ import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
-import { getSiteBase } from '../utils/email'
+import { getApiBase, getSiteBase } from '../utils/email'
 
 type Row = Record<string, unknown>
 
@@ -144,6 +144,7 @@ export interface AdminNewsletterEmailInput {
   html: string
   text: string
   tags: Array<{ name: string; value: string }>
+  headers?: Record<string, string>
 }
 
 export interface AdminDeps {
@@ -157,6 +158,7 @@ export interface AdminDeps {
   sendNewsletterEmail?: (input: AdminNewsletterEmailInput) => Promise<{ ok: boolean }>
   now?: () => Date
   siteBase?: () => string
+  apiBase?: () => string
 }
 
 async function defaultDb(): Promise<AdminDb> {
@@ -188,6 +190,7 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
   const sendNewsletter = deps.sendNewsletterEmail ?? defaultSendNewsletterEmail
   const now = deps.now ?? (() => new Date())
   const resolveSiteBase = deps.siteBase ?? getSiteBase
+  const resolveApiBase = deps.apiBase ?? getApiBase
 
   // Admin login - verify password and return JWT token
   // Apply strict rate limiting: 5 attempts per 15 minutes
@@ -565,7 +568,7 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
     const run = await sendIssueToSubscribers({
       issue,
       recipients,
-      send: async (to, subject, html, text) => {
+      send: async (to, subject, html, text, headers) => {
         const result = await sendNewsletter({
           to,
           subject,
@@ -575,10 +578,12 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
             { name: 'category', value: 'newsletter' },
             { name: 'type', value: 'issue' },
           ],
+          headers,
         })
         return result.ok
       },
       siteBase: resolveSiteBase(),
+      apiBase: resolveApiBase(),
     })
 
     // Record every attempt so sponsor-slot CTR can be split later and a

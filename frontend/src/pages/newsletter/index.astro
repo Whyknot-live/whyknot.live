@@ -25,60 +25,180 @@ const canonical = 'https://www.whyknot.live/newsletter';
             description="Written from our data, every Sunday."
         />
 
-        {issues.length === 0 ? (
-            <>
-                <EmptyState
-                    title="No issues yet"
-                    body="The first Sunday roundup is still being assembled. Get it the moment it ships."
-                    note="Initial dispatch initiates the archive."
-                    punSeed="newsletter-empty"
-                />
-                <div style="margin-top: var(--space-6); max-width: 440px">
-                    <NewsletterSubscribe variant="footer" />
-                </div>
-            </>
-        ) : (
-            <>
-                {/* Single-issue seam (SCR-41 R4): with one issue the card is a
-                    full-width feature on the container edge — the same edge as
-                    the heading above and the subscribe block below; the R3
-                    centred 36rem column was the designed void. Multi-issue
-                    keeps the grid. Existing fields only; nothing invented. */}
-                <div
-                    class="card-grid"
-                    data-cols={issues.length === 1 ? '1' : '2'}
+        <div data-archive-empty hidden={issues.length > 0}>
+            <EmptyState
+                title="No issues yet"
+                body="The first Sunday roundup is still being assembled. Get it the moment it ships."
+                note="Initial dispatch initiates the archive."
+                punSeed="newsletter-empty"
+            />
+        </div>
+
+        {/* Single-issue seam (SCR-41 R4): with one issue the card is a
+            full-width feature on the container edge — the same edge as
+            the heading above and the subscribe block below; the R3
+            centred 36rem column was the designed void. Multi-issue
+            keeps the grid. Existing fields only; nothing invented. */}
+        <div
+            class="card-grid"
+            data-cols={issues.length === 1 ? '1' : '2'}
+            data-archive-grid
+            hidden={issues.length === 0}
+        >
+            {issues.map((issue) => (
+                <a
+                    class={`card spot-card newsletter-card${issues.length === 1 ? ' newsletter-feature-card' : ''}`}
+                    href={`/newsletter/${issue.slug}`}
                 >
-                    {issues.map((issue) => (
-                        <a
-                            class={`card spot-card newsletter-card${issues.length === 1 ? ' newsletter-feature-card' : ''}`}
-                            href={`/newsletter/${issue.slug}`}
-                        >
-                            <span class="newsletter-card-main">
-                                <span class="card-meta-row">
-                                    <span class="eyebrow">Issue #{issue.number}</span>
-                                    <span class="meta-sep" aria-hidden="true">·</span>
-                                    <TimeStamp date={issue.date} />
-                                </span>
-                                <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
-                                {issue.intro && <p class="card-tagline">{issue.intro}</p>}
-                            </span>
-                            <span class="card-read-link">Read issue →</span>
-                        </a>
-                    ))}
-                </div>
-                <div
-                    style="margin-top: var(--space-8); max-width: 440px"
-                    id="subscribe"
-                >
-                    <NewsletterSubscribe
-                        variant="footer"
-                        description="One email a week. Unsubscribe in one click, no login."
-                    />
-                </div>
-            </>
-        )}
+                    <span class="newsletter-card-main">
+                        <span class="card-meta-row">
+                            <span class="eyebrow">Issue #{issue.number}</span>
+                            <span class="meta-sep" aria-hidden="true">·</span>
+                            <TimeStamp date={issue.date} />
+                        </span>
+                        <h3 style="margin: var(--space-2) 0 0">{issue.subject}</h3>
+                        {issue.intro && <p class="card-tagline">{issue.intro}</p>}
+                    </span>
+                    <span class="card-read-link">Read issue →</span>
+                </a>
+            ))}
+        </div>
+
+        <div
+            style="margin-top: var(--space-8); max-width: 440px"
+            id="subscribe"
+        >
+            <NewsletterSubscribe
+                variant="footer"
+                description="One email a week. Unsubscribe in one click, no login."
+            />
+        </div>
     </div>
+
+    <script
+        id="newsletter-seed-issues"
+        type="application/json"
+        set:html={JSON.stringify(issues).replace(/</g, '\\u003c')}
+    />
 </Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import { ARCHIVE_PAGE_SIZE, mergeIssues, parseArchiveIssues, type ArchiveIssue } from '../../lib/newsletter-archive';
+
+    function formatIssueDate(raw: string): { datetime: string; readable: string } {
+        const parsed = new Date(raw);
+        if (Number.isNaN(parsed.getTime())) {
+            return { datetime: raw, readable: raw };
+        }
+        return {
+            datetime: parsed.toISOString(),
+            readable: parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+        };
+    }
+
+    function renderArchiveGrid(grid: HTMLElement, issues: ArchiveIssue[]) {
+        const astroScopeAttr = Array.from(grid.attributes).find((attr) => attr.name.startsWith('data-astro-cid-'))?.name;
+        const el = <K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K] => {
+            const node = document.createElement(tag);
+            if (astroScopeAttr) node.setAttribute(astroScopeAttr, '');
+            return node;
+        };
+
+        const isSingle = issues.length === 1;
+        grid.dataset.cols = isSingle ? '1' : '2';
+        grid.replaceChildren();
+
+        for (const issue of issues) {
+            const card = el('a');
+            card.className = `card spot-card newsletter-card${isSingle ? ' newsletter-feature-card' : ''}`;
+            card.href = `/newsletter/${encodeURIComponent(issue.slug)}`;
+
+            const main = el('span');
+            main.className = 'newsletter-card-main';
+
+            const meta = el('span');
+            meta.className = 'card-meta-row';
+
+            const num = el('span');
+            num.className = 'eyebrow';
+            num.textContent = `Issue #${issue.number}`;
+            meta.appendChild(num);
+
+            const sep = el('span');
+            sep.className = 'meta-sep';
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '·';
+            meta.appendChild(sep);
+
+            const formatted = formatIssueDate(issue.date);
+            const time = el('time');
+            time.setAttribute('datetime', formatted.datetime);
+            time.textContent = formatted.readable;
+            meta.appendChild(time);
+
+            main.appendChild(meta);
+
+            const heading = el('h3');
+            heading.style.margin = 'var(--space-2) 0 0';
+            heading.textContent = issue.subject;
+            main.appendChild(heading);
+
+            if (issue.intro) {
+                const intro = el('p');
+                intro.className = 'card-tagline';
+                intro.textContent = issue.intro;
+                main.appendChild(intro);
+            }
+
+            card.appendChild(main);
+
+            const cta = el('span');
+            cta.className = 'card-read-link';
+            cta.textContent = 'Read issue →';
+            card.appendChild(cta);
+
+            grid.appendChild(card);
+        }
+    }
+
+    async function hydrateArchive() {
+        const grid = document.querySelector<HTMLElement>('[data-archive-grid]');
+        const empty = document.querySelector<HTMLElement>('[data-archive-empty]');
+        const seedScript = document.getElementById('newsletter-seed-issues');
+        if (!grid || !empty) return;
+
+        let seed: ArchiveIssue[] = [];
+        if (seedScript?.textContent) {
+            try {
+                const parsed = JSON.parse(seedScript.textContent) as unknown;
+                if (Array.isArray(parsed)) seed = parseArchiveIssues(parsed);
+            } catch {
+                seed = [];
+            }
+        }
+
+        try {
+            const res = await fetch(`${getApiBaseUrl()}/api/newsletter/issues?limit=${ARCHIVE_PAGE_SIZE}`, {
+                headers: { accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const body = (await res.json()) as { issues?: unknown };
+            if (!Array.isArray(body?.issues) || body.issues.length === 0) return;
+
+            const merged = mergeIssues(seed, body.issues);
+            if (merged.length === 0) return;
+
+            renderArchiveGrid(grid, merged);
+            empty.hidden = true;
+            grid.hidden = false;
+        } catch {
+            // Keep static build-time render intact if API is unavailable.
+        }
+    }
+
+    void hydrateArchive();
+</script>
 
 <style>
     /* Archive card hugs its lines (SCR-41 R3): the default card pad + gap
