@@ -8,6 +8,7 @@
  * that blocks localhost / private IPs before any outbound request.
  */
 import { resolveTxt } from 'node:dns/promises'
+import { extractHtmlAttr, extractHtmlTags } from './html-scan'
 import {
   SsrfError,
   isBlockedHostname,
@@ -78,26 +79,20 @@ export function matchFileBody(body: string, token: string): boolean {
   return body.includes(buildExpectedValue(token))
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /**
  * Meta method passes when the homepage HTML contains
  * <meta name="whyknot-verify" content="TOKEN"> in either attribute order,
- * single or double quotes, extra attributes allowed, case-insensitive.
+ * single or double quotes, extra attributes allowed, case-insensitive name.
  */
 export function matchMetaHtml(html: string, token: string): boolean {
-  const t = escapeRegExp(token)
-  const nameFirst = new RegExp(
-    `<meta\\s+[^>]*name\\s*=\\s*["']whyknot-verify["'][^>]*content\\s*=\\s*["']${t}["'][^>]*>`,
-    'i'
-  )
-  const contentFirst = new RegExp(
-    `<meta\\s+[^>]*content\\s*=\\s*["']${t}["'][^>]*name\\s*=\\s*["']whyknot-verify["'][^>]*>`,
-    'i'
-  )
-  return nameFirst.test(html) || contentFirst.test(html)
+  const tags = extractHtmlTags(html, 'meta')
+  for (const tag of tags) {
+    const name = extractHtmlAttr(tag, 'name', { quotedOnly: true })
+    if (name?.toLowerCase() !== 'whyknot-verify') continue
+    const content = extractHtmlAttr(tag, 'content', { quotedOnly: true, trim: false })
+    if (content === token) return true
+  }
+  return false
 }
 
 /**

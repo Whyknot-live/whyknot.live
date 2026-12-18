@@ -6,6 +6,8 @@
  * Slug style intentionally mirrors frontend/src/lib/content.ts.
  */
 
+import { extractHtmlAttr, extractHtmlTags, extractTitleText } from './html-scan'
+
 export const SLOT_CAPACITY = 3
 export const TAGLINE_MAX_LENGTH = 60
 export const SCRAPE_TIMEOUT_MS = 5000
@@ -74,28 +76,44 @@ export { isBlockedHostname, isPrivateIp, isPrivateIpv4, isPrivateIpv6 } from './
 // --- Scrape parsing (title / meta description / stack hints) ---
 
 export function extractTitle(html: string): string {
-    const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-    if (!match?.[1]) {
+    const raw = extractTitleText(html)
+    if (!raw) {
         return ''
     }
-    return match[1].replace(/\s+/g, ' ').trim().slice(0, 200)
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 200)
 }
 
 export function extractMetaDescription(html: string): string {
-    const tags = html.match(/<meta[^>]+>/gi) ?? []
-    const byName = (name: string): string => {
-        const pattern = new RegExp(`name=["']${name}["']`, 'i')
+    const tags = extractHtmlTags(html, 'meta')
+    const byName = (targetName: string): string => {
         for (const tag of tags) {
-            if (pattern.test(tag)) {
-                const content = tag.match(/content=["']([\s\S]*?)["']/i)
-                if (content?.[1]?.trim()) {
-                    return content[1].trim().slice(0, 500)
+            const name = extractHtmlAttr(tag, 'name', { quotedOnly: true })
+            if (name?.toLowerCase() === targetName) {
+                const content = extractHtmlAttr(tag, 'content', { quotedOnly: true })
+                if (content) {
+                    return content.slice(0, 500)
                 }
             }
         }
         return ''
     }
     return byName('description') || byName('og:description') || byName('twitter:description')
+}
+
+function hasAstroGeneratorMeta(html: string): boolean {
+    const tags = extractHtmlTags(html, 'meta')
+    for (const tag of tags) {
+        const name = extractHtmlAttr(tag, 'name')
+        const content = extractHtmlAttr(tag, 'content')
+        if (name?.toLowerCase() === 'generator' && content?.toLowerCase().includes('astro')) {
+            return true
+        }
+        const generator = extractHtmlAttr(tag, 'generator')
+        if (generator?.toLowerCase().includes('astro')) {
+            return true
+        }
+    }
+    return false
 }
 
 const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
@@ -114,35 +132,10 @@ const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
     { hint: 'ghost', pattern: /ghost\.(css|js)|"ghost":/i }
 ]
 
-/** Linear-time Astro detector to avoid regex backtracking on repeated `<meta` tags. */
-function hasAstroHint(html: string): boolean {
-    if (/astro-island/i.test(html)) {
-        return true
-    }
-    const lower = html.toLowerCase()
-    let pos = 0
-    while (pos < lower.length) {
-        const start = lower.indexOf('<meta', pos)
-        if (start === -1) {
-            return false
-        }
-        const end = lower.indexOf('>', start + 5)
-        if (end === -1) {
-            return false
-        }
-        const tag = lower.slice(start + 5, end)
-        if (tag.includes('generator') && tag.includes('astro')) {
-            return true
-        }
-        pos = end + 1
-    }
-    return false
-}
-
-/** Best-effort stack hints from raw HTML (own code per C2). */
+/** Best-effort stack hints from raw HTML (linear-time tag scan + simple patterns, own code per C2). */
 export function detectStackHints(html: string): string[] {
     const hints: string[] = []
-    if (hasAstroHint(html)) {
+    if (/astro-island/i.test(html) || hasAstroGeneratorMeta(html)) {
         hints.push('astro')
     }
     for (const { hint, pattern } of STACK_HINT_PATTERNS) {
