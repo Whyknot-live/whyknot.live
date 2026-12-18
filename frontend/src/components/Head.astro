@@ -1,12 +1,16 @@
 ---
 import { serializeJsonLd } from "../lib/json-ld";
 import { resolveHeadSchema, type BreadcrumbCrumb } from "../lib/schema-graph";
+import { resolveOgMeta } from "../lib/og-meta";
 
 export interface Props {
   title?: string;
   description?: string;
   keywords?: string;
   image?: string;
+  imageAlt?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   type?: "website" | "article" | "product";
   publishedTime?: string;
   modifiedTime?: string;
@@ -21,7 +25,10 @@ const {
   title = "WhyKnot - Discover websites worth finding",
   description = "A curated directory of innovative websites, creative tools and web experiences.",
   keywords = "innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery",
-  image = "/images/og-image.png",
+  image,
+  imageAlt,
+  imageWidth,
+  imageHeight,
   type = "website",
   publishedTime,
   modifiedTime,
@@ -35,7 +42,14 @@ const {
 // Derive site from Astro.site when available to avoid hardcoding
 const site = Astro.site?.origin ?? "https://www.whyknot.live";
 const currentUrl = canonical || new URL(Astro.url.pathname, site).href;
-const imageUrl = new URL(image, site).href;
+const ogMeta = resolveOgMeta({
+  site,
+  title,
+  image,
+  imageAlt,
+  imageWidth,
+  imageHeight,
+});
 
 const finalSchema = resolveHeadSchema({
   noindex,
@@ -61,7 +75,7 @@ const finalSchema = resolveHeadSchema({
 <meta name="description" content={description} />
 <meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
-<link rel="canonical" href={currentUrl} />
+{!noindex && <link rel="canonical" href={currentUrl} />}
 {noindex && <meta name="robots" content="noindex, nofollow" />}
 
 <!-- Open Graph / Facebook -->
@@ -69,9 +83,10 @@ const finalSchema = resolveHeadSchema({
 <meta property="og:url" content={currentUrl} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:image" content={imageUrl} />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content={ogMeta.imageUrl} />
+<meta property="og:image:alt" content={ogMeta.imageAlt} />
+{ogMeta.imageWidth && <meta property="og:image:width" content={String(ogMeta.imageWidth)} />}
+{ogMeta.imageHeight && <meta property="og:image:height" content={String(ogMeta.imageHeight)} />}
 <meta property="og:site_name" content="WhyKnot" />
 <meta property="og:locale" content="en_US" />
 {
@@ -95,7 +110,8 @@ const finalSchema = resolveHeadSchema({
 <meta name="twitter:url" content={currentUrl} />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
-<meta name="twitter:image" content={imageUrl} />
+<meta name="twitter:image" content={ogMeta.imageUrl} />
+<meta name="twitter:image:alt" content={ogMeta.imageAlt} />
 <meta name="twitter:creator" content="@whyknot_live" />
 <meta name="twitter:site" content="@whyknot_live" />
 

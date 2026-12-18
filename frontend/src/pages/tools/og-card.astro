@@ -255,7 +255,7 @@ const schema = buildSchemaGraph([
                     document.fonts.load(`400 30px "Outfit"`),
                 ]).then(() => {
                     render();
-                    document.fonts.ready.then(render);
+                    return document.fonts.ready.then(render);
                 });
             }
         }
