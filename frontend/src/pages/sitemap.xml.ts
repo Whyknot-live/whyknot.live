@@ -4,7 +4,8 @@
 // The page list itself lives in `frontend/src/lib/sitemap-pages.ts`, so it can be tested without
 // Astro and always reads the same accessors the pages build from.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
-import { buildSitemapPages, renderSitemapXml } from '../lib/sitemap-pages';
+import { buildSitemapPages } from '../lib/sitemap-pages';
+import { buildSitemapResponse } from '../lib/sitemap-xml';
 import { alternativesPageSubjects } from '../lib/alternatives-page';
 
 export async function GET({ site }: { site?: URL }) {
@@ -33,13 +34,5 @@ export async function GET({ site }: { site?: URL }) {
         alternatives: alternativesPageSubjects(sites),
     });
 
-    const sitemapXml = renderSitemapXml(origin, pages);
-
-    return new Response(sitemapXml, {
-        status: 200,
-        headers: {
-            'Content-Type': 'application/xml; charset=utf-8',
-            'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-        },
-    });
+    return buildSitemapResponse(pages, origin);
 }

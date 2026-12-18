@@ -18,6 +18,7 @@
  * site the store did not return is not. Nothing here imports `astro:content`.
  */
 import { weeklyWinners, type DateLike, type ScoredLaunchInput } from './launch-events'
+import { buildSitemapXml } from './sitemap-xml'
 
 export interface SitemapEntry {
     url: string
@@ -187,35 +188,6 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
     return pages
 }
 
-function escapeXml(value: string): string {
-    return value.replace(/[<>&"']/g, (character) => ({
-        '<': '&lt;',
-        '>': '&gt;',
-        '&': '&amp;',
-        '"': '&quot;',
-        "'": '&apos;',
-    })[character] ?? character)
-}
-
 export function renderSitemapXml(origin: string, pages: ReadonlyArray<SitemapEntry>): string {
-    const base = origin.replace(/\/+$/, '')
-    const urls = pages
-        .map((page) => {
-            const lines = [
-                ' <url>',
-                `  <loc>${escapeXml(`${base}${page.url}`)}</loc>`,
-            ]
-            if (page.lastmod) {
-                lines.push(`  <lastmod>${escapeXml(page.lastmod)}</lastmod>`)
-            }
-            lines.push(
-                `  <changefreq>${page.changefreq}</changefreq>`,
-                `  <priority>${page.priority}</priority>`,
-                ' </url>',
-            )
-            return lines.join('\n')
-        })
-        .join('\n')
-
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`
+    return buildSitemapXml(pages, origin)
 }
