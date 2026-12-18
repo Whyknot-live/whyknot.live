@@ -134,4 +134,24 @@ describe('the maker page header', () => {
         assert.doesNotMatch(page, /<LaunchCard\b/, 'maker page no longer renders the launch card grid')
         assert.doesNotMatch(page, /<SiteCard\b/, 'maker page no longer renders the site card grid')
     })
+
+    it('the maker hero matches the reference: xl avatar, chip in the name row, domain line under the bio', () => {
+        assert.match(page, /<header class="maker-hero"/, 'maker hero wrapper exists')
+        assert.match(page, /<Avatar name=\{maker\.name\} size="xl" \/>/, 'hero avatar uses the xl size')
+        const nameRow = page.match(/<div class="maker-name-row">([\s\S]*?)<\/div>/)?.[1] ?? ''
+        assert.match(nameRow, /<h1>\{maker\.name\}<\/h1>/, 'name renders in the name row')
+        assert.match(nameRow, /<ClaimStatus\b/, 'ClaimStatus chip sits inline in the name row')
+        const bioAt = page.indexOf('maker-bio-line')
+        const lineAt = page.indexOf('data-claim-label={maker.slug}')
+        assert.ok(bioAt > -1 && lineAt > bioAt, 'the domain/claim line sits under the bio, outside the hero top')
+        assert.match(page, /Domain \$\{maker\.domain\} · approved \$\{claimDate\}/, 'domain line uses the reference wording')
+    })
+
+    it('maker launch rows use the reference vertical round vote control and sans meta domain', () => {
+        const prim = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+        const vote = prim.match(/\.maker-launch-row \.boost-button \{([^}]*)\}/)?.[1] ?? ''
+        assert.match(vote, /flex-direction:\s*column/, 'vote control stacks arrow over count')
+        assert.match(vote, /border-radius:\s*var\(--radius-full\)/, 'vote control is round')
+        assert.match(prim, /\.maker-launch-domain \{ font-family:\s*var\(--font-sans\); \}/, 'meta domain uses sans, not mono')
+    })
 })
