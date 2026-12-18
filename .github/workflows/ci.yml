@@ -1,8 +1,9 @@
 name: Verify
 on:
   push:
-    branches: [main, staging, development, 'agent/**', 'feature/**', 'fix/**']
+    branches: [dj/features, main, staging, development, 'agent/**', 'feature/**', 'fix/**']
   pull_request:
+    branches: [dj/features]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,12 +30,26 @@ jobs:
         run: bun run lint
         working-directory: ${{ matrix.package }}
       - name: Tests
-        if: matrix.package != 'admin'
         run: bun run test
         working-directory: ${{ matrix.package }}
       - name: Build
         run: bun run build
         working-directory: ${{ matrix.package }}
+
+  verify-mail-worker:
+    name: Verify mail-worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Lint
+        run: bun run lint
+        working-directory: mail-worker
+      - name: Tests
+        run: bun run test
+        working-directory: mail-worker
 
   verify-render-blueprint:
     name: Verify Render blueprint
