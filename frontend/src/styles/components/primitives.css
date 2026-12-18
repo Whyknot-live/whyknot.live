@@ -550,10 +550,6 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .collection-card:focus-within,
 .maker-card:hover,
 .maker-card:focus-within { border-color: var(--color-accent-400); }
-/* .feature-card is defined twice in tokens.css (lines ~2514 and ~5064) and the
-   later copy still lifts on hover. Aligning it here keeps every card on one
-   hover language until the duplicate is retired. */
-.feature-card:hover { transform: none; }
 .card-kicker {
     margin: 0;
     font-family: var(--font-mono);
