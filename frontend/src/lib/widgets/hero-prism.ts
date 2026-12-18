@@ -1,3 +1,9 @@
+import {
+    createWebGLLifecycle,
+    registerLazyWebGLMount,
+    releaseWebGLMountGuard,
+} from '../webgl-lifecycle';
+
 export type ThreeModule = typeof import('three');
 export type RoomEnvironmentCtor = typeof import('three/addons/environments/RoomEnvironment.js').RoomEnvironment;
 
@@ -29,7 +35,11 @@ function makeTypeTexture(line: string): { canvas: HTMLCanvasElement; redraw: () 
     return { canvas: c, redraw: () => draw(prismTheme()) };
 }
 
-export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions = {}): Promise<void> {
+export async function mountPrism(
+    stage: HTMLElement,
+    options: HeroPrismOptions = {},
+    mountSignal?: AbortSignal
+): Promise<void> {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const conn = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
     if (conn && conn.saveData === true) return;
@@ -50,9 +60,10 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
         THREE = deps.THREE;
         RoomEnvironment = deps.RoomEnvironment;
     } catch {
+        releaseWebGLMountGuard(stage);
         return;
     }
-    if (!THREE || !RoomEnvironment) return;
+    if (!THREE || !RoomEnvironment || mountSignal?.aborted || !stage.isConnected) return;
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -63,6 +74,7 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
         renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     } catch {
         canvas.remove();
+        releaseWebGLMountGuard(stage);
         return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -74,7 +86,9 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
     camera.position.set(0, 0, 6.2);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
 
     // Back plane: canvas-texture copy of the italic line: this is what the glass bends.
     const line = stage.getAttribute('data-line') || 'worth a click.';
@@ -144,25 +158,13 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
         camera.updateProjectionMatrix();
     };
     resize();
+    let ro: ResizeObserver | null = null;
     if ('ResizeObserver' in window) {
-        const ro = new ResizeObserver(resize);
+        ro = new ResizeObserver(resize);
         ro.observe(stage);
     }
 
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-    if (window.matchMedia('(pointer: fine)').matches) {
-        stage.addEventListener('pointermove', (e: MouseEvent) => {
-            const r = stage.getBoundingClientRect();
-            const width = r.width || 1;
-            const height = r.height || 1;
-            pointer.tx = ((e.clientX - r.left) / width - 0.5) * 2;
-            pointer.ty = ((e.clientY - r.top) / height - 0.5) * 2;
-        });
-        stage.addEventListener('pointerleave', () => {
-            pointer.tx = 0;
-            pointer.ty = 0;
-        });
-    }
 
     const themeObs = new MutationObserver(() => {
         typeTex.redraw();
@@ -173,58 +175,77 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
     });
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-    let visible = true;
-    if ('IntersectionObserver' in window) {
-        const io = new IntersectionObserver((entries) => {
-            entries.forEach((en) => {
-                visible = en.isIntersecting;
-            });
-        });
-        io.observe(stage);
+    let scrollY = 0;
+    const controller = createWebGLLifecycle({
+        host: stage,
+        guardElement: stage,
+        renderer,
+        scene,
+        mode: 'three',
+        trackScroll: true,
+        onFrame: ({ elapsed: t, scrollY: currentScrollY, innerHeight }) => {
+            pointer.x += (pointer.tx - pointer.x) * 0.045;
+            pointer.y += (pointer.ty - pointer.y) * 0.045;
+            scrollY += (currentScrollY - scrollY) * 0.04;
+            const turn = scrollY / innerHeight;
+
+            knot.rotation.y = t * 0.16 + pointer.x * 0.55 + turn * 1.2;
+            knot.rotation.x = Math.sin(t * 0.22) * 0.18 - pointer.y * 0.3;
+            knot.position.y = 0.1 + Math.sin(t * 0.5) * 0.07;
+            sparks.rotation.y = t * 0.014 + pointer.x * 0.05;
+            camera.position.x += (pointer.x * 0.28 - camera.position.x) * 0.04;
+            camera.position.y += (-pointer.y * 0.2 - camera.position.y) * 0.04;
+            camera.lookAt(0.3, 0, 0);
+            renderer.render(scene, camera);
+        },
+        onDispose: () => {
+            canvas.remove();
+            stage.setAttribute('data-prism', '');
+            stage.removeAttribute('data-prism-done');
+        },
+    });
+
+    controller.trackObserver(ro);
+    controller.trackObserver(themeObs);
+    controller.trackDisposable(pmrem);
+    controller.trackDisposable(envTarget);
+    controller.trackDisposable(roomEnv);
+
+    if (window.matchMedia('(pointer: fine)').matches) {
+        stage.addEventListener(
+            'pointermove',
+            (e: MouseEvent) => {
+                const r = stage.getBoundingClientRect();
+                const width = r.width || 1;
+                const height = r.height || 1;
+                pointer.tx = ((e.clientX - r.left) / width - 0.5) * 2;
+                pointer.ty = ((e.clientY - r.top) / height - 0.5) * 2;
+            },
+            { passive: true, signal: controller.signal }
+        );
+        stage.addEventListener(
+            'pointerleave',
+            () => {
+                pointer.tx = 0;
+                pointer.ty = 0;
+            },
+            { signal: controller.signal }
+        );
     }
 
-    const clock = new THREE.Clock();
-    let scrollY = 0;
-    renderer.setAnimationLoop(() => {
-        if (!visible || document.hidden) return;
-        const t = clock.getElapsedTime();
-        pointer.x += (pointer.tx - pointer.x) * 0.045;
-        pointer.y += (pointer.ty - pointer.y) * 0.045;
-        scrollY += ((window.scrollY || 0) - scrollY) * 0.04;
-        const turn = scrollY / (window.innerHeight || 1);
-
-        knot.rotation.y = t * 0.16 + pointer.x * 0.55 + turn * 1.2;
-        knot.rotation.x = Math.sin(t * 0.22) * 0.18 - pointer.y * 0.3;
-        knot.position.y = 0.1 + Math.sin(t * 0.5) * 0.07;
-        sparks.rotation.y = t * 0.014 + pointer.x * 0.05;
-        camera.position.x += (pointer.x * 0.28 - camera.position.x) * 0.04;
-        camera.position.y += (-pointer.y * 0.2 - camera.position.y) * 0.04;
-        camera.lookAt(0.3, 0, 0);
-        renderer.render(scene, camera);
-    });
     stage.setAttribute('data-prism', 'live');
 }
 
 export function initPrisms(options: HeroPrismOptions = {}): void {
     document.querySelectorAll('[data-prism]:not([data-prism-done])').forEach((stage) => {
         if (!(stage instanceof HTMLElement)) return;
-        stage.setAttribute('data-prism-done', 'true');
-        if (!('IntersectionObserver' in window)) {
-            void mountPrism(stage, options);
-            return;
+        const registered = registerLazyWebGLMount(stage, {
+            rootMargin: '240px',
+            onMount: (signal) => mountPrism(stage, options, signal),
+        });
+        if (registered) {
+            stage.setAttribute('data-prism-done', 'true');
         }
-        const io = new IntersectionObserver(
-            (entries, obs) => {
-                entries.forEach((en) => {
-                    if (en.isIntersecting) {
-                        obs.disconnect();
-                        void mountPrism(stage, options);
-                    }
-                });
-            },
-            { rootMargin: '240px' }
-        );
-        io.observe(stage);
     });
 }
 

@@ -1,17 +1,34 @@
+import {
+    createWebGLLifecycle,
+    registerLazyWebGLMount,
+    releaseWebGLMountGuard,
+    type LazyWebGLMountContext,
+    type WebGLLifecycleController,
+} from '../webgl-lifecycle';
+
 export type ThreeModule = typeof import('three');
 
 export interface SectionEggOptions {
     loadThree?: () => Promise<ThreeModule>;
 }
 
+interface SectionEggMountContext {
+    root?: HTMLElement;
+    signal?: AbortSignal;
+    lazy?: LazyWebGLMountContext;
+}
+
 export async function startSectionEggThree(
     canvas: HTMLCanvasElement,
     count: number,
-    options: SectionEggOptions = {}
+    options: SectionEggOptions = {},
+    mountContext?: SectionEggMountContext
 ): Promise<boolean> {
     const loadThree = options.loadThree ?? (() => import('three'));
+    const root = mountContext?.root ?? canvas.parentElement ?? canvas;
     try {
         const THREE = await loadThree();
+        if (mountContext?.signal?.aborted || !root.isConnected) return false;
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(60, (canvas.clientWidth || 1) / (canvas.clientHeight || 1), 0.1, 1000);
@@ -58,22 +75,6 @@ export async function startSectionEggThree(
             targetMouseY = -(((e.clientY - rect.top) / height) * 2 - 1);
         };
 
-        window.addEventListener('mousemove', onMouseMove, { passive: true });
-
-        const animate = () => {
-            mouseX += (targetMouseX - mouseX) * 0.05;
-            mouseY += (targetMouseY - mouseY) * 0.05;
-
-            points.rotation.y += 0.0008;
-            points.rotation.x = mouseY * 0.15;
-            points.rotation.z = mouseX * 0.15;
-
-            renderer.render(scene, camera);
-            requestAnimationFrame(animate);
-        };
-
-        animate();
-
         const onResize = () => {
             if (!canvas.parentElement) return;
             const w = canvas.parentElement.clientWidth || 1;
@@ -83,9 +84,43 @@ export async function startSectionEggThree(
             renderer.setSize(w, h, false);
         };
 
-        window.addEventListener('resize', onResize, { passive: true });
+        let controller: WebGLLifecycleController | null = null;
+        const sharedObserver = mountContext?.lazy?.takeObserver((visible) => {
+            controller?.setVisible(visible);
+        });
+
+        controller = createWebGLLifecycle({
+            host: root,
+            guardElement: root,
+            renderer,
+            scene,
+            mode: 'raf',
+            immediateFirstFrame: true,
+            observeIntersection: !sharedObserver,
+            intersectionOptions: { threshold: 0.05 },
+            onFrame: () => {
+                mouseX += (targetMouseX - mouseX) * 0.05;
+                mouseY += (targetMouseY - mouseY) * 0.05;
+
+                points.rotation.y += 0.0008;
+                points.rotation.x = mouseY * 0.15;
+                points.rotation.z = mouseX * 0.15;
+
+                renderer.render(scene, camera);
+            },
+            onDispose: () => {
+                root.removeAttribute('data-egg-mounted');
+            },
+        });
+
+        if (sharedObserver) {
+            controller.trackObserver(sharedObserver);
+        }
+        window.addEventListener('mousemove', onMouseMove, { passive: true, signal: controller.signal });
+        window.addEventListener('resize', onResize, { passive: true, signal: controller.signal });
         return true;
     } catch {
+        releaseWebGLMountGuard(root);
         // WebGL not supported or dynamic import failed gracefully
         return false;
     }
@@ -96,24 +131,20 @@ export function initSectionEgg(options: SectionEggOptions = {}): void {
 
     const roots = document.querySelectorAll('[data-section-egg]:not([data-egg-mounted])');
     roots.forEach((root) => {
-        root.setAttribute('data-egg-mounted', 'true');
+        if (!(root instanceof HTMLElement)) return;
         const canvas = root.querySelector('canvas');
         if (!(canvas instanceof HTMLCanvasElement)) return;
-        const count = parseInt((root as HTMLElement).dataset.particles || '48', 10);
+        const count = parseInt(root.dataset.particles || '48', 10);
 
-        if ('IntersectionObserver' in window) {
-            const observer = new IntersectionObserver(
-                ([entry]) => {
-                    if (entry?.isIntersecting) {
-                        observer.disconnect();
-                        void startSectionEggThree(canvas, count, options);
-                    }
-                },
-                { threshold: 0.05 }
-            );
-            observer.observe(root);
-        } else {
-            void startSectionEggThree(canvas, count, options);
+        const registered = registerLazyWebGLMount(root, {
+            threshold: 0.05,
+            keepObserver: true,
+            onMount: async (signal, lazy) => {
+                await startSectionEggThree(canvas, count, options, { root, signal, lazy });
+            },
+        });
+        if (registered) {
+            root.setAttribute('data-egg-mounted', 'true');
         }
     });
 }

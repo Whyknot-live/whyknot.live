@@ -1,3 +1,9 @@
+import {
+    createWebGLLifecycle,
+    registerLazyWebGLMount,
+    releaseWebGLMountGuard,
+} from '../webgl-lifecycle';
+
 export type ThreeModule = typeof import('three');
 
 export interface HeroKnotOptions {
@@ -59,129 +65,133 @@ export async function mountKnotWebGL(mount: HTMLElement, options: HeroKnotOption
 
     const loadThree = options.loadThree ?? (() => import('three'));
 
-    let started = false;
-    const start = async () => {
-        if (started) return;
-        started = true;
-        let THREE: ThreeModule | null = null;
-        try {
-            THREE = await loadThree();
-        } catch {
-            return; // network hiccup: poster remains, page unaffected
-        }
-        if (!THREE) return;
+    registerLazyWebGLMount(mount, {
+        rootMargin: '240px',
+        onMount: async (mountSignal) => {
+            if (document.querySelectorAll('[data-knot="live"]').length >= 2) {
+                releaseWebGLMountGuard(mount);
+                return;
+            }
+            let THREE: ThreeModule | null = null;
+            try {
+                THREE = await loadThree();
+            } catch {
+                releaseWebGLMountGuard(mount);
+                return; // network hiccup: poster remains, page unaffected
+            }
+            if (!THREE || mountSignal.aborted || !mount.isConnected) return;
 
-        const canvas = document.createElement('canvas');
-        canvas.setAttribute('aria-hidden', 'true');
-        mount.appendChild(canvas);
-        mount.setAttribute('data-knot', 'live');
+            const canvas = document.createElement('canvas');
+            canvas.setAttribute('aria-hidden', 'true');
+            mount.appendChild(canvas);
+            mount.setAttribute('data-knot', 'live');
 
-        let renderer: InstanceType<ThreeModule['WebGLRenderer']> | null = null;
-        try {
-            renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-        } catch {
-            canvas.remove();
-            return;
-        }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+            let renderer: InstanceType<ThreeModule['WebGLRenderer']> | null = null;
+            try {
+                renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+            } catch {
+                canvas.remove();
+                mount.setAttribute('data-knot', '');
+                releaseWebGLMountGuard(mount);
+                return;
+            }
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-        camera.position.set(0, 0, 6.4);
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+            camera.position.set(0, 0, 6.4);
 
-        const knot = new THREE.LineSegments(
-            new THREE.WireframeGeometry(new THREE.TorusKnotGeometry(1.35, 0.38, 260, 36)),
-            new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.85 })
-        );
-        const dust = new THREE.Points(
-            new THREE.TorusKnotGeometry(1.35, 0.38, 120, 18),
-            new THREE.PointsMaterial({ color: 0x4dafe6, size: 0.035, transparent: true, opacity: 0.7 })
-        );
-        scene.add(knot);
-        scene.add(dust);
+            const knotGeo = new THREE.TorusKnotGeometry(1.35, 0.38, 260, 36);
+            const knot = new THREE.LineSegments(
+                new THREE.WireframeGeometry(knotGeo),
+                new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.85 })
+            );
+            const dust = new THREE.Points(
+                new THREE.TorusKnotGeometry(1.35, 0.38, 120, 18),
+                new THREE.PointsMaterial({ color: 0x4dafe6, size: 0.035, transparent: true, opacity: 0.7 })
+            );
+            scene.add(knot);
+            scene.add(dust);
 
-        const finePointer = window.matchMedia('(pointer: fine)').matches;
-        let targetX = 0;
-        let targetY = 0;
-        if (finePointer) {
-            mount.addEventListener('pointermove', (event) => {
-                const rect = mount.getBoundingClientRect();
-                const width = rect.width || 1;
-                const height = rect.height || 1;
-                targetX = ((event.clientX - rect.left) / width - 0.5) * 0.6;
-                targetY = ((event.clientY - rect.top) / height - 0.5) * 0.6;
+            const finePointer = window.matchMedia('(pointer: fine)').matches;
+            let targetX = 0;
+            let targetY = 0;
+
+            const resize = () => {
+                const width = mount.clientWidth || 1;
+                const height = mount.clientHeight || 1;
+                renderer.setSize(width, height, false);
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+            };
+            resize();
+            let resizeObserver: ResizeObserver | null = null;
+            if ('ResizeObserver' in window) {
+                resizeObserver = new ResizeObserver(resize);
+                resizeObserver.observe(mount);
+            }
+
+            let currentX = 0;
+            let currentY = 0;
+            const controller = createWebGLLifecycle({
+                host: mount,
+                guardElement: mount,
+                renderer,
+                scene,
+                mode: 'three',
+                onFrame: () => {
+                    knot.rotation.x += 0.0016;
+                    knot.rotation.y += 0.0022;
+                    dust.rotation.x -= 0.0009;
+                    dust.rotation.y -= 0.0013;
+                    currentX += (targetX - currentX) * 0.04;
+                    currentY += (targetY - currentY) * 0.04;
+                    scene.rotation.y = currentX;
+                    scene.rotation.x = currentY;
+                    renderer.render(scene, camera);
+                },
+                onDispose: () => {
+                    canvas.remove();
+                    mount.setAttribute('data-knot', '');
+                    mount.removeAttribute('data-knot-done');
+                },
             });
-            mount.addEventListener('pointerleave', () => {
-                targetX = 0;
-                targetY = 0;
-            });
-        }
 
-        const resize = () => {
-            const width = mount.clientWidth || 1;
-            const height = mount.clientHeight || 1;
-            renderer.setSize(width, height, false);
-            camera.aspect = width / height;
-            camera.updateProjectionMatrix();
-        };
-        resize();
-        if ('ResizeObserver' in window) {
-            const resizeObserver = new ResizeObserver(resize);
-            resizeObserver.observe(mount);
-        }
+            controller.trackObserver(resizeObserver);
+            controller.trackDisposable(knotGeo);
 
-        let visible = true;
-        if ('IntersectionObserver' in window) {
-            const visibility = new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    visible = entry.isIntersecting;
-                });
-            });
-            visibility.observe(mount);
-        }
-
-        let currentX = 0;
-        let currentY = 0;
-        renderer.setAnimationLoop(() => {
-            if (!visible || document.hidden) return;
-            knot.rotation.x += 0.0016;
-            knot.rotation.y += 0.0022;
-            dust.rotation.x -= 0.0009;
-            dust.rotation.y -= 0.0013;
-            currentX += (targetX - currentX) * 0.04;
-            currentY += (targetY - currentY) * 0.04;
-            scene.rotation.y = currentX;
-            scene.rotation.x = currentY;
-            renderer.render(scene, camera);
-        });
-    };
-
-    const IO = window.IntersectionObserver;
-    if (typeof IO === 'function') {
-        const io = new IO(
-            (entries, observer) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) {
-                        observer.disconnect();
-                        void start();
-                    }
-                });
-            },
-            { rootMargin: '240px' }
-        );
-        io.observe(mount);
-    } else {
-        await start();
-    }
+            if (finePointer) {
+                mount.addEventListener(
+                    'pointermove',
+                    (event) => {
+                        const rect = mount.getBoundingClientRect();
+                        const width = rect.width || 1;
+                        const height = rect.height || 1;
+                        targetX = ((event.clientX - rect.left) / width - 0.5) * 0.6;
+                        targetY = ((event.clientY - rect.top) / height - 0.5) * 0.6;
+                    },
+                    { passive: true, signal: controller.signal }
+                );
+                mount.addEventListener(
+                    'pointerleave',
+                    () => {
+                        targetX = 0;
+                        targetY = 0;
+                    },
+                    { signal: controller.signal }
+                );
+            }
+        },
+    });
 }
 
 export async function initKnots(options: HeroKnotOptions = {}): Promise<void> {
     const mounts = Array.from(document.querySelectorAll('[data-knot]'));
     for (const mount of mounts) {
         if (!(mount instanceof HTMLElement)) continue;
+        bindKnotEgg(mount);
         if (!mount.hasAttribute('data-knot-done')) {
             mount.setAttribute('data-knot-done', 'true');
-            bindKnotEgg(mount);
             if (mount.hasAttribute('data-webgl')) {
                 await mountKnotWebGL(mount, options);
             }
