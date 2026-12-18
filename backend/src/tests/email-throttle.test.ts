@@ -16,13 +16,25 @@ import { createWatchesRouter, WATCHES_WRITE_MAX_PER_MINUTE, type WatchesDb } fro
 import { createClaimRouter, type ClaimDb, type ClaimDoc } from '../routes/claim'
 import { resendPendingConfirmation, type NewsletterSubscriberDoc } from '../routes/newsletter'
 import { WATCHES_COLLECTION } from '../utils/watches'
+import { SITE_SCANS_COLLECTION } from '../utils/sites'
 
-function fakeWatchesDb(): WatchesDb {
+function fakeWatchesDb(knownHosts: string[] = ['test-site']): WatchesDb {
     const rows: Record<string, unknown>[] = []
     const matches = (row: Record<string, unknown>, filter: Record<string, unknown>) =>
         Object.entries(filter).every(([k, v]) => row[k] === v)
     return {
         collection: (name: string) => {
+            if (name === SITE_SCANS_COLLECTION) {
+                return {
+                    find: () => ({ toArray: async () => [] }),
+                    findOne: async (filter: Record<string, unknown>) =>
+                        typeof filter.host === 'string' && knownHosts.includes(filter.host)
+                            ? { host: filter.host }
+                            : null,
+                    updateOne: async () => ({ matchedCount: 0 }),
+                    deleteOne: async () => ({ deletedCount: 0 }),
+                }
+            }
             if (name !== WATCHES_COLLECTION) throw new Error(`unexpected collection ${name}`)
             return {
                 find: (filter: Record<string, unknown>) => ({

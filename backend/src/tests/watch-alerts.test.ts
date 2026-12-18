@@ -69,14 +69,17 @@ interface FakeState {
     watches: Row[]
     reviews: Row[]
     sends: Row[]
+    siteScans?: Row[]
 }
 
 function fakeDb(state: FakeState): WatchAlertsDb {
     let seq = 0
+    const siteScans = state.siteScans ?? [{ host: 'acme.test' }, { host: 'other.test' }]
     const rowsOf = (name: string): Row[] => {
         if (name === 'watches') return state.watches
         if (name === 'reviews') return state.reviews
         if (name === 'watch_alert_sends') return state.sends
+        if (name === 'site_scans') return siteScans
         throw new Error(`unexpected collection ${name}`)
     }
     return {

@@ -7,52 +7,90 @@
  * number the API publishes, or one that starts showing traffic beside a launch.
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { readSource, stripAstroComments } from './guard-helpers'
 
-const page = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+const page = (rel: string) => readSource(import.meta.url, rel)
+
+const rendersDynamicViewsTotal = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        /data-stat="views"/.test(clean) &&
+        /Page views/.test(clean) &&
+        /'views'/.test(clean) &&
+        !/data-stat="views">\d/.test(clean)
+    )
+}
+
+const explainsCounterHonesty = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return /our own counter/.test(clean) && /No cookies/.test(clean)
+}
+
+const computesAllZeroWithoutViews = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    const block = /const allZero =([\s\S]*?);/.exec(clean)?.[1]
+    if (!block) return false
+    for (const key of ['launches', 'sites', 'votes', 'claims']) {
+        if (!new RegExp(`stats\\.${key} === 0`).test(block)) return false
+    }
+    return !/stats\.views/.test(block)
+}
+
+const hasPerCellViewZeroCase = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return /data-stat-zero="views"/.test(clean) && /stats\.views === 0/.test(clean)
+}
+
+const launchPageOmitsTraffic = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return !/data-stat="views"/.test(clean) && !/page ?views?/i.test(clean)
+}
 
 describe('the /stats page', () => {
     const src = page('../pages/stats.astro')
 
     it('renders the page-view total the API now publishes', () => {
-        assert.match(src, /data-stat="views"/)
-        assert.match(src, /Page views/)
-        // It must be read from the payload, not written into the markup.
-        assert.match(src, /'views'/)
-        assert.doesNotMatch(src, /data-stat="views">\d/)
+        assert.strictEqual(rendersDynamicViewsTotal(src), true)
+    })
+
+    it('negative control: hardcoding a digit inside data-stat="views" fails the guard', () => {
+        assert.strictEqual(rendersDynamicViewsTotal('<span data-stat="views">42</span> Page views \'views\''), false)
     })
 
     it('says what the number counts, in the same words the backend means', () => {
-        assert.match(src, /our own counter/)
-        assert.match(src, /No cookies/)
+        assert.strictEqual(explainsCounterHonesty(src), true)
     })
 
-    /**
-     * This assertion used to demand `stats.views === 0` inside the whole-page empty condition.
-     * That condition can never be true: the beacon in the layout fires on every page, this one
-     * included, so the view figure is at least 1 for anyone who reached the page (review F2,
-     * 5 Dec 2026). The empty state is the four library figures; views gets its own zero case.
-     */
+    it('negative control: omitting "No cookies" fails the counter honesty guard', () => {
+        assert.strictEqual(explainsCounterHonesty('<p>Counted by our own counter.</p>'), false)
+    })
+
     it('reads the empty state from the four library figures, never from page views', () => {
-        const block = /const allZero =([\s\S]*?);/.exec(src)?.[1]
-        assert.ok(block, 'stats.astro must compute allZero')
-        for (const key of ['launches', 'sites', 'votes', 'claims']) {
-            assert.match(block, new RegExp(`stats\\.${key} === 0`), `${key} belongs in the empty state`)
-        }
-        assert.doesNotMatch(block, /stats\.views/, 'a page anyone reached can never report zero views')
+        assert.strictEqual(computesAllZeroWithoutViews(src), true)
+    })
+
+    it('negative control: adding stats.views === 0 into allZero fails the empty-state guard', () => {
+        const broken = 'const allZero = stats.launches === 0 && stats.sites === 0 && stats.votes === 0 && stats.claims === 0 && stats.views === 0;'
+        assert.strictEqual(computesAllZeroWithoutViews(broken), false)
     })
 
     it('gives the view cell its own zero case, one figure at a time', () => {
-        assert.match(src, /data-stat-zero="views"/)
-        assert.match(src, /stats\.views === 0/)
+        assert.strictEqual(hasPerCellViewZeroCase(src), true)
+    })
+
+    it('negative control: removing data-stat-zero="views" fails the view zero-case guard', () => {
+        assert.strictEqual(hasPerCellViewZeroCase('if (stats.views === 0) {}'), false)
     })
 })
 
 describe('nothing shows traffic per launch', () => {
     it('the launch page does not print a view count', () => {
-        const launch = page('../pages/launches/[slug].astro')
-        assert.doesNotMatch(launch, /data-stat="views"/)
-        assert.doesNotMatch(launch, /page ?views?/i)
+        assert.strictEqual(launchPageOmitsTraffic(page('../pages/launches/[slug].astro')), true)
+    })
+
+    it('negative control: printing page views on a launch page fails the guard', () => {
+        assert.strictEqual(launchPageOmitsTraffic('<p>128 page views</p>'), false)
+        assert.strictEqual(launchPageOmitsTraffic('<!-- page views intentionally omitted --><p>Launch</p>'), true)
     })
 })
