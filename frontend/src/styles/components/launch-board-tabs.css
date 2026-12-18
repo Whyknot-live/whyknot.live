@@ -1,0 +1,20 @@
+/* LaunchBoardTabs — extracted from LaunchBoardTabs.astro inline styles */
+
+/* Label and count travel as one unit: at phone widths the bar wraps, never a
+   lone count on its own line. */
+.launch-board-tabs .tab {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5em;
+    white-space: nowrap;
+}
+
+/* Numbers are mono in this product; the count stays secondary ink even on the
+   current tab, so the label is still the reading. */
+.launch-board-tabs .tab-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-muted);
+}

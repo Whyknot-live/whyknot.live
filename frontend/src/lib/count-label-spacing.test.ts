@@ -8,7 +8,7 @@ const topics = () => read('../pages/topics/index.astro')
 const makerCard = () => read('../components/MakerCard.astro')
 const primitives = () => read('../styles/components/primitives.css')
 const editorsPicks = () => read('../pages/editors-picks/index.astro')
-const tabs = () => read('../components/LaunchBoardTabs.astro')
+const tabs = () => read('../styles/components/launch-board-tabs.css')
 
 const hasTopicsCountSpacing = (src: string): boolean => {
     const clean = stripAstroComments(src)

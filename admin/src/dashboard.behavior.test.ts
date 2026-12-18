@@ -143,12 +143,12 @@ describe('dashboard.astro behavioral tests', () => {
     assert.equal(searchReqs.length, 1);
     assert.match(searchReqs[0].url, /page=1/);
 
-    const interestFilter = env.byId('interestFilter') as unknown as {
-      value: string;
-      dispatchEvent(e: unknown): boolean;
+    const interestBtn = env.byId('interestFilter-btn') as unknown as { click(): void };
+    interestBtn.click();
+    const designOpt = env.document.querySelector('#interestFilter-list .wk-select-option[data-value="design"]') as unknown as {
+      click(): void;
     };
-    interestFilter.value = 'design';
-    env.dispatch(interestFilter, 'change');
+    designOpt.click();
     await env.flush();
 
     const filteredReq = env.requests.at(-1)!;
@@ -173,12 +173,12 @@ describe('dashboard.astro behavioral tests', () => {
       }
     });
 
-    const interestFilter = env.byId('interestFilter') as unknown as {
-      value: string;
-      dispatchEvent(e: unknown): boolean;
+    const interestBtn = env.byId('interestFilter-btn') as unknown as { click(): void };
+    interestBtn.click();
+    const aiOpt = env.document.querySelector('#interestFilter-list .wk-select-option[data-value="ai"]') as unknown as {
+      click(): void;
     };
-    interestFilter.value = 'ai';
-    env.dispatch(interestFilter, 'change');
+    aiOpt.click();
     await env.flush();
 
     const exportBtn = env.byId('exportBtn') as unknown as {

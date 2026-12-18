@@ -38,8 +38,10 @@ describe('claims.astro behavioral tests', () => {
     });
     await env.flush();
 
-    const statusFilter = env.byId('statusFilter') as unknown as { value: string; dispatchEvent(e: unknown): boolean };
-    assert.equal(statusFilter.value, 'awaiting');
+    const awaitingBtn = env.document.querySelector('#statusFilter .status-filter[data-status="awaiting"]') as unknown as {
+      getAttribute(n: string): string | null;
+    };
+    assert.equal(awaitingBtn.getAttribute('aria-pressed'), 'true');
 
     const initialListReq = env.requests.find(
       (r) => r.url.includes('/admin/claims?') && !r.url.includes('stats=1'),
@@ -54,16 +56,23 @@ describe('claims.astro behavioral tests', () => {
     assert.match(env.byId('tableBody').textContent ?? '', /@ada/);
 
     // Filter by method
-    const methodFilter = env.byId('methodFilter') as unknown as { value: string; dispatchEvent(e: unknown): boolean };
-    methodFilter.value = 'dns';
-    env.dispatch(methodFilter, 'change');
+    const dnsBtn = env.document.querySelector('#methodFilter .status-filter[data-method="dns"]') as unknown as {
+      getAttribute(n: string): string | null;
+      click(): void;
+    };
+    dnsBtn.click();
     await env.flush();
+    assert.equal(dnsBtn.getAttribute('aria-pressed'), 'true');
     assert.match(env.requests.at(-1)!.url, /method=dns/);
 
     // Filter by status -> empty state
-    statusFilter.value = 'rejected';
-    env.dispatch(statusFilter, 'change');
+    const rejectedBtn = env.document.querySelector('#statusFilter .status-filter[data-status="rejected"]') as unknown as {
+      getAttribute(n: string): string | null;
+      click(): void;
+    };
+    rejectedBtn.click();
     await env.flush();
+    assert.equal(rejectedBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(env.byId('emptyState').style.display, 'block');
     assert.equal(env.byId('resultCount').textContent, '0 results');
 

@@ -89,6 +89,7 @@ describe('readAtLabel', () => {
 
 describe('the page reads its numbers from the API, never from the build', () => {
     const page = readFileSync(new URL('../pages/stats.astro', import.meta.url), 'utf8')
+    const styles = readFileSync(new URL('../styles/components/stats.css', import.meta.url), 'utf8')
 
     it('fetches /api/stats with no cache, so a stale page cannot pass as current', () => {
         assert.match(page, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/)
@@ -129,7 +130,7 @@ describe('the page reads its numbers from the API, never from the build', () => 
         assert.match(errorTag, /The numbers could not be read just now/, 'honest error copy is kept verbatim')
         assert.match(errorTag, /retryOnClick="if \(!window\.wkStatsAlive\) location\.reload\(\)"/, 'dead-bundle reload fallback is wired')
         assert.doesNotMatch(errorTag, /retryHref=/, 'retry is not a reload-only anchor')
-        const rule = page.slice(page.indexOf('.stats-error-wrap'))
+        const rule = styles.slice(styles.indexOf('.stats-error-wrap'))
         assert.match(rule, /margin:[^;]*auto/, 'error wrapper is bounded and centred horizontally')
         assert.match(rule, /max-width:/, 'error wrapper width is bounded')
     })

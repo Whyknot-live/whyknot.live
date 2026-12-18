@@ -132,6 +132,9 @@ body {
   font-size: 1rem;
   font-family: inherit;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.form-input:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -144,6 +147,11 @@ body {
 .form-input:hover,
 .form-input:focus {
   transform: none;
+}
+
+.form-input:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .form-input::placeholder {
@@ -177,6 +185,11 @@ body {
 
 .btn-primary:active:not(:disabled) {
   transform: translateY(0) scale(0.98);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .btn-primary:disabled {
@@ -344,10 +357,20 @@ body {
 
 .filter-field input:focus,
 .filter-field select:focus {
-  outline: none;
   border-color: rgba(32, 197, 181, 0.45);
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
   background: var(--color-surface);
+}
+
+.filter-field input:focus:not(:focus-visible),
+.filter-field select:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.filter-field input:focus-visible,
+.filter-field select:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .control-actions {
@@ -391,6 +414,11 @@ body {
   box-shadow: 0 8px 20px -8px rgba(32, 197, 181, 0.4);
   border-color: var(--color-accent-400);
   background: var(--color-surface-alt);
+}
+
+.control-button:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .control-button:disabled {

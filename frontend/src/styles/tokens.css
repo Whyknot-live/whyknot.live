@@ -3066,6 +3066,7 @@ select {
 }
 
 .form-group {
+    box-sizing: border-box;
     display: flex;
     gap: 1rem;
     max-width: 100%;
@@ -4252,6 +4253,11 @@ select {
 }
 
 @media (max-width: 768px) {
+    .tooltip .tooltip-content {
+        white-space: normal;
+        max-width: min(16rem, calc(100vw - 2rem));
+    }
+
     .tooltip[data-placement=left] .tooltip-content,
     .tooltip[data-placement=right] .tooltip-content {
         top: auto;

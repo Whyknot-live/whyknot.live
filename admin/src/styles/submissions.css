@@ -160,6 +160,11 @@
   border-color: var(--color-accent-400);
 }
 
+.action-btn:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
 /* R3-68: disabled stays readable (was opacity 0.5 — labels washed to ghosts
    on already-decided rows). Solid alt surface + muted token text at full
    opacity reads as unavailable without disappearing. */
@@ -227,9 +232,17 @@
 }
 
 .reason-input:focus {
-  outline: none;
   border-color: rgba(32, 197, 181, 0.45);
   box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.2);
+}
+
+.reason-input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.reason-input:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
 }
 
 .reason-error {

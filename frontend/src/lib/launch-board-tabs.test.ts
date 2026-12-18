@@ -35,7 +35,9 @@ const read = (rel: string) => readSource(import.meta.url, rel)
 const withoutComments = (source: string) => stripAstroComments(source)
 
 const COMPONENT = '../components/LaunchBoardTabs.astro'
+const COMPONENT_STYLES = '../styles/components/launch-board-tabs.css'
 const componentSource = () => withoutComments(read(COMPONENT))
+const componentStyleSource = () => withoutComments(read(COMPONENT_STYLES))
 
 const hasScopedTabCountStyles = (source: string): boolean => {
     const clean = stripAstroComments(source)
@@ -343,12 +345,12 @@ describe('the launch-board tab bar', () => {
     })
 
     it('styles the count as mono secondary ink, in its own scoped block', () => {
-        assert.strictEqual(hasScopedTabCountStyles(componentSource()), true)
+        assert.strictEqual(hasScopedTabCountStyles(componentStyleSource()), true)
     })
 
     it('negative control: dropping tabular-nums from .tab-count fails the style guard', () => {
         assert.strictEqual(
-            hasScopedTabCountStyles(componentSource().replace('tabular-nums', 'normal')),
+            hasScopedTabCountStyles(componentStyleSource().replace('tabular-nums', 'normal')),
             false,
         )
     })

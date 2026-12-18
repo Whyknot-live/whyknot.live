@@ -56,10 +56,13 @@ describe('reviews.astro behavioral tests', () => {
     assert.equal(env.document.querySelectorAll('#replyTableBody tr').length, 1);
 
     // Switch filter to approved -> empty state
-    const statusFilter = env.byId('statusFilter') as unknown as { value: string; dispatchEvent(e: unknown): boolean };
-    statusFilter.value = 'approved';
-    env.dispatch(statusFilter, 'change');
+    const approvedBtn = env.document.querySelector('#statusFilter .status-filter[data-status="approved"]') as unknown as {
+      getAttribute(n: string): string | null;
+      click(): void;
+    };
+    approvedBtn.click();
     await env.flush();
+    assert.equal(approvedBtn.getAttribute('aria-pressed'), 'true');
 
     assert.equal(env.byId('emptyState').style.display, 'block');
     assert.equal(env.byId('emptyBody').textContent, 'No approved reviews.');

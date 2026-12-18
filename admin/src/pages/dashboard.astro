@@ -42,11 +42,47 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
 
       <div class="filter-group">
-        <label class="filter-label" for="interestFilter">Filter by interest</label>
-        <div class="filter-field">
-          <select id="interestFilter">
-            <option value="">All interests</option>
-          </select>
+        <label class="filter-label" id="interestFilterLabel" for="interestFilter-btn">Filter by interest</label>
+        <div class="wk-select" id="interestFilter" data-select data-name="interest" data-value="">
+          <button
+            type="button"
+            id="interestFilter-btn"
+            class="wk-select-btn"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="interestFilter-list"
+            aria-labelledby="interestFilterLabel interestFilter-value"
+            data-select-btn
+          >
+            <span id="interestFilter-value" data-select-value>All interests</span>
+            <svg class="wk-select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          <ul
+            class="wk-select-list"
+            id="interestFilter-list"
+            role="listbox"
+            aria-labelledby="interestFilterLabel"
+            hidden
+            data-select-list
+          >
+            <li
+              role="option"
+              id="interestFilter-opt-all"
+              class="wk-select-option"
+              data-select-option
+              data-value=""
+              data-label="All interests"
+              aria-selected="true"
+              tabindex="-1"
+            >
+              <span class="wk-select-option-label">All interests</span>
+              <svg class="wk-select-option-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 13l4 4L19 7" />
+              </svg>
+            </li>
+          </ul>
         </div>
       </div>
 
@@ -138,7 +174,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const nextBtn = document.getElementById('nextBtn') as HTMLButtonElement;
     const pageInfo = document.getElementById('pageInfo') as HTMLSpanElement;
     const searchInput = document.getElementById('searchInput') as HTMLInputElement;
-    const interestFilter = document.getElementById('interestFilter') as HTMLSelectElement;
+    const interestFilter = document.getElementById('interestFilter') as HTMLDivElement;
+    const interestFilterBtn = document.getElementById('interestFilter-btn') as HTMLButtonElement;
+    const interestFilterList = document.getElementById('interestFilter-list') as HTMLUListElement;
+    const interestFilterValue = document.getElementById('interestFilter-value') as HTMLSpanElement;
     const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
     const interestCard = document.getElementById('interestCard') as HTMLDivElement;
@@ -177,24 +216,224 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       resultCount.textContent = `${start.toLocaleString()}-${end.toLocaleString()} of ${total.toLocaleString()}`;
     }
 
-    function updateInterestFilterOptions(interests: Array<{ name: string; count: number }>) {
-      const previousValue = interestFilter.value;
-      interestFilter.innerHTML = '<option value="">All interests</option>';
+    function createInterestOption(value: string, label: string, selected: boolean, index: number): HTMLLIElement {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.id = `interestFilter-opt-${index}`;
+      li.className = 'wk-select-option';
+      li.setAttribute('data-select-option', '');
+      li.setAttribute('data-value', value);
+      li.setAttribute('data-label', label);
+      li.setAttribute('aria-selected', String(selected));
+      li.tabIndex = -1;
 
-      interests.forEach((item) => {
-        const option = document.createElement('option');
-        option.value = item.name;
-        option.textContent = `${item.name} (${item.count})`;
-        interestFilter.appendChild(option);
+      const textSpan = document.createElement('span');
+      textSpan.className = 'wk-select-option-label';
+      textSpan.textContent = label;
+
+      const svgNs = 'http://www.w3.org/2000/svg';
+      const checkSvg = document.createElementNS(svgNs, 'svg');
+      checkSvg.setAttribute('class', 'wk-select-option-check');
+      checkSvg.setAttribute('width', '16');
+      checkSvg.setAttribute('height', '16');
+      checkSvg.setAttribute('viewBox', '0 0 24 24');
+      checkSvg.setAttribute('fill', 'none');
+      checkSvg.setAttribute('stroke', 'currentColor');
+      checkSvg.setAttribute('stroke-width', '1.5');
+      checkSvg.setAttribute('stroke-linecap', 'round');
+      checkSvg.setAttribute('stroke-linejoin', 'round');
+      checkSvg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(svgNs, 'path');
+      path.setAttribute('d', 'M5 13l4 4L19 7');
+      checkSvg.appendChild(path);
+
+      li.append(textSpan, checkSvg);
+      return li;
+    }
+
+    function updateInterestFilterOptions(interests: Array<{ name: string; count: number }>) {
+      const previousValue = interestFilter.getAttribute('data-value') ?? '';
+      const hasPrevious = previousValue !== '' && interests.some((item) => item.name === previousValue);
+      const activeValue = hasPrevious ? previousValue : '';
+      let activeLabel = 'All interests';
+
+      interestFilterList.replaceChildren();
+      interestFilterList.appendChild(createInterestOption('', 'All interests', activeValue === '', 0));
+
+      interests.forEach((item, idx) => {
+        const label = `${item.name} (${item.count})`;
+        const isSelected = activeValue === item.name;
+        if (isSelected) activeLabel = label;
+        interestFilterList.appendChild(createInterestOption(item.name, label, isSelected, idx + 1));
       });
 
-      if (previousValue && interestFilter.querySelector(`option[value="${previousValue}"]`)) {
-        interestFilter.value = previousValue;
-      } else {
-        interestFilter.value = '';
+      interestFilter.setAttribute('data-value', activeValue);
+      interestFilterValue.textContent = activeLabel;
+      if (!hasPrevious) {
         currentInterest = '';
       }
     }
+
+    function initInterestListbox() {
+      let closeTimer = 0;
+      let typeBuffer = '';
+      let typeTimer = 0;
+
+      const setOpen = (willOpen: boolean) => {
+        if (closeTimer) {
+          window.clearTimeout(closeTimer);
+          closeTimer = 0;
+        }
+        if (willOpen) {
+          interestFilterList.removeAttribute('hidden');
+          window.requestAnimationFrame(() => {
+            interestFilter.classList.add('open');
+          });
+          interestFilterBtn.setAttribute('aria-expanded', 'true');
+        } else {
+          interestFilter.classList.remove('open');
+          interestFilterBtn.setAttribute('aria-expanded', 'false');
+          const hide = () => {
+            if (!interestFilter.classList.contains('open')) {
+              interestFilterList.setAttribute('hidden', '');
+            }
+          };
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) hide();
+          else closeTimer = window.setTimeout(hide, 140);
+        }
+      };
+
+      const optionsOf = (): HTMLElement[] =>
+        Array.from(interestFilter.querySelectorAll<HTMLElement>('[data-select-option]'));
+
+      const selectedIndex = (): number => {
+        const options = optionsOf();
+        const current = interestFilter.getAttribute('data-value') ?? '';
+        const idx = options.findIndex((opt) => (opt.getAttribute('data-value') ?? '') === current);
+        return idx >= 0 ? idx : 0;
+      };
+
+      const focusOption = (index: number) => {
+        const options = optionsOf();
+        if (options.length === 0) return;
+        const target = options[(index + options.length) % options.length];
+        target?.focus();
+      };
+
+      const typeAhead = (char: string) => {
+        typeBuffer = (typeBuffer + char.toLowerCase()).slice(-24);
+        if (typeTimer) window.clearTimeout(typeTimer);
+        typeTimer = window.setTimeout(() => {
+          typeBuffer = '';
+          typeTimer = 0;
+        }, 500);
+        const options = optionsOf();
+        const match = options.findIndex((opt) =>
+          (opt.getAttribute('data-label') ?? opt.textContent ?? '').toLowerCase().startsWith(typeBuffer),
+        );
+        if (match >= 0) {
+          if (!interestFilter.classList.contains('open')) setOpen(true);
+          focusOption(match);
+        }
+      };
+
+      const choose = (option: HTMLElement) => {
+        const nextValue = option.getAttribute('data-value') ?? '';
+        const nextLabel = option.getAttribute('data-label') ?? option.textContent?.trim() ?? 'All interests';
+        interestFilter.setAttribute('data-value', nextValue);
+        optionsOf().forEach((other) => {
+          other.setAttribute('aria-selected', String(other === option));
+        });
+        interestFilterValue.textContent = nextLabel;
+        interestFilter.dispatchEvent(
+          new window.CustomEvent('wk-select-change', {
+            bubbles: true,
+            detail: { name: 'interest', value: nextValue },
+          }),
+        );
+        setOpen(false);
+        interestFilterBtn.focus();
+      };
+
+      interestFilterBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = !interestFilter.classList.contains('open');
+        setOpen(willOpen);
+        if (willOpen) focusOption(selectedIndex());
+      });
+
+      interestFilterBtn.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (!interestFilter.classList.contains('open')) {
+            setOpen(true);
+            focusOption(selectedIndex());
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            focusOption(selectedIndex() + (event.key === 'ArrowDown' ? 1 : -1));
+          }
+        } else if (event.key === 'Escape' && interestFilter.classList.contains('open')) {
+          event.preventDefault();
+          setOpen(false);
+        } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          typeAhead(event.key);
+        }
+      });
+
+      // Delegated option handling so dynamically rebuilt options remain selectable.
+      interestFilter.addEventListener('click', (event) => {
+        const target = event.target instanceof window.Element ? event.target.closest<HTMLElement>('[data-select-option]') : null;
+        if (target && interestFilter.contains(target)) {
+          event.stopPropagation();
+          choose(target);
+        }
+      });
+
+      interestFilter.addEventListener('keydown', (event) => {
+        const target = event.target instanceof window.Element ? event.target.closest<HTMLElement>('[data-select-option]') : null;
+        if (!target || !interestFilter.contains(target)) return;
+        const options = optionsOf();
+        const index = options.indexOf(target);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          focusOption((index >= 0 ? index : selectedIndex()) + 1);
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          focusOption((index >= 0 ? index : selectedIndex()) - 1);
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          focusOption(0);
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          focusOption(options.length - 1);
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose(target);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          interestFilterBtn.focus();
+        } else if (event.key === 'Tab') {
+          setOpen(false);
+        } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          typeAhead(event.key);
+        }
+      });
+
+      document.addEventListener('click', (event) => {
+        if (interestFilter.classList.contains('open') && event.target instanceof window.Node && !interestFilter.contains(event.target)) {
+          setOpen(false);
+        }
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && interestFilter.classList.contains('open')) {
+          setOpen(false);
+        }
+      });
+    }
+
+    initInterestListbox();
 
     function renderInterestList(interests: Array<{ name: string; count: number }>) {
       if (!interests || interests.length === 0) {
@@ -428,8 +667,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }, 300);
     });
 
-    interestFilter.addEventListener('change', () => {
-      currentInterest = interestFilter.value;
+    interestFilter.addEventListener('wk-select-change', (event) => {
+      const detail = (event as CustomEvent<{ value?: string }>).detail;
+      currentInterest = detail?.value ?? interestFilter.getAttribute('data-value') ?? '';
       loadWaitlist(1);
     });
 

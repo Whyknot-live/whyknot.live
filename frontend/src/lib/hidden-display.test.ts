@@ -91,8 +91,9 @@ describe('one base rule carries the platform meaning of hidden', () => {
 
     it('the real trap is present to be beaten: stats.astro ships the grid hidden under display:grid', () => {
         const page = readRel('pages/stats.astro')
+        const styles = readRel('styles/components/stats.css')
         assert.match(page, /<div class="stats-grid" id="stats-grid" hidden>/)
-        assert.match(page, /\.stats-grid\s*\{[^}]*display:\s*grid/, 'the scoped display:grid shadow must still be there')
+        assert.match(styles, /\.stats-grid\s*\{[^}]*display:\s*grid/, 'the display:grid shadow must still be there')
     })
 })
 

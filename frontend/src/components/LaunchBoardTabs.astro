@@ -37,7 +37,7 @@ const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
 ];
 ---
 
-<div class="tabs" role="navigation" aria-label="Launch boards">
+<div class="tabs launch-board-tabs" role="navigation" aria-label="Launch boards">
     {boards.map((board) => (
         <a
             class="tab"
@@ -55,23 +55,3 @@ const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
         </span>
     )}
 </div>
-
-<style>
-    /* Label and count travel as one unit: at phone widths the bar wraps, never a
-       lone count on its own line. */
-    .tab {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 0.5em;
-        white-space: nowrap;
-    }
-    /* Numbers are mono in this product; the count stays secondary ink even on the
-       current tab, so the label is still the reading. */
-    .tab-count {
-        font-family: var(--font-mono);
-        font-variant-numeric: tabular-nums;
-        font-size: 0.85em;
-        font-weight: 500;
-        color: var(--color-text-muted);
-    }
-</style>

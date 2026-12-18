@@ -36,20 +36,19 @@ function ruleBody(source: string, selector: RegExp): string {
 describe('R2-67: claims default view is the awaiting scope the stat counts', () => {
     const coherent = (source: string) =>
         /let currentStatus = 'awaiting'/.test(source) &&
-        /<option value="awaiting"[^>]*>/.test(source) &&
-        /statusFilter\.value = 'awaiting'/.test(source) &&
+        /data-status="awaiting"[^>]*aria-pressed="true"/.test(source) &&
         /<div class="stat-label">All awaiting review<\/div>/.test(source)
 
     it('pins default awaiting filter + awaiting option + awaiting stat label', () => {
         assert.strictEqual(coherent(claimsPage), true, 'default filter scope matches the stat scope (pending+verified)')
-        assert.match(claimsPage, /<option value="awaiting"[^>]*>Awaiting review<\/option>/, 'label short enough to paint whole in the closed select (scope documented at backend + stat)')
-        assert.match(claimsPage, /<option value="pending">Pending<\/option>/, 'exact Pending stays available as its own scope')
+        assert.match(claimsPage, /data-status="awaiting"[^>]*aria-pressed="true"[^>]*>Awaiting review<\/button>/, 'default pill button is Awaiting review (scope documented at backend + stat)')
+        assert.match(claimsPage, /data-status="pending"[^>]*>Pending<\/button>/, 'exact Pending stays available as its own scope')
     })
 
     it('negative control: the pre-fix pending-default page fails coherence', () => {
         const fixture = claimsPage
             .replace("let currentStatus = 'awaiting'", "let currentStatus = 'pending'")
-            .replace("statusFilter.value = 'awaiting'", "statusFilter.value = 'pending'")
+            .replace('data-status="awaiting" aria-pressed="true"', 'data-status="awaiting" aria-pressed="false"')
         assert.strictEqual(coherent(fixture), false, 'exact-pending default must not pass (stat would count verified too)')
     })
 })
