@@ -81,7 +81,7 @@
     color: var(--color-accent-300);
 }
 .proof-num {
-    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-family: var(--font-mono);
     font-size: clamp(2.4rem, 5vw, 3.4rem);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
@@ -311,14 +311,11 @@
     display: inline-block;
     background: color-mix(in srgb, var(--note-paper) 88%, var(--color-bg));
     color: var(--note-paper-ink);
+    border: 1px solid var(--color-border);
     padding: 0.45rem 1rem 0.4rem;
     box-shadow: var(--shadow-md);
     transform: rotate(2deg);
     position: relative;
-}
-:root[data-theme="dark"] .tape-note {
-    background: color-mix(in srgb, var(--note-paper) 82%, var(--color-bg));
-    color: var(--note-paper-ink-muted);
 }
 .tape-note::before,
 .tape-note::after {

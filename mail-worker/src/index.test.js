@@ -65,7 +65,7 @@ describe('mail-worker email handler', () => {
 
     await assert.rejects(
       () => worker.email(makeMessage(), { MAIL_INBOUND_SECRET: 'secret-123' }, {}),
-      { message: 'MAIL_API_URL is not set' }
+      { message: 'MAIL_API_URL is not set' },
     )
 
     assert.equal(fetchCalled, false)
@@ -90,7 +90,7 @@ describe('mail-worker email handler', () => {
 
     await assert.rejects(
       () => worker.email(makeMessage(), { MAIL_API_URL: 'https://api.whyknot.live' }, {}),
-      { message: 'MAIL_INBOUND_SECRET is not set' }
+      { message: 'MAIL_INBOUND_SECRET is not set' },
     )
 
     assert.equal(fetchCalled, false)
@@ -99,7 +99,7 @@ describe('mail-worker email handler', () => {
     assert.equal(loggedLines[0].reason, 'MAIL_INBOUND_SECRET is not set')
   })
 
-  it('drops messages larger than 25 MiB without throwing or calling fetch', async () => {
+  it('drops messages larger than 25 MiB without throwing, reading raw stream, or calling fetch', async () => {
     let fetchCalled = false
     let streamRead = false
     globalThis.fetch = async () => {
@@ -120,7 +120,7 @@ describe('mail-worker email handler', () => {
     const result = await worker.email(
       oversized,
       { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
-      {}
+      {},
     )
 
     assert.equal(result, undefined)
@@ -129,6 +129,25 @@ describe('mail-worker email handler', () => {
     assert.equal(loggedLines.length, 1)
     assert.equal(loggedLines[0].outcome, 'refused-too-large')
     assert.equal(loggedLines[0].size, MAX_MESSAGE_BYTES + 1)
+  })
+
+  it('relays messages at the exact 25 MiB ceiling', async () => {
+    let fetchCalls = 0
+    globalThis.fetch = async () => {
+      fetchCalls++
+      return new Response('ok', { status: 202 })
+    }
+
+    await worker.email(
+      makeMessage({ rawSize: MAX_MESSAGE_BYTES }),
+      { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
+      {},
+    )
+
+    assert.equal(fetchCalls, 1)
+    assert.equal(loggedLines.length, 1)
+    assert.equal(loggedLines[0].outcome, 'relayed')
+    assert.equal(loggedLines[0].status, 202)
   })
 
   it('rethrows and logs relay-failed when reading message.raw fails', async () => {
@@ -149,9 +168,9 @@ describe('mail-worker email handler', () => {
         worker.email(
           makeMessage({ raw: brokenStream }),
           { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
-          {}
+          {},
         ),
-      { message: 'stream read boom' }
+      { message: 'stream read boom' },
     )
 
     assert.equal(fetchCalled, false)
@@ -160,7 +179,7 @@ describe('mail-worker email handler', () => {
     assert.equal(loggedLines[0].reason, 'raw stream read failed')
   })
 
-  it('strips trailing slashes, forwards headers and raw body, and never logs email body', async () => {
+  it('strips trailing slashes, forwards headers and raw body, and never logs email body or secret', async () => {
     const rawBodyText = 'Subject: Private\r\n\r\nDO_NOT_LOG_THIS_SECRET_BODY_42'
     const expectedBytes = new TextEncoder().encode(rawBodyText)
 
@@ -180,7 +199,7 @@ describe('mail-worker email handler', () => {
         MAIL_API_URL: 'https://api.whyknot.live///',
         MAIL_INBOUND_SECRET: 'shared-secret-value',
       },
-      {}
+      {},
     )
 
     assert.ok(captured, 'expected fetch to be called')
@@ -232,7 +251,7 @@ describe('mail-worker email handler', () => {
         raw: makeReadableStream(payload),
       },
       { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
-      {}
+      {},
     )
 
     assert.deepEqual(capturedInit?.headers, {
@@ -255,9 +274,9 @@ describe('mail-worker email handler', () => {
         worker.email(
           makeMessage(),
           { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
-          {}
+          {},
         ),
-      { message: 'mail api answered 503' }
+      { message: 'mail api answered 503' },
     )
 
     assert.equal(loggedLines.length, 1)
@@ -275,9 +294,9 @@ describe('mail-worker email handler', () => {
         worker.email(
           makeMessage(),
           { MAIL_API_URL: 'https://api.whyknot.live', MAIL_INBOUND_SECRET: 'secret-123' },
-          {}
+          {},
         ),
-      { message: 'network unreachable' }
+      { message: 'network unreachable' },
     )
 
     assert.equal(loggedLines.length, 1)
