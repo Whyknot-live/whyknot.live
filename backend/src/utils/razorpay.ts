@@ -21,6 +21,10 @@ export function isPaymentsConfigured(): boolean {
 
 let singleton: Razorpay | null = null
 
+export function resetRazorpayForTests(): void {
+    singleton = null
+}
+
 export function getRazorpay(): Razorpay {
     const env = validateEnv()
     if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {

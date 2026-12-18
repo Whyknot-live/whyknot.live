@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=f2b3940f443b8a0467024ab470fb76f6f087e0d5
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/f2b3940f44-20261212T204306Z.json (14 checks)
+visual=passed-at-land (real-build frames judge-opened rounds 1+delta; published reply light+dark, pending not public)
+pictures=~/work/to-mac/pictures/whyknot/makerreplies-light.png + makerreplies-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code b77bd79+752f2e1 REQUEST-CHANGES->fix de7920a APPROVE delta (lane/research/maker-replies-review-2026-12-12.md in books, judge thread; ruling-fit verified-claim APPROVED, POST=GET parity proved, reruns BE53/AD13/FE33)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-f2b3940f443b8a0467024ab470fb76f6f087e0d5.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - real-build captures passed audit at land (verdict lane/captures/maker-replies/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3

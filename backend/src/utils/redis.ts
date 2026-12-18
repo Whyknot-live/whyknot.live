@@ -6,9 +6,24 @@ import { redisLogger } from './logger'
 // RedisClientType defaults its RESP parameter to 3, so spell the pinned
 // type exactly: modules/functions/scripts/type-mapping as inferred.
 type PinnedRedisClient = RedisClientType<RedisModules, {}, {}, 2, {}>
+type PinnedRedisClientOptions = Parameters<typeof createClient<RedisModules, {}, {}, 2, {}>>[0]
+export type RedisClientFactory = (options: PinnedRedisClientOptions) => PinnedRedisClient
+
+const defaultRedisClientFactory: RedisClientFactory = (options) => createClient(options)
 
 let redisClient: PinnedRedisClient | null = null
 let isConnecting = false
+let redisClientFactory: RedisClientFactory = defaultRedisClientFactory
+
+export function setRedisClientFactoryForTests(factory: RedisClientFactory | null): void {
+  redisClientFactory = factory ?? defaultRedisClientFactory
+}
+
+export function resetRedisStateForTests(): void {
+  redisClient = null
+  isConnecting = false
+  redisClientFactory = defaultRedisClientFactory
+}
 
 export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
   if (redisClient?.isOpen) {
@@ -21,6 +36,7 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
     redisLogger.debug('Redis connection already in progress, waiting...')
     // Wait for existing connection attempt
     let attempts = 0
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition
     while (isConnecting && attempts < 50) {
       await delay(100)
       attempts++
@@ -44,7 +60,7 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
     // Redis Free Tier (Upstash/Redis Cloud) Optimizations:
     // - Free tier: 10,000 commands/day, 30 connections max
     // - Use minimal connections and aggressive timeouts
-    redisClient = createClient({
+    redisClient = redisClientFactory({
       url: redisUrl,
       // redis 6 defaults to RESP3; pin RESP2 to preserve v5 reply shapes
       // (migration guide sanctions this while migrating; RESP3 needs server verification).
@@ -57,10 +73,10 @@ export async function connectRedis(url?: string): Promise<PinnedRedisClient> {
             redisLogger.error('Max reconnection attempts reached', { retries })
             return new Error('Max reconnection attempts reached')
           }
-          const delay = Math.min(retries * 200, 3000)
-          redisLogger.debug('Redis reconnecting', { retries, delay: `${delay}ms` })
+          const backoffMs = Math.min(retries * 200, 3000)
+          redisLogger.debug('Redis reconnecting', { retries, delay: `${backoffMs}ms` })
           // Exponential backoff: 200ms, 400ms, 800ms, 1.6s, 3s
-          return delay
+          return backoffMs
         }
       }
     })
