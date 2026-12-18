@@ -30,6 +30,15 @@ two disagree.
 The repository is `https://github.com/Whyknot-live/whyknot.live` (it moved from
 `jayptl-me/whyknot.live`; the old path still redirects).
 
+`render.yaml` is the three-service Render Blueprint declaring `whyknot.live`, `admin.whyknot.live`,
+and `whyknot.live-backend`, each pinned to Bun `1.4.4` with dashboard-managed secrets declared as
+`sync: false`. Repository configuration changes are verified in CI via
+`bun scripts/check-render-blueprint.mjs` so Bun version or service drift fails pull requests;
+applying blueprint changes to existing live Render services still requires explicit owner approval.
+Note that the `checksPass` auto-deploy trigger on `whyknot.live` and `whyknot.live-backend`
+requires active CI status checks to report on the repository (see
+[When a deploy does not happen](#when-a-deploy-does-not-happen)).
+
 ## What is where
 
 - **Public site** — `frontend/`, built to `frontend/dist`, published as `dist`. Static only

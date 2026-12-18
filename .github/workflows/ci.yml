@@ -50,3 +50,14 @@ jobs:
       - name: Tests
         run: bun run test
         working-directory: mail-worker
+
+  verify-render-blueprint:
+    name: Verify Render blueprint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Check Render blueprint parity
+        run: bun scripts/check-render-blueprint.mjs

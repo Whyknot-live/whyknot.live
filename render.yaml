@@ -1,15 +1,15 @@
 # Repository configuration only. Applying this to an existing service requires owner approval.
 services:
   - type: web
-    name: whyknot-live
+    name: whyknot.live
     runtime: static
     rootDir: frontend
     buildCommand: bun install --frozen-lockfile && bun run build
     staticPublishPath: ./dist
-    autoDeployTrigger: off
+    autoDeployTrigger: checksPass
     envVars:
       - key: BUN_VERSION
-        value: "1.4.2"
+        value: "1.4.4"
       - key: SKIP_INSTALL_DEPS
         value: "true"
       # The catalog is read at BUILD time, not in the browser. With this unset the build never calls
@@ -24,3 +24,87 @@ services:
       # Read by frontend/src/lib/checkout.ts, shared by /pricing and /sponsor.
       - key: PUBLIC_CHECKOUT_OPEN
         value: "false"
+
+  - type: web
+    name: admin.whyknot.live
+    runtime: static
+    rootDir: admin
+    buildCommand: bun install --frozen-lockfile && bun run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: BUN_VERSION
+        value: "1.4.4"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: PUBLIC_API_URL
+        value: https://api.whyknot.live/api
+
+  - type: web
+    name: whyknot.live-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: ./whyknot-backend
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: BUN_VERSION
+        value: "1.4.4"
+      - key: PORT
+        value: "10000"
+      - key: CORS_ORIGIN
+        value: https://whyknot.live,https://www.whyknot.live,https://admin.whyknot.live
+      - key: RAZORPAY_CURRENCY
+        value: INR
+      # Dashboard-managed secrets and environment-specific settings (values stay in Render dashboard)
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_PASSWORD_PEPPER
+        sync: false
+      - key: ADMIN_JWT_SECRET
+        sync: false
+      - key: MAKER_SESSION_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: USE_REDIS_RATE_LIMIT
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_PLAN_PRO_ID
+        sync: false
+      - key: RAZORPAY_PLAN_TEAM_ID
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ENABLE_EMAIL
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_INBOUND_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        sync: false
