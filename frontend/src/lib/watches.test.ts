@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
+import { extractBlock, readSource, stripAstroComments, stripJsComments } from './guard-helpers'
 import {
     ALERT_OPTIONS,
     DEVICE_KEY_STORAGE,
@@ -256,6 +257,116 @@ describe('talking to the server', () => {
                 fetchImpl: throwing,
             }),
             { kind: 'failed', status: 0 }
+        )
+    })
+
+    it('carries the alert email in the PUT body only when one is given', async () => {
+        const withEmail = recorder(() =>
+            jsonResponse({ ok: true, ...STATE, alertEmailConfirmed: false, alertEmailState: 'pending' }),
+        )
+        const result = await writeWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'd'.repeat(32),
+            watching: true,
+            alerts: DEFAULT_ALERTS,
+            email: 'watcher@example.com',
+            fetchImpl: withEmail.fetchImpl,
+        })
+        assert.deepStrictEqual(result, {
+            kind: 'ok',
+            state: { ...STATE, alertEmailConfirmed: false, alertEmailState: 'pending' },
+        })
+        const body = JSON.parse(String(withEmail.calls[0].init?.body)) as Record<string, unknown>
+        assert.strictEqual(body.email, 'watcher@example.com')
+
+        const withoutEmail = recorder(() => jsonResponse({ ok: true, ...STATE }))
+        await writeWatch({
+            apiBase: 'https://api.example.com',
+            slug: 'acme',
+            deviceKey: 'd'.repeat(32),
+            watching: true,
+            alerts: DEFAULT_ALERTS,
+            fetchImpl: withoutEmail.fetchImpl,
+        })
+        const bareBody = JSON.parse(String(withoutEmail.calls[0].init?.body)) as Record<string, unknown>
+        assert.strictEqual('email' in bareBody, false)
+    })
+
+    it('the AlertPrefs card offers a confirmed-email alert, never the old not-switched-on copy', () => {
+        const hasConfirmedEmailCard = (src: string): boolean => {
+            const clean = stripAstroComments(src)
+            return (
+                clean.includes('data-alert-email') &&
+                clean.includes('data-alert-email-state') &&
+                !clean.includes('not switched on yet')
+            )
+        }
+        const source = readSource(import.meta.url, '../components/AlertPrefs.astro')
+        assert.strictEqual(hasConfirmedEmailCard(source), true)
+        assert.strictEqual(hasConfirmedEmailCard(`${source}\n<p>not switched on yet</p>`), false)
+    })
+
+    it('alertcopy-fix: email state copy never paints over an empty or unsaved email field', () => {
+        const guardsEmptyOrUnsavedEmailState = (src: string): boolean => {
+            const clean = stripAstroComments(src)
+            const paint = extractBlock(clean, /function paintEmail\s*\(/)
+            if (!paint) return false
+            const guardAt = paint.search(/=== ''/)
+            const copyAt = paint.indexOf('Alert email confirmed')
+            return (
+                /function paintEmail\(card: Card, state: WatchState, emailDirty: boolean\)/.test(clean) &&
+                /emailDirty/.test(paint) &&
+                /\.trim\(\)/.test(paint) &&
+                guardAt > -1 &&
+                copyAt > guardAt &&
+                /addEventListener\('input'[\s\S]{0,400}paintEmail\(/.test(clean)
+            )
+        }
+        const source = readSource(import.meta.url, '../components/AlertPrefs.astro')
+        assert.strictEqual(guardsEmptyOrUnsavedEmailState(source), true)
+        assert.strictEqual(
+            guardsEmptyOrUnsavedEmailState(source.replace("=== ''", '=== "never"')),
+            false,
+            'negative control: dropping the empty-field check must fail the guard',
+        )
+    })
+
+    it('round-2 copy: one inbox instruction, coming-later only on undelivered types, scoped footer', () => {
+        const hasHonestWatchAlertCopy = (prefsSrc: string, templateSrc: string, senderSrc: string): boolean => {
+            const cleanPrefs = stripAstroComments(prefsSrc)
+            const cleanTemplate = stripJsComments(templateSrc)
+            const cleanSender = stripJsComments(senderSrc)
+            return (
+                (cleanPrefs.match(/check your inbox/g) ?? []).length <= 1 &&
+                !cleanTemplate.includes("stay subscribed to the site's other alert choices") &&
+                cleanTemplate.includes('confirmed ${safeKind}') &&
+                cleanTemplate.includes('This email only covers ${safeKind}') &&
+                cleanTemplate.includes('Unsubscribe from ${safeKind}') &&
+                !cleanTemplate.includes('digest') &&
+                !/alertKey:\s*'digest'/.test(cleanSender)
+            )
+        }
+        for (const option of ALERT_OPTIONS) {
+            if (option.key === 'digest') {
+                assert.ok(option.description.includes('(coming later)'), 'digest must carry the not-yet-delivering qualifier')
+            } else {
+                assert.strictEqual(option.description.includes('(coming later)'), false, `${option.key} delivers now, must not carry the coming-later qualifier`)
+            }
+        }
+        const prefs = readSource(import.meta.url, '../components/AlertPrefs.astro')
+        const template = readSource(import.meta.url, '../../../backend/src/templates/watch-alert.ts')
+        const sender = readSource(import.meta.url, '../../../backend/src/jobs/send-watch-alerts.ts')
+        assert.strictEqual(hasHonestWatchAlertCopy(prefs, template, sender), true)
+        assert.strictEqual(
+            hasHonestWatchAlertCopy(prefs, `${template}\nconst x = 'digest';`, sender),
+            false,
+            'negative control: mentioning digest in watch-alert.ts must fail the guard',
+        )
+        assert.strictEqual(
+            hasHonestWatchAlertCopy(prefs, template, `${sender}\nconst row = { alertKey: 'digest' };`),
+            false,
+            'negative control: claiming digest outbox rows in send-watch-alerts.ts must fail the guard',
         )
     })
 })
