@@ -113,6 +113,71 @@ describe('Newsletter Sponsored label', () => {
     })
 })
 
+describe('Newsletter voice, monospace numbers, and footer spacing', () => {
+    it('styles issue number, entry indices, scores, and votes in monospace tabular numerals', async () => {
+        const issue = await buildIssueFromContent(
+            [
+                { ...entry('R1'), score: 94, votes: 128 },
+                entry('R2'),
+                entry('R3'),
+                entry('R4'),
+                entry('R5'),
+            ],
+            [{ ...entry('D1'), score: 88, votes: 64 }, entry('D2'), entry('D3')],
+            { ...entry('U1'), score: 91, votes: 14 },
+            undefined,
+            { number: 12, slug: 'issue-12', subject: 'Weekly 5-3-1', date: '2026-12-06' },
+        )
+        const html = buildNewsletterHtml(issue)
+        const text = buildNewsletterText(issue)
+
+        assert.match(
+            html,
+            /<p style="[^"]*font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;[^"]*font-variant-numeric: tabular-nums;[^"]*">Issue #12 · 2026-12-06<\/p>/,
+            'Issue #N header must use system monospace stack with tabular numerals',
+        )
+        assert.match(
+            html,
+            /<p style="[^"]*font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;[^"]*font-variant-numeric: tabular-nums;[^"]*">Score 94 · 128 votes<\/p>/,
+            'Score and votes metadata must use system monospace stack with tabular numerals',
+        )
+        assert.match(
+            html,
+            /<p style="[^"]*font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;[^"]*font-variant-numeric: tabular-nums;[^"]*">Rising 1<\/p>/,
+            'Numeric entry index labels must use system monospace stack with tabular numerals',
+        )
+        assert.match(
+            html,
+            /<p style="[^"]*font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;[^"]*font-variant-numeric: tabular-nums;[^"]*">Deal 1<\/p>/,
+            'Numeric deal index labels must use system monospace stack with tabular numerals',
+        )
+
+        const visibleHtmlText = html
+            .replace(/<style[\s\S]*?<\/style>/gi, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/<!DOCTYPE[^>]*>/gi, '')
+            .replace(/<[^>]+>/g, ' ')
+        assert.ok(!visibleHtmlText.includes('!'), 'newsletter HTML copy must not contain exclamation marks')
+        assert.ok(!text.includes('!'), 'newsletter plain text must not contain exclamation marks')
+    })
+
+    it('renders a space after the middot in the HTML footer matching plain text', async () => {
+        const issue = await buildIssueFromContent(
+            [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
+            [entry('D1'), entry('D2'), entry('D3')],
+            entry('U1'),
+            undefined,
+            { number: 12, slug: 'issue-12', subject: 'Weekly 5-3-1', date: '2026-12-06' },
+        )
+        const html = buildNewsletterHtml(issue)
+        const text = buildNewsletterText(issue)
+
+        assert.ok(html.includes('WhyKnot Live · hello@whyknot.live'), 'HTML footer must include space after middot')
+        assert.ok(!html.includes('WhyKnot Live ·hello@whyknot.live'), 'HTML footer must not omit space after middot')
+        assert.ok(text.includes('WhyKnot Live · hello@whyknot.live'), 'plain text footer must include space after middot')
+    })
+})
+
 describe('Newsletter unsubscribe token round-trip', () => {
     const secret = 'fixture-newsletter-secret-123'
 
