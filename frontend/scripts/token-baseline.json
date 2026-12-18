@@ -76,6 +76,12 @@
       "literal-font-size": 2,
       "off-grid-spacing": 1,
       "raw-color-function": 7
+    },
+    "src/styles/legacy.css": {
+      "literal-font-size": 21,
+      "off-grid-spacing": 21,
+      "raw-border-radius": 16,
+      "raw-color-function": 196
     }
   }
 }

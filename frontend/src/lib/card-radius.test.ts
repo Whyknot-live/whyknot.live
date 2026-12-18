@@ -13,7 +13,10 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractCssRuleBlocks, readSource, stripCssComments } from './guard-helpers'
 
-const source = readSource(import.meta.url, '../styles/tokens.css')
+const source = [
+    readSource(import.meta.url, '../styles/tokens.css'),
+    readSource(import.meta.url, '../styles/legacy.css'),
+].join('\n')
 
 function hasValidCardRadius(cssSrc: string): boolean {
     const clean = stripCssComments(cssSrc)

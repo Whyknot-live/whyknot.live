@@ -63,11 +63,11 @@ const ratio = (a: Rgb, b: Rgb): number => {
 }
 
 describe('admin muted text and placeholder opacity contrast guard', () => {
-    it('synced tokens.css sets explicit opacity: 1 on global placeholders', () => {
+    it('admin.css sets explicit opacity: 1 on global placeholders', () => {
         assert.strictEqual(
-            hasExplicitFullPlaceholderOpacity(tokensCss),
+            hasExplicitFullPlaceholderOpacity(adminCss),
             true,
-            'admin/src/styles/tokens.css must explicitly declare opacity: 1 on input::placeholder, textarea::placeholder',
+            'admin/src/styles/admin.css must explicitly declare opacity: 1 on input::placeholder, textarea::placeholder',
         )
     })
 

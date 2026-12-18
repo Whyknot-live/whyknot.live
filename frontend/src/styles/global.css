@@ -3,6 +3,7 @@
    Order matters: design tokens first, then component/layout styles. */
 
 @import './tokens.css';
+@import './legacy.css';
 @import './components/index.css';
 /* `hidden` means display:none, site-wide (F15). !important is load-bearing: a plain
    [hidden] (0,1,0) loses to a later class display rule and to a scoped page rule

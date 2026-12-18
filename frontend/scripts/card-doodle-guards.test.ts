@@ -44,7 +44,7 @@ function maxPx(value: string): number {
     return max;
 }
 
-const tokens = read('tokens.css');
+const tokens = read('legacy.css');
 const primitives = read('components/primitives.css');
 const hero = read('components/hero.css');
 

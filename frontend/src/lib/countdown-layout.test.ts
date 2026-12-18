@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const tokensCss = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const legacyCss = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 const upcoming = readFileSync(new URL('../pages/launches/upcoming.astro', import.meta.url), 'utf8')
 
 const lightBlock = tokensCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
@@ -60,19 +61,19 @@ const ratio = (a: Rgb, b: Rgb): number => {
 }
 
 /** Every `.countdown-timer { ... }` body in cascade order (the file defines it twice). */
-const timerBodies = [...tokensCss.matchAll(/\.countdown-timer\s*\{([^}]*)\}/g)].map((m) => m[1])
+const timerBodies = [...legacyCss.matchAll(/\.countdown-timer\s*\{([^}]*)\}/g)].map((m) => m[1])
 /** The enforce-solid-colour rule that paints numerals and separators (both themes). */
 const painted = (dark: boolean): Rgb => {
     const re = dark
         ? /:root\[data-theme=dark\]\s+\.countdown-timer \.timer-number,\s*:root\[data-theme=dark\]\s+\.countdown-timer \.timer-separator\s*\{[^}]*color:\s*([^;]+);/
         : /\.countdown-timer \.timer-number,\s*\.countdown-timer \.timer-separator\s*\{[^}]*color:\s*([^;]+);/
-    const raw = tokensCss.match(re)?.[1]
+    const raw = legacyCss.match(re)?.[1]
     assert.ok(raw, `timer numeral colour rule not found (dark=${dark})`)
     return resolveHex(raw.replace(/!important.*$/, ''), dark ? 'dark' : 'light')
 }
 /** A scoped card rule body, e.g. `.upcoming-countdown .timer-unit { ... }`. */
 const scopedBody = (selector: string): string => {
-    const body = tokensCss.match(new RegExp(`\\.upcoming-countdown ${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1]
+    const body = legacyCss.match(new RegExp(`\\.upcoming-countdown ${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1]
     assert.ok(body, `scoped rule .upcoming-countdown ${selector} not found`)
     return body
 }

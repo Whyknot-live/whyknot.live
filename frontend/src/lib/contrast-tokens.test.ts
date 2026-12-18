@@ -90,6 +90,11 @@ function resolveColor(value: string, theme: 'light' | 'dark', backdrop?: Rgb, de
         return over(c1, pct, c2)
     }
 
+    const rgbMatch = /^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/.exec(v)
+    if (rgbMatch) {
+        return { r: parseInt(rgbMatch[1], 10), g: parseInt(rgbMatch[2], 10), b: parseInt(rgbMatch[3], 10) }
+    }
+
     return resolveHex(v, theme, depth)
 }
 
@@ -218,12 +223,16 @@ describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-
     // Button tokens live in their own :root blocks (light :847-ish, dark :902-ish in
     // source order: light-main, dark-main, light-buttons, dark-buttons). Resolve in
     // cascade order: dark prefers the dark button/main blocks, light the button block.
-    const rootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const legacyCss = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
+    const mainRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const btnRootBlocks = [...legacyCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
     const inBlock = (block: string | undefined, name: string) =>
         block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
 
     function btnTokenRaw(name: string, theme: 'light' | 'dark'): string {
-        const [lightMain, darkMain, lightBtn, darkBtn] = [rootBlocks[0], rootBlocks[1], rootBlocks[2], rootBlocks[3]]
+        const [lightMain, darkMain] = [mainRootBlocks[0], mainRootBlocks[1]]
+        const lightBtn = btnRootBlocks.find((b) => /--btn-primary-bg:/.test(b))
+        const darkBtn = btnRootBlocks.find((b) => /--btn-primary-fg:\s*var\(--color-accent-800\)|--btn-outline-fg:\s*var\(--color-accent-200\)/.test(b))
         const value = theme === 'dark'
             ? inBlock(darkBtn, name) ?? inBlock(darkMain, name) ?? inBlock(lightBtn, name) ?? inBlock(lightMain, name)
             : inBlock(lightBtn, name) ?? inBlock(lightMain, name)
@@ -299,14 +308,18 @@ describe('M13 (AUDIT-1213): card-tagline body role + ghost/outline buttons hold 
     // the accent-card link rule at accent-600: 4.53:1 on the accent-100 gradient
     // stop — too thin to ship; the light-scoped accent-700 step below restores margin.
     const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+    const legacyCssM13 = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 
-    // Button tokens live in their own :root blocks after the main/dark blocks;
+    // Button tokens live in legacy.css after the pure-token split;
     // resolve in cascade order (same order note as the dark-CTA describe above).
-    const allRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const mainRootBlocksM13 = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const btnRootBlocksM13 = [...legacyCssM13.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
     const blockVal = (block: string | undefined, name: string) =>
         block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
     function btnRaw(name: string, theme: 'light' | 'dark'): string {
-        const [lightMain, darkMain, lightBtn, darkBtn] = [allRootBlocks[0], allRootBlocks[1], allRootBlocks[2], allRootBlocks[3]]
+        const [lightMain, darkMain] = [mainRootBlocksM13[0], mainRootBlocksM13[1]]
+        const lightBtn = btnRootBlocksM13.find((b) => /--btn-primary-bg:/.test(b))
+        const darkBtn = btnRootBlocksM13.find((b) => /--btn-primary-fg:\s*var\(--color-accent-800\)|--btn-outline-fg:\s*var\(--color-accent-200\)/.test(b))
         const value = theme === 'dark'
             ? blockVal(darkBtn, name) ?? blockVal(darkMain, name) ?? blockVal(lightBtn, name) ?? blockVal(lightMain, name)
             : blockVal(lightBtn, name) ?? blockVal(lightMain, name)
@@ -346,7 +359,7 @@ describe('M13 (AUDIT-1213): card-tagline body role + ghost/outline buttons hold 
     })
 
     it('plain outline button text (--color-on-secondary) clears 4.5:1 in both themes', () => {
-        const outlineRule = tokensCss.match(/^\.btn-outline\s*\{([^}]*)\}/m)?.[1] ?? ''
+        const outlineRule = legacyCssM13.match(/^\.btn-outline\s*\{([^}]*)\}/m)?.[1] ?? ''
         const fgToken = outlineRule.match(/--btn-fg:\s*var\((--[\w-]+)\)/)?.[1] ?? ''
         assert.strictEqual(fgToken, '--color-on-secondary', 'outline buttons paint via the solid on-secondary token')
         for (const theme of ['light', 'dark'] as const) {
@@ -359,7 +372,7 @@ describe('M13 (AUDIT-1213): card-tagline body role + ghost/outline buttons hold 
     })
 
     it('featured accent-card outline buttons take the solid accent-700 step in light (>= 4.5 on both gradient stops), dark unchanged', () => {
-        const override = tokensCss.match(/:root:not\(\[data-theme=dark\]\)\s+\.card\[data-tone=accent\]\s+\.btn-outline\s*\{([^}]*)\}/)?.[1] ?? ''
+        const override = legacyCssM13.match(/:root:not\(\[data-theme=dark\]\)\s+\.card\[data-tone=accent\]\s+\.btn-outline\s*\{([^}]*)\}/)?.[1] ?? ''
         const painted = override.match(/color:\s*var\((--[\w-]+)\)/)?.[1] ?? ''
         assert.strictEqual(painted, '--color-accent-700', 'light accent-card outline buttons must override the accent-600 link rule with accent-700')
         const fg = tokenRgb('--color-accent-700', 'light')
@@ -392,7 +405,7 @@ describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 b
     const blogCss = readFileSync(new URL('../styles/components/blog.css', import.meta.url), 'utf8')
     const waitlistCss = readFileSync(new URL('../styles/components/waitlist.css', import.meta.url), 'utf8')
     const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
-    const adminTokensCss = readFileSync(new URL('../../../admin/src/styles/tokens.css', import.meta.url), 'utf8')
+    const legacyCssOpacity = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 
     const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -417,23 +430,23 @@ describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 b
     const hasDimmedOpacity = (css: string, selector: RegExp): boolean =>
         opacitiesFor(css, selector).some((v) => v < 1)
 
-    it('global input::placeholder and textarea::placeholder explicitly declare opacity: 1 in frontend and admin tokens', () => {
+    it('global input::placeholder and textarea::placeholder explicitly declare opacity: 1 in frontend legacy.css and admin.css', () => {
         assert.strictEqual(
-            hasExplicitFullPlaceholderOpacity(tokensCss),
+            hasExplicitFullPlaceholderOpacity(legacyCssOpacity),
             true,
-            'frontend/src/styles/tokens.css must set opacity: 1 on input::placeholder, textarea::placeholder (overrides Firefox 0.54 default)',
+            'frontend/src/styles/legacy.css must set opacity: 1 on input::placeholder, textarea::placeholder (overrides Firefox 0.54 default)',
         )
         assert.strictEqual(
-            hasExplicitFullPlaceholderOpacity(adminTokensCss),
+            hasExplicitFullPlaceholderOpacity(adminCss),
             true,
-            'admin/src/styles/tokens.css must stay synced with opacity: 1 on global placeholders',
+            'admin/src/styles/admin.css must declare opacity: 1 on global placeholders',
         )
     })
 
     it('blocks opacity < 1 on steady-state muted text and placeholder rules across frontend and admin', () => {
         const guarded: Array<[string, string, RegExp]> = [
             ['footer.css .footer-tagline-small', footerCss, /\.footer-tagline-small/],
-            ['tokens.css .form-note', tokensCss, /^\.form-note/],
+            ['legacy.css .form-note', legacyCssOpacity, /^\.form-note/],
             ['waitlist.css .form-note', waitlistCss, /^\.form-note/],
             ['blog.css .blog-card-readtime', blogCss, /\.blog-card-readtime/],
             ['waitlist.css .waitlist-form .form-input::placeholder', waitlistCss, /\.waitlist-form\s+\.form-input::placeholder/],
@@ -451,7 +464,7 @@ describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 b
     })
 
     it('alpha-composited contrast of muted text tokens clears 4.5:1 on light and dark surfaces at opacity 1', () => {
-        const placeholderAlpha = opacitiesFor(tokensCss, /input::placeholder,\s*\n?\s*textarea::placeholder/)[0] ?? 0
+        const placeholderAlpha = opacitiesFor(legacyCssOpacity, /input::placeholder,\s*\n?\s*textarea::placeholder/)[0] ?? 0
         assert.strictEqual(placeholderAlpha, 1, 'placeholder alpha must be 1')
         for (const theme of ['light', 'dark'] as const) {
             for (const fgToken of ['--color-text-muted', '--color-on-surface-variant'] as const) {
@@ -498,12 +511,16 @@ describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 b
 })
 
 describe('dark translucent token mixes and status button hover stops hold >= 4.5:1', () => {
-    const allRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const legacyCssMix = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
+    const mainRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const btnRootBlocks = [...legacyCssMix.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
     const blockVal = (block: string | undefined, name: string) =>
         block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
 
     function btnTokenRaw(name: string, theme: 'light' | 'dark'): string {
-        const [lightMain, darkMain, lightBtn, darkBtn] = [allRootBlocks[0], allRootBlocks[1], allRootBlocks[2], allRootBlocks[3]]
+        const [lightMain, darkMain] = [mainRootBlocks[0], mainRootBlocks[1]]
+        const lightBtn = btnRootBlocks.find((b) => /--btn-primary-bg:/.test(b))
+        const darkBtn = btnRootBlocks.find((b) => /--btn-primary-fg:\s*var\(--color-accent-800\)|--btn-outline-fg:\s*var\(--color-accent-200\)/.test(b))
         const value = theme === 'dark'
             ? blockVal(darkBtn, name) ?? blockVal(darkMain, name) ?? blockVal(lightBtn, name) ?? blockVal(lightMain, name)
             : blockVal(lightBtn, name) ?? blockVal(lightMain, name)
@@ -511,8 +528,8 @@ describe('dark translucent token mixes and status button hover stops hold >= 4.5
         return value
     }
 
-    const accentCardRestRaw = tokensCss.match(/^\.card\[data-tone=accent\]\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
-    const accentCardHoverRaw = tokensCss.match(/^\.card\[data-tone=accent\]:hover\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
+    const accentCardRestRaw = legacyCssMix.match(/^\.card\[data-tone=accent\]\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
+    const accentCardHoverRaw = legacyCssMix.match(/^\.card\[data-tone=accent\]:hover\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
 
     it('dark ghost button clears 4.5:1 at rest and hover over bg, surface, and .card[data-tone=accent] (rest and hover)', () => {
         assert.ok(accentCardRestRaw, '.card[data-tone=accent] background rule must exist')

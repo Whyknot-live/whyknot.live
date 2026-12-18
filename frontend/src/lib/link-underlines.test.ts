@@ -6,7 +6,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const tokensCss = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const tokensCss = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 const primitivesCss = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
 
 interface CssRule {

@@ -13,7 +13,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractCssRuleBlocks, readSource, stripCssComments } from './guard-helpers'
 
-const tokens = readSource(import.meta.url, '../styles/tokens.css')
+const tokens = readSource(import.meta.url, '../styles/legacy.css')
 
 function radiusFor(css: string, selector: string): string | null {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

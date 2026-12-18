@@ -21,7 +21,7 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 
 const navCss = readFileSync(new URL('../styles/components/navigation.css', import.meta.url), 'utf8')
-const tokensCss = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const legacyCss = readFileSync(new URL('../styles/legacy.css', import.meta.url), 'utf8')
 const formsCss = readFileSync(new URL('../styles/components/forms.css', import.meta.url), 'utf8')
 
 /** Body of the first rule whose selector matches `selector`. */
@@ -66,7 +66,7 @@ describe('J-13: anchored headings clear the fixed pill', () => {
 
 describe('J-14: disabled washing does not stack', () => {
     it('effective light placeholder alpha clears the 0.50 legibility floor', () => {
-        const effective = effectivePlaceholderAlpha(tokensCss)
+        const effective = effectivePlaceholderAlpha(legacyCss)
         assert.ok(effective >= 0.5, `effective alpha ${effective.toFixed(3)} must be ≥ 0.50 (was 0.225 at 1.71:1)`)
     })
 

@@ -36,7 +36,7 @@ describe('shared chrome 44px tap targets at <= 768px', () => {
     const navigationCss = readCss('../styles/components/navigation.css')
     const footerCss = readCss('../styles/components/footer.css')
     const cookieCss = readCss('../styles/components/cookie-consent.css')
-    const tokensCss = readCss('../styles/tokens.css')
+    const tokensCss = readCss('../styles/legacy.css')
 
     it('expands .nav-logo to --input-height-lg at <= 768px while keeping the image at 36px', () => {
         const tablet = mediaBody(navigationCss, 768)

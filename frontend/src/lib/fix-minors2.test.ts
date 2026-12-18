@@ -16,6 +16,7 @@ const readComp = (rel: string) => readSource(import.meta.url, `../components/${r
 const readStyle = (rel: string) => readSource(import.meta.url, `../styles/${rel}`)
 
 const tokensCss = readStyle('tokens.css')
+const legacyCss = readStyle('legacy.css')
 
 type Rgb = { r: number; g: number; b: number }
 const hex = (s: string): Rgb => ({
@@ -126,7 +127,7 @@ describe('SCR-54: blog Subscribe/RSS links sit inside the empty panel', () => {
 
 describe('SCR-58: methodology code chips bump one token step, page-scoped', () => {
     it('methodology carries a page-scoped code size at --text-md while global code stays .9em', () => {
-        assert.strictEqual(hasPageScopedMethodologyCodeChips(readPage('legal/methodology.astro'), tokensCss), true)
+        assert.strictEqual(hasPageScopedMethodologyCodeChips(readPage('legal/methodology.astro'), legacyCss), true)
     })
 
     it('negative control: changing global code size away from .9em fails the scope guard', () => {

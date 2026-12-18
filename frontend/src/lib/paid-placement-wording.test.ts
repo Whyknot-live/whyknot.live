@@ -47,6 +47,7 @@ function assertNoDeadClass(css: string, label: string): void {
 const boostSlot = withoutComments(read('../components/BoostSlot.astro'))
 const sponsor = withoutComments(read('../pages/sponsor/index.astro'))
 const tokensCss = withoutComments(read('../styles/tokens.css'))
+const legacyCss = withoutComments(read('../styles/legacy.css'))
 
 describe('F10: paid-placement wording (churner exact sentence)', () => {
     it('pins the exact churner sentence in BoostSlot card-tagline', () => {
@@ -92,9 +93,10 @@ describe('F10: paid-placement wording (churner exact sentence)', () => {
 describe('F10: dead CSS a-only', () => {
     it('tokens.css carries no dead icon rule', () => {
         assertNoDeadClass(tokensCss, 'tokens.css')
+        assertNoDeadClass(legacyCss, 'legacy.css')
     })
 
     it('.feature-card is untouched by this change (still present)', () => {
-        assert.match(tokensCss, /\.feature-card\b/, '.feature-card must survive')
+        assert.match(legacyCss, /\.feature-card\b/, '.feature-card must survive')
     })
 })

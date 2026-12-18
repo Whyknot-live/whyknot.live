@@ -27,20 +27,21 @@ function duplicateBaseCount(tokens: string, layout: string, primitives: string):
 
 describe('feature-card single source', () => {
     const tokens = read('../styles/tokens.css');
+    const legacy = read('../styles/legacy.css');
     const layout = read('../styles/components/layout.css');
     const primitives = read('../styles/components/primitives.css');
 
     it('declares the .feature-card base exactly once across all stylesheets', () => {
-        assert.strictEqual(duplicateBaseCount(tokens, layout, primitives), 1);
+        assert.strictEqual(duplicateBaseCount(tokens + '\n' + legacy, layout, primitives), 1);
     });
 
     it('declares .feature-card:hover exactly once', () => {
-        const all = tokens + layout + primitives;
+        const all = tokens + '\n' + legacy + layout + primitives;
         assert.strictEqual(selectorRuleCount(all, '.feature-card:hover'), 1);
     });
 
-    it('the kept base is the uncentred tokens.css card, not the layout duplicate', () => {
-        const blocks = [...tokens.matchAll(/(?:^|[}\n])\s*\.feature-card\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    it('the kept base is the uncentred legacy.css card, not the layout duplicate', () => {
+        const blocks = [...legacy.matchAll(/(?:^|[}\n])\s*\.feature-card\s*\{([^}]*)\}/g)].map((m) => m[1]);
         assert.strictEqual(blocks.length, 1);
         assert.match(blocks[0], /background:\s*var\(--color-surface\)/);
         assert.doesNotMatch(blocks[0], /text-align:\s*center/);
