@@ -4,6 +4,7 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { apiLogger } from '../utils/logger'
 import { buildAvailability, toSlotDateString } from '../utils/submit'
+import { approvedSlotCounts } from '../utils/slots'
 
 const MAX_DAYS = 60
 
@@ -12,7 +13,7 @@ const querySchema = z.object({
 })
 
 export interface SlotsCollection {
-    aggregate<T = Record<string, unknown>>(pipeline: Record<string, unknown>[]): {
+    aggregate<T extends Record<string, unknown> = Record<string, unknown>>(pipeline: Record<string, unknown>[]): {
         toArray(): Promise<T[]>
     }
 }
@@ -48,19 +49,9 @@ export function createSlotsRouter(deps: SlotsDeps = {}): Hono {
             const current = now()
             const today = toSlotDateString(current)
             const end = toSlotDateString(new Date(current.getTime() + parsed.data.days * 24 * 60 * 60 * 1000))
-            const rows = await db
-                .collection('submissions')
-                .aggregate<{ _id: string; count: number }>([
-                    { $match: { slotDate: { $gte: today, $lt: end } } },
-                    { $group: { _id: '$slotDate', count: { $sum: 1 } } }
-                ])
-                .toArray()
-            const counts: Record<string, number> = {}
-            for (const row of rows) {
-                counts[row._id] = row.count
-            }
+            const counts = await approvedSlotCounts(db, today, end)
             // Capacity is the in-memory SLOT_CAPACITY constant; only the
-            // per-day counts are read from the submissions collection.
+            // per-day approved counts are read from the submissions collection.
             return c.json(buildAvailability(counts, today, parsed.data.days))
         } catch (err) {
             apiLogger.error('Slots availability failed', {

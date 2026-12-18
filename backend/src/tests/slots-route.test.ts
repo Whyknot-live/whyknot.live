@@ -56,10 +56,10 @@ describe('GET /slots/availability', () => {
 
         assert.equal(slots[13].date, '2026-12-28')
 
-        // Verify aggregation window [$gte today, $lt end]
+        // Verify aggregation window [$gte today, $lt end] filtered to approved submissions
         assert.equal(db.seenPipelines.length, 1)
         assert.deepEqual(db.seenPipelines[0][0], {
-            $match: { slotDate: { $gte: '2026-12-15', $lt: '2026-12-29' } },
+            $match: { status: 'approved', slotDate: { $gte: '2026-12-15', $lt: '2026-12-29' } },
         })
     })
 
