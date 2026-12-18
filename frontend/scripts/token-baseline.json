@@ -33,10 +33,10 @@
       "raw-color-function": 5
     },
     "src/styles/components/hero.css": {
-      "literal-font-size": 9,
-      "off-grid-spacing": 11,
+      "literal-font-size": 6,
+      "off-grid-spacing": 10,
       "raw-border-radius": 1,
-      "raw-color-function": 7
+      "raw-color-function": 2
     },
     "src/styles/components/layout.css": {
       "literal-font-size": 9,
