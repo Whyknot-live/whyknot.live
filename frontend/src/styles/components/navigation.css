@@ -86,7 +86,7 @@ html {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 2rem;
+  gap: var(--space-5);
 }
 
 .nav-link {
@@ -127,6 +127,40 @@ html {
 
 .nav-cta {
   margin-left: 0.5rem;
+}
+
+/* Launches dropdown (Launch board: Today, This week, Winners) */
+.nav-dropdown {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-dropdown-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.nav-dropdown-btn .wk-icon--chevron-down {
+  flex: none;
+}
+
+.nav-dropdown-menu {
+  left: 0;
+  right: auto;
+}
+
+.nav-dropdown-menu a[aria-current="page"] {
+  color: var(--color-accent-600);
+  font-weight: 500;
+}
+
+:root[data-theme="dark"] .nav-dropdown-menu a[aria-current="page"] {
+  color: var(--color-accent-300);
 }
 
 /* Mobile Menu Button */
@@ -237,6 +271,11 @@ html {
   color: var(--color-accent-300);
 }
 
+.mobile-nav-link--child {
+  padding-left: var(--space-8);
+  font-size: var(--text-base);
+}
+
 /* Light only: accent-300 text drops to 1.49:1 on the light drawer wash; accent-600 clears 4.5:1.
    Dark keeps the bright accent-300 step. */
 :root:not([data-theme=dark]) .mobile-nav-link--active,
@@ -262,6 +301,16 @@ html {
 }
 
 /* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .nav-links {
+    gap: var(--space-2);
+  }
+
+  .nav-link {
+    padding: 0.5rem var(--space-2);
+  }
+}
+
 @media (max-width: 768px) {
   .main-nav { 
     top: 0.5rem; 
