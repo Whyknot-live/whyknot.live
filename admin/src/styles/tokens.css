@@ -934,8 +934,8 @@ select {
     --btn-danger-bg-hover: color-mix(in srgb, var(--color-danger) 46%, #2d1411);
     --btn-danger-border: color-mix(in srgb, var(--btn-danger-bg) 50%, transparent);
 
-    --btn-info-bg: color-mix(in srgb, var(--color-info) 42%, #0d2532);
-    --btn-info-bg-hover: color-mix(in srgb, var(--color-info) 54%, #0d2532);
+    --btn-info-bg: var(--color-blue-800);
+    --btn-info-bg-hover: var(--color-blue-700);
     --btn-info-border: color-mix(in srgb, var(--btn-info-bg) 48%, transparent);
 
     /* Dark Form Control Tokens */
