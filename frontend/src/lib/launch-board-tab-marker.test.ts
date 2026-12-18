@@ -13,25 +13,23 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource, stripCssComments } from './guard-helpers'
 
-const components = new URL('../styles/components/', import.meta.url)
-const read = (file: string) =>
-    readFileSync(new URL(file, components), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const readComponentCss = (file: string) => stripCssComments(readSource(import.meta.url, `../styles/components/${file}`))
 
-const primitives = read('primitives.css')
-const designSystem = read('design-system.css')
-const index = read('index.css')
+const primitives = readComponentCss('primitives.css')
+const designSystem = readComponentCss('design-system.css')
+const index = readComponentCss('index.css')
 
 /** Body of the first top-level `.tab { ... }` rule, or null. `.tab:hover`/`.tab[...]` do not match. */
 function baseTabRule(css: string): string | null {
-    const match = css.match(/(?:^|\n)\.tab\s*\{([^}]*)\}/)
+    const match = stripCssComments(css).match(/(?:^|\n)\.tab\s*\{([^}]*)\}/)
     return match ? match[1] : null
 }
 
 /** Body of the active-tab rule (both the aria-selected and aria-current selector forms). */
 function activeTabRule(css: string): string | null {
-    const match = css.match(
+    const match = stripCssComments(css).match(
         /\.tab\[aria-selected="true"\]\s*,\s*\.tab\[aria-current="page"\]\s*\{([^}]*)\}/,
     )
     return match ? match[1] : null
@@ -39,7 +37,7 @@ function activeTabRule(css: string): string | null {
 
 /** Body of the dark-theme active-tab override rule, or null. */
 function darkActiveTabRule(css: string): string | null {
-    const match = css.match(
+    const match = stripCssComments(css).match(
         /:root\[data-theme="dark"\]\s+\.tab\[aria-selected="true"\]\s*,\s*:root\[data-theme="dark"\]\s+\.tab\[aria-current="page"\]\s*\{([^}]*)\}/,
     )
     return match ? match[1] : null
@@ -51,10 +49,7 @@ function darkActiveTabRule(css: string): string | null {
  */
 const BORDER_RESET = /(?:^|[;{\s])border(?:-width|-(?:bottom|top|left|right)(?:-width)?)?\s*:\s*(?:0(?:px|rem|em)?|none)\b/
 
-const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(
-    /\/\*[\s\S]*?\*\//g,
-    '',
-)
+const tokens = stripCssComments(readSource(import.meta.url, '../styles/tokens.css'))
 
 function tokenHex(block: string, name: string): string {
     const hex = block.match(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{6})`))?.[1]
@@ -73,6 +68,13 @@ function luminance(hex: string): number {
 function contrastRatio(a: string, b: string): number {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
     return (hi + 0.05) / (lo + 0.05)
+}
+
+function hasValidTabMarkerCascade(primitivesCss: string, designSystemCss: string): boolean {
+    const dsRule = baseTabRule(designSystemCss)
+    if (dsRule && BORDER_RESET.test(dsRule)) return false
+    const active = activeTabRule(primitivesCss)
+    return Boolean(active && /border-bottom-color:\s*var\(--color-accent-600\)/.test(active))
 }
 
 describe('launch-board tab marker', () => {
@@ -94,21 +96,12 @@ describe('launch-board tab marker', () => {
     })
 
     it('colours the marker without ever letting a later rule zero the border width', () => {
-        const rule = baseTabRule(designSystem)
-        if (rule) {
-            assert.doesNotMatch(
-                rule,
-                BORDER_RESET,
-                'design-system.css `.tab` resets the border to 0, which erases the current-tab marker; delete the reset and leave primitives.css the one owner',
-            )
-        }
-        const active = activeTabRule(primitives)
-        assert.ok(active, 'primitives.css must own the active-tab rule')
-        assert.match(
-            active,
-            /border-bottom-color:\s*var\(--color-accent-600\)/,
-            'the current tab must paint its reserved 2px border with accent-600 (3:1 on the light background)',
-        )
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, designSystem), true)
+    })
+
+    it('negative control: a border: 0 reset in design-system.css fails the tab marker cascade guard', () => {
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, '\n.tab { border: 0; }'), false)
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, '\n.tab { border-bottom: 0; }'), false)
     })
 
     it('overrides the marker to accent-400 in the dark theme', () => {
@@ -124,13 +117,11 @@ describe('launch-board tab marker', () => {
     it('keeps the marker at WCAG 3:1 against its page background in both themes', () => {
         const darkBlock = tokens.match(/:root\[data-theme="?dark"?\]\s*\{([^}]*)\}/)?.[1]
         assert.ok(darkBlock, 'tokens.css must define a dark ([data-theme=dark]) block')
-        // Light --color-bg is its first occurrence in tokens.css (the :root scale).
         const lightBg = tokenHex(tokens, '--color-bg')
         const darkBg = tokenHex(darkBlock, '--color-bg')
         const accent600 = tokenHex(tokens, '--color-accent-600')
         const accent400 = tokenHex(tokens, '--color-accent-400')
 
-        // The token the BASE rule actually paints with, resolved from the real rule.
         const active = activeTabRule(primitives)
         assert.ok(active, 'primitives.css must own the active-tab rule')
         const baseToken = active.match(/border-bottom-color:\s*var\((--color-accent-\d+)\)/)?.[1]
@@ -155,7 +146,7 @@ describe('launch-board tab marker', () => {
         )
     })
 
-    it('fixture control: the border-reset regex sees a single-side reset, not the reserved border', () => {
+    it('negative control: the border-reset regex sees a single-side reset, not the reserved border', () => {
         assert.match('border-bottom: 0;', BORDER_RESET, 'a border-bottom: 0 reset must match')
         assert.match('.tab { border-bottom: 0; }', BORDER_RESET, 'a reset inside a rule must match')
         assert.match('border-bottom-width: 0;', BORDER_RESET, 'a border-bottom-width: 0 reset must match')
