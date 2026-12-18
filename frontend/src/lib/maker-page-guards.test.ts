@@ -117,4 +117,21 @@ describe('the maker page header', () => {
         const asideAt = page.indexOf('Sponsored placement (does not affect rank)')
         assert.ok(productsAt > -1 && asideAt > productsAt, 'the sponsored aside comes after the Products section')
     })
+
+    it('the maker profile carries the reference fact grid (launches / best rank / upvotes / verified claims)', () => {
+        assert.match(page, /class="maker-facts"/, 'maker page renders the fact grid')
+        for (const label of ['Launches', 'Best rank', 'Upvotes', 'Verified claims']) {
+            assert.match(page, new RegExp(`class="maker-fact-label">${label}<`), `fact grid carries the ${label} label`)
+        }
+        assert.strictEqual((page.match(/class="maker-fact"/g) ?? []).length, 4, 'exactly four fact cells')
+    })
+
+    it('the maker profile uses reference-shape launch rows and compact product rows', () => {
+        assert.match(page, /import\s+MakerLaunchRow\s+from/, 'maker page imports MakerLaunchRow')
+        assert.match(page, /import\s+MakerProductRow\s+from/, 'maker page imports MakerProductRow')
+        assert.match(page, /<ol class="maker-launch-list"/, 'launches render as a row list')
+        assert.match(page, /<ul class="maker-product-list"/, 'products render as a compact list')
+        assert.doesNotMatch(page, /<LaunchCard\b/, 'maker page no longer renders the launch card grid')
+        assert.doesNotMatch(page, /<SiteCard\b/, 'maker page no longer renders the site card grid')
+    })
 })
