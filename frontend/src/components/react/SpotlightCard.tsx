@@ -1,4 +1,5 @@
-import React, { useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { trackPointerGeometry } from '../../lib/pointer-geometry';
 
 interface SpotlightCardProps {
     children: React.ReactNode;
@@ -14,32 +15,36 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
     spotlightSize = 350
 }) => {
     const cardRef = useRef<HTMLDivElement>(null);
-    const [position, setPosition] = useState({ x: 0, y: 0 });
-    const [opacity, setOpacity] = useState(0);
+    const overlayRef = useRef<HTMLDivElement>(null);
 
-    const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-        if (!cardRef.current) return;
-        const rect = cardRef.current.getBoundingClientRect();
-        setPosition({
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top
+    useEffect(() => {
+        const card = cardRef.current;
+        if (!card) return;
+
+        return trackPointerGeometry(card, {
+            onEnter() {
+                if (overlayRef.current) {
+                    overlayRef.current.style.opacity = '1';
+                }
+            },
+            onFrame({ x, y }) {
+                const overlay = overlayRef.current;
+                if (!overlay) return;
+                overlay.style.setProperty('--mx', `${x}px`);
+                overlay.style.setProperty('--my', `${y}px`);
+                overlay.style.opacity = '1';
+            },
+            onLeave() {
+                if (overlayRef.current) {
+                    overlayRef.current.style.opacity = '0';
+                }
+            },
         });
-    }, []);
-
-    const handleMouseEnter = useCallback(() => {
-        setOpacity(1);
-    }, []);
-
-    const handleMouseLeave = useCallback(() => {
-        setOpacity(0);
     }, []);
 
     return (
         <div
             ref={cardRef}
-            onMouseMove={handleMouseMove}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
             className={`spotlight-card-root ${className}`}
             style={{
                 position: 'relative',
@@ -47,13 +52,14 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
             }}
         >
             <div
+                ref={overlayRef}
                 style={{
                     position: 'absolute',
                     inset: 0,
                     pointerEvents: 'none',
-                    opacity,
+                    opacity: 0,
                     transition: 'opacity 0.3s ease',
-                    background: `radial-gradient(${spotlightSize}px circle at ${position.x}px ${position.y}px, ${spotlightColor}, transparent 80%)`,
+                    background: `radial-gradient(${spotlightSize}px circle at var(--mx, 0px) var(--my, 0px), ${spotlightColor}, transparent 80%)`,
                     zIndex: 0
                 }}
                 aria-hidden="true"

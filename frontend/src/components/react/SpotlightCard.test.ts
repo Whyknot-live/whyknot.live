@@ -24,6 +24,7 @@ describe('SpotlightCard React component', () => {
 
     it('tracks pointer coordinates and toggles spotlight overlay opacity on hover', async () => {
         env = setupDom({ html: `<div id="app"></div>` });
+        const raf = env.installRafQueue();
         const container = document.getElementById('app') as HTMLElement;
         root = createRoot(container);
 
@@ -47,22 +48,26 @@ describe('SpotlightCard React component', () => {
         const overlay = card.querySelector('[aria-hidden="true"]') as HTMLElement;
         assert.ok(overlay);
         assert.strictEqual(overlay.style.opacity, '0');
+        assert.match(overlay.style.background, /200px circle at var\(--mx, 0px\) var\(--my, 0px\)/);
 
         card.getBoundingClientRect = () =>
             ({ left: 100, top: 50, right: 400, bottom: 250, width: 300, height: 200, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
 
         await act(async () => {
-            card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            card.dispatchEvent(new MouseEvent('pointerenter', { bubbles: true }));
         });
         assert.strictEqual(overlay.style.opacity, '1');
 
         await act(async () => {
-            card.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 90 }));
+            card.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 160, clientY: 90 }));
+            raf.flushAll(16);
         });
-        assert.match(overlay.style.background, /200px circle at 60px 40px/);
+        assert.strictEqual(overlay.style.getPropertyValue('--mx'), '60px');
+        assert.strictEqual(overlay.style.getPropertyValue('--my'), '40px');
+        assert.strictEqual(overlay.style.opacity, '1');
 
         await act(async () => {
-            card.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+            card.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true }));
         });
         assert.strictEqual(overlay.style.opacity, '0');
     });

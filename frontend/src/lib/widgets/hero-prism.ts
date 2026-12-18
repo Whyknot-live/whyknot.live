@@ -1,3 +1,5 @@
+import { trackPointerGeometry } from '../pointer-geometry';
+
 export type ThreeModule = typeof import('three');
 export type RoomEnvironmentCtor = typeof import('three/addons/environments/RoomEnvironment.js').RoomEnvironment;
 
@@ -144,25 +146,35 @@ export async function mountPrism(stage: HTMLElement, options: HeroPrismOptions =
         camera.updateProjectionMatrix();
     };
     resize();
+    let ro: ResizeObserver | null = null;
     if ('ResizeObserver' in window) {
-        const ro = new ResizeObserver(resize);
+        ro = new ResizeObserver(resize);
         ro.observe(stage);
     }
 
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-    if (window.matchMedia('(pointer: fine)').matches) {
-        stage.addEventListener('pointermove', (e: MouseEvent) => {
-            const r = stage.getBoundingClientRect();
-            const width = r.width || 1;
-            const height = r.height || 1;
-            pointer.tx = ((e.clientX - r.left) / width - 0.5) * 2;
-            pointer.ty = ((e.clientY - r.top) / height - 0.5) * 2;
-        });
-        stage.addEventListener('pointerleave', () => {
-            pointer.tx = 0;
-            pointer.ty = 0;
-        });
-    }
+    const disposePointer = window.matchMedia('(pointer: fine)').matches
+        ? trackPointerGeometry(stage, {
+              onFrame({ x, y, rect }) {
+                  if (!rect.width || !rect.height) return;
+                  pointer.tx = (x / rect.width - 0.5) * 2;
+                  pointer.ty = (y / rect.height - 0.5) * 2;
+              },
+              onLeave() {
+                  pointer.tx = 0;
+                  pointer.ty = 0;
+              },
+          })
+        : () => {};
+
+    document.addEventListener(
+        'astro:before-swap',
+        () => {
+            disposePointer();
+            ro?.disconnect();
+        },
+        { once: true }
+    );
 
     const themeObs = new MutationObserver(() => {
         typeTex.redraw();

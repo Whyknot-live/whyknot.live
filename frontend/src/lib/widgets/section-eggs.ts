@@ -1,3 +1,5 @@
+import { trackPointerGeometry } from '../pointer-geometry';
+
 export type ThreeModule = typeof import('three');
 
 export interface SectionEggOptions {
@@ -50,16 +52,16 @@ export async function startSectionEggThree(
         let targetMouseX = 0;
         let targetMouseY = 0;
 
-        const onMouseMove = (e: MouseEvent) => {
-            const rect = canvas.getBoundingClientRect();
-            const width = rect.width || 1;
-            const height = rect.height || 1;
-            targetMouseX = ((e.clientX - rect.left) / width) * 2 - 1;
-            targetMouseY = -(((e.clientY - rect.top) / height) * 2 - 1);
-        };
+        const disposePointer = trackPointerGeometry(canvas, {
+            eventTarget: window,
+            onFrame({ x, y, rect }) {
+                if (!rect.width || !rect.height) return;
+                targetMouseX = (x / rect.width) * 2 - 1;
+                targetMouseY = -((y / rect.height) * 2 - 1);
+            },
+        });
 
-        window.addEventListener('mousemove', onMouseMove, { passive: true });
-
+        let reqId = 0;
         const animate = () => {
             mouseX += (targetMouseX - mouseX) * 0.05;
             mouseY += (targetMouseY - mouseY) * 0.05;
@@ -69,7 +71,7 @@ export async function startSectionEggThree(
             points.rotation.z = mouseX * 0.15;
 
             renderer.render(scene, camera);
-            requestAnimationFrame(animate);
+            reqId = requestAnimationFrame(animate);
         };
 
         animate();
@@ -84,6 +86,15 @@ export async function startSectionEggThree(
         };
 
         window.addEventListener('resize', onResize, { passive: true });
+        document.addEventListener(
+            'astro:before-swap',
+            () => {
+                disposePointer();
+                window.removeEventListener('resize', onResize);
+                cancelAnimationFrame(reqId);
+            },
+            { once: true }
+        );
         return true;
     } catch {
         // WebGL not supported or dynamic import failed gracefully

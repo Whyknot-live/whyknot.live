@@ -1,3 +1,5 @@
+import { trackPointerGeometry } from '../pointer-geometry';
+
 export type ThreeModule = typeof import('three');
 
 export interface HeroKnotOptions {
@@ -103,19 +105,19 @@ export async function mountKnotWebGL(mount: HTMLElement, options: HeroKnotOption
         const finePointer = window.matchMedia('(pointer: fine)').matches;
         let targetX = 0;
         let targetY = 0;
-        if (finePointer) {
-            mount.addEventListener('pointermove', (event) => {
-                const rect = mount.getBoundingClientRect();
-                const width = rect.width || 1;
-                const height = rect.height || 1;
-                targetX = ((event.clientX - rect.left) / width - 0.5) * 0.6;
-                targetY = ((event.clientY - rect.top) / height - 0.5) * 0.6;
-            });
-            mount.addEventListener('pointerleave', () => {
-                targetX = 0;
-                targetY = 0;
-            });
-        }
+        const disposePointer = finePointer
+            ? trackPointerGeometry(mount, {
+                  onFrame({ x, y, rect }) {
+                      if (!rect.width || !rect.height) return;
+                      targetX = (x / rect.width - 0.5) * 0.6;
+                      targetY = (y / rect.height - 0.5) * 0.6;
+                  },
+                  onLeave() {
+                      targetX = 0;
+                      targetY = 0;
+                  },
+              })
+            : () => {};
 
         const resize = () => {
             const width = mount.clientWidth || 1;
@@ -125,10 +127,20 @@ export async function mountKnotWebGL(mount: HTMLElement, options: HeroKnotOption
             camera.updateProjectionMatrix();
         };
         resize();
+        let resizeObserver: ResizeObserver | null = null;
         if ('ResizeObserver' in window) {
-            const resizeObserver = new ResizeObserver(resize);
+            resizeObserver = new ResizeObserver(resize);
             resizeObserver.observe(mount);
         }
+
+        document.addEventListener(
+            'astro:before-swap',
+            () => {
+                disposePointer();
+                resizeObserver?.disconnect();
+            },
+            { once: true }
+        );
 
         let visible = true;
         if ('IntersectionObserver' in window) {
