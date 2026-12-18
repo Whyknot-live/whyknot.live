@@ -398,6 +398,30 @@ const currentYear = new Date().getFullYear();
   else revealObserver.observe(el);
   });
 
+  // Doodles (section knot ticks, the hero arrow): drawn on sight, once. The
+  // stroke waits only because JS marks it pending first, so a page with no JS
+  // still shows a drawn line; data-saver paints the finished stroke outright.
+  const doodles = document.querySelectorAll('.doodle:not(.is-drawn)');
+  if (doodles.length > 0) {
+  const saveData = Boolean(navigator.connection && navigator.connection.saveData);
+  if (reduceMotion || saveData) {
+  doodles.forEach((el) => el.classList.add(saveData ? 'is-static' : 'is-drawn'));
+  } else {
+  const doodleObserver = new IntersectionObserver((entries, observer) => {
+  entries.forEach((entry) => {
+  if (!entry.isIntersecting) return;
+  entry.target.classList.add('is-drawn');
+  entry.target.classList.remove('is-pending');
+  observer.unobserve(entry.target);
+  });
+  }, { threshold: 0.4, rootMargin: '0px 0px -10% 0px' });
+  doodles.forEach((el) => {
+  el.classList.add('is-pending');
+  doodleObserver.observe(el);
+  });
+  }
+  }
+
   // Count-up stats
   const countObserver = new IntersectionObserver((entries, observer) => {
   entries.forEach((entry) => {

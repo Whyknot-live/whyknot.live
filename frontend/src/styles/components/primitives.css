@@ -524,7 +524,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 /* ---------- Cards: site / launch / maker / collection ---------- */
 .card-grid {
     display: grid;
-    gap: var(--grid-gutter);
+    gap: var(--space-5);
     grid-template-columns: 1fr;
 }
 @media (min-width: 640px) {
@@ -537,6 +537,26 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 
 .site-card, .launch-card, .maker-card, .collection-card { min-width: 0; }
+/* A listing card is a unit, not a landing block. The base .card supplies the
+   large-surface rhythm (24px, 12px radius); inside a three-column grid that is
+   still too much air, so listing surfaces step down one step and their hover is
+   a colour change — the same language .rank-item already speaks. */
+.site-card, .launch-card, .collection-card, .maker-card { padding: var(--space-5); }
+.site-card:hover,
+.site-card:focus-within,
+.launch-card:hover,
+.launch-card:focus-within,
+.collection-card:hover,
+.collection-card:focus-within,
+.maker-card:hover,
+.maker-card:focus-within { border-color: var(--color-accent-400); }
+.card-kicker {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.02em;
+    color: var(--color-text-muted);
+}
 .site-card-link, .launch-card-link, .collection-card-link {
     color: inherit;
     text-decoration: none;
@@ -636,6 +656,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .site-card h3, .launch-card h3, .maker-card h3, .collection-card h3 {
     margin: 0;
     font-size: var(--text-lg);
+    font-weight: 600;
     line-height: var(--leading-tight);
 }
 .launch-card h3 a, .maker-card h3 a {
@@ -656,6 +677,14 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 }
 a.card-tagline {
     text-decoration: none;
+}
+/* Two lines is the listing unit's shape; the anchor's aria-label carries the
+   full name and tagline, so nothing is lost to a screen reader. */
+.site-card .card-tagline {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 .card-meta-row {
     display: flex;
@@ -678,7 +707,21 @@ a.card-tagline {
     border-top: 1px solid var(--color-border);
 }
 .card-foot .perf-note { font-size: var(--text-sm); color: var(--color-text-muted); }
-.card-foot .perf-note strong { color: var(--color-text); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* Numbers are mono and tabular wherever they are shown, so a column of scores
+   lines up digit for digit. */
+.card-foot .perf-note strong,
+.card-foot .perf-note time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.card-foot .perf-note strong { color: var(--color-text); }
+.card-foot-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+}
 /* The ring keeps its size in the foot, and the note beside it gives up width first. A card this
    narrow has no room for the ring's own label, which used to squeeze to one letter per line and
    overflow the card edge; the ring's aria-label still names the score. */
@@ -2421,6 +2464,19 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .knot-tick path {
     animation: knot-tick-draw 1.6s cubic-bezier(0.33, 0.1, 0.25, 1) both;
 }
+/* The draw is triggered by sight, not by the parser. JS marks a mark `is-pending`
+   just before it observes it, so the stroke waits; without JS (or before the
+   class lands) the animation simply runs from the top of the page as before.
+   `is-static` paints the finished stroke with no frames at all (data-saver). */
+.doodle.is-pending path {
+    animation-play-state: paused;
+}
+.doodle.is-drawn path {
+    animation-play-state: running;
+}
+.doodle.is-static path {
+    animation: none;
+}
 @keyframes knot-tick-draw {
     from { stroke-dasharray: 100; stroke-dashoffset: 100; }
     to { stroke-dasharray: 100; stroke-dashoffset: 0; }
@@ -2448,7 +2504,8 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     .knot-tick path,
     .knot-thread,
     .knot-end,
-    .knot-poster {
+    .knot-poster,
+    .doodle path {
         animation: none;
     }
 }
