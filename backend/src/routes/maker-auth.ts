@@ -1,0 +1,366 @@
+/**
+ * Authenticated maker identity & email magic-link sign-in routes:
+ * - `POST /api/auth/maker/request`: requests a single-use magic link for a maker email + handle.
+ * - `POST /api/auth/maker/verify`: exchanges the magic-link token for a `whyknot-maker-auth` JWT.
+ * - `GET  /api/auth/maker/me`: returns the authenticated maker identity for a valid bearer token.
+ *
+ * Plaintext magic-link tokens and session JWTs are never stored in MongoDB or written to logs:
+ * `maker_login_challenges` stores only the SHA-256 hash of the challenge token.
+ */
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { bodyLimit } from 'hono/body-limit'
+import crypto from 'node:crypto'
+import { connectMongo, getDb } from '../utils/mongo'
+import { validateEnv } from '../utils/env'
+import { getClientAddress } from '../utils/request'
+import { apiLogger } from '../utils/logger'
+import { getSiteBase, sendMakerMagicLinkEmail, type NewsletterEmailResult } from '../utils/email'
+import {
+    signMakerAuthSession,
+    verifyMakerAuthSession,
+} from '../utils/maker-session'
+import { extractBearerToken, makerSessionSecret } from './submit'
+
+export const MAKERS_COLLECTION = 'makers'
+export const MAKER_CHALLENGES_COLLECTION = 'maker_login_challenges'
+export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000 // 15 minutes
+
+const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
+const MAGIC_TOKEN_RE = /^[0-9a-f]{64}$/
+const EMAIL_MAX_LENGTH = 254
+
+const requestSchema = z.object({
+    email: z.string().trim().email().max(EMAIL_MAX_LENGTH),
+    makerHandle: z.string().trim().min(1).max(64).regex(MAKER_HANDLE_RE, 'invalid_handle').optional(),
+})
+
+const verifySchema = z.object({
+    token: z.string().trim().regex(MAGIC_TOKEN_RE, 'invalid_token'),
+})
+
+export type MakerDoc = {
+    makerId: string
+    handle: string
+    normalizedHandle: string
+    email: string
+    verifiedAt: Date
+    createdAt: Date
+    updatedAt: Date
+}
+
+export type MakerChallengeDoc = {
+    tokenHash: string
+    email: string
+    handle: string
+    normalizedHandle: string
+    expiresAt: Date
+    usedAt: Date | null
+    createdAt: Date
+}
+
+export interface MakerAuthCollection {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    insertOne(doc: Record<string, unknown>): Promise<unknown>
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+}
+
+export interface MakerAuthDb {
+    collection(name: string): MakerAuthCollection
+}
+
+export interface MakerAuthDeps {
+    db?: () => Promise<MakerAuthDb>
+    secret?: () => string
+    sendMagicLink?: (email: string, verifyUrl: string, handle: string) => Promise<NewsletterEmailResult>
+    now?: () => Date
+}
+
+export function normalizeMakerEmail(email: string): string {
+    return email.trim().toLowerCase()
+}
+
+export function normalizeMakerHandle(handle: string): string {
+    return handle.trim().toLowerCase()
+}
+
+export function hashMagicToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex')
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+    return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 11000
+}
+
+async function defaultDb(): Promise<MakerAuthDb> {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    return getDb() as unknown as MakerAuthDb
+}
+
+function defaultSecret(): string {
+    return makerSessionSecret(validateEnv())
+}
+
+export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
+    const router = new Hono()
+    const resolveDb = deps.db ?? defaultDb
+    const resolveSecret = deps.secret ?? defaultSecret
+    const sendMagicLink = deps.sendMagicLink ?? sendMakerMagicLinkEmail
+    const now = deps.now ?? (() => new Date())
+
+    type LocalRateEntry = { count: number; expiresAt: number }
+    const recent = new Map<string, LocalRateEntry>()
+    const WINDOW = 60 * 1000
+    const MAX_PER_WINDOW = 10
+    const MAX_TRACKED_IPS = 1000
+
+    router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
+
+    function pruneRecent(timestamp: number) {
+        for (const [ip, entry] of recent) {
+            if (entry.expiresAt <= timestamp) {
+                recent.delete(ip)
+            }
+        }
+        if (recent.size <= MAX_TRACKED_IPS) return
+        const entries = Array.from(recent.entries()).sort((a, b) => a[1].expiresAt - b[1].expiresAt)
+        for (const [ip] of entries) {
+            recent.delete(ip)
+            if (recent.size <= MAX_TRACKED_IPS) break
+        }
+    }
+
+    function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
+        const timestamp = now().getTime()
+        pruneRecent(timestamp)
+        const entry = recent.get(ip)
+        let allowed = true
+        let remaining = MAX_PER_WINDOW - 1
+        let resetAt = timestamp + WINDOW
+        if (!entry || entry.expiresAt <= timestamp) {
+            recent.set(ip, { count: 1, expiresAt: resetAt })
+        } else {
+            entry.count += 1
+            allowed = entry.count <= MAX_PER_WINDOW
+            remaining = Math.max(0, MAX_PER_WINDOW - entry.count)
+            resetAt = entry.expiresAt
+        }
+        c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
+        c.header('X-RateLimit-Remaining', String(remaining))
+        c.header('X-RateLimit-Reset', String(resetAt))
+        return allowed
+    }
+
+    router.post('/auth/maker/request', async (c) => {
+        const ip = getClientAddress(c)
+        if (!checkRateLimit(c, ip)) {
+            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'maker-auth-request' })
+            return c.json({ ok: false, error: 'rate_limited' }, 429)
+        }
+
+        const body = await c.req.json().catch(() => null)
+        const parsed = requestSchema.safeParse(body)
+        if (!parsed.success) {
+            return c.json({ ok: false, error: 'invalid_request' }, 400)
+        }
+
+        const email = normalizeMakerEmail(parsed.data.email)
+        const requestedHandle = parsed.data.makerHandle?.trim()
+        const requestedNormalized = requestedHandle ? normalizeMakerHandle(requestedHandle) : null
+
+        try {
+            const db = await resolveDb()
+            const makers = db.collection(MAKERS_COLLECTION)
+            const existingByEmail = await makers.findOne({ email })
+
+            let handle: string
+            let normalizedHandle: string
+
+            if (existingByEmail) {
+                const ownedHandle = String(existingByEmail.handle ?? '')
+                const ownedNormalized = String(existingByEmail.normalizedHandle ?? '')
+                if (requestedNormalized && requestedNormalized !== ownedNormalized) {
+                    return c.json({ ok: false, error: 'handle_mismatch' }, 409)
+                }
+                handle = ownedHandle
+                normalizedHandle = ownedNormalized
+            } else {
+                if (!requestedHandle || !requestedNormalized) {
+                    return c.json({ ok: false, error: 'handle_required' }, 400)
+                }
+                const existingByHandle = await makers.findOne({ normalizedHandle: requestedNormalized })
+                if (existingByHandle) {
+                    return c.json({ ok: false, error: 'handle_taken' }, 409)
+                }
+                handle = requestedHandle
+                normalizedHandle = requestedNormalized
+            }
+
+            const rawToken = crypto.randomBytes(32).toString('hex')
+            const tokenHash = hashMagicToken(rawToken)
+            const issuedAt = now()
+            const expiresAt = new Date(issuedAt.getTime() + MAGIC_LINK_TTL_MS)
+
+            const challenge: MakerChallengeDoc = {
+                tokenHash,
+                email,
+                handle,
+                normalizedHandle,
+                expiresAt,
+                usedAt: null,
+                createdAt: issuedAt,
+            }
+
+            await db.collection(MAKER_CHALLENGES_COLLECTION).insertOne(challenge)
+
+            const verifyUrl = `${getSiteBase()}/auth/maker/verify?token=${encodeURIComponent(rawToken)}`
+            const emailResult = await sendMagicLink(email, verifyUrl, handle)
+
+            apiLogger.info('Maker magic link requested', {
+                normalizedHandle,
+                emailSent: emailResult.ok,
+            })
+
+            return c.json({ ok: true, emailSent: emailResult.ok })
+        } catch (err) {
+            apiLogger.error('Maker magic link request failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ ok: false, error: 'server_error' }, 500)
+        }
+    })
+
+    router.post('/auth/maker/verify', async (c) => {
+        const ip = getClientAddress(c)
+        if (!checkRateLimit(c, ip)) {
+            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'maker-auth-verify' })
+            return c.json({ ok: false, error: 'rate_limited' }, 429)
+        }
+
+        const body = await c.req.json().catch(() => null)
+        const parsed = verifySchema.safeParse(body)
+        if (!parsed.success) {
+            return c.json({ ok: false, error: 'invalid_request' }, 400)
+        }
+
+        const tokenHash = hashMagicToken(parsed.data.token)
+        const current = now()
+
+        try {
+            const db = await resolveDb()
+            const challenges = db.collection(MAKER_CHALLENGES_COLLECTION)
+            const challenge = await challenges.findOne({ tokenHash })
+
+            if (!challenge) {
+                return c.json({ ok: false, error: 'invalid_or_expired_token' }, 401)
+            }
+            if (challenge.usedAt !== null && challenge.usedAt !== undefined) {
+                return c.json({ ok: false, error: 'invalid_or_expired_token' }, 401)
+            }
+            const expiresAt = challenge.expiresAt instanceof Date
+                ? challenge.expiresAt
+                : new Date(String(challenge.expiresAt ?? 0))
+            if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= current.getTime()) {
+                return c.json({ ok: false, error: 'invalid_or_expired_token' }, 401)
+            }
+
+            // Atomically consume the single-use challenge so concurrent replays cannot both mint.
+            const consumed = await challenges.updateOne(
+                { tokenHash, usedAt: null },
+                { $set: { usedAt: current } }
+            )
+            if (consumed.modifiedCount !== 1) {
+                return c.json({ ok: false, error: 'invalid_or_expired_token' }, 401)
+            }
+
+            const email = normalizeMakerEmail(String(challenge.email ?? ''))
+            const handle = String(challenge.handle ?? '').trim()
+            const normalizedHandle = normalizeMakerHandle(String(challenge.normalizedHandle ?? handle))
+            if (!email || !handle || !normalizedHandle) {
+                return c.json({ ok: false, error: 'invalid_or_expired_token' }, 401)
+            }
+
+            const makers = db.collection(MAKERS_COLLECTION)
+            let maker = await makers.findOne({ email })
+
+            if (maker) {
+                if (String(maker.normalizedHandle ?? '') !== normalizedHandle) {
+                    return c.json({ ok: false, error: 'handle_taken' }, 409)
+                }
+            } else {
+                const conflict = await makers.findOne({ normalizedHandle })
+                if (conflict) {
+                    return c.json({ ok: false, error: 'handle_taken' }, 409)
+                }
+                const newMaker: MakerDoc = {
+                    makerId: crypto.randomBytes(12).toString('hex'),
+                    handle,
+                    normalizedHandle,
+                    email,
+                    verifiedAt: current,
+                    createdAt: current,
+                    updatedAt: current,
+                }
+                try {
+                    await makers.insertOne(newMaker)
+                    maker = newMaker
+                } catch (err) {
+                    if (isDuplicateKeyError(err)) {
+                        return c.json({ ok: false, error: 'handle_taken' }, 409)
+                    }
+                    throw err
+                }
+            }
+
+            const makerId = String(maker.makerId)
+            const makerHandle = String(maker.handle)
+            const makerEmail = String(maker.email)
+
+            const token = await signMakerAuthSession(
+                { makerId, makerHandle, email: makerEmail },
+                resolveSecret()
+            )
+
+            apiLogger.info('Maker session verified', { makerId, normalizedHandle })
+
+            return c.json({
+                ok: true,
+                token,
+                maker: {
+                    makerId,
+                    makerHandle,
+                    email: makerEmail,
+                },
+            })
+        } catch (err) {
+            apiLogger.error('Maker verify failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ ok: false, error: 'server_error' }, 500)
+        }
+    })
+
+    router.get('/auth/maker/me', async (c) => {
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
+        if (!token || !session) {
+            return c.json({ ok: false, error: 'unauthorized' }, 401)
+        }
+        return c.json({
+            ok: true,
+            maker: {
+                makerId: session.makerId,
+                makerHandle: session.makerHandle,
+                email: session.email,
+            },
+        })
+    })
+
+    return router
+}
+
+export default createMakerAuthRouter()

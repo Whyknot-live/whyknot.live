@@ -19,7 +19,23 @@ import {
     findNextFreeSlot
 } from '../utils/submit'
 
-const router = new Hono()
+export interface SubmitCollection {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    insertOne(doc: Record<string, unknown>): Promise<unknown>
+    updateOne(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<unknown>
+    aggregate<T = Record<string, unknown>>(pipeline: Record<string, unknown>[]): {
+        toArray(): Promise<T[]>
+    }
+}
+
+export interface SubmitDb {
+    collection(name: string): SubmitCollection
+}
+
+export interface SubmitDeps {
+    db?: () => Promise<SubmitDb>
+    secret?: () => string
+}
 
 const MAX_TOPICS = 5
 const MAX_TOPIC_LENGTH = 48
@@ -91,55 +107,11 @@ export function authorizeSubmissionPatch(input: {
 
 // Local in-memory rate limit state (mirrors waitlist.ts fallback)
 type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
 const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
 const MAX_TRACKED_IPS = 1000
 
-router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
-function pruneRecent(now: number) {
-    for (const [ip, entry] of recent) {
-        if (entry.expiresAt <= now) {
-            recent.delete(ip)
-        }
-    }
-    if (recent.size <= MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recent.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [ip] of entries) {
-        recent.delete(ip)
-        if (recent.size <= MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
-
-function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
-    const now = Date.now()
-    pruneRecent(now)
-    const entry = recent.get(ip)
-    let result: { allowed: boolean; remaining: number; resetAt: number }
-    if (!entry || entry.expiresAt <= now) {
-        result = { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: now + WINDOW }
-        recent.set(ip, { count: 1, expiresAt: now + WINDOW })
-    } else {
-        entry.count += 1
-        result = {
-            allowed: entry.count <= MAX_PER_WINDOW,
-            remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
-            resetAt: entry.expiresAt
-        }
-    }
-    c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(result.remaining))
-    c.header('X-RateLimit-Reset', String(result.resetAt))
-    return result.allowed
-}
-
-async function slotCounts(db: ReturnType<typeof getDb>, fromDate: string): Promise<Record<string, number>> {
+async function slotCounts(db: SubmitDb, fromDate: string): Promise<Record<string, number>> {
     const rows = await db
         .collection('submissions')
         .aggregate<{ _id: string; count: number }>([
@@ -195,6 +167,53 @@ export function submissionVisibility(
     return { visible: false, story: false }
 }
 
+export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
+const router = new Hono()
+const recent = new Map<string, LocalRateEntry>()
+
+router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
+
+function pruneRecent(now: number) {
+    for (const [ip, entry] of recent) {
+        if (entry.expiresAt <= now) {
+            recent.delete(ip)
+        }
+    }
+    if (recent.size <= MAX_TRACKED_IPS) {
+        return
+    }
+    const entries = Array.from(recent.entries())
+    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
+    for (const [ip] of entries) {
+        recent.delete(ip)
+        if (recent.size <= MAX_TRACKED_IPS) {
+            break
+        }
+    }
+}
+
+function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
+    const now = Date.now()
+    pruneRecent(now)
+    const entry = recent.get(ip)
+    let result: { allowed: boolean; remaining: number; resetAt: number }
+    if (!entry || entry.expiresAt <= now) {
+        result = { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: now + WINDOW }
+        recent.set(ip, { count: 1, expiresAt: now + WINDOW })
+    } else {
+        entry.count += 1
+        result = {
+            allowed: entry.count <= MAX_PER_WINDOW,
+            remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
+            resetAt: entry.expiresAt
+        }
+    }
+    c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
+    c.header('X-RateLimit-Remaining', String(result.remaining))
+    c.header('X-RateLimit-Reset', String(result.resetAt))
+    return result.allowed
+}
+
 router.post('/submit', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = submitSchema.safeParse(body)
@@ -216,9 +235,15 @@ router.post('/submit', async (c) => {
         return c.json({ error: 'invalid_url' }, 400)
     }
 
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
+    const secret = deps.secret ? deps.secret() : makerSessionSecret(validateEnv())
+    let db: SubmitDb
+    if (deps.db) {
+        db = await deps.db()
+    } else {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        db = getDb() as unknown as SubmitDb
+    }
 
     try {
         const existing = await db
@@ -265,11 +290,12 @@ router.post('/submit', async (c) => {
 
         apiLogger.info('Submission queued', { slug, slotDate, ip })
 
-        // The maker session is handed to the maker, not stored: it is the only
-        // credential that can edit this listing later.
+        // The listing edit token is handed to the maker, not stored: it is scoped
+        // to editing this submission (`whyknot-submission-edit`) and cannot be used
+        // as an authenticated maker identity on community routes.
         const editToken = await signMakerSession(
             { slug, makerHandle: parsed.data.makerHandle },
-            makerSessionSecret(env)
+            secret
         )
 
         return c.json({ slug, slotDate, url: `/launches/${slug}`, editToken }, 201)
@@ -286,16 +312,22 @@ router.post('/submit', async (c) => {
 
 router.get('/submissions/:slug', async (c) => {
     const slug = c.req.param('slug')
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
+    const secret = deps.secret ? deps.secret() : makerSessionSecret(validateEnv())
+    let db: SubmitDb
+    if (deps.db) {
+        db = await deps.db()
+    } else {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        db = getDb() as unknown as SubmitDb
+    }
     try {
         const doc = await db.collection('submissions').findOne({ slug })
         if (!doc) {
             return c.json({ error: 'not_found' }, 404)
         }
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
+        const session = token ? await verifyMakerSession(token, secret) : null
         // A pitch in progress is invisible to a guessed slug: the same 404 as a
         // missing listing, so the unannounced name, tagline and reserved day never
         // leak. The maker session for this listing is what unlocks it, and only
@@ -343,19 +375,25 @@ router.patch('/submissions/:slug', async (c) => {
         return c.json({ error: 'rate_limited' }, 429)
     }
 
-    const env = validateEnv()
+    const secret = deps.secret ? deps.secret() : makerSessionSecret(validateEnv())
 
     // Authenticate BEFORE any database work: an unauthenticated caller gets a
     // 401 without the request ever reaching Mongo.
     const token = extractBearerToken(c.req.header('Authorization'))
-    const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
+    const session = token ? await verifyMakerSession(token, secret) : null
     if (!token || !session) {
         apiLogger.warn('Submission patch without a valid maker session', { ip, slug })
         return c.json({ error: 'unauthorized' }, 401)
     }
 
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
+    let db: SubmitDb
+    if (deps.db) {
+        db = await deps.db()
+    } else {
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        db = getDb() as unknown as SubmitDb
+    }
 
     try {
         const doc = await db.collection('submissions').findOne({ slug })
@@ -412,4 +450,7 @@ router.patch('/submissions/:slug', async (c) => {
     }
 })
 
-export default router
+return router
+}
+
+export default createSubmitRouter()

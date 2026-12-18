@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import { z } from 'zod'
 import * as emailUtils from '../utils/email'
 import { createClaimRouter, verifiedClaimsTruncationWarning, type ClaimDb, type ClaimDoc } from '../routes/claim'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -386,7 +386,7 @@ describe('Claim route protections', () => {
     })
   })
 
-  it('rejects POST /claim/start for an approved handle when maker session belongs to another handle', async () => {
+  it('rejects POST /claim/start for an approved handle when maker auth session belongs to another handle', async () => {
     await withEnv(async () => {
       const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
       const router = createClaimRouter({
@@ -394,7 +394,10 @@ describe('Claim route protections', () => {
         secret: () => TEST_SECRET,
         sendEmail: async () => ({ ok: true }),
       })
-      const bobToken = await signMakerSession({ slug: 'bob-app', makerHandle: 'bob' }, TEST_SECRET)
+      const bobToken = await signMakerAuthSession(
+        { makerId: 'maker_bob', makerHandle: 'bob', email: 'bob@example.com' },
+        TEST_SECRET
+      )
 
       const res = await router.request('/claim/start', {
         method: 'POST',
@@ -410,12 +413,12 @@ describe('Claim route protections', () => {
         }),
       })
 
-      assert.strictEqual(res.status, 409)
+      assert.strictEqual(res.status, 403)
       assert.strictEqual(rows.length, 1)
     })
   })
 
-  it('allows POST /claim/start for an approved handle with a valid maker session for that handle', async () => {
+  it('rejects POST /claim/start for an approved handle when given a listing edit token', async () => {
     await withEnv(async () => {
       const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
       const router = createClaimRouter({
@@ -423,7 +426,39 @@ describe('Claim route protections', () => {
         secret: () => TEST_SECRET,
         sendEmail: async () => ({ ok: true }),
       })
-      const aliceToken = await signMakerSession({ slug: 'alice-app', makerHandle: 'alice' }, TEST_SECRET)
+      const editToken = await signMakerSession({ slug: 'alice-app', makerHandle: 'alice' }, TEST_SECRET)
+
+      const res = await router.request('/claim/start', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${editToken}`,
+        },
+        body: JSON.stringify({
+          makerHandle: 'alice',
+          domain: 'new-alice.example',
+          method: 'dns',
+          ownerEmail: 'alice@example.com',
+        }),
+      })
+
+      assert.strictEqual(res.status, 401)
+      assert.strictEqual(rows.length, 1)
+    })
+  })
+
+  it('allows POST /claim/start for an approved handle with a valid maker auth session for that handle', async () => {
+    await withEnv(async () => {
+      const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
+      const router = createClaimRouter({
+        db: async () => db,
+        secret: () => TEST_SECRET,
+        sendEmail: async () => ({ ok: true }),
+      })
+      const aliceToken = await signMakerAuthSession(
+        { makerId: 'maker_alice', makerHandle: 'alice', email: 'alice@example.com' },
+        TEST_SECRET
+      )
 
       const res = await router.request('/claim/start', {
         method: 'POST',
