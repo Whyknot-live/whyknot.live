@@ -10,11 +10,15 @@ export interface Props {
     products?: number;
     launches?: number;
     verification?: VerifyState;
+    /** Last-pass day (yyyy-mm-dd) shown for verified/stale/expired, the states VerifyBadge dates. */
+    verifiedDate?: string;
     /** False when the page already shows this maker's verification beside their name. */
     showVerification?: boolean;
 }
 
-const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', showVerification = true } = Astro.props;
+const { handle, name, bio, products = 0, launches = 0, verification = 'unverified', verifiedDate, showVerification = true } = Astro.props;
+// No @handle text line (SCR-19/33 round 3): the name already links to
+// /maker/<handle>, so a handle line repeats the same identity twice.
 ---
 
 <article class="card maker-card spot-card">
@@ -22,15 +26,34 @@ const { handle, name, bio, products = 0, launches = 0, verification = 'unverifie
         <Avatar name={name} />
         <div>
             <h3><a href={`/maker/${handle}`}>{name}</a></h3>
+            {showVerification && (
             <div class="card-meta-row">
-                <span>@{handle}</span>
-                {showVerification && <VerifyBadge state={verification} />}
+                <VerifyBadge state={verification} date={(verification === 'verified' || verification === 'stale' || verification === 'expired') ? verifiedDate : undefined} />
             </div>
+            )}
         </div>
     </div>
     {bio && <p class="maker-bio">{bio}</p>}
+    {/* Zero counts hide (SCR-33, the SCR-01 proof-strip pattern): a 0 shown
+        as coverage reads as a dead stat, repeated on every card. */}
+    {(products > 0 || launches > 0) && (
     <div class="card-foot maker-stats">
-        <span><span class="stat-num">{products}</span> <span class="stat-label">products</span></span>
-        <span><span class="stat-num">{launches}</span> <span class="stat-label">launches</span></span>
+        {products > 0 && (
+        <span class="stat-pair"><span class="stat-num">{products}</span> <span class="stat-label">products</span></span>
+        )}
+        {launches > 0 && (
+        <span class="stat-pair"><span class="stat-num">{launches}</span> <span class="stat-label">launches</span></span>
+        )}
     </div>
+    )}
 </article>
+
+<style>
+    /* Each num+label pair is a flex row with a real gap (AUDIT-1213 M2): a bare
+       whitespace node between inline spans read as fused ("0PRODUCTS"). */
+    .stat-pair {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.45em;
+    }
+</style>
