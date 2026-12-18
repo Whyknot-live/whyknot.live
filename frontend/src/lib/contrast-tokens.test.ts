@@ -64,6 +64,34 @@ const over = (top: Rgb, alpha: number, bot: Rgb): Rgb => ({
 
 const TEAL = { r: 32, g: 197, b: 181 }
 const WHITE = { r: 255, g: 255, b: 255 }
+const BLACK = { r: 0, g: 0, b: 0 }
+
+/**
+ * Resolves a CSS color value including hex, named white/black, `var(--...)`,
+ * and `color-mix(in srgb, <c1> <pct>%, <c2>)` (with `transparent` composited
+ * over `backdrop`).
+ */
+function resolveColor(value: string, theme: 'light' | 'dark', backdrop?: Rgb, depth = 0): Rgb {
+    const v = value.trim()
+    if (v === 'white') return WHITE
+    if (v === 'black') return BLACK
+    if (v === 'transparent') {
+        assert.ok(backdrop, 'transparent color-mix requires a backdrop surface')
+        return backdrop
+    }
+    const ref = /^var\((--[\w-]+)\)$/.exec(v)
+    if (ref && depth < 6) return resolveColor(tokenRaw(ref[1], theme), theme, backdrop, depth + 1)
+
+    const mix = /^color-mix\(\s*in\s+srgb\s*,\s*(.+?)\s+(\d+(?:\.\d+)?)%\s*,\s*(.+?)\s*\)$/.exec(v)
+    if (mix && depth < 6) {
+        const pct = parseFloat(mix[2]) / 100
+        const c1 = resolveColor(mix[1], theme, backdrop, depth + 1)
+        const c2 = resolveColor(mix[3], theme, backdrop, depth + 1)
+        return over(c1, pct, c2)
+    }
+
+    return resolveHex(v, theme, depth)
+}
 
 /** The colour a rule paints text, preferring a light-only override when present. */
 function paintedColor(css: string, baseSelector: RegExp, lightOverride: RegExp, theme: 'light' | 'dark'): Rgb {
@@ -125,15 +153,60 @@ describe('J-2: light accent text clears 4.5:1 (nav pill + admin headers)', () =>
     })
 })
 
-describe('J-5/J-15: dark link token holds >= 4.5:1 on bg and surface (measured blue-300 chain)', () => {
-    it('dark --color-link clears 4.5:1 on --color-bg and on --color-surface', () => {
+describe('J-5/J-15: dark link and info tokens hold >= 4.5:1 across all dark surface tiers', () => {
+    const DARK_SURFACES = [
+        '--color-bg',
+        '--color-surface',
+        '--color-surface-alt',
+        '--color-surface-container-high',
+        '--color-surface-container-highest',
+    ] as const
+
+    const infoBgRaw = tokenRaw('--color-info-bg', 'dark')
+    const infoBgMatch = infoBgRaw.match(/color-mix\(in srgb,\s*var\((--[\w-]+)\)\s*(\d+(?:\.\d+)?)%,\s*transparent\)/)
+    const compositeInfoBg = (surface: (typeof DARK_SURFACES)[number]): Rgb => {
+        assert.ok(infoBgMatch, `expected color-mix token for dark --color-info-bg, got: ${infoBgRaw}`)
+        return over(tokenRgb(infoBgMatch[1], 'dark'), parseFloat(infoBgMatch[2]) / 100, tokenRgb(surface, 'dark'))
+    }
+
+    const adminHoverRowBg = (): Rgb => {
+        const hoverAlpha = alphaOf(adminCss, /\.data-table tbody tr:hover\s*\{\s*background:\s*rgba\(32,\s*197,\s*181,\s*([0-9.]+)\)/)
+        return over(TEAL, hoverAlpha, tokenRgb('--color-surface', 'dark'))
+    }
+
+    it('dark --color-link and --color-link-hover clear 4.5:1 on every dark surface tier and hovered admin rows', () => {
         const link = tokenRgb('--color-link', 'dark')
-        assert.ok(ratio(link, tokenRgb('--color-bg', 'dark')) >= 4.5, 'dark link on dark bg')
-        assert.ok(ratio(link, tokenRgb('--color-surface', 'dark')) >= 4.5, 'dark link on dark surface (admin table / FAQ card)')
+        const linkHover = tokenRgb('--color-link-hover', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = tokenRgb(surface, 'dark')
+            assert.ok(ratio(link, bg) >= 4.5, `dark --color-link on ${surface}: ${ratio(link, bg).toFixed(2)} must be >= 4.5`)
+            assert.ok(ratio(linkHover, bg) >= 4.5, `dark --color-link-hover on ${surface}: ${ratio(linkHover, bg).toFixed(2)} must be >= 4.5`)
+        }
+        const hoveredRow = adminHoverRowBg()
+        assert.ok(ratio(link, hoveredRow) >= 4.5, `dark --color-link on hovered admin row: ${ratio(link, hoveredRow).toFixed(2)} must be >= 4.5`)
+        assert.ok(ratio(linkHover, hoveredRow) >= 4.5, `dark --color-link-hover on hovered admin row: ${ratio(linkHover, hoveredRow).toFixed(2)} must be >= 4.5`)
+    })
+
+    it('dark --color-info clears 4.5:1 over composited --color-info-bg on every dark surface tier', () => {
+        const info = tokenRgb('--color-info', 'dark')
+        for (const surface of DARK_SURFACES) {
+            const bg = compositeInfoBg(surface)
+            assert.ok(ratio(info, bg) >= 4.5, `dark --color-info on --color-info-bg over ${surface}: ${ratio(info, bg).toFixed(2)} must be >= 4.5`)
+        }
     })
 
     it('light --color-link regression pin: still clears 4.5:1 on light bg', () => {
         assert.ok(ratio(tokenRgb('--color-link', 'light'), tokenRgb('--color-bg', 'light')) >= 4.5)
+    })
+
+    it('negative control: previous --color-blue-300 (#3a9fd8) fails on elevated dark surfaces, hovered admin rows, and composited --color-info-bg', () => {
+        const prevBlue300 = tokenRgb('--color-blue-300', 'dark')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-alt', 'dark')) < 4.5, 'blue-300 fails on --color-surface-alt')
+        assert.ok(ratio(prevBlue300, tokenRgb('--color-surface-container-highest', 'dark')) < 4.5, 'blue-300 fails on --color-surface-container-highest')
+        assert.ok(ratio(prevBlue300, adminHoverRowBg()) < 4.5, 'blue-300 fails on hovered admin table row')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-alt')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-alt')
+        assert.ok(ratio(prevBlue300, compositeInfoBg('--color-surface-container-highest')) < 4.5, 'blue-300 fails on composited --color-info-bg over --color-surface-container-highest')
     })
 
     it('negative control: the judge’s assumed anchor pair (#0B72B0 on dark bg, 3.29:1) fails the same predicate', () => {
@@ -188,6 +261,20 @@ describe('dark CTA buttons hold >= 4.5:1 at rest and hover (pill-disabled carry-
                 assert.ok(ratio(fg, bg) >= 4.5, `${stop} over ${behind}: ${ratio(fg, bg).toFixed(2)} must be >= 4.5`)
             }
         }
+    })
+
+    it('dark info button text clears 4.5:1 on its rest and hover fills', () => {
+        const fg = btnRgb('--btn-info-fg', 'dark')
+        const rest = resolveColor(btnTokenRaw('--btn-info-bg', 'dark'), 'dark')
+        const hover = resolveColor(btnTokenRaw('--btn-info-bg-hover', 'dark'), 'dark')
+        assert.ok(
+            ratio(fg, rest) >= 4.5,
+            `dark info rest ratio ${ratio(fg, rest).toFixed(2)} must be >= 4.5`,
+        )
+        assert.ok(
+            ratio(fg, hover) >= 4.5,
+            `dark info hover ratio ${ratio(fg, hover).toFixed(2)} must be >= 4.5`,
+        )
     })
 
     it('light primary button pairs stay >= 4.5:1 (regression pin)', () => {
@@ -407,5 +494,103 @@ describe('steady-state muted text and placeholders keep full opacity (>= 4.5:1 b
             ratio(over(mutedLight, 0.8, bgLight), bgLight) < 4.5,
             'opacity: 0.8 on light --color-text-muted over --color-bg drops below 4.5:1',
         )
+    })
+})
+
+describe('dark translucent token mixes and status button hover stops hold >= 4.5:1', () => {
+    const allRootBlocks = [...tokensCss.matchAll(/:root(?:\[data-theme=(?:"dark"|dark)\])?\s*\{([^}]*)\}/g)].map((m) => m[1])
+    const blockVal = (block: string | undefined, name: string) =>
+        block?.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
+
+    function btnTokenRaw(name: string, theme: 'light' | 'dark'): string {
+        const [lightMain, darkMain, lightBtn, darkBtn] = [allRootBlocks[0], allRootBlocks[1], allRootBlocks[2], allRootBlocks[3]]
+        const value = theme === 'dark'
+            ? blockVal(darkBtn, name) ?? blockVal(darkMain, name) ?? blockVal(lightBtn, name) ?? blockVal(lightMain, name)
+            : blockVal(lightBtn, name) ?? blockVal(lightMain, name)
+        assert.ok(value, `button token ${name} (${theme}) not found`)
+        return value
+    }
+
+    const accentCardRestRaw = tokensCss.match(/^\.card\[data-tone=accent\]\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
+    const accentCardHoverRaw = tokensCss.match(/^\.card\[data-tone=accent\]:hover\s*\{[^}]*background:\s*([^;]+);/m)?.[1]?.trim() ?? ''
+
+    it('dark ghost button clears 4.5:1 at rest and hover over bg, surface, and .card[data-tone=accent] (rest and hover)', () => {
+        assert.ok(accentCardRestRaw, '.card[data-tone=accent] background rule must exist')
+        assert.ok(accentCardHoverRaw, '.card[data-tone=accent]:hover background rule must exist')
+
+        const fg = resolveColor(btnTokenRaw('--btn-ghost-fg', 'dark'), 'dark')
+        const backdrops: Array<[string, Rgb]> = [
+            ['--color-bg', tokenRgb('--color-bg', 'dark')],
+            ['--color-surface', tokenRgb('--color-surface', 'dark')],
+            ['.card[data-tone=accent]', resolveColor(accentCardRestRaw, 'dark')],
+            ['.card[data-tone=accent]:hover', resolveColor(accentCardHoverRaw, 'dark')],
+        ]
+
+        for (const stop of ['--btn-ghost-bg', '--btn-ghost-bg-hover'] as const) {
+            const rawStop = btnTokenRaw(stop, 'dark')
+            for (const [label, backdrop] of backdrops) {
+                const bg = resolveColor(rawStop, 'dark', backdrop)
+                const r = ratio(fg, bg)
+                assert.ok(r >= 4.5, `${stop} over ${label}: ${r.toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('dark status buttons (success, warning, danger, info) clear 4.5:1 at rest and hover', () => {
+        const statuses = ['success', 'warning', 'danger', 'info'] as const
+        for (const status of statuses) {
+            const fg = resolveColor(btnTokenRaw(`--btn-${status}-fg`, 'dark'), 'dark')
+            for (const stop of [`--btn-${status}-bg`, `--btn-${status}-bg-hover`] as const) {
+                const bg = resolveColor(btnTokenRaw(stop, 'dark'), 'dark')
+                const r = ratio(fg, bg)
+                assert.ok(r >= 4.5, `${stop} vs --btn-${status}-fg (dark): ${r.toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('dark translucent status backgrounds clear 4.5:1 over bg, bg-alt, surface, and surface-alt', () => {
+        const pairs = [
+            ['--color-success', '--color-success-bg'],
+            ['--color-warning', '--color-warning-bg'],
+            ['--color-danger', '--color-danger-bg'],
+        ] as const
+        const surfaces = ['--color-bg', '--color-bg-alt', '--color-surface', '--color-surface-alt'] as const
+
+        for (const [fgToken, bgToken] of pairs) {
+            const fg = tokenRgb(fgToken, 'dark')
+            const bgRaw = tokenRaw(bgToken, 'dark')
+            for (const surface of surfaces) {
+                const bg = resolveColor(bgRaw, 'dark', tokenRgb(surface, 'dark'))
+                const r = ratio(fg, bg)
+                assert.ok(r >= 4.5, `${fgToken} on ${bgToken} over ${surface} (dark): ${r.toFixed(2)} must be >= 4.5`)
+            }
+        }
+    })
+
+    it('negative controls: pre-fix dark ghost, status button, and translucent status mixes fail 4.5:1', () => {
+        // Pre-fix dark ghost: accent-150 on 25%/28% accent-300 over .card[data-tone=accent]
+        const oldGhostFg = tokenRgb('--color-accent-150', 'dark')
+        const accentCardRest = resolveColor(accentCardRestRaw, 'dark')
+        const accentCardHover = resolveColor(accentCardHoverRaw, 'dark')
+        const oldGhostRest = resolveColor('color-mix(in srgb, var(--color-accent-300) 25%, transparent)', 'dark', accentCardRest)
+        const oldGhostHover = resolveColor('color-mix(in srgb, var(--color-accent-300) 28%, transparent)', 'dark', accentCardHover)
+        assert.ok(ratio(oldGhostFg, oldGhostRest) < 4.5, 'pre-fix dark ghost rest on accent card must fail 4.5:1')
+        assert.ok(ratio(oldGhostFg, oldGhostHover) < 4.5, 'pre-fix dark ghost hover on hovered accent card must fail 4.5:1')
+
+        // Pre-fix dark translucent status backgrounds over --color-surface-alt
+        const surfaceAlt = tokenRgb('--color-surface-alt', 'dark')
+        const oldWarningBg = resolveColor('color-mix(in srgb, #d9850f 34%, transparent)', 'dark', surfaceAlt)
+        const oldDangerBg = resolveColor('color-mix(in srgb, #e04f44 38%, transparent)', 'dark', surfaceAlt)
+        assert.ok(ratio(tokenRgb('--color-warning', 'dark'), oldWarningBg) < 4.5, 'pre-fix dark warning-bg on surface-alt must fail 4.5:1')
+        assert.ok(ratio(tokenRgb('--color-danger', 'dark'), oldDangerBg) < 4.5, 'pre-fix dark danger-bg on surface-alt must fail 4.5:1')
+
+        // Pre-fix dark status buttons: 55% warning rest and solid bright hover stops
+        const warningFg = resolveColor('#fbe7c2', 'dark')
+        const oldWarningBtnRest = resolveColor('color-mix(in srgb, var(--color-warning) 55%, #2a2114)', 'dark')
+        assert.ok(ratio(warningFg, oldWarningBtnRest) < 4.5, 'pre-fix dark warning button rest must fail 4.5:1')
+        assert.ok(ratio(WHITE, tokenRgb('--color-success', 'dark')) < 4.5, 'pre-fix solid dark success hover must fail 4.5:1')
+        assert.ok(ratio(warningFg, tokenRgb('--color-warning', 'dark')) < 4.5, 'pre-fix solid dark warning hover must fail 4.5:1')
+        assert.ok(ratio(WHITE, tokenRgb('--color-danger', 'dark')) < 4.5, 'pre-fix solid dark danger hover must fail 4.5:1')
+        assert.ok(ratio(WHITE, tokenRgb('--color-info', 'dark')) < 4.5, 'pre-fix solid dark info hover must fail 4.5:1')
     })
 })

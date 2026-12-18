@@ -5,6 +5,7 @@
 // Astro and always reads the same accessors the pages build from.
 import { getFlatSites, getFlatCollections, getFlatTopics, getFlatLaunches, getFlatMakers, getNewsletterIssues, facetTerms, stackTerms } from '../lib/content';
 import { buildSitemapPages } from '../lib/sitemap-pages';
+import { buildSitemapResponse } from '../lib/sitemap-xml';
 import { alternativesPageSubjects } from '../lib/alternatives-page';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -36,25 +37,5 @@ export async function GET({ site }: { site?: URL }) {
         styles: facetTerms(sites, 'style'),
     });
 
-    const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${pages
-    .map(
-        (page) => ` <url>
-  <loc>${origin}${page.url}</loc>
-  <lastmod>${page.lastmod}</lastmod>
-  <changefreq>${page.changefreq}</changefreq>
-  <priority>${page.priority}</priority>
-  </url>`,
-    )
-    .join('\n')}
-</urlset>`;
-
-    return new Response(sitemapXml, {
-        status: 200,
-        headers: {
-            'Content-Type': 'application/xml; charset=utf-8',
-            'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-        },
-    });
+    return buildSitemapResponse(pages, origin);
 }
