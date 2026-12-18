@@ -522,13 +522,18 @@ describe('overlay-lifecycle helpers', () => {
 
 describe('overlay components share one lifecycle module', () => {
     const modal = readSource('../components/Modal.astro');
-    const drawer = readSource('../components/Drawer.astro');
-    const checkout = readSource('../components/CheckoutButton.astro');
+    const drawerComponent = readSource('../components/Drawer.astro');
+    const checkoutComponent = readSource('../components/CheckoutButton.astro');
+    const drawerWidget = readSource('./widgets/drawer.ts');
+    const checkoutWidget = readSource('./widgets/checkout-button.ts');
 
-    it('exports FOCUSABLE from overlay-lifecycle.ts and removes duplicates from components', () => {
+    it('exports FOCUSABLE from overlay-lifecycle.ts and removes duplicates from overlay modules', () => {
         assert.match(FOCUSABLE, /button:not\(\[disabled\]\)/);
-        for (const src of [modal, drawer, checkout]) {
-            assert.match(src, /from '\.\.\/lib\/overlay-lifecycle'/);
+        assert.match(modal, /from '\.\.\/lib\/overlay-lifecycle'/);
+        assert.match(drawerWidget, /from '\.\.\/overlay-lifecycle'/);
+        assert.match(checkoutWidget, /from '\.\.\/overlay-lifecycle'/);
+
+        for (const src of [modal, drawerComponent, checkoutComponent, drawerWidget, checkoutWidget]) {
             assert.doesNotMatch(src, /const FOCUSABLE\s*=/);
             assert.doesNotMatch(src, /function (lockScroll|unlockScroll|trapTab|prefersReducedMotion|setBackgroundInert)\b/);
             assert.doesNotMatch(src, /const trapTab\s*=/);
@@ -539,15 +544,18 @@ describe('overlay components share one lifecycle module', () => {
         }
     });
 
-    it('delegates Modal.astro, Drawer.astro, and CheckoutButton.astro to the shared module', () => {
+    it('delegates Modal.astro, Drawer, and CheckoutButton to the shared module', () => {
         assert.match(modal, /initModalController/);
-        assert.match(drawer, /lockScroll/);
-        assert.match(drawer, /unlockScroll/);
-        assert.match(drawer, /trapTab/);
-        assert.match(drawer, /restoreFocus/);
-        assert.match(drawer, /onPageReady/);
-        assert.match(checkout, /initModalController/);
-        assert.match(checkout, /openModalById/);
-        assert.match(checkout, /closeModalById/);
+        assert.match(drawerComponent, /bootDrawers/);
+        assert.match(checkoutComponent, /bootCheckoutButtons/);
+        assert.match(drawerWidget, /lockScroll/);
+        assert.match(drawerWidget, /unlockScroll/);
+        assert.match(drawerWidget, /trapTab/);
+        assert.match(drawerWidget, /restoreFocus/);
+        assert.match(drawerWidget, /onPageReady/);
+        assert.match(checkoutWidget, /initModalController/);
+        assert.match(checkoutWidget, /openModalById/);
+        assert.match(checkoutWidget, /closeModalById/);
+        assert.match(checkoutWidget, /onPageReady/);
     });
 });

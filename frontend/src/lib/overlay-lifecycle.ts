@@ -10,12 +10,14 @@ export const EXIT_MS = 180;
 
 const BACKGROUND_LANDMARKS = 'main, footer.site-footer, nav.main-nav';
 
+export interface WhyKnotModalApi {
+    open: (panelId: string, trigger?: Element | null) => void;
+    close: (panelId: string) => void;
+}
+
 declare global {
     interface Window {
-        WhyKnotModal?: {
-            open: (panelId: string, trigger?: Element | null) => void;
-            close: (panelId: string) => void;
-        };
+        WhyKnotModal?: WhyKnotModalApi;
     }
 }
 
@@ -156,10 +158,12 @@ export function closeModalById(panelId: string): void {
 export function initModalController(): void {
     /* Shared controller so components with their own dialog markup
        (e.g. CheckoutButton) open and close through one contract. */
-    window.WhyKnotModal = {
-        open: (panelId: string, trigger?: Element | null) => openModalById(panelId, trigger),
-        close: (panelId: string) => closeModalById(panelId),
-    };
+    if (!window.WhyKnotModal) {
+        window.WhyKnotModal = {
+            open: (panelId: string, trigger?: Element | null) => openModalById(panelId, trigger),
+            close: (panelId: string) => closeModalById(panelId),
+        };
+    }
 
     document.querySelectorAll('[data-modal-open]:not([data-wired])').forEach((trigger) => {
         trigger.setAttribute('data-wired', 'true');

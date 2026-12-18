@@ -1,4 +1,5 @@
 import type { FlatSite } from './content';
+import { rankByScoreTrustFirst } from './claim-merge';
 
 /** The board's list source. Production passes `getFlatSites` (lib/content.ts). */
 export type DiscoverLoader = () => Promise<FlatSite[]>;
@@ -24,5 +25,7 @@ export const DISCOVER_CARD_LIMIT = 120;
  */
 export async function loadDiscoverBoard(loadSites: DiscoverLoader): Promise<FlatSite[]> {
     const sites = await loadSites();
-    return [...sites].sort((a, b) => b.score - a.score).slice(0, DISCOVER_CARD_LIMIT);
+    // Default board order is score-descending, but a profile whose verification
+    // has lapsed (expired/stale/failed badge) never outranks a current row.
+    return rankByScoreTrustFirst(sites).slice(0, DISCOVER_CARD_LIMIT);
 }
