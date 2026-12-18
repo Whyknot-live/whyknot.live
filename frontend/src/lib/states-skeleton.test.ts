@@ -161,6 +161,7 @@ const wiresBoardStatFrameSkeleton = (frameSrc: string, globalStyle: string, prim
         (clean.match(/<KnotSkeleton /g) ?? []).length === 1 &&
         /<div id="board-stats-skeleton">\s*<KnotSkeleton variant="cells"/.test(clean) &&
         !/id="board-stats-skeleton"[^>]*hidden/.test(clean) &&
+        /getElementById\('board-stats-skeleton'\)/.test(clean) &&
         /const asyncState = createAsyncState\(\{[\s\S]*?loading:\s*skeleton[\s\S]*?ready:\s*grid/.test(clean) &&
         /asyncState\.setReady\(/.test(clean.slice(gateAt)) &&
         /asyncState\.setError\(/.test(caught) &&
@@ -306,7 +307,7 @@ describe('board stat frame: skeleton only during the real fetch', () => {
         assert.strictEqual(wiresBoardStatFrameSkeleton(frame, globalCss, primitives), true)
     })
 
-    it('negative control: shipping the board skeleton hidden fails the board-stat-frame guard', () => {
+    it('negative control: shipping the board skeleton hidden or dropping asyncState.setError fails the board-stat-frame guard', () => {
         assert.strictEqual(
             wiresBoardStatFrameSkeleton(
                 frame.replace('id="board-stats-skeleton"', 'id="board-stats-skeleton" hidden'),
@@ -315,33 +316,14 @@ describe('board stat frame: skeleton only during the real fetch', () => {
             ),
             false,
         )
-    })
-
-    it('hides the skeleton on success and on error; gate and status pair unchanged', () => {
-        assert.strictEqual((frame.match(/getElementById\('board-stats-skeleton'\)/g) ?? []).length >= 1, true, 'script finds the skeleton wrapper')
-        assert.match(frame, /createAsyncState\(\{[\s\S]*?loading:\s*skeleton/, 'asyncState owns skeleton visibility transitions')
-        const revealAt = frame.indexOf('asyncState.setReady(')
-        assert.ok(revealAt > -1, 'success path calls asyncState.setReady')
-        const caught = frame.slice(frame.indexOf('} catch {'))
-        assert.match(caught, /asyncState\.setError\(/, 'catch path calls asyncState.setError (hides skeleton, no stuck loader)')
-        const gate = frame.indexOf('isReadableCount(stats[key])')
-        assert.ok(gate > -1 && gate < revealAt, 'readability gate still precedes the reveal')
-        assert.match(frame, /id="board-stats-readat"[^>]*role="status"/)
-        assert.match(frame, /id="board-stats-error"[\s\S]*?role="status"/)
-    })
-
-    it('noscript hides the skeleton (no JS means no fetch means no fake loading)', () => {
-        assert.match(frame, /<noscript>[\s\S]*?#board-stats-skeleton\{display:none\}/)
-    })
-
-    it('holds F15: hidden wrappers carry no display rule of their own, so display is restored after unhide', () => {
-        assert.match(globalCss, /\[hidden\]\s*\{\s*display:\s*none !important;/, 'global [hidden] !important rule present')
-        // Scope-read: within primitives.css the wrapper ids carry no display rule at all, so
-        // removing `hidden` restores the div's default block display (nothing to override back).
-        assert.doesNotMatch(primitives, /#board-stats-skeleton/, 'board skeleton wrapper has no primitives rule (scope: primitives.css)')
-        assert.doesNotMatch(primitives, /#listing-skeleton/, 'listing skeleton wrapper has no primitives rule (scope: primitives.css)')
-        assert.doesNotMatch(frame, /id="board-stats-skeleton"[^>]*style=/, 'board skeleton wrapper carries no inline display style')
-        assert.doesNotMatch(launchStatus, /id="listing-skeleton"[^>]*style=/, 'listing skeleton wrapper carries no inline display style')
+        assert.strictEqual(
+            wiresBoardStatFrameSkeleton(
+                frame.replace('asyncState.setError(', 'void('),
+                globalCss,
+                primitives,
+            ),
+            false,
+        )
     })
 })
 
@@ -387,8 +369,8 @@ describe('no fake loading anywhere else', () => {
     })
 
     it('verified client-fetch routes (stats, search) are separated from pure SSG pages', () => {
-        const statsPage = read('pages/stats.astro')
-        const searchPage = read('pages/search/index.astro')
+        const statsPage = stripAstroComments(read('pages/stats.astro'))
+        const searchPage = stripAstroComments(read('pages/search/index.astro'))
         assert.match(statsPage, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/, 'stats.astro performs a real client fetch')
         assert.match(statsPage, /import KnotSkeleton from/, 'stats.astro uses KnotSkeleton while fetching')
         assert.match(statsPage, /<KnotSkeleton id="stats-skeleton"/, 'stats.astro renders KnotSkeleton with direct id toggle')
