@@ -18,6 +18,7 @@
  * site the store did not return is not. Nothing here imports `astro:content`.
  */
 import { weeklyWinners, type ScoredLaunchInput } from './launch-events'
+import { isIndexableSite } from './site-merge'
 
 export interface SitemapEntry {
     url: string
@@ -91,7 +92,7 @@ export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
     for (const site of sites) {
         // An unreviewed scan is a noindex profile (pages/sites/[slug].astro), so inviting a search
         // engine to it would contradict the page. It joins the sitemap when an editor reviews it.
-        if (site.origin === 'scan' && site.reviewed !== true) continue
+        if (!isIndexableSite(site)) continue
         pages.push({ url: `/sites/${site.slug}`, lastmod: today, changefreq: 'weekly', priority: '0.9' })
     }
     for (const term of categories) {

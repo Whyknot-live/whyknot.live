@@ -21,6 +21,7 @@ import ScreenshotViewer from '../../components/ScreenshotViewer.astro';
 import {
     getFlatSites,
     getFlatCollections,
+    isIndexableSite,
     similarSites,
     collectionsForSite,
     formatDate,
@@ -49,7 +50,7 @@ const editorialSource = hasReport ? 'editor' : 'detected';
 // A store-only row is an automated scan of a page nobody at WhyKnot has read. It stays noindex and
 // out of the sitemap until an editor reviews it (backend/src/routes/admin-sites.ts), and the page
 // says so instead of presenting the scan as an endorsement.
-const unreviewedScan = site.origin === 'scan' && site.reviewed !== true;
+const unreviewedScan = !isIndexableSite(site);
 const title = site.tagline
     ? `${site.name}: ${site.tagline} | WhyKnot`
     : `${site.name} | WhyKnot`;

@@ -11,11 +11,12 @@ import {
 } from './claim-merge';
 import { makersFromClaims } from './maker-index';
 import { backingVelocity } from './ranking';
-import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
+import { isIndexableSite, loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import { slugify } from './slug';
 import newsletterSeed from '../content/newsletter.json';
 
 export { domainClaimState } from './domain-claim';
+export { isIndexableSite };
 export { slugify };
 
 export type SiteEntry = CollectionEntry<'sites'>;
@@ -133,6 +134,15 @@ export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[
     const claims = await approvedClaims();
     if (!claims) return merged.sort((a, b) => b.score - a.score);
     return applyVerifiedClaims([], merged, claims).sites.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Publicly indexable sites for discovery feeds (`/rss.xml`, `/llms.txt`, `/llms-full.txt`).
+ *
+ * Excludes unreviewed automated scans while keeping checked-in editorial sites and reviewed scans.
+ */
+export async function getIndexableSites(deps: SiteSourceDeps = {}): Promise<FlatSite[]> {
+    return (await getFlatSites(deps)).filter(isIndexableSite);
 }
 
 /**

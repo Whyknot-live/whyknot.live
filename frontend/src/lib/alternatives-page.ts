@@ -1,4 +1,7 @@
 import { alternativeSites, type Alternative, type AlternativeCandidate } from './alternatives'
+import { isIndexableSite } from './site-merge'
+
+export { isIndexableSite }
 
 /**
  * The `/alternatives/<slug>` pages: derived only, never curated.
@@ -34,11 +37,6 @@ export const ALTERNATIVES_DERIVED_LABEL =
 /** Pinned method note, stating the ranking rule the derived fn actually uses. */
 export const ALTERNATIVES_METHOD_NOTE =
     "Derived automatically from each site's recorded stack: shared tools descending, then same category first, then slug ascending. Score never orders these edges. This is not an editorial ranking and never a sponsored placement."
-
-/** Mirrors `pages/sites/[slug].astro` and `lib/sitemap-pages.ts` exactly. */
-export function isIndexableSite(site: DerivedAlternativeSite): boolean {
-    return !(site.origin === 'scan' && site.reviewed !== true)
-}
 
 /** The one function for the URL, so page, sitemap and links cannot drift. */
 export function alternativesHref(slug: string): string {
