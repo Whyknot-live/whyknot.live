@@ -52,4 +52,11 @@ describe('feature-card single source', () => {
         assert.strictEqual(selectorRuleCount(fixture, '.feature-card'), 2);
         assert.notStrictEqual(duplicateBaseCount(fixture, '', ''), 1);
     });
+
+    it('desktop feature-grid shortlist fills the feature card height with a 12px gap', () => {
+        const rule = primitives.match(/@media \(min-width: 960px\) \{\s*\.feature-grid \.leaderboard \{([^}]*)\}/)?.[1] ?? '';
+        assert.match(rule, /grid-auto-rows:\s*minmax\(0, 1fr\)/, 'shortlist rows share the full column height');
+        assert.match(rule, /gap:\s*var\(--space-3\)/, 'shortlist cards use the 12px gap');
+        assert.doesNotMatch(primitives, /\.feature-grid \.leaderboard \{\s*align-content:\s*center;\s*\}/, 'the floating centred column is gone');
+    });
 });
