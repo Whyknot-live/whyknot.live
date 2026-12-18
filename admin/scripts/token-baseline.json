@@ -9,8 +9,7 @@
       "raw-hex-color": 1
     },
     "src/styles/admin-nav.css": {
-      "literal-font-size": 2,
-      "off-grid-spacing": 1,
+      "literal-font-size": 1,
       "raw-color-function": 2
     },
     "src/styles/admin.css": {
@@ -18,7 +17,7 @@
       "literal-font-size": 23,
       "off-grid-spacing": 5,
       "raw-border-radius": 3,
-      "raw-color-function": 15
+      "raw-color-function": 13
     },
     "src/styles/mail.css": {
       "off-grid-spacing": 5
@@ -27,8 +26,7 @@
       "literal-font-size": 9,
       "off-grid-spacing": 5,
       "raw-border-radius": 2,
-      "raw-color-function": 2,
-      "raw-hex-color": 1
+      "raw-color-function": 2
     }
   }
 }

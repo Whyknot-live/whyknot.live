@@ -44,9 +44,9 @@
     },
     "src/styles/components/navigation.css": {
       "literal-font-size": 2,
-      "off-grid-spacing": 1,
-      "raw-border-radius": 8,
-      "raw-color-function": 14
+      "off-grid-spacing": 2,
+      "raw-border-radius": 7,
+      "raw-color-function": 13
     },
     "src/styles/components/pages.css": {
       "literal-font-size": 16,
@@ -55,7 +55,7 @@
     },
     "src/styles/components/primitives.css": {
       "literal-font-size": 16,
-      "off-grid-spacing": 27,
+      "off-grid-spacing": 26,
       "raw-border-radius": 2,
       "raw-color-function": 7
     },
