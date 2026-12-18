@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { STATIC_PAGES, buildSitemapPages, type SitemapInput } from './sitemap-pages'
+import { stripAstroComments } from './guard-helpers'
 
 const today = '2026-12-03'
 
@@ -126,8 +127,38 @@ describe('the sitemap names every indexable page the build produces', () => {
             .sort()
     }
 
+    function hasNoindexDirective(source: string): boolean {
+        return /\bnoindex\b/.test(stripAstroComments(source))
+    }
+
     function isNoindex(name: string): boolean {
-        return readFileSync(new URL(name, pagesDir), 'utf8').includes('noindex')
+        return hasNoindexDirective(readFileSync(new URL(name, pagesDir), 'utf8'))
+    }
+
+    function missingIndexableUrls(
+        pages: Array<{ name: string; source: string }>,
+        listed: Set<string>,
+    ): string[] {
+        const missing: string[] = []
+        for (const { name, source } of pages) {
+            if (neverListed.has(name) || hasNoindexDirective(source)) continue
+            const url = name === 'index.astro' ? '/' : `/${name.replace(/\.astro$/, '')}`
+            if (!listed.has(url)) missing.push(url)
+        }
+        return missing
+    }
+
+    function listedNoindexUrls(
+        pages: Array<{ name: string; source: string }>,
+        listed: Set<string>,
+    ): string[] {
+        const leaked: string[] = []
+        for (const { name, source } of pages) {
+            if (!hasNoindexDirective(source)) continue
+            const url = `/${name.replace(/\.astro$/, '')}`
+            if (listed.has(url)) leaked.push(url)
+        }
+        return leaked
     }
 
     // A 404 is never invited into search, and /sitemap is only a redirect to /sitemap.xml.
@@ -135,11 +166,27 @@ describe('the sitemap names every indexable page the build produces', () => {
 
     it('gives every indexable top-level page a line', () => {
         const listed = new Set(STATIC_PAGES.map((page) => page.url))
-        for (const name of topLevelPages()) {
-            if (neverListed.has(name) || isNoindex(name)) continue
-            const url = name === 'index.astro' ? '/' : `/${name.replace(/\.astro$/, '')}`
-            assert.ok(listed.has(url), `${name} builds ${url} but the sitemap has no line for it`)
-        }
+        const pages = topLevelPages().map((name) => ({
+            name,
+            source: readFileSync(new URL(name, pagesDir), 'utf8'),
+        }))
+        assert.deepStrictEqual(missingIndexableUrls(pages, listed), [])
+    })
+
+    it('negative control: a comment mentioning noindex does not hide an unlisted page from the sitemap guard', () => {
+        const commentOnly = '---\n// Previously noindex during beta\n---\n<!-- not noindex anymore -->\n<Layout title="Pricing" />'
+        assert.strictEqual(hasNoindexDirective(commentOnly), false, 'comment-only noindex must not mark a page noindex')
+        assert.deepStrictEqual(
+            missingIndexableUrls([{ name: 'beta.astro', source: commentOnly }], new Set(['/'])),
+            ['/beta'],
+            'an unlisted page with only a commented noindex must be flagged as missing',
+        )
+        assert.strictEqual(hasNoindexDirective('<Layout noindex title="Private" />'), true)
+        assert.deepStrictEqual(
+            listedNoindexUrls([{ name: 'private.astro', source: '<Layout noindex />' }], new Set(['/private'])),
+            ['/private'],
+            'listing a real noindex page in the sitemap must be flagged',
+        )
     })
 
     it('does not list a page that is kept out of search', () => {
