@@ -97,6 +97,7 @@
 .form-input,
 .form-textarea,
 .form-select {
+  flex: 0 0 auto;
   width: 100%;
   /* flex-basis auto (SCR-22 root cause): tokens.css `.form-input { flex: 1 }`
      sets flex-basis 0%, which inside the column .form-group overrides height
@@ -276,7 +277,8 @@
 }
 
 .newsletter-input {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   height: var(--input-height);
   padding: 0 var(--input-padding-x);
   border: 1px solid var(--input-border);
