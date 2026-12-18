@@ -219,9 +219,9 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: "return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score'));",
     },
     {
-        label: 'rss order (frontend/src/pages/rss.xml.ts:9)',
-        file: '../pages/rss.xml.ts',
-        from: 'const sites = [...await getFlatSites()].sort',
+        label: 'rss order (frontend/src/lib/rss-feed.ts:17)',
+        file: './rss-feed.ts',
+        from: 'const ordered = [...sites].sort',
         to: '(a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()',
     },
     {

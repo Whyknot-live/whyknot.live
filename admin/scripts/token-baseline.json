@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "files": {
+    "src/pages/mail.astro": {
+      "raw-border-radius": 1,
+      "raw-hex-color": 1
+    },
+    "src/styles/admin.css": {
+      "literal-font-size": 3
+    },
+    "src/styles/mail.css": {
+      "off-grid-spacing": 5
+    },
+    "src/styles/submissions.css": {
+      "literal-font-size": 2,
+      "off-grid-spacing": 2
+    }
+  }
+}

@@ -146,7 +146,6 @@ body {
 
 .form-input::placeholder {
   color: var(--color-text-muted);
-  opacity: 0.85;
 }
 
 /* Primary Button */
@@ -304,9 +303,10 @@ body {
 }
 
 .stat-value {
-  font-family: var(--font-display);
-  font-size: 2.5rem;
-  font-weight: 400;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
+  font-weight: 700;
   color: var(--color-text);
   line-height: 1;
 }
@@ -381,6 +381,8 @@ body {
 }
 
 .result-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-ui);
   line-height: 1.4;
   color: var(--color-text-muted);
@@ -392,6 +394,9 @@ body {
 }
 
 .control-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
@@ -452,6 +457,8 @@ body {
 }
 
 .interest-summary {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-ui);
   color: var(--color-text-muted);
 }
@@ -476,6 +483,11 @@ body {
   justify-content: space-between;
   font-size: var(--text-md);
   color: var(--color-text);
+}
+
+.interest-label span:last-child {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .interest-meter {
@@ -534,6 +546,12 @@ body {
   border-bottom: 1px solid var(--color-border);
 }
 
+.cell-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .data-table tbody tr {
   transition: background-color var(--transition-fast);
 }
@@ -562,6 +580,10 @@ body {
 
 /* Logout Button */
 .logout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--input-height-lg);
   margin-left: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -601,7 +623,11 @@ body {
 }
 
 .pagination button {
-  padding: var(--space-2-5) var(--space-5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--input-height-lg);
+  padding: var(--space-2) var(--space-5);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -629,6 +655,8 @@ body {
 }
 
 .pagination-info {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-ui);
   color: var(--color-text-muted);
 }
