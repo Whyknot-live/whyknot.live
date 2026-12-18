@@ -17,7 +17,7 @@ export async function getStaticPaths() {
 const { issue } = Astro.props as { issue: ArchiveIssue };
 const allIssues = await getNewsletterIssues();
 const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}`;
-const title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
+const title = `${issue.subject} | Issue #${issue.number} | Newsletter | WhyKnot`;
 const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
 const sponsor = issue.sponsor ?? {
     name: 'Your product in front of makers',

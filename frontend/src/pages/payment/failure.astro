@@ -10,7 +10,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
 // the same pattern as payment/success.astro (?plan=sponsor).
 const copy = 'Checkout was closed before completion. No charge was made.';
 ---
-<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete.">
+<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment could not be completed and no charge was applied. Return to pricing or contact support for assistance." noindex>
     <div class="container section stage-center stage-center--bounded">
         <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
         <SectionHeader level={1} eyebrow="Payment not completed" title="No charge made." description={copy} />
