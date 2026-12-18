@@ -1,0 +1,213 @@
+/* Shared admin async state surfaces: inline notices and queue error/retry cards.
+   Built strictly from semantic tokens in tokens.css:
+   - 8pt spacing grid (--space-*)
+   - 1px hairline borders, small radii, pill shape for primary retry CTA only
+   - No glass blur, >= 4.5:1 text contrast in light and dark themes
+   - 44px minimum touch target height on all retry buttons */
+
+.loading[hidden],
+.empty-state[hidden],
+.stats-grid[hidden],
+.admin-notice[hidden],
+.admin-notice__action[hidden],
+.admin-queue-error-wrap[hidden],
+.error-message[hidden] {
+  display: none !important;
+}
+
+/* Inline notice bar (action outcomes and degraded stats) */
+.admin-notice {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-ui);
+  line-height: 1.45;
+}
+
+.admin-notice[data-kind="error"] {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-on-error-container);
+}
+
+.admin-notice[data-kind="success"] {
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-on-primary-container);
+}
+
+.admin-notice__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5, 0.625rem);
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.admin-notice__icon {
+  flex-shrink: 0;
+}
+
+.admin-notice__text {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.admin-notice__action {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.admin-notice__action:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+  border-color: var(--color-outline-focus);
+}
+
+.admin-notice__action:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
+.admin-notice__action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Centered structured queue error card */
+.admin-queue-error-wrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) 0;
+}
+
+.admin-queue-error {
+  width: 100%;
+  max-width: 520px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-queue-error__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger-bg);
+  color: var(--color-on-error-container);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-4);
+}
+
+.admin-queue-error__title {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.admin-queue-error__detail {
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  margin: var(--space-2) 0 var(--space-6);
+  max-width: 42ch;
+}
+
+.admin-queue-retry {
+  min-height: 44px;
+  min-width: 120px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  background: var(--color-accent-600);
+  color: var(--color-text-inverse);
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.admin-queue-retry:hover:not(:disabled) {
+  background: var(--color-accent-700);
+}
+
+.admin-queue-retry:focus-visible {
+  outline: 2px solid var(--color-outline-focus);
+  outline-offset: 2px;
+}
+
+.admin-queue-retry:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+:root[data-theme="dark"] .admin-queue-retry {
+  background: var(--color-accent-400);
+  color: var(--color-text-inverse);
+}
+
+:root[data-theme="dark"] .admin-queue-retry:hover:not(:disabled) {
+  background: var(--color-accent-300);
+}
+
+@media (max-width: 600px) {
+  .admin-notice {
+    padding: var(--space-3) var(--space-4);
+    align-items: stretch;
+  }
+
+  .admin-notice__action {
+    width: 100%;
+  }
+
+  .admin-queue-error {
+    padding: var(--space-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-notice__action,
+  .admin-queue-retry {
+    transition: none;
+  }
+}

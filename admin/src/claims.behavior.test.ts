@@ -64,7 +64,7 @@ describe('claims.astro behavioral tests', () => {
     statusFilter.value = 'rejected';
     env.dispatch(statusFilter, 'change');
     await env.flush();
-    assert.equal(env.byId('emptyState').style.display, 'block');
+    assert.equal(env.byId('emptyState').hidden, false);
     assert.equal(env.byId('resultCount').textContent, '0 results');
 
     await env.cleanup();

@@ -14,8 +14,8 @@
     },
     "src/styles/admin.css": {
       "disallowed-font-family": 1,
-      "literal-font-size": 23,
-      "off-grid-spacing": 5,
+      "literal-font-size": 22,
+      "off-grid-spacing": 4,
       "raw-border-radius": 3,
       "raw-color-function": 13
     },

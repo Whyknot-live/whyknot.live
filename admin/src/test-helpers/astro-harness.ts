@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Window, type HTMLElement as HappyHTMLElement } from 'happy-dom';
+import * as asyncState from '../lib/async-state';
 
 export type AdminPageName =
   | 'index'
@@ -112,6 +113,69 @@ function extractLayoutParts(): { bodyMarkup: string; inlineScripts: string[] } {
   return { bodyMarkup: markup, inlineScripts: scripts };
 }
 
+function parseTagProps(attrs: string): Record<string, string> {
+  const props: Record<string, string> = {};
+  const attrPattern = /([A-Za-z_][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const match of attrs.matchAll(attrPattern)) {
+    props[match[1]] = match[2] ?? match[3] ?? '';
+  }
+  return props;
+}
+
+function expandAdminComponents(markup: string): string {
+  const withNotices = markup.replace(/<AdminNotice\b([\s\S]*?)\/>/g, (_match, attrs: string) => {
+    const props = parseTagProps(attrs);
+    const id = props.id || 'notice';
+    const role = props.role === 'alert' ? 'alert' : 'status';
+    const ariaLive = role === 'alert' ? 'assertive' : 'polite';
+    const actionLabel = props.actionLabel || 'Retry';
+    const actionMarkup = props.actionId
+      ? `<button id="${props.actionId}" class="admin-notice__action" type="button" data-notice-action hidden>${actionLabel}</button>`
+      : '';
+    return `<div id="${id}" class="admin-notice" role="${role}" aria-live="${ariaLive}" hidden><div class="admin-notice__body"><span class="admin-notice__text" data-notice-message></span></div>${actionMarkup}</div>`;
+  });
+
+  return withNotices.replace(/<AdminQueueStates\b([\s\S]*?)\/>/g, (_match, attrs: string) => {
+    const props = parseTagProps(attrs);
+    const loadingText = props.loadingText || '';
+    const emptyTitle = props.emptyTitle || '';
+    const emptyText = props.emptyText || '';
+    const emptyTextId = props.emptyTextId || 'emptyText';
+    const errorTitle = props.errorTitle || '';
+    const errorDetail = props.errorDetail || '';
+    const retryLabel = props.retryLabel || 'Retry';
+    return [
+      `<div id="loadingState" class="loading">${loadingText}</div>`,
+      `<div id="errorState" class="admin-queue-error-wrap" role="alert" hidden>`,
+      `  <div class="admin-queue-error">`,
+      `    <h2 class="admin-queue-error__title">${errorTitle}</h2>`,
+      `    <p id="errorDetail" class="admin-queue-error__detail">${errorDetail}</p>`,
+      `    <button id="retryBtn" class="admin-queue-retry" type="button">${retryLabel}</button>`,
+      `  </div>`,
+      `</div>`,
+      `<div id="emptyState" class="empty-state" hidden>`,
+      `  <h3 id="emptyTitle">${emptyTitle}</h3>`,
+      `  <p id="${emptyTextId}">${emptyText}</p>`,
+      `</div>`,
+    ].join('\n');
+  });
+}
+
+function rewriteRelativeImports(code: string): string {
+  return code.replace(
+    /import\s*\{([\s\S]*?)\}\s*from\s*['"]\.\.\/lib\/async-state(?:\.ts)?['"]\s*;?/g,
+    (_match, specifiers: string) => {
+      const destructured = specifiers
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => part.replace(/\s+as\s+/, ': '))
+        .join(', ');
+      return `const { ${destructured} } = __asyncState;`;
+    },
+  );
+}
+
 function extractPageParts(page: AdminPageName): { markup: string; scripts: string[] } {
   const pagePath = fileURLToPath(new URL(`../pages/${page}.astro`, import.meta.url));
   const raw = stripFrontmatter(readFileSync(pagePath, 'utf8'));
@@ -120,7 +184,11 @@ function extractPageParts(page: AdminPageName): { markup: string; scripts: strin
     throw new Error(`Could not find <AdminLayout> wrapper in ${page}.astro`);
   }
   const withoutStyles = layoutMatch[1].replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
-  return extractScripts(withoutStyles);
+  const extracted = extractScripts(withoutStyles);
+  return {
+    markup: expandAdminComponents(extracted.markup),
+    scripts: extracted.scripts,
+  };
 }
 
 export function jsonResponse(data: unknown, status = 200): Response {
@@ -424,6 +492,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
       'clearInterval',
       'alert',
       'console',
+      '__asyncState',
       code,
     );
     runner(
@@ -439,6 +508,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
       fakeTimers.clearInterval,
       mockAlert,
       mockConsole,
+      asyncState,
     );
   }
 
@@ -448,7 +518,7 @@ export async function mountAdminPage(options: AstroHarnessOptions = {}): Promise
 
   const transpiler = getTypeScriptTranspiler();
   for (const pageScript of pageParts.scripts) {
-    const jsCode = transpiler.transformSync(pageScript);
+    const jsCode = rewriteRelativeImports(transpiler.transformSync(pageScript));
     runScript(jsCode);
   }
 

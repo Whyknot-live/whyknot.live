@@ -72,7 +72,7 @@ describe('submissions.astro behavioral tests', () => {
     await env.flush();
 
     assert.equal(rejectedBtn.getAttribute('aria-pressed'), 'true');
-    assert.equal(env.byId('emptyState').style.display, 'block');
+    assert.equal(env.byId('emptyState').hidden, false);
     assert.equal(env.byId('emptyTitle').textContent, 'No rejected submissions');
 
     await env.cleanup();
@@ -93,7 +93,7 @@ describe('submissions.astro behavioral tests', () => {
     const approvePost = env.requests.find((r) => r.method === 'POST' && r.url.includes('/admin/submissions/cool-app'));
     assert.ok(approvePost);
     assert.deepEqual(approvePost.json, { decision: 'approved' });
-    assert.equal(env.byId('notice').style.display, 'block');
+    assert.equal(env.byId('notice').hidden, false);
 
     // 2. Request changes opens reason row and requires a non-empty reason
     const changesBtn = env.document.querySelector('.action-btn--changes') as unknown as { click(): void };

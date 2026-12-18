@@ -61,7 +61,7 @@ describe('reviews.astro behavioral tests', () => {
     env.dispatch(statusFilter, 'change');
     await env.flush();
 
-    assert.equal(env.byId('emptyState').style.display, 'block');
+    assert.equal(env.byId('emptyState').hidden, false);
     assert.equal(env.byId('emptyBody').textContent, 'No approved reviews.');
     assert.equal(env.byId('replySection').style.display, 'none');
 

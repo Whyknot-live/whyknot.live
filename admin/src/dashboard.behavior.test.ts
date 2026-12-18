@@ -77,7 +77,7 @@ describe('dashboard.astro behavioral tests', () => {
     assert.equal(env.byId('statTotal').textContent, '120');
     assert.equal(env.byId('statLast24h').textContent, '8');
     assert.equal(env.byId('statLast7days').textContent, '34');
-    assert.equal(env.byId('statsContainer').style.display, 'grid');
+    assert.equal(env.byId('statsContainer').hidden, false);
     assert.equal(env.byId('interestCard').style.display, 'block');
     assert.equal(env.document.querySelectorAll('#interestList li').length, 2);
 

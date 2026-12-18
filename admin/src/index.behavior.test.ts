@@ -31,8 +31,8 @@ describe('index.astro login behavioral tests', () => {
     env.dispatch(form, 'submit');
     await env.flush();
 
-    assert.equal(errorDiv.textContent, 'Please enter a password');
-    assert.equal(errorDiv.style.display, 'block');
+    assert.equal(errorDiv.textContent, 'Enter your password.');
+    assert.equal(errorDiv.hidden, false);
     assert.equal(env.requests.filter((r) => r.url.endsWith('/admin/login')).length, 0);
     await env.cleanup();
   });
@@ -85,12 +85,13 @@ describe('index.astro login behavioral tests', () => {
 
   it('shows invalid_credentials and generic error messages and resets form state', async () => {
     let serverError = 'invalid_credentials';
+    let serverStatus = 401;
     const env = await mountAdminPage({
       page: 'index',
       pathname: '/',
       fetch: (url) => {
         if (url.endsWith('/admin/check')) return jsonResponse({ authenticated: false });
-        if (url.endsWith('/admin/login')) return jsonResponse({ error: serverError }, 401);
+        if (url.endsWith('/admin/login')) return jsonResponse({ error: serverError }, serverStatus);
         return jsonResponse({ ok: true });
       },
     });
@@ -105,19 +106,21 @@ describe('index.astro login behavioral tests', () => {
     env.dispatch(form, 'submit');
     await env.flush();
 
-    assert.equal(errorDiv.textContent, 'Invalid password. Please try again.');
-    assert.equal(errorDiv.style.display, 'block');
+    assert.equal(errorDiv.textContent, 'Invalid password. Try again.');
+    assert.equal(errorDiv.hidden, false);
     assert.equal(submitBtn.disabled, false);
     assert.equal(passwordInput.value, '');
 
     serverError = 'internal_error';
+    serverStatus = 503;
     passwordInput.value = 'another';
     env.dispatch(form, 'submit');
     await env.flush();
 
-    assert.equal(errorDiv.textContent, 'Login failed. Please try again.');
+    assert.equal(errorDiv.textContent, 'The admin service is temporarily unavailable. Try again.');
+    assert.equal(errorDiv.hidden, false);
     assert.equal(submitBtn.disabled, false);
-    assert.equal(passwordInput.value, '');
+    assert.equal(passwordInput.value, 'another');
     assert.deepEqual(env.navigations, []);
     await env.cleanup();
   });
