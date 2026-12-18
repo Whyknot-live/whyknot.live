@@ -18,6 +18,8 @@ export interface ListingView {
     tagline: string
     slotDate: string
     status: string
+    reviewReason: string | null
+    reviewedAt: string | null
 }
 
 export interface ListingCopy {
@@ -40,7 +42,7 @@ const BASE: Record<ListingState, ListingCopy> = {
     changes_requested: {
         eyebrow: 'Changes requested',
         headline: 'The reviewer asked for changes',
-        body: 'The note is in the maker\'s inbox. The listing opens once the changes are in.',
+        body: 'Review the editor note below, update your listing, and resubmit to return to the review queue.',
     },
     approved: {
         eyebrow: 'Approved',
@@ -50,7 +52,7 @@ const BASE: Record<ListingState, ListingCopy> = {
     rejected: {
         eyebrow: 'Not accepted',
         headline: 'This launch was not accepted',
-        body: 'The reviewer\'s reasons are with the maker. Nothing here is hidden from them.',
+        body: 'This listing will not be published. Any reviewer note is shown below for the maker.',
     },
     unknown: {
         eyebrow: 'Status unavailable',
@@ -119,6 +121,26 @@ export function badgeVariant(state: string): string {
     return VARIANTS[state as ListingState] ?? VARIANTS.unknown
 }
 
+/** True only when this browser holds the listing's maker key and the listing is still editable. */
+export function canEditListing(status: string, hasMakerSession: boolean): boolean {
+    if (!hasMakerSession) return false
+    const state = toListingState(status)
+    return state === 'queued' || state === 'changes_requested'
+}
+
+/** Format an ISO review timestamp for display (e.g. "Dec 11, 2026"), or null if absent/invalid. */
+export function formatReviewedDate(reviewedAt: string | null | undefined): string | null {
+    if (typeof reviewedAt !== 'string' || reviewedAt.trim().length === 0) return null
+    const parsed = new Date(reviewedAt)
+    if (Number.isNaN(parsed.getTime())) return null
+    return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(parsed)
+}
+
 /** The copy for a listing. Never says approved unless the stored status said so. */
 export function describeListing(listing: {
     slug: string
@@ -184,6 +206,14 @@ export async function fetchListing(slug: string, deps: FetchDeps): Promise<Listi
         tagline: typeof raw.tagline === 'string' ? raw.tagline : '',
         slotDate: typeof raw.slotDate === 'string' ? raw.slotDate : '',
         status: typeof raw.status === 'string' ? raw.status : '',
+        reviewReason:
+            typeof raw.reviewReason === 'string' && raw.reviewReason.trim().length > 0
+                ? raw.reviewReason.trim()
+                : null,
+        reviewedAt:
+            typeof raw.reviewedAt === 'string' && raw.reviewedAt.trim().length > 0
+                ? raw.reviewedAt.trim()
+                : null,
     }
     const { state, copy } = describeListing(listing)
     return { state: 'ok', listing, listingState: state, copy }

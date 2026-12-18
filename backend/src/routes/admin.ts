@@ -9,7 +9,7 @@ import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
-import { getSiteBase } from '../utils/email'
+import { getSiteBase, sendSubmissionReviewEmail } from '../utils/email'
 
 type Row = Record<string, unknown>
 
@@ -110,6 +110,7 @@ type SubmissionDoc = {
 
 export interface AdminCollection {
   countDocuments(filter?: Record<string, unknown>): Promise<number>
+  findOne?(filter?: Record<string, unknown>): Promise<Row | null>
   find(filter?: Record<string, unknown>): {
     sort(order: Record<string, 1 | -1>): {
       skip(n: number): { limit(n: number): { toArray(): Promise<Row[]> } }
@@ -155,6 +156,7 @@ export interface AdminDeps {
     windowSeconds: number,
   ) => Promise<AdminRateLimitResult>
   sendNewsletterEmail?: (input: AdminNewsletterEmailInput) => Promise<{ ok: boolean }>
+  sendSubmissionReviewEmail?: typeof sendSubmissionReviewEmail
   now?: () => Date
   siteBase?: () => string
 }
@@ -186,6 +188,7 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
   const resolveDb = deps.db ?? defaultDb
   const checkRedisRateLimit = deps.redisRateLimit ?? defaultRedisRateLimit
   const sendNewsletter = deps.sendNewsletterEmail ?? defaultSendNewsletterEmail
+  const sendReviewEmail = deps.sendSubmissionReviewEmail ?? sendSubmissionReviewEmail
   const now = deps.now ?? (() => new Date())
   const resolveSiteBase = deps.siteBase ?? getSiteBase
 
@@ -500,12 +503,29 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
     try {
       const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      const slug = c.req.param('slug')
       const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
-      const res = await db.collection('submissions').updateOne(
-        { slug: c.req.param('slug') },
-        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: now() } }
+      const reviewReason = parsed.data.reason?.trim() || null
+      const collection = db.collection('submissions')
+      const existing = collection.findOne
+        ? await collection.findOne({ slug })
+        : ((await collection.find({ slug }).toArray())[0] ?? null)
+      if (!existing) return c.json({ error: 'not_found' }, 404)
+      await collection.updateOne(
+        { slug },
+        { $set: { status, reviewReason, reviewedAt: now() } }
       )
-      if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+      const makerEmail = typeof existing.makerEmail === 'string' ? existing.makerEmail.trim() : ''
+      if (makerEmail) {
+        await sendReviewEmail({
+          to: makerEmail,
+          slug,
+          name: typeof existing.name === 'string' && existing.name.trim() ? existing.name.trim() : slug,
+          status,
+          reviewReason,
+          siteBase: resolveSiteBase(),
+        })
+      }
       // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
       return c.json({ ok: true, status })
     } catch (err) {

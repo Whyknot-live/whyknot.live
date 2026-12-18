@@ -26,16 +26,23 @@ const MAX_TOPIC_LENGTH = 48
 const MAX_NAME_LENGTH = 120
 const MAX_HANDLE_LENGTH = 64
 const MAX_STORY_LENGTH = 5000
+const MAX_EMAIL_LENGTH = 254
 
 const topicSchema = z.string().trim().min(1).max(MAX_TOPIC_LENGTH)
 
-const submitSchema = z.object({
+const optionalEmailSchema = z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().email().max(MAX_EMAIL_LENGTH).optional()
+)
+
+export const submitSchema = z.object({
     url: z.string().trim().min(1).max(2048),
     name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
     tagline: z.string().trim().min(1).max(TAGLINE_MAX_LENGTH),
     topics: z.array(topicSchema).max(MAX_TOPICS).default([]),
     makerHandle: z.string().trim().min(1).max(MAX_HANDLE_LENGTH),
-    story: z.string().trim().max(MAX_STORY_LENGTH).optional()
+    story: z.string().trim().max(MAX_STORY_LENGTH).optional(),
+    makerEmail: optionalEmailSchema
 })
 
 const patchSchema = z
@@ -195,6 +202,98 @@ export function submissionVisibility(
     return { visible: false, story: false }
 }
 
+function normalizeReviewReason(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : null
+}
+
+function normalizeReviewedAt(value: unknown): string | null {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return value.toISOString()
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim()
+        return trimmed.length > 0 ? trimmed : null
+    }
+    return null
+}
+
+export function serializeSubmissionForCaller(
+    doc: Record<string, unknown>,
+    session: { slug: string; makerHandle: string } | null
+) {
+    const visibility = submissionVisibility(
+        {
+            slug: String(doc.slug),
+            makerHandle: String(doc.makerHandle),
+            status: String(doc.status)
+        },
+        session
+    )
+    if (!visibility.visible) return null
+
+    const view = publicView({
+        slug: String(doc.slug),
+        name: String(doc.name),
+        tagline: String(doc.tagline),
+        topics: Array.isArray(doc.topics) ? doc.topics.map(String) : [],
+        makerHandle: String(doc.makerHandle),
+        slotDate: String(doc.slotDate),
+        status: String(doc.status),
+        url: String(doc.url)
+    })
+
+    if (visibility.story) {
+        return {
+            ...view,
+            story: String(doc.story ?? ''),
+            reviewReason: normalizeReviewReason(doc.reviewReason),
+            reviewedAt: normalizeReviewedAt(doc.reviewedAt)
+        }
+    }
+    return view
+}
+
+export const EDITABLE_SUBMISSION_STATUSES = new Set(['queued', 'changes_requested'])
+
+export type SubmissionPatchUpdate =
+    | { ok: true; update: Record<string, unknown>; requeued: boolean }
+    | { ok: false; status: 409; error: 'locked' }
+
+export function buildSubmissionPatchUpdate(
+    doc: { status: string; reviewReason?: unknown; reviewedAt?: unknown },
+    patch: { name?: string; tagline?: string; topics?: string[]; story?: string },
+    now: Date = new Date()
+): SubmissionPatchUpdate {
+    if (!EDITABLE_SUBMISSION_STATUSES.has(doc.status)) {
+        return { ok: false, status: 409, error: 'locked' }
+    }
+    const update: Record<string, unknown> = { updatedAt: now }
+    if (patch.name !== undefined) {
+        update.name = patch.name
+    }
+    if (patch.tagline !== undefined) {
+        update.tagline = patch.tagline
+    }
+    if (patch.topics !== undefined) {
+        update.topics = patch.topics
+    }
+    if (patch.story !== undefined) {
+        update.story = patch.story
+    }
+    const requeued = doc.status === 'changes_requested'
+    if (requeued) {
+        update.status = 'queued'
+        update.resubmittedAt = now
+        update.previousReviewReason = normalizeReviewReason(doc.reviewReason)
+        update.previousReviewedAt = doc.reviewedAt ?? null
+        update.reviewReason = null
+        update.reviewedAt = null
+    }
+    return { ok: true, update, requeued }
+}
+
 router.post('/submit', async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = submitSchema.safeParse(body)
@@ -248,6 +347,7 @@ router.post('/submit', async (c) => {
         }
 
         const now = new Date()
+        const makerEmail = parsed.data.makerEmail ? parsed.data.makerEmail.toLowerCase() : undefined
         await db.collection('submissions').insertOne({
             url: normalized,
             urlNormalized: normalized.toLowerCase(),
@@ -257,6 +357,7 @@ router.post('/submit', async (c) => {
             topics: parsed.data.topics,
             makerHandle: parsed.data.makerHandle,
             story: parsed.data.story ?? '',
+            ...(makerEmail ? { makerEmail } : {}),
             status: 'queued',
             slotDate,
             createdAt: now,
@@ -300,27 +401,11 @@ router.get('/submissions/:slug', async (c) => {
         // missing listing, so the unannounced name, tagline and reserved day never
         // leak. The maker session for this listing is what unlocks it, and only
         // that session gets the story.
-        const visibility = submissionVisibility(
-            { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
-            session
-        )
-        if (!visibility.visible) {
+        const payload = serializeSubmissionForCaller(doc, session)
+        if (!payload) {
             return c.json({ error: 'not_found' }, 404)
         }
-        const view = publicView({
-            slug: String(doc.slug),
-            name: String(doc.name),
-            tagline: String(doc.tagline),
-            topics: Array.isArray(doc.topics) ? doc.topics.map(String) : [],
-            makerHandle: String(doc.makerHandle),
-            slotDate: String(doc.slotDate),
-            status: String(doc.status),
-            url: String(doc.url)
-        })
-        if (visibility.story) {
-            return c.json({ ...view, story: String(doc.story ?? '') })
-        }
-        return c.json(view)
+        return c.json(payload)
     } catch (err) {
         apiLogger.error('Submission fetch failed', {
             error: err instanceof Error ? err.message : 'Unknown error'
@@ -371,23 +456,18 @@ router.patch('/submissions/:slug', async (c) => {
             apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
             return c.json({ error: authz.error }, authz.status)
         }
-        if (doc.status !== 'queued') {
-            return c.json({ error: 'locked' }, 409)
+        const patchPlan = buildSubmissionPatchUpdate(
+            {
+                status: String(doc.status),
+                reviewReason: doc.reviewReason,
+                reviewedAt: doc.reviewedAt
+            },
+            parsed.data
+        )
+        if (!patchPlan.ok) {
+            return c.json({ error: patchPlan.error }, patchPlan.status)
         }
-        const update: Record<string, unknown> = { updatedAt: new Date() }
-        if (parsed.data.name !== undefined) {
-            update.name = parsed.data.name
-        }
-        if (parsed.data.tagline !== undefined) {
-            update.tagline = parsed.data.tagline
-        }
-        if (parsed.data.topics !== undefined) {
-            update.topics = parsed.data.topics
-        }
-        if (parsed.data.story !== undefined) {
-            update.story = parsed.data.story
-        }
-        await db.collection('submissions').updateOne({ slug }, { $set: update })
+        await db.collection('submissions').updateOne({ slug }, { $set: patchPlan.update })
         const next = await db.collection('submissions').findOne({ slug })
         if (!next) {
             return c.json({ error: 'server_error' }, 500)

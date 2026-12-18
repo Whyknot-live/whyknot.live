@@ -4,10 +4,17 @@ import { readFileSync } from 'node:fs'
 import { decode, sign } from 'hono/jwt'
 import submitRouter, {
     authorizeSubmissionPatch,
+    buildSubmissionPatchUpdate,
     extractBearerToken,
-    makerSessionSecret
+    makerSessionSecret,
+    serializeSubmissionForCaller,
+    submitSchema
 } from '../routes/submit'
 import * as submitModule from '../routes/submit'
+import {
+    buildSubmissionReviewEmail,
+    sendSubmissionReviewEmail
+} from '../utils/email'
 import {
     MAKER_SESSION_AUDIENCE,
     MAKER_SESSION_TTL_SECONDS,
@@ -266,5 +273,264 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
             !src.includes('require a maker-auth session here'),
             'the free-edit TODO must be gone now that the session exists'
         )
+    })
+})
+
+describe('submitSchema optional makerEmail', () => {
+    const base = {
+        url: 'https://acmenotes.example',
+        name: 'Acme Notes',
+        tagline: 'Fast local-first notes',
+        topics: ['productivity'],
+        makerHandle: '@acme',
+        story: 'Built for speed.'
+    }
+
+    it('accepts a submission without makerEmail or with a blank makerEmail', () => {
+        const withoutEmail = submitSchema.safeParse(base)
+        assert.strictEqual(withoutEmail.success, true)
+        assert.strictEqual(withoutEmail.data?.makerEmail, undefined)
+
+        const blankEmail = submitSchema.safeParse({ ...base, makerEmail: '   ' })
+        assert.strictEqual(blankEmail.success, true)
+        assert.strictEqual(blankEmail.data?.makerEmail, undefined)
+    })
+
+    it('accepts a valid optional makerEmail and rejects an invalid one', () => {
+        const valid = submitSchema.safeParse({ ...base, makerEmail: 'Maker@Acme.dev' })
+        assert.strictEqual(valid.success, true)
+        assert.strictEqual(valid.data?.makerEmail, 'Maker@Acme.dev')
+
+        const invalid = submitSchema.safeParse({ ...base, makerEmail: 'not-an-email' })
+        assert.strictEqual(invalid.success, false)
+    })
+})
+
+describe('serializeSubmissionForCaller', () => {
+    const reviewedAt = new Date('2026-12-11T10:30:00.000Z')
+    const baseDoc = {
+        slug: 'acme-notes',
+        name: 'Acme Notes',
+        tagline: 'Fast local-first notes',
+        topics: ['productivity'],
+        makerHandle: '@acme',
+        slotDate: '2027-01-12',
+        status: 'changes_requested',
+        url: 'https://acmenotes.example',
+        story: 'Built for offline speed.',
+        makerEmail: 'maker@acme.dev',
+        reviewReason: 'Please tighten the tagline.',
+        reviewedAt
+    }
+    const owner = { slug: 'acme-notes', makerHandle: '@acme' }
+
+    it('returns reviewReason and reviewedAt to the owning maker and never leaks makerEmail', () => {
+        const res = serializeSubmissionForCaller(baseDoc, owner)
+        assert.ok(res && 'reviewReason' in res)
+        assert.strictEqual(res.story, 'Built for offline speed.')
+        assert.strictEqual(res.reviewReason, 'Please tighten the tagline.')
+        assert.strictEqual(res.reviewedAt, '2026-12-11T10:30:00.000Z')
+        assert.strictEqual('makerEmail' in res, false)
+    })
+
+    it('returns reviewReason and reviewedAt to the owner on a rejected listing', () => {
+        const res = serializeSubmissionForCaller({ ...baseDoc, status: 'rejected' }, owner)
+        assert.ok(res && 'reviewReason' in res)
+        assert.strictEqual(res.reviewReason, 'Please tighten the tagline.')
+        assert.strictEqual(res.reviewedAt, '2026-12-11T10:30:00.000Z')
+        assert.strictEqual('makerEmail' in res, false)
+    })
+
+    it('returns null (404) for unauthenticated callers on changes_requested and rejected listings', () => {
+        assert.strictEqual(serializeSubmissionForCaller(baseDoc, null), null)
+        assert.strictEqual(serializeSubmissionForCaller({ ...baseDoc, status: 'rejected' }, null), null)
+    })
+
+    it('omits story, reviewReason, reviewedAt, and makerEmail for public callers on approved listings', () => {
+        const res = serializeSubmissionForCaller({ ...baseDoc, status: 'approved' }, null)
+        assert.ok(res)
+        assert.strictEqual('story' in res, false)
+        assert.strictEqual('reviewReason' in res, false)
+        assert.strictEqual('reviewedAt' in res, false)
+        assert.strictEqual('makerEmail' in res, false)
+    })
+})
+
+describe('PATCH /api/submissions/:slug status transitions', () => {
+    const now = new Date('2026-12-11T12:00:00.000Z')
+    const reviewedAt = new Date('2026-12-11T10:30:00.000Z')
+
+    it('allows editing a queued listing without altering its status', () => {
+        const plan = buildSubmissionPatchUpdate(
+            { status: 'queued' },
+            { tagline: 'Sharper tagline' },
+            now
+        )
+        assert.strictEqual(plan.ok, true)
+        if (!plan.ok) return
+        assert.strictEqual(plan.requeued, false)
+        assert.strictEqual(plan.update.tagline, 'Sharper tagline')
+        assert.strictEqual(plan.update.status, undefined)
+        assert.strictEqual(plan.update.resubmittedAt, undefined)
+    })
+
+    it('unlocks changes_requested edits, transitions back to queued, and preserves audit fields', () => {
+        const plan = buildSubmissionPatchUpdate(
+            {
+                status: 'changes_requested',
+                reviewReason: 'Add live demo link',
+                reviewedAt
+            },
+            { tagline: 'Local-first notes with live sync', story: 'Demo at https://demo.example' },
+            now
+        )
+        assert.strictEqual(plan.ok, true)
+        if (!plan.ok) return
+        assert.strictEqual(plan.requeued, true)
+        assert.strictEqual(plan.update.status, 'queued')
+        assert.strictEqual(plan.update.resubmittedAt, now)
+        assert.strictEqual(plan.update.previousReviewReason, 'Add live demo link')
+        assert.strictEqual(plan.update.previousReviewedAt, reviewedAt)
+        assert.strictEqual(plan.update.reviewReason, null)
+        assert.strictEqual(plan.update.reviewedAt, null)
+        assert.strictEqual(plan.update.tagline, 'Local-first notes with live sync')
+    })
+
+    it('keeps approved and rejected listings locked with 409', () => {
+        const approved = buildSubmissionPatchUpdate({ status: 'approved' }, { tagline: 'New' }, now)
+        assert.deepStrictEqual(approved, { ok: false, status: 409, error: 'locked' })
+
+        const rejected = buildSubmissionPatchUpdate({ status: 'rejected' }, { tagline: 'New' }, now)
+        assert.deepStrictEqual(rejected, { ok: false, status: 409, error: 'locked' })
+    })
+})
+
+describe('submission review decision email', () => {
+    const savedEnv = {
+        ENABLE_EMAIL: process.env.ENABLE_EMAIL,
+        RESEND_API_KEY: process.env.RESEND_API_KEY,
+        EMAIL_FROM: process.env.EMAIL_FROM
+    }
+
+    async function withEmailEnv(
+        overrides: Record<string, string | undefined>,
+        run: () => Promise<void>
+    ) {
+        for (const [k, v] of Object.entries(overrides)) {
+            if (v === undefined) delete process.env[k]
+            else process.env[k] = v
+        }
+        try {
+            await run()
+        } finally {
+            for (const [k, v] of Object.entries(savedEnv)) {
+                if (v === undefined) delete process.env[k]
+                else process.env[k] = v
+            }
+        }
+    }
+
+    it('builds escaped HTML and text with decision, reviewer note, and status/edit links', () => {
+        const msg = buildSubmissionReviewEmail({
+            slug: 'acme-notes',
+            name: 'Acme <Notes>',
+            status: 'changes_requested',
+            reviewReason: 'Tighten tagline & add <demo>',
+            siteBase: 'https://www.whyknot.live'
+        })
+        assert.match(msg.subject, /Changes requested/)
+        assert.ok(msg.text.includes('Tighten tagline & add <demo>'))
+        assert.ok(msg.text.includes('https://www.whyknot.live/launches/acme-notes'))
+        assert.ok(msg.text.includes('https://www.whyknot.live/edit?slug=acme-notes'))
+        assert.ok(msg.html.includes('&lt;demo&gt;'))
+        assert.ok(!msg.html.includes('<demo>'))
+        assert.ok(msg.html.includes('https://www.whyknot.live/launches/acme-notes'))
+        assert.ok(msg.html.includes('https://www.whyknot.live/edit?slug=acme-notes'))
+    })
+
+    it('sends one email when ENABLE_EMAIL=1 and RESEND_API_KEY is set', async () => {
+        await withEmailEnv({ ENABLE_EMAIL: '1', RESEND_API_KEY: 're_test_key' }, async () => {
+            const sent: Array<{ to: string[]; subject: string }> = []
+            const res = await sendSubmissionReviewEmail(
+                {
+                    to: 'maker@acme.dev',
+                    slug: 'acme-notes',
+                    name: 'Acme Notes',
+                    status: 'changes_requested',
+                    reviewReason: 'Please clarify tagline.',
+                    siteBase: 'https://www.whyknot.live'
+                },
+                {
+                    send: async (payload) => {
+                        sent.push({ to: payload.to, subject: payload.subject })
+                        return { data: { id: 'email_123' }, error: null }
+                    }
+                }
+            )
+            assert.strictEqual(res.ok, true)
+            assert.strictEqual(sent.length, 1)
+            assert.deepStrictEqual(sent[0].to, ['maker@acme.dev'])
+        })
+    })
+
+    it('skips cleanly when ENABLE_EMAIL is disabled', async () => {
+        await withEmailEnv({ ENABLE_EMAIL: '0', RESEND_API_KEY: 're_test_key' }, async () => {
+            let called = false
+            const res = await sendSubmissionReviewEmail(
+                {
+                    to: 'maker@acme.dev',
+                    slug: 'acme-notes',
+                    name: 'Acme Notes',
+                    status: 'approved'
+                },
+                {
+                    send: async () => {
+                        called = true
+                        return { data: { id: 'email_123' }, error: null }
+                    }
+                }
+            )
+            assert.strictEqual(res.ok, false)
+            assert.strictEqual(res.reason, 'disabled')
+            assert.strictEqual(called, false)
+        })
+    })
+
+    it('returns ok:false without throwing when Resend errors or times out', async () => {
+        await withEmailEnv({ ENABLE_EMAIL: '1', RESEND_API_KEY: 're_test_key' }, async () => {
+            const errRes = await sendSubmissionReviewEmail(
+                {
+                    to: 'maker@acme.dev',
+                    slug: 'acme-notes',
+                    name: 'Acme Notes',
+                    status: 'rejected',
+                    reviewReason: 'Out of scope'
+                },
+                {
+                    send: async () => {
+                        throw new Error('network down')
+                    }
+                }
+            )
+            assert.strictEqual(errRes.ok, false)
+            assert.strictEqual(errRes.reason, 'error')
+
+            const timeoutRes = await sendSubmissionReviewEmail(
+                {
+                    to: 'maker@acme.dev',
+                    slug: 'acme-notes',
+                    name: 'Acme Notes',
+                    status: 'changes_requested',
+                    reviewReason: 'Update tagline'
+                },
+                {
+                    send: () => new Promise(() => {}),
+                    timeoutMs: 15
+                }
+            )
+            assert.strictEqual(timeoutRes.ok, false)
+            assert.strictEqual(timeoutRes.reason, 'error')
+            assert.strictEqual(timeoutRes.error, 'timeout')
+        })
     })
 })
