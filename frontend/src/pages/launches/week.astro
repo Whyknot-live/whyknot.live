@@ -9,8 +9,10 @@ import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { formatDate, formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
 import { boardCounts, boardRows, launchedWeeks, nextWeekKey, nextWeekStart, railWinner, weekBounds, weekFallback } from '../../lib/launch-boards';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 import BoardRail from '../../components/BoardRail.astro';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = "This week's launches | WhyKnot";
 const description = 'Every launch from this calendar week (Monday to Sunday), newest first.';
 
@@ -36,6 +38,15 @@ const { today, weekAgo } = weekBounds();
 // underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
 const week = weekKey(today);
 const range = formatDayRange(weekAgo, today);
+const trail: BreadcrumbCrumb[] = [{ label: 'Launches', href: '/launches' }, { label: 'This week' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/launches/week`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: board.map((launch) => ({ name: launch.name, url: `/launches/${launch.slug}` })),
+});
 // The calendar bounds are real even on an empty board, but the date-derived
 // segment still prints only when the board itself has rows (5aa7a11 suppression
 // kept); a fallback or empty week prints the plain eyebrow.
@@ -55,9 +66,9 @@ const railPlaces = rail?.places ?? [];
 const upcomingWeek = nextWeekKey();
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow={eyebrow} title="This week" />
         <LaunchBoardTabs current="week" counts={counts} />
         <BoardStatFrame />

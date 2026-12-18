@@ -8,7 +8,9 @@ import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches } from '../../lib/content';
 import { boardCounts, boardRows } from '../../lib/launch-boards';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Rising launches | WhyKnot';
 const description = 'Launches gaining the fastest community backing, ranked by velocity.';
 
@@ -17,11 +19,20 @@ const description = 'Launches gaining the fastest community backing, ranked by v
 const launches = await getFlatLaunches();
 const board = boardRows('rising', launches);
 const counts = boardCounts(launches);
+const trail: BreadcrumbCrumb[] = [{ label: 'Launches', href: '/launches' }, { label: 'Rising' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/launches/rising`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: board.map((launch) => ({ name: launch.name, url: `/launches/${launch.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Rising' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Launch board" title="Rising" description={description} />
         <LaunchBoardTabs current="rising" counts={counts} />
         {board.length > 0 ? (

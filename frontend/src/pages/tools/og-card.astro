@@ -7,15 +7,45 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import {
+    buildBreadcrumbListNode,
+    buildSchemaGraph,
+    buildWebApplicationNode,
+    buildWebPageNode,
+    normalizeOrigin,
+    type BreadcrumbCrumb,
+} from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
+const selfUrl = `${origin}/tools/og-card`;
 const title = 'OG card maker | WhyKnot tools';
 const description =
     'Draw a 1200 by 630 social card in your own browser and download the PNG. Nothing you type is uploaded, and nothing is stored.';
+const trail: BreadcrumbCrumb[] = [{ label: 'OG card maker' }];
+const schema = buildSchemaGraph([
+    buildWebPageNode({
+        url: selfUrl,
+        title,
+        description,
+        origin,
+        hasBreadcrumb: true,
+        mainEntityId: `${selfUrl}#application`,
+    }),
+    buildBreadcrumbListNode(trail, selfUrl, origin),
+    buildWebApplicationNode({
+        url: selfUrl,
+        name: 'WhyKnot OG card maker',
+        description,
+        applicationCategory: 'DesignApplication',
+        isFree: true,
+        origin,
+    }),
+]);
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="section">
-        <Breadcrumbs trail={[{ label: 'OG card maker' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Tools"
             title="Make a card worth the click"

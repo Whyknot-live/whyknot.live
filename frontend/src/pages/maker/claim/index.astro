@@ -10,11 +10,12 @@ import ClaimForm from '../../../components/ClaimForm.astro';
 const title = 'Claim your maker profile | WhyKnot';
 const description = 'Prove you control the domain with DNS, file upload, or meta tag, and take ownership of your maker profile. Manual review within 48 hours.';
 const handle = Astro.url.searchParams.get('handle') ?? '';
+const trail = [{ label: 'Makers' }, { label: 'Claim a profile' }];
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} breadcrumbs={trail} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Makers' }, { label: 'Claim a profile' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1}
             eyebrow="Ownership"
             title="Claim your maker profile"

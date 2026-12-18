@@ -9,7 +9,9 @@ import LaunchCard from '../../../components/LaunchCard.astro';
 import EmptyState from '../../../components/EmptyState.astro';
 import { getFlatLaunches } from '../../../lib/content';
 import { boardCounts, boardRows } from '../../../lib/launch-boards';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Launch winners | WhyKnot';
 const description = 'One winner per week, picked by backing velocity. The archive updates itself.';
 
@@ -18,11 +20,20 @@ const description = 'One winner per week, picked by backing velocity. The archiv
 const launches = await getFlatLaunches();
 const weeks = boardRows('winners', launches);
 const counts = boardCounts(launches);
+const trail: BreadcrumbCrumb[] = [{ label: 'Launches', href: '/launches' }, { label: 'Winners' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/launches/winners`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: weeks.map(({ week, winner }) => ({ name: `${week}: ${winner.name}`, url: `/launches/winners/${week}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Winners' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Hall of fame" title="Weekly winners" description={description} />
         <LaunchBoardTabs current="winners" counts={counts} />
         <div style="margin-top: var(--space-5)">

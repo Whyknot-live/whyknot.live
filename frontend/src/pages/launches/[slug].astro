@@ -24,6 +24,7 @@ import {
     formatDayRange,
 } from '../../lib/content';
 import { hasStory, launchFacts, plural } from '../../lib/launch-facts';
+import { normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 import { validHttpsImageUrl } from '../../lib/og-meta';
 import { launchWeekContext } from '../../lib/launch-events';
 import { launchFaqPairs, launchSchemaGraph } from '../../lib/launch-schema';
@@ -36,6 +37,7 @@ export async function getStaticPaths() {
 }
 
 const { launch } = Astro.props;
+const origin = normalizeOrigin(Astro.site?.origin);
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
@@ -43,7 +45,6 @@ const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteS
 // that week's live launches, and the live siblings for the strip below.
 // A scheduled launch has no rank yet — the helpers omit it rather than guess.
 const week = launchWeekContext(allLaunches, launch);
-const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
 const schema = launchSchemaGraph(launch, origin, { week, category: site?.category });
 const faq = launchFaqPairs(launch, week);
 // The rank badge carries the same derived week rank the facts row shows,
@@ -73,18 +74,17 @@ const facts = launchFacts(launch, site, formatDate, {
 const honestFacts = facts.map((fact) =>
     fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact,
 );
+const trail: BreadcrumbCrumb[] = [
+    { label: 'Launches', href: '/launches' },
+    { label: launch.name },
+];
 const ogImage = validHttpsImageUrl(site?.screenshot);
 const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undefined;
 ---
 
 <Layout title={title} description={description} image={ogImage} imageAlt={ogImageAlt} type="product" publishedTime={launch.status === 'scheduled' ? undefined : launch.publishedAt.toISOString()} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs
-            trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: launch.name },
-            ]}
-        />
+        <Breadcrumbs trail={trail} />
         <article>
             <div class="launch-hero">
                 <div class="launch-media">

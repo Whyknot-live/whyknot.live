@@ -8,6 +8,7 @@ import TimeStamp from '../../components/TimeStamp.astro';
 import NewsletterSubscribe from '../../components/NewsletterSubscribe.astro';
 import { getNewsletterIssues } from '../../lib/content';
 import type { ArchiveIssue } from '../../lib/newsletter-archive';
+import { buildArticleGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
 export async function getStaticPaths() {
     const issues = await getNewsletterIssues();
@@ -16,7 +17,8 @@ export async function getStaticPaths() {
 
 const { issue } = Astro.props as { issue: ArchiveIssue };
 const allIssues = await getNewsletterIssues();
-const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}`;
+const origin = normalizeOrigin(Astro.site?.origin);
+const selfUrl = `${origin}/newsletter/${issue.slug}`;
 const title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
 const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
 const sponsor = issue.sponsor ?? {
@@ -26,34 +28,19 @@ const sponsor = issue.sponsor ?? {
     sponsored: false,
 };
 const others = allIssues.filter((entry) => entry.slug !== issue.slug).slice(0, 2);
+const trail: BreadcrumbCrumb[] = [{ label: 'Newsletter', href: '/newsletter' }, { label: `Issue #${issue.number}` }];
 
-const schema = {
-    '@context': 'https://schema.org',
-    '@graph': [
-        {
-            '@type': 'NewsArticle',
-            headline: issue.subject,
-            description,
-            datePublished: issue.date,
-            mainEntityOfPage: selfUrl,
-            author: { '@type': 'Organization', name: 'WhyKnot', url: 'https://www.whyknot.live' },
-            publisher: {
-                '@type': 'Organization',
-                name: 'WhyKnot',
-                url: 'https://www.whyknot.live',
-                logo: { '@type': 'ImageObject', url: 'https://www.whyknot.live/images/logo-y-knot.png' },
-            },
-        },
-        {
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-                { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whyknot.live' },
-                { '@type': 'ListItem', position: 2, name: 'Newsletter', item: 'https://www.whyknot.live/newsletter' },
-                { '@type': 'ListItem', position: 3, name: `Issue #${issue.number}`, item: selfUrl },
-            ],
-        },
-    ],
-};
+const schema = buildArticleGraph({
+    type: 'NewsArticle',
+    url: selfUrl,
+    title,
+    headline: issue.subject,
+    description,
+    origin,
+    breadcrumbs: trail,
+    datePublished: issue.date,
+    image: '/images/og-image.png',
+});
 ---
 
 <Layout
@@ -67,7 +54,7 @@ const schema = {
     constrainContent
 >
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: `Issue #${issue.number}` }]} />
+        <Breadcrumbs trail={trail} />
         <article>
             <div class="card-meta-row">
                 <span class="eyebrow">Issue #{issue.number}</span>

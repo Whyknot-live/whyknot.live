@@ -9,6 +9,7 @@ import LaunchCard from '../../../components/LaunchCard.astro';
 import { getFlatLaunches, launchVelocity, type FlatLaunch } from '../../../lib/content';
 import { weeklyWinners, weekKey, liveOnly } from '../../../lib/launch-events';
 import { launchedWeeks } from '../../../lib/launch-boards';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../../lib/schema-graph';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
@@ -25,6 +26,7 @@ interface Props {
 }
 
 const { week, winner } = Astro.props as Props;
+const origin = normalizeOrigin(Astro.site?.origin);
 const allLaunches = await getFlatLaunches();
 // B1 alignment: live rows only, newest-live anchor — the same set and clock
 // weeklyWinners crowns from and launchWeekContext ranks over. A scheduled
@@ -41,17 +43,24 @@ const hasArchiveBoard = launchedWeeks(allLaunches).includes(week);
 
 const title = `Winner ${week}: ${winner.name} | WhyKnot`;
 const description = `${winner.name} won the week of ${week} with ${winner.votes} backings and ${winner.comments} comments.`;
+const trail: BreadcrumbCrumb[] = [
+    { label: 'Launches', href: '/launches' },
+    { label: 'Winners', href: '/launches/winners' },
+    { label: week },
+];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/launches/winners/${week}`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: weekBoard.map((launch) => ({ name: launch.name, url: `/launches/${launch.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs
-            trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: 'Winners', href: '/launches/winners' },
-                { label: week },
-            ]}
-        />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow={`Week ${week}`} title={winner.name} description={description} />
         <p class="card-meta-row">
             <span class="badge badge-pick">Winner · {week}</span>

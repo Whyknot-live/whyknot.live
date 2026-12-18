@@ -6,15 +6,26 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import CollectionCard from '../../components/CollectionCard.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatCollections } from '../../lib/content';
+import { buildCollectionPageGraph, normalizeOrigin, type BreadcrumbCrumb } from '../../lib/schema-graph';
 
+const origin = normalizeOrigin(Astro.site?.origin);
 const title = 'Curated collections | WhyKnot';
 const description = 'Hand-built collections of exceptional websites, grouped around one point of view.';
 const collections = await getFlatCollections();
+const trail: BreadcrumbCrumb[] = [{ label: 'Collections' }];
+const schema = buildCollectionPageGraph({
+    url: `${origin}/collections`,
+    title,
+    description,
+    origin,
+    breadcrumbs: trail,
+    items: collections.map((collection) => ({ name: collection.name, url: `/collections/${collection.slug}` })),
+});
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Collections' }]} />
+        <Breadcrumbs trail={trail} />
         <SectionHeader level={1} eyebrow="Curated" title="Collections" description={description} />
         {collections.length > 0 ? (
             <div class="card-grid" data-cols="3">

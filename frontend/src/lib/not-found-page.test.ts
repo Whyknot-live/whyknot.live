@@ -55,11 +55,11 @@ describe('Head.astro noindex guards', () => {
         )
     })
 
-    it('suppresses defaultSchema on noindex pages while preserving explicit schema props', () => {
+    it('suppresses JSON-LD schema via resolveHeadSchema on noindex pages', () => {
         assert.match(
             headComponent,
-            /const\s+finalSchema\s*=\s*schema\s*\?\?\s*\(noindex\s*\?\s*null\s*:\s*defaultSchema\)/,
-            'finalSchema should skip defaultSchema when noindex is true and no explicit schema is passed',
+            /const\s+finalSchema\s*=\s*resolveHeadSchema\(\{[\s\S]*?\bnoindex\b[\s\S]*?\}\)/,
+            'finalSchema should be resolved via resolveHeadSchema with noindex',
         )
         assert.match(
             headComponent,
