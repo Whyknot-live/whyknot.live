@@ -82,6 +82,8 @@ export interface WebGLLifecycleOptions {
     scene?: DisposableScene | null;
     mode?: 'three' | 'raf';
     initialVisible?: boolean;
+    immediateFirstFrame?: boolean;
+    observeIntersection?: boolean;
     intersectionOptions?: IntersectionObserverInit;
     trackScroll?: boolean;
     onFrame: (frame: WebGLFrameState) => void;
@@ -95,17 +97,23 @@ export interface WebGLLifecycleController {
     readonly isRunning: boolean;
     readonly isDisposed: boolean;
     readonly elapsed: number;
+    setVisible(visible: boolean): void;
     trackObserver(observer: ObserverLike | null | undefined): void;
     trackDisposable(resource: DisposableLike | null | undefined): void;
     dispose(): void;
+}
+
+export interface LazyWebGLMountContext {
+    takeObserver(onVisibilityChange: (visible: boolean) => void): ObserverLike | null;
 }
 
 export interface LazyWebGLMountOptions {
     rootMargin?: string;
     threshold?: number | number[];
     observeElement?: Element;
+    keepObserver?: boolean;
     env?: WebGLLifecycleEnv;
-    onMount: (signal: AbortSignal) => void | Promise<void>;
+    onMount: (signal: AbortSignal, context: LazyWebGLMountContext) => void | Promise<void>;
 }
 
 const activeControllers = new WeakMap<Element, WebGLLifecycleController>();
@@ -144,7 +152,7 @@ export function disposeThreeScene(
     scene: DisposableScene | null | undefined,
     seen: Set<unknown> = new Set<unknown>(),
 ): void {
-    if (!scene) return;
+    if (!scene || typeof scene.traverse !== 'function') return;
 
     scene.traverse((obj) => {
         if (!obj || typeof obj !== 'object') return;
@@ -218,13 +226,15 @@ export function registerLazyWebGLMount(
     const abortController = new AbortController();
     const { signal } = abortController;
     let observer: IntersectionObserverInstanceLike | null = null;
+    let observerHandedOff = false;
+    let visibilityListener: ((visible: boolean) => void) | null = null;
     let triggered = false;
     let cancelled = false;
 
     const cleanupPending = () => {
         if (cancelled) return;
         cancelled = true;
-        if (observer) {
+        if (observer && !observerHandedOff) {
             observer.disconnect();
             observer = null;
         }
@@ -239,14 +249,23 @@ export function registerLazyWebGLMount(
     doc?.addEventListener('astro:before-swap', cleanupPending, { once: true, signal });
     win?.addEventListener('pagehide', cleanupPending, { once: true, signal });
 
+    const context: LazyWebGLMountContext = {
+        takeObserver(onVisibilityChange) {
+            if (!observer || observerHandedOff) return null;
+            observerHandedOff = true;
+            visibilityListener = onVisibilityChange;
+            return observer;
+        },
+    };
+
     const triggerMount = () => {
         if (triggered || cancelled || signal.aborted) return;
         triggered = true;
-        if (observer) {
+        if (observer && !options.keepObserver) {
             observer.disconnect();
             observer = null;
         }
-        void Promise.resolve(options.onMount(signal)).catch(() => {
+        void Promise.resolve(options.onMount(signal, context)).catch(() => {
             if (!activeControllers.has(guardElement)) {
                 cleanupPending();
             }
@@ -260,9 +279,11 @@ export function registerLazyWebGLMount(
         if (options.threshold !== undefined) ioOptions.threshold = options.threshold;
         observer = new IOCtor((entries) => {
             for (const entry of entries) {
-                if (entry.isIntersecting) {
+                if (entry.isIntersecting && !triggered) {
                     triggerMount();
-                    break;
+                }
+                if (visibilityListener) {
+                    visibilityListener(entry.isIntersecting);
                 }
             }
         }, ioOptions);
@@ -300,6 +321,7 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
     let isIntersecting = options.initialVisible ?? true;
     let isRunning = false;
     let isDisposed = false;
+    let hasRenderedFirstFrame = false;
     let elapsed = 0;
     let lastTickMs: number | null = null;
     let rafId: number | null = null;
@@ -352,7 +374,13 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
         if (mode === 'three' && typeof options.renderer?.setAnimationLoop === 'function') {
             options.renderer.setAnimationLoop(runFrame);
         } else if (raf) {
-            rafId = raf(rafTick);
+            if (options.immediateFirstFrame && !hasRenderedFirstFrame) {
+                hasRenderedFirstFrame = true;
+                runFrame();
+            }
+            if (isRunning && !isDisposed) {
+                rafId = raf(rafTick);
+            }
         }
     };
 
@@ -380,7 +408,7 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
         }
     };
 
-    if (IOCtor) {
+    if (IOCtor && options.observeIntersection !== false) {
         const io = new IOCtor((entries) => {
             for (const entry of entries) {
                 isIntersecting = entry.isIntersecting;
@@ -408,14 +436,14 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
         disposeThreeScene(options.scene, seen);
 
         for (const resource of disposables) {
-            if (!seen.has(resource)) {
+            if (isDisposable(resource) && !seen.has(resource)) {
                 seen.add(resource);
                 resource.dispose();
             }
         }
         disposables.clear();
 
-        if (options.renderer && !seen.has(options.renderer)) {
+        if (isDisposable(options.renderer) && !seen.has(options.renderer)) {
             seen.add(options.renderer);
             options.renderer.dispose();
         }
@@ -448,6 +476,10 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
         get elapsed() {
             return elapsed;
         },
+        setVisible(visible: boolean) {
+            isIntersecting = visible;
+            syncVisibility();
+        },
         trackObserver(observer) {
             if (!observer) return;
             if (isDisposed) {
@@ -459,7 +491,9 @@ export function createWebGLLifecycle(options: WebGLLifecycleOptions): WebGLLifec
         trackDisposable(resource) {
             if (!resource) return;
             if (isDisposed) {
-                resource.dispose();
+                if (isDisposable(resource)) {
+                    resource.dispose();
+                }
                 return;
             }
             disposables.add(resource);

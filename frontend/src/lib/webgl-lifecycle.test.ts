@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
     createWebGLLifecycle,
     registerLazyWebGLMount,
@@ -589,20 +590,80 @@ describe('createWebGLLifecycle', () => {
         h.ioHandles[1].trigger(true);
         assert.strictEqual(mountCalls, 1);
     });
+
+    it('supports keepObserver handoff and immediateFirstFrame for single-observer RAF widgets', () => {
+        const h = createTestHarness();
+        const r = createFakeRenderer();
+        const host = {} as Element;
+        let frameCount = 0;
+        let controller: ReturnType<typeof createWebGLLifecycle> | null = null;
+
+        registerLazyWebGLMount(host, {
+            threshold: 0.05,
+            keepObserver: true,
+            env: h.env,
+            onMount: (_signal, lazy) => {
+                const sharedObserver = lazy.takeObserver((visible) => {
+                    controller?.setVisible(visible);
+                });
+                controller = createWebGLLifecycle({
+                    host,
+                    renderer: r.renderer,
+                    mode: 'raf',
+                    immediateFirstFrame: true,
+                    observeIntersection: !sharedObserver,
+                    onFrame: () => {
+                        frameCount += 1;
+                    },
+                    env: h.env,
+                });
+                if (sharedObserver) {
+                    controller.trackObserver(sharedObserver);
+                }
+            },
+        });
+
+        assert.strictEqual(h.ioHandles.length, 1);
+        h.ioHandles[0].trigger(true);
+
+        assert.strictEqual(h.ioHandles.length, 1, 'reuses the single IntersectionObserver');
+        assert.strictEqual(frameCount, 1, 'renders initial frame immediately');
+        assert.strictEqual(h.rafQueue.size, 1);
+
+        h.flushRaf();
+        assert.strictEqual(frameCount, 2);
+
+        // Scroll off-screen pauses via the handed-off observer
+        h.ioHandles[0].trigger(false);
+        assert.strictEqual(h.rafQueue.size, 0);
+        assert.strictEqual(h.cancelledRafIds.length, 1);
+
+        // Scroll back into view resumes without double-rendering synchronously
+        h.ioHandles[0].trigger(true);
+        assert.strictEqual(frameCount, 2);
+        assert.strictEqual(h.rafQueue.size, 1);
+
+        // Disposal disconnects the handed-off observer
+        h.doc.dispatch('astro:before-swap');
+        assert.strictEqual(h.ioHandles[0].disconnected, true);
+        assert.strictEqual(h.rafQueue.size, 0);
+    });
 });
 
 describe('WebGL component migration regressions', () => {
-    const componentsDir = join(import.meta.dir, '..', 'components');
+    const srcDir = fileURLToPath(new URL('..', import.meta.url));
 
-    for (const file of [
-        'HeroConstellation.astro',
-        'HeroKnot.astro',
-        'SectionEggs.astro',
-        'HeroPrism.astro',
-    ]) {
-        it(`${file} uses webgl-lifecycle and avoids early-return animation loops`, () => {
-            const source = readFileSync(join(componentsDir, file), 'utf8');
-            assert.match(source, /from ['"]\.\.\/lib\/webgl-lifecycle['"]/);
+    const targets = [
+        { label: 'HeroConstellation.astro', relPath: 'components/HeroConstellation.astro', importPattern: /from ['"]\.\.\/lib\/webgl-lifecycle['"]/ },
+        { label: 'widgets/hero-knot.ts', relPath: 'lib/widgets/hero-knot.ts', importPattern: /from ['"]\.\.\/webgl-lifecycle['"]/ },
+        { label: 'widgets/section-eggs.ts', relPath: 'lib/widgets/section-eggs.ts', importPattern: /from ['"]\.\.\/webgl-lifecycle['"]/ },
+        { label: 'widgets/hero-prism.ts', relPath: 'lib/widgets/hero-prism.ts', importPattern: /from ['"]\.\.\/webgl-lifecycle['"]/ },
+    ];
+
+    for (const target of targets) {
+        it(`${target.label} uses webgl-lifecycle and avoids early-return animation loops`, () => {
+            const source = readFileSync(join(srcDir, target.relPath), 'utf8');
+            assert.match(source, target.importPattern);
             assert.match(source, /createWebGLLifecycle\(/);
             assert.doesNotMatch(source, /if\s*\(\s*!visible\s*\|\|\s*document\.hidden\s*\)\s*return;/);
             assert.doesNotMatch(source, /renderer\.setAnimationLoop\(/);
@@ -610,10 +671,10 @@ describe('WebGL component migration regressions', () => {
     }
 
     it('HeroConstellation and HeroPrism do not poll window.scrollY or window.innerHeight per frame', () => {
-        for (const file of ['HeroConstellation.astro', 'HeroPrism.astro']) {
-            const source = readFileSync(join(componentsDir, file), 'utf8');
+        for (const relPath of ['components/HeroConstellation.astro', 'lib/widgets/hero-prism.ts']) {
+            const source = readFileSync(join(srcDir, relPath), 'utf8');
             const frameIdx = source.indexOf('onFrame:');
-            assert.ok(frameIdx !== -1, `${file} defines onFrame`);
+            assert.ok(frameIdx !== -1, `${relPath} defines onFrame`);
             const disposeIdx = source.indexOf('onDispose:', frameIdx);
             const onFrameBody = source.slice(frameIdx, disposeIdx);
             assert.doesNotMatch(onFrameBody, /window\.scrollY/);
@@ -622,7 +683,7 @@ describe('WebGL component migration regressions', () => {
     });
 
     it('SectionEggs uses RAF lifecycle mode and binds window listeners to controller.signal', () => {
-        const source = readFileSync(join(componentsDir, 'SectionEggs.astro'), 'utf8');
+        const source = readFileSync(join(srcDir, 'lib/widgets/section-eggs.ts'), 'utf8');
         assert.match(source, /mode:\s*'raf'/);
         assert.doesNotMatch(source, /requestAnimationFrame\(/);
         assert.match(source, /mousemove.*signal:\s*controller\.signal/);
