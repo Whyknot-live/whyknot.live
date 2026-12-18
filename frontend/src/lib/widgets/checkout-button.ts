@@ -1,19 +1,22 @@
 import { getApiBaseUrl } from '../api-base';
+import {
+    closeModalById,
+    initModalController,
+    onPageReady,
+    openModalById,
+    type WhyKnotModalApi,
+} from '../overlay-lifecycle';
+
+export type { WhyKnotModalApi };
 
 export interface RazorpayInstance {
     open: () => void;
-}
-
-export interface WhyKnotModalApi {
-    open: (panelId: string, trigger?: Element | null) => void;
-    close: (panelId: string) => void;
 }
 
 declare global {
     interface Window {
         Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
         WhyKnotToast?: { show: (message: string, tone?: string) => void };
-        WhyKnotModal?: WhyKnotModalApi;
     }
 }
 
@@ -32,35 +35,6 @@ function loadRazorpay(): Promise<boolean> {
     });
 }
 
-/* Fallback scroll lock mirrors Modal.astro: reference-counted in a shared
-   attribute so stacked modals restore scrolling only after the last close. */
-function lockCheckoutScroll(): void {
-    const count = Number(document.documentElement.getAttribute('data-wk-locks') ?? '0');
-    document.documentElement.setAttribute('data-wk-locks', String(count + 1));
-    document.documentElement.style.overflow = 'hidden';
-}
-
-function unlockCheckoutScroll(): void {
-    const count = Number(document.documentElement.getAttribute('data-wk-locks') ?? '0');
-    if (count <= 1) {
-        document.documentElement.removeAttribute('data-wk-locks');
-        document.documentElement.style.overflow = '';
-    } else {
-        document.documentElement.setAttribute('data-wk-locks', String(count - 1));
-    }
-}
-
-function checkoutPrefersReducedMotion(): boolean {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function setCheckoutBackgroundInert(on: boolean): void {
-    document.querySelectorAll('main, footer.site-footer').forEach((el) => {
-        if (on) el.setAttribute('inert', '');
-        else if (!document.documentElement.hasAttribute('data-wk-locks')) el.removeAttribute('inert');
-    });
-}
-
 function notify(message: string, tone: 'success' | 'danger' | 'info' = 'danger'): void {
     if (window.WhyKnotToast) {
         window.WhyKnotToast.show(message, tone);
@@ -73,6 +47,8 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
     const navigate = options.navigate ?? ((url: string) => {
         window.location.href = url;
     });
+
+    initModalController();
 
     document.querySelectorAll('[id^="rzp-btn-"]:not([data-rzp-bound])').forEach((button) => {
         button.setAttribute('data-rzp-bound', 'true');
@@ -87,75 +63,31 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
         const errorDiv = document.getElementById(`${modalId}-error`);
         const root = dialog?.closest('[data-modal-root]') as HTMLElement | null;
 
+        /* Custom-dialog open/close through the shared modal controller so
+           trigger, focus, Escape, overlay, and scroll-lock stay in one
+           contract. The plan button keeps its prefill branch (valid email
+           goes straight to checkout), so it must not use data-modal-open. */
         function openCheckoutModal(): void {
             if (window.WhyKnotModal) {
                 window.WhyKnotModal.open(modalId, btn);
-                return;
+            } else {
+                openModalById(modalId, btn);
             }
-            if (!root || root.getAttribute('data-modal-state') === 'open') return;
-            root.setAttribute('data-modal-state', 'open');
-            root.hidden = false;
-            lockCheckoutScroll();
-            setCheckoutBackgroundInert(true);
-            if (checkoutPrefersReducedMotion()) root.classList.add('open');
-            else requestAnimationFrame(() => root.classList.add('open'));
-            (emailInput ?? dialog)?.focus({ preventScroll: true });
+            if (
+                emailInput &&
+                document.activeElement !== emailInput &&
+                root?.getAttribute('data-modal-state') === 'open'
+            ) {
+                emailInput.focus({ preventScroll: true });
+            }
         }
 
         function closeCheckoutModal(): void {
             if (window.WhyKnotModal) {
                 window.WhyKnotModal.close(modalId);
-                return;
+            } else {
+                closeModalById(modalId);
             }
-            if (!root || root.getAttribute('data-modal-state') !== 'open') return;
-            root.removeAttribute('data-modal-state');
-            root.classList.remove('open');
-            if (checkoutPrefersReducedMotion()) root.hidden = true;
-            else {
-                window.setTimeout(() => {
-                    if (root.getAttribute('data-modal-state') !== 'open') root.hidden = true;
-                }, 180);
-            }
-            unlockCheckoutScroll();
-            setCheckoutBackgroundInert(false);
-            btn.focus({ preventScroll: true });
-        }
-
-        /* Fallback wiring only when the shared controller is absent; the
-           shared data-wired guard keeps Modal.astro from double-wiring. */
-        if (!window.WhyKnotModal && root && !root.hasAttribute('data-wired')) {
-            root.setAttribute('data-wired', 'true');
-            root.querySelector('[data-modal-overlay]')?.addEventListener('click', closeCheckoutModal);
-            root.querySelectorAll('[data-modal-close], [data-dialog-cancel]').forEach((el) => {
-                el.addEventListener('click', closeCheckoutModal);
-            });
-            root.addEventListener('keydown', (event) => {
-                const keyEvent = event as KeyboardEvent;
-                if (keyEvent.key === 'Escape') {
-                    closeCheckoutModal();
-                    return;
-                }
-                if (keyEvent.key !== 'Tab' || !dialog) return;
-                const items = Array.from(
-                    dialog.querySelectorAll(
-                        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-                    )
-                ).filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0);
-                if (items.length === 0) {
-                    keyEvent.preventDefault();
-                    dialog.focus({ preventScroll: true });
-                    return;
-                }
-                const first = items[0] as HTMLElement;
-                const last = items[items.length - 1] as HTMLElement;
-                if (keyEvent.shiftKey && document.activeElement === first) {
-                    keyEvent.preventDefault();
-                    last.focus();
-                } else if (!keyEvent.shiftKey && document.activeElement === last) {
-                    keyEvent.preventDefault();
-                    first.focus();
-                }
-            });
         }
 
         async function startCheckout(targetEmail: string): Promise<void> {
@@ -283,11 +215,5 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
 }
 
 export function bootCheckoutButtons(): void {
-    const run = () => initCheckoutButtons();
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', run);
-    } else {
-        run();
-    }
-    document.addEventListener('astro:page-load', run);
+    onPageReady(() => initCheckoutButtons());
 }
