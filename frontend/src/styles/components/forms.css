@@ -539,8 +539,17 @@
     flex-direction: column;
   }
 
+  /* Column flex-newsletter: flex:1 collapsed the input's height to a thin line.
+     Keep the mobile footer input full-width at the 48px target, Subscribe below. */
+  .newsletter-form .newsletter-input {
+    flex: 0 0 auto;
+    width: 100%;
+    height: var(--space-12);
+  }
+
   .newsletter-form .newsletter-button {
     width: 100%;
+    height: var(--space-12);
   }
   
   .newsletter-section {
