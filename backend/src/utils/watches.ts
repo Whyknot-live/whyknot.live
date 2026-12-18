@@ -4,15 +4,35 @@
  *
  * There are no accounts (`GOAL.md:26-30`), so a visitor is identified by a random key this browser
  * mints once and keeps in `localStorage` (`frontend/src/lib/watches.ts`). The server stores that key
- * and nothing else about the person: no IP, no user agent, no email. The count on a profile is the
- * number of distinct keys watching it, which is why it can be printed honestly - it is the store's
- * own arithmetic, not a number the page was built with.
+ * and no IP or user agent. An email address is stored only when the visitor adds one for alerts
+ * (double opt-in, below); the count on a profile is the number of distinct keys watching it, which
+ * is why it can be printed honestly - it is the store's own arithmetic, not a number the page was
+ * built with.
  *
- * Alert choices are stored per watch. They are the visitor's preference only: nothing sends mail in
- * this unit, so no surface may imply delivery (see `docs/roadmap/features/watchlists-alerts.md`).
+ * Alert choices are stored per watch. Review-approved alerts send mail to a confirmed address
+ * (GOAL-10 slice A, `jobs/send-watch-alerts.ts`); the other choices remain stored preferences
+ * with no delivery yet, and no surface may imply otherwise.
  */
+import { createHash, randomBytes } from 'node:crypto'
 
 export const WATCHES_COLLECTION = 'watches'
+
+/**
+ * Maximum length of a site profile slug (RFC 1035 DNS hostname bound).
+ */
+export const WATCH_SLUG_MAX_LENGTH = 253
+
+/**
+ * A site profile slug is a lowercase hostname or kebab slug: 1 to 253 characters of `[a-z0-9.-]`,
+ * starting and ending with an alphanumeric character and containing no consecutive dots.
+ */
+export function normaliseWatchSlug(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const slug = value.trim()
+    if (slug.length === 0 || slug.length > WATCH_SLUG_MAX_LENGTH) return null
+    if (slug.includes('..')) return null
+    return /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(slug) ? slug : null
+}
 
 /** The four things a visitor may ask to hear about. Sending them is a separate unit. */
 export const WATCH_ALERT_KEYS = ['reviews', 'score', 'verification', 'digest'] as const
@@ -58,8 +78,33 @@ export function normaliseAlerts(value: unknown): WatchAlerts | null {
     return alerts
 }
 
+/**
+ * The alert email rule, mirroring the newsletter validator's bounds
+ * (`routes/newsletter.ts`: zod email, max 254). Returns the normalised
+ * (trimmed, lowercased) address, or null when it cannot be one.
+ */
+export function normaliseWatchEmail(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const email = value.trim().toLowerCase()
+    if (email.length < 3 || email.length > 254) return null
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null
+}
+
+/** A double-opt-in confirm token: 32 random bytes as hex (newsletter pattern). */
+export function createWatchConfirmToken(): string {
+    return randomBytes(32).toString('hex')
+}
+
+/** Only the SHA-256 hash of a confirm token is stored (round-2 hardening F2). */
+export function hashWatchConfirmToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex')
+}
+
+/** Confirm links live 48 hours; an expired token is refused and must be re-requested. */
+export const WATCH_CONFIRM_TTL_MS = 48 * 60 * 60 * 1000
+
 export type WatchInput =
-    | { ok: true; watching: boolean; alerts: WatchAlerts }
+    | { ok: true; watching: boolean; alerts: WatchAlerts; email?: string | null }
     | { ok: false; reason: string }
 
 /** One plain sentence per refusal, so the client can print it as-is. */
@@ -74,6 +119,19 @@ export function parseWatchInput(raw: unknown): WatchInput {
     const alerts = normaliseAlerts(input.alerts)
     if (alerts === null) {
         return { ok: false, reason: 'Each alert choice must be true or false.' }
+    }
+    // Email is optional and whole-set: absent leaves the stored address untouched;
+    // a present value must normalise, and null/'' clears it. The key is only added
+    // to the result when the caller sent one, so older answers stay byte-identical.
+    if ('email' in input) {
+        if (input.email === null || input.email === '') {
+            return { ok: true, watching: input.watching, alerts, email: null }
+        }
+        const email = normaliseWatchEmail(input.email)
+        if (email === null) {
+            return { ok: false, reason: 'That alert email address does not look valid.' }
+        }
+        return { ok: true, watching: input.watching, alerts, email }
     }
     return { ok: true, watching: input.watching, alerts }
 }
@@ -96,9 +154,22 @@ export function countWatchers(rows: readonly Record<string, unknown>[]): number 
 export function toWatchState(row: Record<string, unknown> | null | undefined): {
     watching: boolean
     alerts: WatchAlerts
+    alertEmailConfirmed?: boolean
+    alertEmailState?: 'pending' | 'confirmed'
 } {
     if (!row) return { watching: false, alerts: { ...DEFAULT_ALERTS } }
-    return { watching: true, alerts: normaliseAlerts(row.alerts) ?? { ...DEFAULT_ALERTS } }
+    const state: ReturnType<typeof toWatchState> = {
+        watching: true,
+        alerts: normaliseAlerts(row.alerts) ?? { ...DEFAULT_ALERTS },
+    }
+    // Confirmation state only, never the address: present only when the row carries one,
+    // so a watch without an email reads back exactly as it always has.
+    if (typeof row.email === 'string' && row.email !== '') {
+        const confirmed = row.emailStatus === 'confirmed'
+        state.alertEmailConfirmed = confirmed
+        state.alertEmailState = confirmed ? 'confirmed' : 'pending'
+    }
+    return state
 }
 
 /** MongoDB's duplicate-key code: the fence answering two racing first writes. */

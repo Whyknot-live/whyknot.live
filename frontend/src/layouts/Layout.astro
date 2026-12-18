@@ -12,6 +12,7 @@ export interface Props {
  description?: string;
  keywords?: string;
  image?: string;
+ imageAlt?: string;
  type?: 'website' | 'article' | 'product';
  publishedTime?: string;
  modifiedTime?: string;
@@ -34,6 +35,7 @@ const {
  description,
  keywords,
  image,
+ imageAlt,
  type,
  publishedTime,
  modifiedTime,
@@ -59,6 +61,7 @@ const currentYear = new Date().getFullYear();
  description={description}
  keywords={keywords}
  image={image}
+ imageAlt={imageAlt}
  type={type}
  publishedTime={publishedTime}
  modifiedTime={modifiedTime}
@@ -99,7 +102,7 @@ const currentYear = new Date().getFullYear();
  <Navigation transparent={transparentNav} />
  
  <!-- Main Content -->
- <main id="main-content" class="site-main" role="main" tabindex="-1">
+ <main id="main-content" class="site-main page-in" role="main" tabindex="-1">
  <CookieConsent part="notice" />
  {constrainContent ? (
  <div class="content-container">
@@ -123,7 +126,7 @@ const currentYear = new Date().getFullYear();
   				<p class="footer-tagline">
 					Hand-curated discovery, honest technical screening, and verified launches.
 				</p>
-				<p class="hand-note footer-hand">Tied together by curious humans. Knot another corporate directory.</p>
+				<p class="hand-note footer-hand">Curated by humans. Independent of ad networks.</p>
 				<NewsletterSubscribe variant="footer" />
   <div class="footer-social">
  <a href="https://twitter.com/whyknot_live" aria-label="Follow us on Twitter" target="_blank" rel="noopener noreferrer">
@@ -188,7 +191,7 @@ const currentYear = new Date().getFullYear();
  <a href="mailto:hello@whyknot.live" class="footer-link">Contact Support</a>
  <a href="/status" class="footer-link">Status</a>
  <a href="/stats" class="footer-link" data-astro-prefetch>Stats</a>
- <a href="/feedback" class="footer-link">Feedback</a>
+ <a href="/feedback" class="footer-link">Email us</a>
  </nav>
  </div>
  </div>
@@ -199,7 +202,7 @@ const currentYear = new Date().getFullYear();
  <div class="footer-copyright">
  <p>© {currentYear} WhyKnot Live. All rights reserved.</p>
  <p class="footer-tagline-small">
- Tied together by curious humans
+ Independent editorial directory.
  </p>
  </div>
  
@@ -394,6 +397,30 @@ const currentYear = new Date().getFullYear();
   if (reduceMotion) el.classList.add('is-visible');
   else revealObserver.observe(el);
   });
+
+  // Doodles (section knot ticks, the hero arrow): drawn on sight, once. The
+  // stroke waits only because JS marks it pending first, so a page with no JS
+  // still shows a drawn line; data-saver paints the finished stroke outright.
+  const doodles = document.querySelectorAll('.doodle:not(.is-drawn)');
+  if (doodles.length > 0) {
+  const saveData = Boolean(navigator.connection && navigator.connection.saveData);
+  if (reduceMotion || saveData) {
+  doodles.forEach((el) => el.classList.add(saveData ? 'is-static' : 'is-drawn'));
+  } else {
+  const doodleObserver = new IntersectionObserver((entries, observer) => {
+  entries.forEach((entry) => {
+  if (!entry.isIntersecting) return;
+  entry.target.classList.add('is-drawn');
+  entry.target.classList.remove('is-pending');
+  observer.unobserve(entry.target);
+  });
+  }, { threshold: 0.4, rootMargin: '0px 0px -10% 0px' });
+  doodles.forEach((el) => {
+  el.classList.add('is-pending');
+  doodleObserver.observe(el);
+  });
+  }
+  }
 
   // Count-up stats
   const countObserver = new IntersectionObserver((entries, observer) => {

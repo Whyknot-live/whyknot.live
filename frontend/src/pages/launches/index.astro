@@ -6,12 +6,14 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
+import BoardStatFrame from '../../components/BoardStatFrame.astro';
 import LaunchRow from '../../components/LaunchRow.astro';
 import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches } from '../../lib/content';
-import { boardClock, boardCounts, todayLaunches } from '../../lib/launch-boards';
+import { formatDate, getFlatLaunches, weekKey } from '../../lib/content';
+import { boardClock, boardCounts, railWinner, todayFallback, todayLaunches } from '../../lib/launch-boards';
 import { rankedBoard } from '../../lib/ranking';
+import BoardRail from '../../components/BoardRail.astro';
 
 const title = "Today's launches | WhyKnot";
 const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
@@ -25,6 +27,17 @@ const todays = todayLaunches(launches);
 const now = boardClock('today', launches);
 const board = rankedBoard(todays, now);
 const counts = boardCounts(launches);
+// Quiet day only: the newest live launch, shown under a dated line so the
+// board's "today" promise stays true while the catalogue's only content stays
+// reachable (ruling #7, mirroring week/month).
+const fallback = board.length === 0 ? todayFallback(launches) : null;
+// Right rail (decider #10 option B): last COMPLETED week's winner + runners-up,
+// derived in launch-boards like every other board filter. Absent on a quiet
+// catalogue — the rail then shows slot chips only.
+const rail = railWinner(launches, weekKey(now));
+const railWinnerLaunch = rail?.winner;
+const railWeek = rail?.week ?? '';
+const railPlaces = rail?.places ?? [];
 ---
 
 <Layout title={title} description={description} constrainContent>
@@ -36,6 +49,9 @@ const counts = boardCounts(launches);
             description={description}
         />
         <LaunchBoardTabs current="today" counts={counts} />
+        <BoardStatFrame />
+        <div class="board-layout">
+          <div class="board-main">
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>
@@ -47,6 +63,13 @@ const counts = boardCounts(launches);
             <ol class="launch-rows" aria-label="Launches, ranked by backing velocity">
                 {board.map((row) => <LaunchRow launch={row.launch} rank={row.rank} />)}
             </ol>
+        ) : fallback ? (
+            <>
+                <p class="method-note">Nothing today yet. Showing the most recent launch, from {formatDate(fallback.publishedAt)}.</p>
+                <ol class="launch-rows">
+                    <LaunchRow launch={fallback} />
+                </ol>
+            </>
         ) : (
             <EmptyState
                 title="No launches today yet"
@@ -57,6 +80,13 @@ const counts = boardCounts(launches);
             />
         )}
         <p class="hand-note" style="margin-top: var(--space-4)">Only launches that have already gone live appear here.</p>
+          </div>
+          <BoardRail
+            winner={railWinnerLaunch ? { name: railWinnerLaunch.name, slug: railWinnerLaunch.slug, tagline: railWinnerLaunch.tagline } : null}
+            winnerWeek={railWeek ?? ''}
+            places={railPlaces.map((l) => ({ name: l.name, slug: l.slug }))}
+          />
+        </div>
         <p class="method-note" style="margin-top: var(--space-8)">
             Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
             Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>

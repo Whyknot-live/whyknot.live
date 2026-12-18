@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { formatCount, isReadableCount, readAtLabel } from './stats-format'
+import { dailyViewsSeries, formatCount, isReadableCount, readAtLabel } from './stats-format'
 
 describe('formatCount', () => {
     it('groups a count the same way for every reader', () => {
@@ -90,20 +90,68 @@ describe('readAtLabel', () => {
 describe('the page reads its numbers from the API, never from the build', () => {
     const page = readFileSync(new URL('../pages/stats.astro', import.meta.url), 'utf8')
 
-    it('fetches /stats with no cache, so a stale page cannot pass as current', () => {
-        assert.match(page, /\/stats`/)
+    it('fetches /api/stats with no cache, so a stale page cannot pass as current', () => {
+        assert.match(page, /fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/)
         assert.match(page, /cache: 'no-store'/)
+    })
+
+    it('negative control: the suffix-less /stats path (J-21 production 404) fails', () => {
+        assert.doesNotMatch(page, /fetch\(`\$\{getApiBaseUrl\(\)\}\/stats`/, 'page must not fetch the bare /stats path')
+        assert.strictEqual(/fetch\(`\$\{getApiBaseUrl\(\)\}\/api\/stats`/.test('await fetch(`${getApiBaseUrl()}/stats`,'), false, 'the bare-path fixture fails the /api/stats pin')
     })
 
     it('never falls back to zeros when the read fails', () => {
         // Zero is a real reading on a fresh store; showing it after a failure would be a lie.
         const catchBlock = page.slice(page.indexOf('} catch {'))
         assert.strictEqual(/formatCount\(\s*0\s*\)/.test(catchBlock), false)
-        // The failure path unhides the error paragraph, declared once in the markup. Asserted as
-        // the unhide plus the declaration rather than the bare id inside the catch, so this bites
-        // on the behaviour and not on where the string happens to sit.
-        assert.match(page, /id="stats-error"/)
-        assert.match(catchBlock, /error\.hidden\s*=\s*false/)
+        // The failure path reveals the shared ErrorState, declared once in the markup.
+        assert.match(page, /<ErrorState[\s\S]*?id="stats-error"/)
+        assert.match(catchBlock, /asyncState\.setError\(/)
+    })
+
+    it('gives the error state its own live region, like the board frame', () => {
+        // The catch empties the read-at status line, so role=status on that line alone
+        // announces nothing on a failed read. ErrorState carries its own live region.
+        assert.match(page, /<ErrorState[\s\S]*?id="stats-error"[\s\S]*?role="status"/, 'error state carries its own live region')
+    })
+
+    it('error state uses shared ErrorState with STATS_UNAVAILABLE and a working Try again button (B8)', () => {
+        const errorAt = page.indexOf('<ErrorState')
+        const errorEnd = page.indexOf('/>', errorAt)
+        assert.ok(errorAt > -1 && errorEnd > errorAt, 'shared ErrorState is rendered')
+        const errorTag = page.slice(errorAt, errorEnd)
+        assert.match(errorTag, /id="stats-error"/, 'error state carries stats-error id')
+        assert.match(errorTag, /\bhidden\b/, 'error state ships hidden')
+        assert.match(errorTag, /code="STATS_UNAVAILABLE"/, 'error state carries machine code badge')
+        assert.match(errorTag, /retryType="button"/, 'retry is a real button, not a reload-only anchor')
+        assert.match(errorTag, /retryId="stats-retry"/, 'retry button exposes stats-retry id')
+        assert.match(errorTag, /retryLabel="Try again"/, 'retry is labelled Try again')
+        assert.match(errorTag, /The numbers could not be read just now/, 'honest error copy is kept verbatim')
+        assert.match(errorTag, /retryOnClick="if \(!window\.wkStatsAlive\) location\.reload\(\)"/, 'dead-bundle reload fallback is wired')
+        assert.doesNotMatch(errorTag, /retryHref=/, 'retry is not a reload-only anchor')
+        const rule = page.slice(page.indexOf('.stats-error-wrap'))
+        assert.match(rule, /margin:[^;]*auto/, 'error wrapper is bounded and centred horizontally')
+        assert.match(rule, /max-width:/, 'error wrapper width is bounded')
+    })
+
+    it('Try again re-invokes the real fetcher via asyncState.run, and retry start returns to honest pending (B8)', () => {
+        assert.match(page, /getElementById\('stats-retry'\)/, 'script finds the retry button')
+        assert.match(page, /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadStats\(\);\s*\}\)/, 'click re-invokes loadStats (same fetcher, not a fake button)')
+        // Retry start (inside loadStats, before the fetch): asyncState.setLoading hides
+        // the error panel and restores the loading skeleton + reading line.
+        const loadAt = page.indexOf('async function loadStats()')
+        const fetchAt = page.indexOf("fetch(`${getApiBaseUrl()}/api/stats`", loadAt)
+        const prologue = page.slice(loadAt, fetchAt)
+        assert.match(prologue, /asyncState\.run\(/, 'concurrent retry clicks are deduplicated')
+        assert.match(prologue, /asyncState\.setLoading\(\{\s*statusText:\s*'Reading the numbers…'\s*\}\)/, 'retry start hides error and restores pending state')
+        // Success path clears any stale panel state explicitly via setReady.
+        assert.match(page, /asyncState\.setReady\(\{/, 'success transitions cleanly to ready')
+    })
+
+    it('negative control: a dead retry button (no fetcher wiring) fails the B8 pin', () => {
+        const fixture = '<button type="button" id="stats-retry">Try again</button>'
+        assert.doesNotMatch(fixture, /addEventListener\('click',\s*\(\)\s*=>\s*\{\s*void loadStats\(\);\s*\}\)/, 'markup alone never satisfies the wiring pin')
+        assert.strictEqual(/<a[^>]*href="\/stats"/.test('<a href="/stats">Try again</a>'), true, 'an anchor fixture is reload-only, so the panel pin rejects it')
     })
 
     it('fails the read on a missing or non-finite figure, instead of leaving a bare dash', () => {
@@ -116,5 +164,28 @@ describe('the page reads its numbers from the API, never from the build', () => 
         const draw = page.indexOf('cell.textContent = formatCount')
         assert.ok(guard > 0 && draw > 0 && guard < draw, 'the guard must run before any figure is drawn')
         assert.match(page, /throw new Error\('not a count'\)/)
+    })
+})
+
+// Sparkline series (decider #10 pick A): honest daily counts or no sparkline at all.
+describe('dailyViewsSeries', () => {
+    it('keeps a real series of daily counts', () => {
+        assert.deepStrictEqual(dailyViewsSeries([0, 3, 3, 10]), [0, 3, 3, 10])
+    })
+
+    it('refuses fewer than two points rather than drawing a dot pretending to be a trend', () => {
+        assert.strictEqual(dailyViewsSeries([5]), null)
+        assert.strictEqual(dailyViewsSeries([]), null)
+    })
+
+    it('refuses malformed series instead of plotting them', () => {
+        assert.strictEqual(dailyViewsSeries([1, -1]), null)
+        assert.strictEqual(dailyViewsSeries([1, Number.NaN]), null)
+        assert.strictEqual(dailyViewsSeries('nope'), null)
+        assert.strictEqual(dailyViewsSeries(undefined), null)
+    })
+
+    it('negative control: the demo-only invented values are data-shaped, so the wiring pin lives in board-frame (consumes viewsByDay, never constants)', () => {
+        assert.deepStrictEqual(dailyViewsSeries([82, 84, 83, 87, 89, 91]), [82, 84, 83, 87, 89, 91])
     })
 })
