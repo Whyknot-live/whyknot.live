@@ -3,6 +3,7 @@
    "Soon" tag (aria-disabled) and flip to live links as phases land. */
 import Logo from './Logo.astro';
 import ThemeToggle from './ThemeToggle.astro';
+import Icon from './Icon.astro';
 
 export interface Props {
     transparent?: boolean;
@@ -11,24 +12,53 @@ export interface Props {
 const { transparent = false } = Astro.props;
 const pathname = Astro.url.pathname;
 
+interface NavChild {
+    label: string;
+    href: string;
+}
+
 interface NavItem {
     label: string;
     href: string;
     live: boolean;
+    children?: NavChild[];
 }
 
 const ITEMS: NavItem[] = [
     { label: 'Discover', href: '/discover', live: true },
-    { label: 'Launches', href: '/launches', live: true },
+    {
+        label: 'Launches',
+        href: '/launches',
+        live: true,
+        children: [
+            { label: 'Today', href: '/launches' },
+            { label: 'This week', href: '/launches/week' },
+            { label: 'Winners', href: '/launches/winners' },
+        ],
+    },
     { label: 'Collections', href: '/collections', live: true },
     { label: 'Makers', href: '/makers', live: true },
     { label: 'Topics', href: '/topics', live: true },
     { label: 'Pricing', href: '/pricing', live: true },
+    { label: 'Search', href: '/search', live: true },
 ];
+
+function normalizePath(path: string): string {
+    return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
 
 function isActive(href: string): boolean {
     if (href === '/') return pathname === '/';
-    return pathname === href || pathname.startsWith(`${href}/`);
+    const current = normalizePath(pathname);
+    return current === href || current.startsWith(`${href}/`);
+}
+
+function isCurrent(href: string): boolean {
+    return normalizePath(pathname) === href;
+}
+
+function menuId(href: string): string {
+    return `nav-menu-${href.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}`;
 }
 ---
 
@@ -42,13 +72,47 @@ function isActive(href: string): boolean {
         <div class="nav-links">
             {ITEMS.map((item) =>
                 item.live ? (
-                    <a
-                        href={item.href}
-                        class={`nav-link${isActive(item.href) ? ' nav-link--active' : ''}`}
-                        aria-current={isActive(item.href) ? 'page' : undefined}
-                    >
-                        {item.label}
-                    </a>
+                    item.children ? (
+                        <div class="dropdown nav-dropdown" data-dropdown>
+                            <button
+                                type="button"
+                                class={`nav-link nav-dropdown-btn${isActive(item.href) ? ' nav-link--active' : ''}`}
+                                aria-expanded="false"
+                                aria-haspopup="menu"
+                                aria-controls={menuId(item.href)}
+                                data-dropdown-button
+                            >
+                                {item.label} <Icon name="chevron-down" size="sm" />
+                            </button>
+                            <ul
+                                class="dropdown-menu nav-dropdown-menu"
+                                id={menuId(item.href)}
+                                role="menu"
+                                aria-label={item.label}
+                                data-dropdown-menu
+                            >
+                                {item.children.map((child) => (
+                                    <li role="none">
+                                        <a
+                                            role="menuitem"
+                                            href={child.href}
+                                            aria-current={isCurrent(child.href) ? 'page' : undefined}
+                                        >
+                                            {child.label}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : (
+                        <a
+                            href={item.href}
+                            class={`nav-link${isActive(item.href) ? ' nav-link--active' : ''}`}
+                            aria-current={isActive(item.href) ? 'page' : undefined}
+                        >
+                            {item.label}
+                        </a>
+                    )
                 ) : (
                     <span>
                         <a
@@ -85,13 +149,26 @@ function isActive(href: string): boolean {
         <div class="mobile-nav-content">
             {ITEMS.map((item) =>
                 item.live ? (
-                    <a
-                        href={item.href}
-                        class={`mobile-nav-link${isActive(item.href) ? ' mobile-nav-link--active' : ''}`}
-                        aria-current={isActive(item.href) ? 'page' : undefined}
-                    >
-                        {item.label}
-                    </a>
+                    <>
+                        <a
+                            href={item.href}
+                            class={`mobile-nav-link${isActive(item.href) ? ' mobile-nav-link--active' : ''}`}
+                            aria-current={isActive(item.href) ? 'page' : undefined}
+                        >
+                            {item.label}
+                        </a>
+                        {item.children
+                            ?.filter((child) => child.href !== item.href)
+                            .map((child) => (
+                                <a
+                                    href={child.href}
+                                    class={`mobile-nav-link mobile-nav-link--child${isCurrent(child.href) ? ' mobile-nav-link--active' : ''}`}
+                                    aria-current={isCurrent(child.href) ? 'page' : undefined}
+                                >
+                                    {child.label}
+                                </a>
+                            ))}
+                    </>
                 ) : (
                     <a href={item.href} class="mobile-nav-link" aria-disabled="true" title={`${item.label} is coming soon`} onclick="return false;">
                         {item.label} <span class="soon-tag">Soon</span>
@@ -110,5 +187,7 @@ function isActive(href: string): boolean {
 
 <script>
     import { bootProductNav } from '../lib/widgets/navigation';
+    import { bootDropdowns } from '../lib/widgets/dropdown';
     bootProductNav();
+    bootDropdowns();
 </script>
