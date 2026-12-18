@@ -1,17 +1,21 @@
 ---
 /* /maker/[handle] — public maker identity: bio, links, launches, products,
-   verification. Analytics and settings live behind accounts (later phase). */
+   verification. Analytics and settings live behind accounts (later phase).
+   Layout follows the TrustMRR-style maker reference (fact grid, launch rows,
+   compact product list) in WhyKnot's tokens. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import Avatar from '../../components/Avatar.astro';
 import ClaimStatus from '../../components/ClaimStatus.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
-import SiteCard from '../../components/SiteCard.astro';
+import MakerLaunchRow from '../../components/MakerLaunchRow.astro';
+import MakerProductRow from '../../components/MakerProductRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import TimeStamp from '../../components/TimeStamp.astro';
 import { formatDate, getFlatMakers, getFlatLaunches, getFlatSites, launchesForMaker } from '../../lib/content';
 import { sitesForMaker } from '../../lib/maker-index';
+import { makerFacts } from '../../lib/maker-facts';
+import { weekKey } from '../../lib/launch-events';
 
 export async function getStaticPaths() {
     const makers = await getFlatMakers();
@@ -21,6 +25,18 @@ export async function getStaticPaths() {
 const { maker } = Astro.props;
 const [launches, sites] = await Promise.all([getFlatLaunches(), getFlatSites()]);
 const mine = launchesForMaker(launches, maker.slug);
+const mineNewest = [...mine].sort((a, b) => new Date(b.publishedAt).valueOf() - new Date(a.publishedAt).valueOf());
+const facts = makerFacts(
+    { verified: maker.verified, domain: maker.domain, joinedAt: maker.joinedAt },
+    mine,
+    launches,
+);
+const weekCounts = new Map<string, number>();
+for (const launch of launches) {
+    const key = weekKey(launch.publishedAt);
+    weekCounts.set(key, (weekCounts.get(key) ?? 0) + 1);
+}
+const siteBySlug = new Map(sites.map((site) => [site.slug, site]));
 const siteSlugs = new Set(mine.map((launch) => launch.siteSlug).filter((slug) => slug !== undefined));
 // Two proven links, in the order that trusts the stronger proof first: the verified domain is the
 // claim's own record of what this maker owns; a launch's linked product is a second, editorial one.
@@ -64,23 +80,60 @@ const linkEntries = Object.entries(maker.links);
             </div>
         )}
 
-        <section aria-labelledby="maker-launches" data-reveal style="margin-top: var(--space-8)">
-            <h2 id="maker-launches">Launches ({mine.length})</h2>
+        <section class="maker-facts" aria-label="Maker facts" data-reveal style="--reveal-delay: 140ms">
+            <div class="maker-fact">
+                <span class="maker-fact-label">Launches</span>
+                <span class="maker-fact-value">{facts.launches}</span>
+                <span class="maker-fact-sub">{facts.launchesSub}</span>
+            </div>
+            <div class="maker-fact">
+                <span class="maker-fact-label">Best rank</span>
+                <span class="maker-fact-value">{facts.bestRankLabel}</span>
+                <span class="maker-fact-sub">{facts.bestRankSub}</span>
+            </div>
+            <div class="maker-fact">
+                <span class="maker-fact-label">Upvotes</span>
+                <span class="maker-fact-value">{facts.upvotes.toLocaleString('en-US')}</span>
+                <span class="maker-fact-sub">{facts.upvotesSub}</span>
+            </div>
+            <div class="maker-fact">
+                <span class="maker-fact-label">Verified claims</span>
+                <span class="maker-fact-value">{facts.verifiedClaims}</span>
+                <span class="maker-fact-sub">{facts.claimsSub}</span>
+            </div>
+        </section>
+
+        <section aria-labelledby="maker-launches" data-reveal style="margin-top: var(--space-12)">
+            <div class="maker-section-head">
+                <h2 id="maker-launches">Launches</h2>
+                <p class="maker-section-note">{mine.length > 0 ? `${mine.length} recorded, newest first.` : 'None recorded yet.'}</p>
+            </div>
             {mine.length > 0 ? (
-                <div class="card-grid" data-cols="2">
-                    {mine.map((launch) => <LaunchCard launch={launch} />)}
-                </div>
+                <ol class="maker-launch-list">
+                    {mineNewest.map((launch) => (
+                        <MakerLaunchRow
+                            launch={launch}
+                            site={launch.siteSlug ? siteBySlug.get(launch.siteSlug) : undefined}
+                            weekTotal={weekCounts.get(weekKey(launch.publishedAt)) ?? 0}
+                        />
+                    ))}
+                </ol>
             ) : (
                 <EmptyState title="No launches recorded" body={`${maker.name} has not deployed a public launch on WhyKnot.`} note="Trajectories begin from origin zero." punSeed={`${maker.name}-launches`} />
             )}
         </section>
 
-        <section aria-labelledby="maker-products" data-reveal style="margin-top: var(--space-8)">
-            <h2 id="maker-products">Products ({products.length})</h2>
+        <section aria-labelledby="maker-products" data-reveal style="margin-top: var(--space-12)">
+            <div class="maker-section-head">
+                <h2 id="maker-products">Products</h2>
+                <p class="maker-section-note">Linked by verified domain or launch record.</p>
+            </div>
             {products.length > 0 ? (
-                <div class="card-grid" data-cols="3">
-                    {products.map((site) => <SiteCard site={site} />)}
-                </div>
+                <ul class="maker-product-list">
+                    {products.map((site) => (
+                        <MakerProductRow site={site} />
+                    ))}
+                </ul>
             ) : (
                 <EmptyState title="No linked products" body="Products appear once their domains are verified in the library." note="Awaiting verified domain linking." punSeed={`${maker.name}-products`} />
             )}
@@ -90,7 +143,7 @@ const linkEntries = Object.entries(maker.links);
             SponsoredTag + sponsor CTA, outside both grids, never ranked). No data-ad-slot
             here: that attribute stays single-owned by BoostSlot.astro (C3 guard) until a
             sold-state wiring unit adopts the component for this page. */}
-        <aside class="card spot-card sponsor-aside" aria-label="Sponsored placement (does not affect rank)" data-reveal="fade" style="margin-top: var(--space-8)">
+        <aside class="card spot-card sponsor-aside" aria-label="Sponsored placement (does not affect rank)" data-reveal="fade" style="margin-top: var(--space-12)">
             <div class="card-meta-row">
                 <SponsoredTag showWhy />
             </div>
