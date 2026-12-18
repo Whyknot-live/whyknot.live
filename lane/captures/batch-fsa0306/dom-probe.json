@@ -1,0 +1,59 @@
+{
+  "frames": [
+    {
+      "screen": "01-helpful-before-1140-light.png",
+      "state": "before vote",
+      "summary": "5.0 from 1 review",
+      "helpfulText": "Helpful · 0",
+      "helpfulDisabled": false,
+      "badge": "failed",
+      "badgeText": "Failed",
+      "pageerrors": []
+    },
+    {
+      "screen": "02-helpful-after-1140-light.png",
+      "state": "after click (count 1, button disabled)",
+      "summary": "5.0 from 1 review",
+      "helpfulText": "Helpful · 1",
+      "helpfulDisabled": true,
+      "badge": "failed",
+      "badgeText": "Failed",
+      "pageerrors": []
+    },
+    {
+      "screen": "api-dedupe",
+      "state": "second POST same voter",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "helpfulCount": 1,
+        "created": false
+      }
+    },
+    {
+      "screen": "03-helpful-after-1140-dark.png",
+      "state": "dark reload count persisted",
+      "summary": "5.0 from 1 review",
+      "helpfulText": "Helpful · 1",
+      "helpfulDisabled": false,
+      "badge": "failed",
+      "badgeText": "Failed",
+      "pageerrors": []
+    },
+    {
+      "screen": "04-maker-failed-badge-1140-light.png",
+      "state": "failed badge from producer row",
+      "badge": "failed",
+      "badgeText": "Failed",
+      "pageerrors": []
+    },
+    {
+      "screen": "04-maker-failed-badge-1140-dark.png",
+      "state": "failed badge from producer row",
+      "badge": "failed",
+      "badgeText": "Failed",
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
