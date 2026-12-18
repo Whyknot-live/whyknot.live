@@ -118,7 +118,7 @@ export async function runButtonAction<T>(
   busyLabel: string,
   action: () => Promise<T>,
 ): Promise<T> {
-  const originalLabel = button.textContent ?? '';
+  const originalLabel = (button.textContent ?? '').trim();
   const wasDisabled = button.disabled;
 
   button.disabled = true;

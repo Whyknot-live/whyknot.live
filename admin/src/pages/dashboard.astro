@@ -124,8 +124,14 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
       if (!isAuth) {
         window.location.href = '/';
       }
-      return isAuth;
+      return undefined;
     });
+
+    interface WaitlistUser {
+      email: string;
+      interests?: string[];
+      createdAt: string;
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -335,12 +341,13 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
           return;
         }
 
-        data.data.forEach((user: { email: string; interests?: string[]; createdAt: string }, index: number) => {
+        data.data.forEach((user: WaitlistUser, index: number) => {
           const row = document.createElement('tr');
           const position = (currentPage - 1) * limit + index + 1;
           
           // Position cell
           const posCell = document.createElement('td');
+          posCell.className = 'cell-num';
           posCell.textContent = position.toString();
           
           // Email cell
@@ -367,6 +374,7 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
           
           // Date cell
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = formatDate(user.createdAt);
           
           row.appendChild(posCell);

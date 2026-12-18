@@ -132,12 +132,13 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
 
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
-      return isAuth;
+      return undefined;
     });
 
-    type ClaimRow = {
+    interface AdminClaimRow {
       claimId?: string;
       id?: string;
+      _id?: string;
       makerHandle?: string;
       domain?: string;
       method?: string;
@@ -146,7 +147,7 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
       checkLog?: unknown[];
       checks?: number;
       createdAt?: string;
-    };
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -263,7 +264,7 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
           return;
         }
 
-        data.data.forEach((claim: ClaimRow & { ['_id']?: string }) => {
+        data.data.forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
           const claimKey = claim.claimId ?? claim.id ?? claim['_id'] ?? '';
 
@@ -288,9 +289,11 @@ import AdminQueueStates from '../components/AdminQueueStates.astro';
           statusCell.textContent = claim.status ?? '';
 
           const checksCell = document.createElement('td');
+          checksCell.className = 'cell-num';
           checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
 
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 
           const actionsCell = document.createElement('td');

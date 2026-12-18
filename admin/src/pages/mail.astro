@@ -878,10 +878,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) {
         window.location.href = '/';
-        return isAuth;
+        return undefined;
       }
       void loadList();
-      return isAuth;
+      return undefined;
     });
   </script>
 </AdminLayout>

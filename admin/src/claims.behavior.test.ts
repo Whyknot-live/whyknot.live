@@ -1,0 +1,130 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { jsonResponse, mountAdminPage } from './test-helpers/astro-harness';
+
+describe('claims.astro behavioral tests', () => {
+  it('defaults to status=awaiting, renders stats and rows, and handles filters and empty states', async () => {
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url) => {
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith('/admin/check')) return jsonResponse({ authenticated: true });
+        if (parsed.searchParams.get('stats') === '1') {
+          return jsonResponse({
+            ok: true,
+            stats: { pending: 3, approved: 12, medianReviewTimeMs: 7_200_000 },
+          });
+        }
+        if (parsed.searchParams.get('status') === 'rejected') {
+          return jsonResponse({ ok: true, data: [], pagination: { page: 1, pages: 1, total: 0 } });
+        }
+        return jsonResponse({
+          ok: true,
+          data: [
+            {
+              claimId: 'claim-1',
+              makerHandle: 'ada',
+              domain: 'ada.dev',
+              method: 'dns',
+              ownerEmail: 'ada@ada.dev',
+              status: 'verified',
+              checks: 2,
+              createdAt: '2026-12-10T10:00:00Z',
+            },
+          ],
+          pagination: { page: 1, pages: 1, total: 1 },
+        });
+      },
+    });
+    await env.flush();
+
+    const statusFilter = env.byId('statusFilter') as unknown as { value: string; dispatchEvent(e: unknown): boolean };
+    assert.equal(statusFilter.value, 'awaiting');
+
+    const initialListReq = env.requests.find(
+      (r) => r.url.includes('/admin/claims?') && !r.url.includes('stats=1'),
+    );
+    assert.ok(initialListReq, 'expected initial claims list request');
+    assert.match(initialListReq.url, /status=awaiting/);
+
+    assert.equal(env.byId('statPending').textContent, '3');
+    assert.equal(env.byId('statMedian').textContent, '2.0 hours');
+    assert.equal(env.byId('statApproved').textContent, '12');
+    assert.equal(env.document.querySelectorAll('#tableBody tr').length, 1);
+    assert.match(env.byId('tableBody').textContent ?? '', /@ada/);
+
+    // Filter by method
+    const methodFilter = env.byId('methodFilter') as unknown as { value: string; dispatchEvent(e: unknown): boolean };
+    methodFilter.value = 'dns';
+    env.dispatch(methodFilter, 'change');
+    await env.flush();
+    assert.match(env.requests.at(-1)!.url, /method=dns/);
+
+    // Filter by status -> empty state
+    statusFilter.value = 'rejected';
+    env.dispatch(statusFilter, 'change');
+    await env.flush();
+    assert.equal(env.byId('emptyState').hidden, false);
+    assert.equal(env.byId('resultCount').textContent, '0 results');
+
+    await env.cleanup();
+  });
+
+  it('posts approve and reject decisions to /admin/claims/:id and reloads', async () => {
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith('/admin/check')) return jsonResponse({ authenticated: true });
+        if (init?.method === 'POST') return jsonResponse({ ok: true });
+        if (parsed.searchParams.get('stats') === '1') {
+          return jsonResponse({ ok: true, stats: { pending: 2, approved: 5, medianReviewTimeMs: 1_800_000 } });
+        }
+        return jsonResponse({
+          ok: true,
+          data: [
+            {
+              claimId: 'claim-42',
+              makerHandle: 'grace',
+              domain: 'grace.io',
+              method: 'file',
+              ownerEmail: 'grace@grace.io',
+              status: 'pending',
+              checks: 1,
+              createdAt: '2026-12-10T10:00:00Z',
+            },
+          ],
+          pagination: { page: 1, pages: 1, total: 1 },
+        });
+      },
+    });
+    await env.flush();
+
+    const buttons = Array.from(env.document.querySelectorAll('#tableBody button')) as unknown as Array<{
+      textContent: string;
+      click(): void;
+    }>;
+    const approveBtn = buttons.find((b) => b.textContent === 'Approve')!;
+    approveBtn.click();
+    await env.flush();
+
+    const approvePost = env.requests.find((r) => r.method === 'POST' && r.url.includes('/admin/claims/claim-42'));
+    assert.ok(approvePost, 'expected approve POST');
+    assert.deepEqual(approvePost.json, { decision: 'approved' });
+
+    // Reject on refreshed row
+    const refreshedButtons = Array.from(env.document.querySelectorAll('#tableBody button')) as unknown as Array<{
+      textContent: string;
+      click(): void;
+    }>;
+    const rejectBtn = refreshedButtons.find((b) => b.textContent === 'Reject')!;
+    rejectBtn.click();
+    await env.flush();
+
+    const postReqs = env.requests.filter((r) => r.method === 'POST' && r.url.includes('/admin/claims/claim-42'));
+    assert.equal(postReqs.length, 2);
+    assert.deepEqual(postReqs[1].json, { decision: 'rejected' });
+
+    await env.cleanup();
+  });
+});
