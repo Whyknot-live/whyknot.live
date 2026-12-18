@@ -27,49 +27,49 @@ const { id, title } = Astro.props;
 </div>
 
 <script>
+    import {
+        FOCUSABLE,
+        lockScroll,
+        onPageReady,
+        restoreTrigger,
+        saveTrigger,
+        trapTab,
+        unlockScroll
+    } from '../lib/overlay';
+
+    declare global {
+        interface Window {
+            WhyKnotModal?: {
+                open: (panelId: string, trigger?: Element | null) => void;
+                close: (panelId: string) => void;
+            };
+        }
+    }
+
     function initModals() {
-        const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
         const EXIT_MS = 180;
 
         function prefersReducedMotion() {
             return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         }
 
-        function rootForPanel(panelId) {
+        function rootForPanel(panelId: string) {
             const panel = document.getElementById(panelId);
             if (!(panel instanceof HTMLElement)) return null;
             const root = panel.closest('[data-modal-root]');
             return root instanceof HTMLElement ? root : null;
         }
 
-        /* Scroll lock is reference-counted in a shared attribute so nested or
-           stacked modals restore scrolling only after the last one closes. */
-        function lockScroll() {
-            const count = Number(document.documentElement.getAttribute('data-wk-locks') ?? '0');
-            document.documentElement.setAttribute('data-wk-locks', String(count + 1));
-            document.documentElement.style.overflow = 'hidden';
-        }
-
-        function unlockScroll() {
-            const count = Number(document.documentElement.getAttribute('data-wk-locks') ?? '0');
-            if (count <= 1) {
-                document.documentElement.removeAttribute('data-wk-locks');
-                document.documentElement.style.overflow = '';
-            } else {
-                document.documentElement.setAttribute('data-wk-locks', String(count - 1));
-            }
-        }
-
         /* Virtual-cursor SR users can browse behind the Tab trap without
            background inert — hide main + footer while any modal holds focus. */
-        function setBackgroundInert(on) {
+        function setBackgroundInert(on: boolean) {
             document.querySelectorAll('main, footer.site-footer, nav.main-nav').forEach((el) => {
                 if (on && !el.contains(document.querySelector('[data-modal-state="open"]'))) el.setAttribute('inert', '');
                 else if (!document.documentElement.hasAttribute('data-wk-locks')) el.removeAttribute('inert');
             });
         }
 
-        function focusPanel(root) {
+        function focusPanel(root: HTMLElement) {
             const panel = root.querySelector('[data-modal]');
             if (!(panel instanceof HTMLElement)) return;
             const autofocus = panel.querySelector('[data-modal-autofocus]');
@@ -78,10 +78,10 @@ const { id, title } = Astro.props;
             else panel.focus({ preventScroll: true });
         }
 
-        function openRoot(root, trigger) {
+        function openRoot(root: HTMLElement, trigger?: Element | null) {
             if (root.getAttribute('data-modal-state') === 'open') return;
             root.setAttribute('data-modal-state', 'open');
-            root.wkTrigger = trigger ?? document.activeElement ?? null;
+            saveTrigger(root, trigger);
             root.hidden = false;
             lockScroll();
             setBackgroundInert(true);
@@ -90,7 +90,7 @@ const { id, title } = Astro.props;
             focusPanel(root);
         }
 
-        function closeRoot(root) {
+        function closeRoot(root: HTMLElement) {
             if (root.getAttribute('data-modal-state') !== 'open') return;
             root.removeAttribute('data-modal-state');
             root.classList.remove('open');
@@ -102,31 +102,7 @@ const { id, title } = Astro.props;
             }
             unlockScroll();
             setBackgroundInert(false);
-            const trigger = root.wkTrigger;
-            root.wkTrigger = null;
-            if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
-        }
-
-        function trapTab(event, root) {
-            const panel = root.querySelector('[data-modal]');
-            if (!(panel instanceof HTMLElement)) return;
-            const items = Array.from(panel.querySelectorAll(FOCUSABLE)).filter(
-                (el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0
-            );
-            if (items.length === 0) {
-                event.preventDefault();
-                panel.focus({ preventScroll: true });
-                return;
-            }
-            const first = items[0];
-            const last = items[items.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
+            restoreTrigger(root);
         }
 
         /* Shared controller so components with their own dialog markup
@@ -153,6 +129,7 @@ const { id, title } = Astro.props;
         /* Document-wide on purpose: any component rendering the
            wk-modal-root contract (Modal, CheckoutButton) is picked up. */
         document.querySelectorAll('[data-modal-root]:not([data-wired])').forEach((root) => {
+            if (!(root instanceof HTMLElement)) return;
             root.setAttribute('data-wired', 'true');
             root.querySelector('[data-modal-overlay]')?.addEventListener('click', () => closeRoot(root));
             root.querySelectorAll('[data-modal-close], [data-dialog-cancel]').forEach((btn) => {
@@ -163,15 +140,13 @@ const { id, title } = Astro.props;
                     closeRoot(root);
                     return;
                 }
-                if (event.key === 'Tab') trapTab(event, root);
+                if (event.key === 'Tab') {
+                    const panel = root.querySelector('[data-modal]');
+                    if (panel instanceof HTMLElement) trapTab(event, panel);
+                }
             });
         });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initModals);
-    } else {
-        initModals();
-    }
-    document.addEventListener('astro:page-load', initModals);
+    onPageReady(initModals);
 </script>
