@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import AccordionItem from '../components/AccordionItem.astro';
 
 const lastUpdated = "September 15, 2025";
 const schema = {
@@ -64,8 +65,8 @@ const schema = {
  <!-- Terms Content -->
  <div class="terms-content-body">
  
- <section id="acceptance" class="terms-section">
- <h2>1. Acceptance of Terms</h2>
+ <section id="acceptance" class="terms-section terms-clause">
+ <AccordionItem id="tos-acceptance" title="1. Acceptance of Terms" open>
  <p>
  By accessing, browsing, or using the WhyKnot website (whyknot.live) or any of our 
  services, you acknowledge that you have read, understood, and agree to be bound by 
@@ -82,10 +83,11 @@ const schema = {
  to use our services. If you are under 18, you represent that you have your 
  parent's or guardian's permission to use our services.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="description" class="terms-section">
- <h2>2. Description of Service</h2>
+ <section id="description" class="terms-section terms-clause">
+ <AccordionItem id="tos-description" title="2. Description of Service">
  <p>
  WhyKnot is a platform that curates and showcases innovative tools, services, 
  and resources to help users discover solutions they might not have known they needed. 
@@ -105,10 +107,11 @@ const schema = {
  at any time, with or without notice. We may also impose limits on certain features 
  or restrict access to parts of our services.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="user-accounts" class="terms-section">
- <h2>3. User Accounts</h2>
+ <section id="user-accounts" class="terms-section terms-clause">
+ <AccordionItem id="tos-user-accounts" title="3. User Accounts">
  
  <h3>Account Creation</h3>
  <p>
@@ -131,10 +134,11 @@ const schema = {
  violate these Terms or engage in conduct that we deem inappropriate or harmful 
  to our services or other users.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="acceptable-use" class="terms-section">
- <h2>4. Acceptable Use</h2>
+ <section id="acceptable-use" class="terms-section terms-clause">
+ <AccordionItem id="tos-acceptable-use" title="4. Acceptable Use">
  <p>
  You agree to use our services only for lawful purposes and in accordance with 
  these Terms. You are responsible for ensuring that your use of our services 
@@ -157,10 +161,11 @@ const schema = {
  However, you may not use our services to directly compete with us or scrape our 
  content for commercial redistribution without our written permission.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="prohibited-conduct" class="terms-section">
- <h2>5. Prohibited Conduct</h2>
+ <section id="prohibited-conduct" class="terms-section terms-clause">
+ <AccordionItem id="tos-prohibited-conduct" title="5. Prohibited Conduct">
  <p>You agree not to engage in any of the following prohibited activities:</p>
 
  <h3>Content Violations</h3>
@@ -194,10 +199,11 @@ const schema = {
  <li>Submit false reviews or misleading information about tools</li>
  <li>Use our platform to promote competing services without disclosure</li>
  </ul>
+ </AccordionItem>
  </section>
 
- <section id="content" class="terms-section">
- <h2>6. Content and Intellectual Property</h2>
+ <section id="content" class="terms-section terms-clause">
+ <AccordionItem id="tos-content" title="6. Content and Intellectual Property">
  
  <h3>Our Content</h3>
  <p>
@@ -229,10 +235,11 @@ const schema = {
  or services. We do not own or control this content and are not responsible for 
  its accuracy, completeness, or availability.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="submissions" class="terms-section">
- <h2>7. User Submissions</h2>
+ <section id="submissions" class="terms-section terms-clause">
+ <AccordionItem id="tos-submissions" title="7. User Submissions">
  
  <h3>Your Content</h3>
  <p>
@@ -264,10 +271,11 @@ const schema = {
  these Terms or that we deem inappropriate. However, we are not obligated to 
  monitor all User Content.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="privacy" class="terms-section">
- <h2>8. Privacy</h2>
+ <section id="privacy" class="terms-section terms-clause">
+ <AccordionItem id="tos-privacy" title="8. Privacy">
  <p>
  Your privacy is important to us. Our Privacy Policy explains how we collect, 
  use, and protect your information when you use our services. By using our services, 
@@ -278,10 +286,11 @@ const schema = {
  Please review our Privacy Policy, which also governs your use of our services, 
  to understand our practices regarding your personal information.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="disclaimers" class="terms-section">
- <h2>9. Disclaimers</h2>
+ <section id="disclaimers" class="terms-section terms-clause">
+ <AccordionItem id="tos-disclaimers" title="9. Disclaimers">
  
  <h3>Service Availability</h3>
  <p>
@@ -310,10 +319,11 @@ const schema = {
  professional advice. We are not responsible for any business or investment 
  decisions you make based on information from our platform.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="limitation-liability" class="terms-section">
- <h2>10. Limitation of Liability</h2>
+ <section id="limitation-liability" class="terms-section terms-clause">
+ <AccordionItem id="tos-limitation-liability" title="10. Limitation of Liability">
  <p>
  To the fullest extent permitted by applicable law, WhyKnot and its officers, 
  directors, employees, agents, and affiliates shall not be liable for any indirect, 
@@ -337,10 +347,11 @@ const schema = {
  Some jurisdictions do not allow the exclusion or limitation of certain damages, 
  so some of the above limitations may not apply to you.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="indemnification" class="terms-section">
- <h2>11. Indemnification</h2>
+ <section id="indemnification" class="terms-section terms-clause">
+ <AccordionItem id="tos-indemnification" title="11. Indemnification">
  <p>
  You agree to indemnify, defend, and hold harmless WhyKnot and its officers, 
  directors, employees, agents, and affiliates from and against any claims, 
@@ -361,10 +372,11 @@ const schema = {
  subject to indemnification by you, and you agree to cooperate with our defense 
  of such claims.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="termination" class="terms-section">
- <h2>12. Termination</h2>
+ <section id="termination" class="terms-section terms-clause">
+ <AccordionItem id="tos-termination" title="12. Termination">
  
  <h3>Termination by You</h3>
  <p>
@@ -396,10 +408,11 @@ const schema = {
  will remain in effect, including ownership provisions, warranty disclaimers, 
  and limitations of liability.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="governing-law" class="terms-section">
- <h2>13. Governing Law and Dispute Resolution</h2>
+ <section id="governing-law" class="terms-section terms-clause">
+ <AccordionItem id="tos-governing-law" title="13. Governing Law and Dispute Resolution">
  
  <h3>Governing Law</h3>
  <p>
@@ -426,10 +439,11 @@ const schema = {
  Notwithstanding the above, we may seek injunctive or other equitable relief 
  in any court of competent jurisdiction to protect our intellectual property rights.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="changes" class="terms-section">
- <h2>14. Changes to Terms</h2>
+ <section id="changes" class="terms-section terms-clause">
+ <AccordionItem id="tos-changes" title="14. Changes to Terms">
  <p>
  We reserve the right to modify these Terms at any time. When we make material 
  changes, we will notify you by:
@@ -453,10 +467,11 @@ const schema = {
  For material changes that significantly affect your rights or obligations, 
  we will provide at least 30 days' notice before the changes take effect.
  </p>
+ </AccordionItem>
  </section>
 
- <section id="contact" class="terms-section">
- <h2>15. Contact Information</h2>
+ <section id="contact" class="terms-section terms-clause">
+ <AccordionItem id="tos-contact" title="15. Contact Information">
  <p>
  If you have any questions, concerns, or disputes regarding these Terms of Service, 
  please contact us:
@@ -488,6 +503,7 @@ const schema = {
  the top of this document and remain in effect until modified or terminated 
  in accordance with these Terms.
  </p>
+ </AccordionItem>
  </section>
  </div>
  </div>
@@ -497,82 +513,116 @@ const schema = {
 </Layout>
 
 <script>
- // Smooth scrolling for table of contents
- function initTOCScrolling() {
- const tocLinks = document.querySelectorAll('.toc-list a');
- 
- tocLinks.forEach(link => {
- link.addEventListener('click', (e) => {
- e.preventDefault();
- const targetId = link.getAttribute('href')?.substring(1);
- const targetElement = document.getElementById(targetId || '');
- 
- if (targetElement) {
- const offset = 100; // Account for fixed header
- const elementPosition = targetElement.offsetTop - offset;
- 
- window.scrollTo({
- top: elementPosition,
- behavior: 'smooth'
- });
+ function openClause(targetId: string, shouldScroll = true) {
+  if (!targetId) return;
+  const targetElement = document.getElementById(targetId);
+  if (!targetElement) return;
+
+  const accItem = targetElement.querySelector('[data-accordion-item]');
+  if (accItem instanceof HTMLElement) {
+   const btn = accItem.querySelector('[data-acc-btn]');
+   const panel = accItem.querySelector('[data-acc-panel]');
+   if (btn instanceof HTMLElement && panel instanceof HTMLElement) {
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    accItem.setAttribute('data-open', 'true');
+   }
+  }
+
+  if (shouldScroll) {
+   const offset = 100;
+   const elementPosition = targetElement.getBoundingClientRect().top + window.scrollY - offset;
+   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   window.scrollTo({
+    top: Math.max(0, elementPosition),
+    behavior: reduceMotion ? 'auto' : 'smooth',
+   });
+  }
  }
- });
- });
+
+ // Smooth scrolling and auto-expand for table of contents
+ function initTOCScrolling() {
+  const tocLinks = document.querySelectorAll('.toc-list a');
+
+  tocLinks.forEach((link) => {
+   if (link.getAttribute('data-toc-wired') === 'true') return;
+   link.setAttribute('data-toc-wired', 'true');
+   link.addEventListener('click', (e) => {
+    e.preventDefault();
+    const targetId = link.getAttribute('href')?.substring(1) ?? '';
+    if (!targetId) return;
+    if (window.location.hash !== `#${targetId}`) {
+     window.history.replaceState(null, '', `#${targetId}`);
+    }
+    openClause(targetId, true);
+   });
+  });
+
+  if (window.location.hash) {
+   openClause(window.location.hash.substring(1), true);
+  }
  }
 
  // Highlight current section in TOC
  function initTOCHighlight() {
- const tocLinks = document.querySelectorAll('.toc-list a');
- const sections = document.querySelectorAll('.terms-section[id]');
- 
- function updateActiveTOC() {
- const scrollPosition = window.scrollY + 120;
- 
- let currentSection = '';
- sections.forEach(section => {
- const sectionTop = (section as HTMLElement).offsetTop;
- const sectionHeight = (section as HTMLElement).offsetHeight;
- 
- if (scrollPosition >= sectionTop && scrollPosition < sectionTop + sectionHeight) {
- currentSection = section.id;
- }
- });
- 
- tocLinks.forEach(link => {
- (link as HTMLElement).style.color = '';
- (link as HTMLElement).style.fontWeight = '';
- 
- if (link.getAttribute('href') === `#${currentSection}`) {
- (link as HTMLElement).style.color = 'var(--color-accent-300)';
- (link as HTMLElement).style.fontWeight = '600';
- }
- });
- }
- 
- let ticking = false;
- function requestTOCUpdate() {
- if (!ticking) {
- requestAnimationFrame(() => {
- updateActiveTOC();
- ticking = false;
- });
- ticking = true;
- }
- }
- 
- window.addEventListener('scroll', requestTOCUpdate, { passive: true });
- updateActiveTOC(); // Initial call
+  const tocLinks = document.querySelectorAll('.toc-list a');
+  const sections = document.querySelectorAll('.terms-section[id]');
+
+  function updateActiveTOC() {
+   const scrollPosition = window.scrollY + 120;
+
+   let currentSection = '';
+   sections.forEach((section) => {
+    const sectionTop = (section as HTMLElement).offsetTop;
+    const sectionHeight = (section as HTMLElement).offsetHeight;
+
+    if (scrollPosition >= sectionTop && scrollPosition < sectionTop + sectionHeight) {
+     currentSection = section.id;
+    }
+   });
+
+   tocLinks.forEach((link) => {
+    (link as HTMLElement).style.color = '';
+    (link as HTMLElement).style.fontWeight = '';
+
+    if (link.getAttribute('href') === `#${currentSection}`) {
+     (link as HTMLElement).style.color = 'var(--color-accent-300)';
+     (link as HTMLElement).style.fontWeight = '600';
+    }
+   });
+  }
+
+  let ticking = false;
+  function requestTOCUpdate() {
+   if (!ticking) {
+    requestAnimationFrame(() => {
+     updateActiveTOC();
+     ticking = false;
+    });
+    ticking = true;
+   }
+  }
+
+  window.addEventListener('scroll', requestTOCUpdate, { passive: true });
+  updateActiveTOC();
  }
 
- // Initialize when DOM is loaded
- document.addEventListener('DOMContentLoaded', () => {
- initTOCScrolling();
- initTOCHighlight();
+ function initTermsPage() {
+  initTOCScrolling();
+  initTOCHighlight();
+ }
+
+ window.addEventListener('hashchange', () => {
+  if (window.location.hash) {
+   openClause(window.location.hash.substring(1), true);
+  }
  });
 
- // Re-initialize on Astro page transitions
- document.addEventListener('astro:page-load', () => {
- initTOCScrolling();
- initTOCHighlight();
- });
+ if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initTermsPage);
+ } else {
+  initTermsPage();
+ }
+
+ document.addEventListener('astro:page-load', initTermsPage);
 </script>

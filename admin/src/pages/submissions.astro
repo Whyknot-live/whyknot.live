@@ -269,6 +269,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       const siteCell = document.createElement('td');
       siteCell.className = 'sub-site-cell';
+      siteCell.setAttribute('data-label', 'Site');
       const nameStrong = document.createElement('strong');
       nameStrong.className = 'sub-site-name';
       nameStrong.textContent = sub.name || sub.slug;
@@ -285,6 +286,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       const urlCell = document.createElement('td');
       urlCell.className = 'sub-url-cell';
+      urlCell.setAttribute('data-label', 'URL');
       if (sub.url) {
         const link = document.createElement('a');
         link.className = 'sub-url';
@@ -307,10 +309,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
 
       const makerCell = document.createElement('td');
+      makerCell.setAttribute('data-label', 'Maker');
       makerCell.textContent = sub.makerHandle ? `@${sub.makerHandle}` : '-';
 
       const topicsCell = document.createElement('td');
       topicsCell.className = 'sub-topics-cell';
+      topicsCell.setAttribute('data-label', 'Topics');
       const topics = Array.isArray(sub.topics) ? sub.topics : [];
       topics.forEach((topic) => {
         const badge = document.createElement('span');
@@ -320,6 +324,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
 
       const statusCell = document.createElement('td');
+      statusCell.setAttribute('data-label', 'Status');
       const statusKey = sub.status || 'queued';
       const badge = document.createElement('span');
       badge.className = `status-badge ${STATUS_BADGE_CLASS[statusKey] ?? 'is-queued'}`;
@@ -335,15 +340,18 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const slotCell = document.createElement('td');
       slotCell.className = 'sub-date-cell';
       slotCell.classList.add('cell-num');
+      slotCell.setAttribute('data-label', 'Slot date');
       slotCell.textContent = sub.slotDate ?? '-';
 
       const dateCell = document.createElement('td');
       dateCell.className = 'sub-date-cell';
       dateCell.classList.add('cell-num');
+      dateCell.setAttribute('data-label', 'Created');
       dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
       const actionsCell = document.createElement('td');
       actionsCell.className = 'sub-actions-cell';
+      actionsCell.setAttribute('data-label', 'Actions');
       const group = document.createElement('div');
       group.className = 'action-group';
       // R3-68 grid rows: Approve | Reject, then Request changes spanning below;

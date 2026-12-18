@@ -6,6 +6,7 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Tabs from '../../components/Tabs.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
+import AccordionItem from '../../components/AccordionItem.astro';
 
 const title = 'Verify domain ownership | WhyKnot';
 const description = 'Prove you control a domain with DNS, file upload, or meta tag. Methods, states, expiry, and audit rules.';
@@ -65,20 +66,23 @@ const description = 'Prove you control a domain with DNS, file upload, or meta t
             </div>
         </div>
 
-        <h2 style="margin-top: var(--space-8)">States you'll see</h2>
-        <div class="cluster">
-            <VerifyBadge state="pending" />
-            <VerifyBadge state="verified" />
-            <VerifyBadge state="stale" />
-            <VerifyBadge state="expired" />
-            <VerifyBadge state="failed" />
-            <VerifyBadge state="unverified" />
+        <div style="margin-top: var(--space-8)">
+            <AccordionItem id="verify-states" title="States you'll see">
+                <div class="cluster" style="margin-top: var(--space-4)">
+                    <VerifyBadge state="pending" />
+                    <VerifyBadge state="verified" />
+                    <VerifyBadge state="stale" />
+                    <VerifyBadge state="expired" />
+                    <VerifyBadge state="failed" />
+                    <VerifyBadge state="unverified" />
+                </div>
+                <p class="method-note" style="margin-top: var(--space-4); margin-bottom: var(--space-5)">
+                    Tokens are rechecked continuously. Stale means the token stopped resolving;
+                    expired means the grant lapsed. Every transition lands in the audit log.
+                    <a href="/legal/methodology">Full methodology</a>
+                </p>
+            </AccordionItem>
         </div>
-        <p class="method-note" style="margin-top: var(--space-4)">
-            Tokens are rechecked continuously. Stale means the token stopped resolving;
-            expired means the grant lapsed. Every transition lands in the audit log.
-            <a href="/legal/methodology">Full methodology</a>
-        </p>
         <div class="cluster" style="margin-top: var(--space-5)">
             <a class="btn" href="/maker/claim">Claim your maker profile</a>
             <a class="btn btn-ghost" href="/#waitlist">Join the loop</a>
