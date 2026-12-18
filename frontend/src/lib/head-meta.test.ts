@@ -258,7 +258,7 @@ describe('page metadata contracts across frontend/src/pages/', () => {
         const title = extractLayoutProp(source, layoutAttrs, 'title');
         const description = extractLayoutProp(source, layoutAttrs, 'description');
 
-        assert.strictEqual(title, 'Page not found | WhyKnot');
+        assert.strictEqual(title, 'Page Not Found | WhyKnot');
         assert.ok(description && description.length >= 80 && description.length <= 155);
         assert.strictEqual(/signal lost|coordinates|recalibrate/i.test(description!), false);
     });

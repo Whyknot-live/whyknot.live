@@ -99,7 +99,6 @@ export function extractMetaDescription(html: string): string {
 }
 
 const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
-    { hint: 'astro', pattern: /<meta[^>]+generator[^>]*astro|astro-island/i },
     { hint: 'nextjs', pattern: /_next\/static|__next/i },
     { hint: 'nuxt', pattern: /_nuxt\/|__nuxt/i },
     { hint: 'gatsby', pattern: /gatsby/i },
@@ -115,9 +114,37 @@ const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
     { hint: 'ghost', pattern: /ghost\.(css|js)|"ghost":/i }
 ]
 
-/** Best-effort stack hints from raw HTML (regex only, own code per C2). */
+/** Linear-time Astro detector to avoid regex backtracking on repeated `<meta` tags. */
+function hasAstroHint(html: string): boolean {
+    if (/astro-island/i.test(html)) {
+        return true
+    }
+    const lower = html.toLowerCase()
+    let pos = 0
+    while (pos < lower.length) {
+        const start = lower.indexOf('<meta', pos)
+        if (start === -1) {
+            return false
+        }
+        const end = lower.indexOf('>', start + 5)
+        if (end === -1) {
+            return false
+        }
+        const tag = lower.slice(start + 5, end)
+        if (tag.includes('generator') && tag.includes('astro')) {
+            return true
+        }
+        pos = end + 1
+    }
+    return false
+}
+
+/** Best-effort stack hints from raw HTML (own code per C2). */
 export function detectStackHints(html: string): string[] {
     const hints: string[] = []
+    if (hasAstroHint(html)) {
+        hints.push('astro')
+    }
     for (const { hint, pattern } of STACK_HINT_PATTERNS) {
         if (pattern.test(html)) {
             hints.push(hint)
