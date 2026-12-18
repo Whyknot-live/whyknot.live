@@ -5,49 +5,58 @@
 import HeroKnot from "./HeroKnot.astro";
 
 export interface Props {
+    id?: string;
+    hidden?: boolean;
+    compact?: boolean;
+    role?: "alert" | "status";
     title: string;
     body?: string;
     code?: string;
     retryHref?: string;
     retryLabel?: string;
+    retryType?: "link" | "button";
     retryId?: string;
     retryButton?: boolean;
-    compact?: boolean;
-    id?: string;
-    hidden?: boolean;
+    retryClass?: string;
+    retryOnClick?: string;
     knot?: boolean;
     note?: string;
     punSeed?: string;
 }
 
 const {
+    id,
+    hidden = false,
+    compact = false,
+    role = "alert",
     title,
     body,
     code,
     retryHref,
     retryLabel = "Try again",
+    retryType,
     retryId,
     retryButton = false,
-    compact = false,
-    id,
-    hidden = false,
-    knot = !compact,
+    retryClass,
+    retryOnClick,
+    knot = true,
     note,
     punSeed = code ?? title,
 } = Astro.props;
 
-const showButton = Boolean(retryId || retryButton);
+const showButton = retryType === "button" || retryButton || (Boolean(retryId) && !retryHref);
+const showLink = !showButton && Boolean(retryHref);
 const hasExtraActions = Astro.slots.has("actions");
-const hasActions = showButton || Boolean(retryHref) || hasExtraActions;
+const hasActions = showButton || showLink || hasExtraActions;
 ---
 
 <div
     id={id}
-    class:list={["error-state", "state-card", compact && "error-state--compact"]}
-    role="alert"
+    class:list={["error-state", "state-card", { "error-state--compact": compact }]}
+    role={role}
     hidden={hidden || undefined}
 >
-    {knot && <HeroKnot size="sm" static tone="ghost" caption={null} punSeed={punSeed} />}
+    {knot && <HeroKnot size={compact ? "xs" : "sm"} static tone="ghost" caption={null} punSeed={punSeed} />}
     <h3 data-error-title>{title}</h3>
     {body !== undefined && <p data-error-body>{body}</p>}
     {note && <p class="hand-note">{note}</p>}
@@ -57,14 +66,23 @@ const hasActions = showButton || Boolean(retryHref) || hasExtraActions;
             {showButton && (
                 <button
                     type="button"
-                    class="btn btn-secondary error-state-retry"
                     id={retryId}
+                    class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
                     data-error-retry
+                    onclick={retryOnClick}
                 >
                     {retryLabel}
                 </button>
             )}
-            {retryHref && <a class="btn btn-secondary" href={retryHref}>{retryLabel}</a>}
+            {showLink && (
+                <a
+                    id={retryId}
+                    class:list={["btn", "btn-secondary", "error-state-retry", retryClass]}
+                    href={retryHref}
+                >
+                    {retryLabel}
+                </a>
+            )}
             <slot name="actions" />
         </div>
     )}

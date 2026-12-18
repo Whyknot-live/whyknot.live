@@ -8,75 +8,131 @@
  * build and by the capture batch.
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import {
+    extractCssRuleBlocks,
+    readSource,
+    stripAstroComments,
+    stripCssComments,
+    stripJsComments,
+} from './guard-helpers'
 
-const page = readFileSync(new URL('../pages/launches/[slug].astro', import.meta.url), 'utf8')
-const css = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+const page = readSource(import.meta.url, '../pages/launches/[slug].astro')
+const css = readSource(import.meta.url, '../styles/components/primitives.css')
+const launchFactsSrc = readSource(import.meta.url, '../lib/launch-facts.ts')
+
+const hasNoPlaceholderStory = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return !/hasn't pinned/.test(clean) && !/Check the discussion below/.test(clean)
+}
+
+const hidesEmptyAuditSection = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return /\{site && \(/.test(clean) && !/Evidence attaches during editorial review/.test(clean)
+}
+
+const showsVerificationOnce = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return /VerifyBadge state=\{maker\.verifyState/.test(clean) && /showVerification=\{false\}/.test(clean)
+}
+
+const hasHeroAndFacts = (src: string): boolean => {
+    const clean = stripAstroComments(src)
+    return (
+        /ScreenshotViewer/.test(clean) &&
+        /class="launch-media"/.test(clean) &&
+        /launchFacts\(/.test(clean) &&
+        /class="launch-facts"/.test(clean)
+    )
+}
+
+const matchesLaunchFactsCallShape = (fnSrc: string, pageSrc: string): boolean => {
+    const cleanFn = stripJsComments(fnSrc)
+    const cleanPage = stripAstroComments(pageSrc)
+    const declared = cleanFn.match(/export function launchFacts\(\s*([\s\S]*?)\)\s*:\s*FactRow\[\]/)
+    if (!declared) return false
+    const paramsOk = /launch\s*[:=]\s*[\s\S]*?,\s*site\s*[:=?][\s\S]*?,\s*formatDate\s*[:=?][\s\S]*?,\s*context\s*[:=?]/.test(
+        declared[1],
+    )
+    return paramsOk && /launchFacts\(launch, site, formatDate, \{/.test(cleanPage) && !/launchFacts\(\{/.test(cleanPage)
+}
+
+const hasDesktopHeroAndFactsGrid = (cssSrc: string): boolean => {
+    const clean = stripCssComments(cssSrc)
+    const heroBlocks = extractCssRuleBlocks(clean, /^\.launch-hero$/)
+    const factsBlocks = extractCssRuleBlocks(clean, /^\.launch-facts$/)
+    const hasMobileHero = heroBlocks.some((b) => /grid-template-columns:\s*1fr;/.test(b))
+    const hasDesktopHero = /@media \(min-width: 768px\) \{\s*\.launch-hero \{ grid-template-columns: 1\.1fr 1fr; \}/.test(clean)
+    const hasFactsCols = factsBlocks.some((b) => /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/.test(b))
+    return hasMobileHero && hasDesktopHero && hasFactsCols
+}
+
+const removesCommentResizeGrip = (cssSrc: string): boolean => {
+    const blocks = extractCssRuleBlocks(cssSrc, /^\.comment-input$/)
+    return (
+        blocks.some((b) => /resize:\s*none/.test(b)) &&
+        !blocks.some((b) => /resize:\s*(vertical|both)/.test(b))
+    )
+}
 
 describe('the launch page', () => {
     it('never prints a placeholder story sentence', () => {
-        assert.doesNotMatch(page, /hasn't pinned/)
-        assert.doesNotMatch(page, /Check the discussion below/)
+        assert.strictEqual(hasNoPlaceholderStory(page), true)
+    })
+
+    it('negative control: reintroducing placeholder story copy fails the guard', () => {
+        assert.strictEqual(hasNoPlaceholderStory("<p>This maker hasn't pinned a story yet.</p>"), false)
+        assert.strictEqual(hasNoPlaceholderStory("<!-- hasn't pinned --><p>Real story</p>"), true)
     })
 
     it('hides the audit section when there is no audited site', () => {
-        assert.match(page, /\{site && \(/)
-        assert.doesNotMatch(page, /Evidence attaches during editorial review/)
+        assert.strictEqual(hidesEmptyAuditSection(page), true)
+    })
+
+    it('negative control: rendering audit placeholder copy fails the guard', () => {
+        assert.strictEqual(hidesEmptyAuditSection('<p>Evidence attaches during editorial review</p>'), false)
     })
 
     it('shows the maker verification once, beside the title', () => {
-        // The badge beside the name stays; the copy inside MakerCard is switched off.
-        assert.match(page, /VerifyBadge state=\{maker\.verifyState/)
-        assert.match(page, /showVerification=\{false\}/)
+        assert.strictEqual(showsVerificationOnce(page), true)
     })
 
-    it('gives the page a hero slot', () => {
-        assert.match(page, /ScreenshotViewer/)
-        assert.match(page, /class="launch-media"/)
+    it('negative control: omitting showVerification={false} fails the guard', () => {
+        assert.strictEqual(showsVerificationOnce('<VerifyBadge state={maker.verifyState} /><MakerCard />'), false)
     })
 
-    it('renders facts from the fact builder, not from an inline list', () => {
-        assert.match(page, /launchFacts\(/)
-        assert.match(page, /class="launch-facts"/)
+    it('gives the page a hero slot and renders facts from launchFacts()', () => {
+        assert.strictEqual(hasHeroAndFacts(page), true)
+    })
+
+    it('negative control: dropping launchFacts() fails the hero/facts guard', () => {
+        assert.strictEqual(hasHeroAndFacts('<ScreenshotViewer /><div class="launch-media"></div>'), false)
     })
 
     it('calls the fact builder with the arguments it actually takes', () => {
-        // tsc does not type the frontmatter of an .astro file and the build still
-        // passes, so a wrong call shape here fails only at runtime. This is the
-        // one check that sees it: the same argument list the exported function
-        // declares (launch, site, formatDate).
-        const fn = readFileSync(new URL('../lib/launch-facts.ts', import.meta.url), 'utf8')
-        const declared = fn.match(/export function launchFacts\(\s*([\s\S]*?)\)\s*:\s*FactRow\[\]/)
-        assert.ok(declared, 'launchFacts is not exported with a return type')
-        // The names, not their comma count: a count is fooled both ways. A default value or a
-        // nested generic adds a colon and false-reds, while a renamed third parameter still
-        // leaves three and lets the drift through. Pin the names in the order the page
-        // passes them (the 4th, context, carries the week/maker facts the page derives).
-        // A change to a parameter's *type* stays a tsc problem in launch-facts.ts
-        // itself (it calls formatDate and reads the picks), so it is not this guard's job.
-        assert.match(
-            declared[1],
-            /launch\s*[:=]\s*[\s\S]*?,\s*site\s*[:=?][\s\S]*?,\s*formatDate\s*[:=?][\s\S]*?,\s*context\s*[:=?]/,
-            `launchFacts must declare launch, site, formatDate then context; found "${declared[1].trim()}"`,
-        )
-        assert.match(page, /launchFacts\(launch, site, formatDate, \{/)
-        assert.doesNotMatch(page, /launchFacts\(\{/)
+        assert.strictEqual(matchesLaunchFactsCallShape(launchFactsSrc, page), true)
+    })
+
+    it('negative control: passing an object bag to launchFacts() fails the signature guard', () => {
+        assert.strictEqual(matchesLaunchFactsCallShape(launchFactsSrc, 'const facts = launchFacts({ launch, site })'), false)
     })
 })
 
 describe('the launch page CSS', () => {
-    it('puts the facts beside the title on desktop', () => {
-        assert.match(css, /\.launch-hero\s*\{[^}]*grid-template-columns:\s*1fr;/)
-        assert.match(css, /@media \(min-width: 768px\) \{\s*\.launch-hero \{ grid-template-columns: 1\.1fr 1fr; \}/)
+    it('puts the facts beside the title on desktop and lays them out in two columns', () => {
+        assert.strictEqual(hasDesktopHeroAndFactsGrid(css), true)
     })
 
-    it('lays the facts out in two columns', () => {
-        assert.match(css, /\.launch-facts\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/)
+    it('negative control: dropping the desktop 2-column hero rule fails the CSS guard', () => {
+        assert.strictEqual(hasDesktopHeroAndFactsGrid('.launch-hero { grid-template-columns: 1fr; }'), false)
     })
 
     it('removes the native resize grip from the comment box', () => {
-        assert.match(css, /\.comment-input\s*\{[^}]*resize:\s*none/)
-        assert.doesNotMatch(css, /\.comment-input\s*\{[^}]*resize:\s*(vertical|both)/)
+        assert.strictEqual(removesCommentResizeGrip(css), true)
+    })
+
+    it('negative control: resize: vertical on .comment-input fails the CSS guard', () => {
+        assert.strictEqual(removesCommentResizeGrip('.comment-input { resize: vertical; }'), false)
+        assert.strictEqual(removesCommentResizeGrip('/* .comment-input { resize: none; } */ .comment-input { resize: both; }'), false)
     })
 })
