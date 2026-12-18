@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "files": {
+    "src/layouts/AdminLayout.astro": {
+      "disallowed-google-fonts": 1
+    },
+    "src/pages/mail.astro": {
+      "raw-border-radius": 1,
+      "raw-hex-color": 1
+    },
+    "src/styles/admin-nav.css": {
+      "literal-font-size": 1,
+      "raw-color-function": 2
+    },
+    "src/styles/admin.css": {
+      "disallowed-font-family": 1,
+      "literal-font-size": 23,
+      "raw-border-radius": 3,
+      "raw-color-function": 13
+    },
+    "src/styles/submissions.css": {
+      "literal-font-size": 9,
+      "raw-border-radius": 2,
+      "raw-color-function": 2
+    }
+  }
+}

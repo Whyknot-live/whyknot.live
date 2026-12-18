@@ -17,6 +17,23 @@ import { createHash, randomBytes } from 'node:crypto'
 
 export const WATCHES_COLLECTION = 'watches'
 
+/**
+ * Maximum length of a site profile slug (RFC 1035 DNS hostname bound).
+ */
+export const WATCH_SLUG_MAX_LENGTH = 253
+
+/**
+ * A site profile slug is a lowercase hostname or kebab slug: 1 to 253 characters of `[a-z0-9.-]`,
+ * starting and ending with an alphanumeric character and containing no consecutive dots.
+ */
+export function normaliseWatchSlug(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const slug = value.trim()
+    if (slug.length === 0 || slug.length > WATCH_SLUG_MAX_LENGTH) return null
+    if (slug.includes('..')) return null
+    return /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(slug) ? slug : null
+}
+
 /** The four things a visitor may ask to hear about. Sending them is a separate unit. */
 export const WATCH_ALERT_KEYS = ['reviews', 'score', 'verification', 'digest'] as const
 export type WatchAlertKey = (typeof WATCH_ALERT_KEYS)[number]

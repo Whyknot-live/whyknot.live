@@ -158,6 +158,23 @@ describe('screener route | persisted flag (M1)', () => {
         assert.strictEqual(body.persisted, false)
         assert.strictEqual(h.reports.rows.length, 0)
     })
+
+    it('skips site_scans for sub-path scans while still persisting the report', async () => {
+        const subpageAudit = auditWithId('scan_subpage', { url: 'https://linear.app/pricing?ref=1' })
+        const h = harness({ queue: [subpageAudit] })
+        const res = await h.router.request('/screener/scan', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: 'https://linear.app/pricing?ref=1' }),
+        })
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as { ok: boolean; persisted: boolean; audit: ScreenerAuditResult }
+        assert.strictEqual(body.ok, true)
+        assert.strictEqual(body.persisted, true)
+        assert.strictEqual(body.audit.scanId, 'scan_subpage')
+        assert.strictEqual(h.siteScans.rows.length, 0, 'sub-path scan must not write to site_scans')
+        assert.strictEqual(h.reports.rows.length, 1, 'sub-path scan still persists its per-scanId report')
+    })
 })
 
 describe('screener route | cache-miss fallback (m1)', () => {

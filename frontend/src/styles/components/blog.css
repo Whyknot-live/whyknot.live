@@ -363,10 +363,6 @@
   font-weight: 500;
 }
 
-.blog-card-readtime {
-  opacity: 0.8;
-}
-
 /* Mobile Responsiveness */
 @media (max-width: 600px) {
   .reading-page { 
