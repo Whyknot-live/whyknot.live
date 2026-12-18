@@ -19,7 +19,7 @@ import {
     issueArchiveDocument,
     sendIssueToSubscribers,
 } from '../jobs/send-newsletter'
-import { sendConfirmEmailIfEnabled, sendNewsletterEmail } from '../utils/email'
+import { resetOutboundEmailThrottle, sendConfirmEmailIfEnabled, sendNewsletterEmail } from '../utils/email'
 
 function entry(name: string, sponsored = false): NewsletterEntry {
     return { name, tagline: `${name} tagline`, url: `https://example.com/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, sponsored }
@@ -449,6 +449,7 @@ describe('newsletter confirmation email is reported honestly', () => {
             assert.strictEqual(result.reason, 'error')
             assert.strictEqual(result.error, 'timeout')
         } finally {
+            resetOutboundEmailThrottle()
             if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
             else process.env.ENABLE_EMAIL = savedEnable
             if (savedKey === undefined) delete process.env.RESEND_API_KEY

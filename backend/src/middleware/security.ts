@@ -9,18 +9,24 @@ type LocalRateLimitEntry = {
    limit: number
 }
 
-const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
+const localRateLimitStores = new Set<Map<string, LocalRateLimitEntry>>()
 export const MAX_LOCAL_RATE_KEYS = 2000
 
 export function resetLocalRateLimiter(): void {
-   localRateLimitMap.clear()
+   for (const store of localRateLimitStores) {
+      store.clear()
+   }
 }
 
 export function getLocalRateLimiterSize(): number {
-   return localRateLimitMap.size
+   let total = 0
+   for (const store of localRateLimitStores) {
+      total += store.size
+   }
+   return total
 }
 
-function pruneLocalRateLimiter(now: number) {
+function pruneLocalRateLimiter(localRateLimitMap: Map<string, LocalRateLimitEntry>, now: number) {
    for (const [key, entry] of localRateLimitMap) {
       if (entry.expiresAt <= now) {
          localRateLimitMap.delete(key)
@@ -40,13 +46,14 @@ function pruneLocalRateLimiter(now: number) {
 }
 
 function applyLocalRateLimit(
+   localRateLimitMap: Map<string, LocalRateLimitEntry>,
    key: string,
    maxRequests: number,
    windowSeconds: number,
    nowFn: () => number = Date.now
 ) {
    const now = nowFn()
-   pruneLocalRateLimiter(now)
+   pruneLocalRateLimiter(localRateLimitMap, now)
    const entry = localRateLimitMap.get(key)
    const windowMs = windowSeconds * 1000
    if (!entry || entry.expiresAt <= now) {
@@ -112,6 +119,8 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       now = Date.now,
       redis
    } = options
+   const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
+   localRateLimitStores.add(localRateLimitMap)
    const connectRedisFn = redis?.connectRedis ?? connectRedis
    const rateLimitCheckFn = redis?.rateLimitCheck ?? rateLimitCheck
 
@@ -162,7 +171,7 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       }
 
       if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds, now)
+         const fallback = applyLocalRateLimit(localRateLimitMap, rateLimitKey, maxRequests, windowSeconds, now)
          c.header('X-RateLimit-Limit', String(maxRequests))
          c.header('X-RateLimit-Remaining', String(fallback.remaining))
          c.header('X-RateLimit-Reset', String(fallback.resetAt))

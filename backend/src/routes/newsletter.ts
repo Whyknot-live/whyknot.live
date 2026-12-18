@@ -7,7 +7,7 @@ import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { getSiteBase, sendConfirmEmailIfEnabled, type NewsletterEmailResult } from '../utils/email'
+import { checkOutboundEmailThrottle, getSiteBase, sendConfirmEmailIfEnabled, type NewsletterEmailResult } from '../utils/email'
 
 const router = new Hono()
 
@@ -104,8 +104,17 @@ export async function resendPendingConfirmation(
     if (!existing || existing.status !== 'pending' || !existing.confirmToken) {
         return { resent: false, emailSent: false }
     }
+    const throttle = await checkOutboundEmailThrottle(existing.email)
+    if (!throttle.allowed) {
+        apiLogger.warn('Newsletter pending confirmation resend throttled', {
+            retryAfter: throttle.retryAfter,
+        })
+        return { resent: true, emailSent: false }
+    }
     const confirmUrl = `${getSiteBase()}/newsletter/confirm?token=${encodeURIComponent(existing.confirmToken)}`
-    const result = await send(existing.email, confirmUrl)
+    const result = send === sendConfirmEmailIfEnabled
+        ? await sendConfirmEmailIfEnabled(existing.email, confirmUrl, { skipThrottle: true })
+        : await send(existing.email, confirmUrl)
     return { resent: true, emailSent: result.ok }
 }
 

@@ -37,6 +37,7 @@ describe('Claim verification email', () => {
         return new Response(JSON.stringify({ id: 'fixture-email' }))
       }
       for (const method of CLAIM_METHODS) {
+        emailUtils.resetOutboundEmailThrottle()
         const result = await send('owner@example.com', { makerHandle: '<maker>', domain: 'example.com', method, token: TOKEN })
         assert.strictEqual(result.ok, true)
       }
@@ -50,8 +51,10 @@ describe('Claim verification email', () => {
       assert.ok(!messages[0].html.includes('<maker>'))
       assert.ok(messages[0].text.includes('does not verify ownership'))
 
+      emailUtils.resetOutboundEmailThrottle()
       globalThis.fetch = async () => new Response(JSON.stringify({ name: 'validation_error', message: 'Fixture rejection' }), { status: 422 })
       assert.strictEqual((await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN })).ok, false)
+      emailUtils.resetOutboundEmailThrottle()
       globalThis.fetch = async () => { throw new Error('Fixture network failure') }
       assert.strictEqual((await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN })).ok, false)
 
@@ -65,6 +68,7 @@ describe('Claim verification email', () => {
       assert.deepStrictEqual(await send('owner@example.com', { makerHandle: 'maker', domain: 'example.com', method: 'dns', token: TOKEN }), { ok: false, reason: 'no_key' })
       assert.strictEqual(requested, false)
     } finally {
+      emailUtils.resetOutboundEmailThrottle()
       globalThis.fetch = originalFetch
       if (savedEnable === undefined) delete process.env.ENABLE_EMAIL
       else process.env.ENABLE_EMAIL = savedEnable

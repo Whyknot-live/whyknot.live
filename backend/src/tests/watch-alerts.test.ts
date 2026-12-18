@@ -14,6 +14,7 @@ import assert from 'node:assert'
 import { sign } from 'hono/jwt'
 import { createWatchesRouter } from '../routes/watches'
 import { createAdminReviewsRouter } from '../routes/admin-reviews'
+import { resetOutboundEmailThrottle } from '../utils/email'
 import {
     flushPendingWatchAlerts,
     queueReviewApprovedAlerts,
@@ -176,9 +177,11 @@ async function withEnv(run: () => Promise<void>): Promise<void> {
     delete process.env.NEWSLETTER_UNSUB_SECRET
     delete process.env.ENABLE_EMAIL
     delete process.env.RESEND_API_KEY
+    resetOutboundEmailThrottle()
     try {
         await run()
     } finally {
+        resetOutboundEmailThrottle()
         for (const [key, value] of saved) {
             if (value === undefined) delete process.env[key]
             else process.env[key] = value

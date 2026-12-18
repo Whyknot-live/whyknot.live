@@ -38,7 +38,8 @@ import {
     WATCH_ALERT_KEYS,
     type WatchAlertKey,
 } from '../utils/watches'
-import { getSiteBase, sendNewsletterEmail } from '../utils/email'
+import { checkOutboundEmailThrottle, getSiteBase, sendNewsletterEmail } from '../utils/email'
+import { rateLimitMiddleware } from '../middleware/security'
 import { buildWatchConfirmHtml, buildWatchConfirmText } from '../templates/watch-alert'
 import {
     flushPendingWatchAlerts,
@@ -87,7 +88,7 @@ const defaultSendEmail: WatchAlertSend = async (args) => {
             { name: 'category', value: 'watch-alert' },
             { name: 'type', value: 'confirm' },
         ],
-    })
+    }, { skipThrottle: true })
     return { ok: result.ok, reason: result.reason, error: result.error }
 }
 
@@ -123,11 +124,17 @@ async function readCount(db: WatchesDb, slug: string): Promise<number> {
     return countWatchers(rows)
 }
 
+export const WATCHES_WRITE_MAX_PER_MINUTE = 10
 const WATCH_BODY_MAX_BYTES = 4 * 1024
 
 export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
     const router = new Hono()
     const resolveDb = deps.db ?? defaultDb
+    const watchesWriteRateLimit = rateLimitMiddleware({
+        maxRequests: WATCHES_WRITE_MAX_PER_MINUTE,
+        windowSeconds: 60,
+        keyPrefix: 'watches-write',
+    })
 
     router.use('*', bodyLimit({ maxSize: WATCH_BODY_MAX_BYTES }))
 
@@ -173,7 +180,7 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
         }
     })
 
-    router.put('/sites/:slug/watches', async (c) => {
+    router.put('/sites/:slug/watches', watchesWriteRateLimit, async (c) => {
         // The key is checked before the slug and before any database work: a caller without one
         // cannot write, and nothing reaches Mongo on their behalf.
         const deviceKey = normaliseDeviceKey(c.req.header('X-Watch-Key'))
@@ -281,23 +288,35 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                 await collection.deleteOne({ slug, deviceKey })
             }
 
-            // Best-effort confirm mail after the write lands: a failed send never fails the
-            // save (the visitor can re-submit the same address to ask again).
+            // Best-effort confirm mail after the write lands: a failed or throttled send never
+            // fails the save (the visitor can re-submit the same address after the cooldown).
+            let emailSent: boolean | undefined
             if (confirmTokenToSend && confirmEmailToSend) {
-                try {
-                    const confirmUrl = `${getSiteBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/confirm?token=${encodeURIComponent(confirmTokenToSend)}`
-                    const send = deps.sendEmail ?? defaultSendEmail
-                    await send({
-                        to: confirmEmailToSend,
-                        subject: 'Confirm your WhyKnot watch alert email',
-                        html: buildWatchConfirmHtml({ email: confirmEmailToSend, confirmUrl }),
-                        text: buildWatchConfirmText({ email: confirmEmailToSend, confirmUrl }),
-                    })
-                } catch (err) {
-                    apiLogger.warn('Watch alert confirm mail failed', {
-                        error: err instanceof Error ? err.message : 'Unknown error',
+                const throttle = await checkOutboundEmailThrottle(confirmEmailToSend)
+                if (!throttle.allowed) {
+                    emailSent = false
+                    apiLogger.warn('Watch alert confirm mail throttled', {
                         slug,
+                        retryAfter: throttle.retryAfter,
                     })
+                } else {
+                    try {
+                        const confirmUrl = `${getSiteBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/confirm?token=${encodeURIComponent(confirmTokenToSend)}`
+                        const send = deps.sendEmail ?? defaultSendEmail
+                        const result = await send({
+                            to: confirmEmailToSend,
+                            subject: 'Confirm your WhyKnot watch alert email',
+                            html: buildWatchConfirmHtml({ email: confirmEmailToSend, confirmUrl }),
+                            text: buildWatchConfirmText({ email: confirmEmailToSend, confirmUrl }),
+                        })
+                        emailSent = result.ok
+                    } catch (err) {
+                        emailSent = false
+                        apiLogger.warn('Watch alert confirm mail failed', {
+                            error: err instanceof Error ? err.message : 'Unknown error',
+                            slug,
+                        })
+                    }
                 }
             }
 
@@ -307,6 +326,9 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
                 count,
                 watching: input.watching,
                 alerts: input.alerts,
+            }
+            if (emailSent !== undefined) {
+                body.emailSent = emailSent
             }
             if (input.watching && (input.email !== undefined || confirmEmailToSend)) {
                 const finalRow = await collection.findOne({ slug, deviceKey })
