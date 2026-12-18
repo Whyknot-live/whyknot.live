@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
+import { rateLimitMiddleware } from '../middleware/security'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { runScreenerAudit, type ScreenerAuditResult } from '../utils/screener'
@@ -185,8 +186,21 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
     // ScanIds whose report reached the store in this process, so a cache hit can
     // still answer the persisted flag honestly. Pruned together with the cache.
     const persistedScanIds = new Set<string>()
-    const scanRateMap = new Map<string, RateEntry>()
     const reportMissRateMap = new Map<string, RateEntry>()
+
+    const screenerScanRateLimit = rateLimitMiddleware({
+        maxRequests: MAX_SCANS_PER_WINDOW,
+        windowSeconds: Math.round(RATE_WINDOW_MS / 1000),
+        keyPrefix: 'screener-scan',
+        redisMode: 'disabled',
+        maxLocalKeys: 1000,
+        endpointName: 'screener-scan',
+        nowFn: nowMs,
+        buildErrorBody: () => ({
+            error: 'rate_limited',
+            message: 'Scan rate limit reached. Please wait a few minutes before scanning again.'
+        })
+    })
 
     // One prune for every insert (POST and the GET fallback, m6): while over the
     // cap, drop the oldest entry. Before, only the POST path pruned (and only
@@ -212,25 +226,11 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
      * POST /api/screener/scan
      * Performs live technical audit on the submitted URL
      */
-    router.post('/screener/scan', async (c) => {
+    router.post('/screener/scan', screenerScanRateLimit, async (c) => {
         const body = await c.req.json().catch(() => null)
         const parsed = scanSchema.safeParse(body)
         if (!parsed.success) {
             return c.json({ error: 'invalid_request', message: 'Please provide a valid website URL.' }, 400)
-        }
-
-        const ip = getClientAddress(c)
-        const rate = recordRateHit(scanRateMap, ip, MAX_SCANS_PER_WINDOW, RATE_WINDOW_MS, nowMs())
-        c.header('X-RateLimit-Limit', String(MAX_SCANS_PER_WINDOW))
-        c.header('X-RateLimit-Remaining', String(rate.remaining))
-        c.header('X-RateLimit-Reset', String(rate.resetAt))
-
-        if (!rate.allowed) {
-            apiLogger.warn('Screener scan rate limited', { ip })
-            return c.json({
-                error: 'rate_limited',
-                message: 'Scan rate limit reached. Please wait a few minutes before scanning again.'
-            }, 429)
         }
 
         try {
