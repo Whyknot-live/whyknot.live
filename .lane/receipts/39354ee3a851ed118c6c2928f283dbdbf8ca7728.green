@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=39354ee3a851ed118c6c2928f283dbdbf8ca7728
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/39354ee3a8-20261212T145200Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_railb=lane/captures/railb/verdict.md (today+week rail 1140 light+dark, 390 stacked no-overflow, quiet-no-winner, slots-unavailable honest, mail armed/disarmed sendCalls 0 through edit)
+pictures=~/work/to-mac/pictures/whyknot/railb-light.png + railb-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 10bc4261be31315d5b37e5538a2675e5ad163914 + 414274d APPROVE (lane/research/railb-review-2026-12-12.md in books, judge thread; railWinner ownership + arm state-machine traced, re-runs FE75/AD21)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-39354ee3a851ed118c6c2928f283dbdbf8ca7728.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — rail captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3

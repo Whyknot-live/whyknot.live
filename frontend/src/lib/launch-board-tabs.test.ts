@@ -25,20 +25,27 @@
  * and only the emitted markers are judged (review fix 4, N-0402).
  */
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { readSource, stripAstroComments } from './guard-helpers'
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+const read = (rel: string) => readSource(import.meta.url, rel)
 
 /** The source minus its comments, so explanatory prose can never satisfy a markup check. */
-const withoutComments = (source: string) =>
-    source
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
+const withoutComments = (source: string) => stripAstroComments(source)
 
 const COMPONENT = '../components/LaunchBoardTabs.astro'
 const componentSource = () => withoutComments(read(COMPONENT))
+
+const hasScopedTabCountStyles = (source: string): boolean => {
+    const clean = stripAstroComments(source)
+    return (
+        /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/.test(clean) &&
+        /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/.test(clean) &&
+        /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/.test(clean) &&
+        /\.tab\s*\{[^}]*white-space:\s*nowrap/.test(clean)
+    )
+}
 
 /** The boards, in the order the bar shows them: key, label and destination. */
 const CANONICAL: Array<{ key: string; label: string; href: string }> = [
@@ -59,6 +66,24 @@ const BOARDS: Array<[file: string, current: string]> = [
     ['upcoming', 'upcoming'],
     ['winners/index', 'winners'],
 ]
+
+/**
+ * Launch pages that deliberately carry no tab bar (detail and archive pages).
+ * Adding a page under pages/launches means listing it in BOARDS or here —
+ * classifying a new page is a deliberate act, never an accident of the walk.
+ */
+const NON_BOARD_PAGES: string[] = ['[slug]', 'winners/[week]', 'years/[year]']
+
+/**
+ * Archived week boards (GOAL-15): `week/[week]` is neither a BOARDS page (not one of
+ * the six destinations) nor a bar-less NON_BOARD page — it renders the shared bar,
+ * so it is classified by shape: every page matching this pattern must render the
+ * exact archive bar line below. SCR-31 (AUDIT-1213 re-score round 2): the archive
+ * page marks NO live board current — highlighting "This week" contradicted its own
+ * heading — and carries an explicit Archive state chip instead.
+ */
+const ARCHIVE_WEEK_RE = /^week\/\[.+\]$/
+const ARCHIVE_BAR = '<LaunchBoardTabs current={null} counts={counts} archiveLabel={`Archive · ${week}`} />'
 
 /** A board key's own destination, from the canonical table (the truth, not the component's copy). */
 function destination(key: string): string {
@@ -205,6 +230,60 @@ function assertBoardCurrents(pages: Array<[file: string, source: string]>): void
 
 const page = (file: string) => withoutComments(read(`../pages/launches/${file}.astro`))
 
+/** A walked launch page's registry name: strip through `/pages/launches/`, strip `.astro`. */
+function normalizeLaunchPage(file: string): string {
+    const marker = '/pages/launches/'
+    const at = file.lastIndexOf(marker)
+    const rel = at >= 0 ? file.slice(at + marker.length) : file
+    return rel.replace(/\.astro$/, '')
+}
+
+/**
+ * Every page under pages/launches must be classified, deliberately, as a board
+ * (BOARDS) or a non-board detail/archive page (NON_BOARD_PAGES) — and every
+ * registry entry must still exist in the walk. A future board page added
+ * without a bar (the hole `pages.length >= 6` could not see), a renamed or
+ * deleted page, and a bar appearing on a non-board page all red here until a
+ * human reclassifies the page on purpose.
+ */
+function assertEveryLaunchPageClassified(pages: Array<[file: string, source: string]>): void {
+    const boardFiles = BOARDS.map(([file]) => file)
+    const classified = new Set([...boardFiles, ...NON_BOARD_PAGES])
+    const registries = `boards: ${boardFiles.join(', ')}; non-board: ${NON_BOARD_PAGES.join(', ')}`
+    const seen = new Map<string, string>()
+    for (const [file, source] of pages) {
+        const name = normalizeLaunchPage(file)
+        seen.set(name, source)
+        if (ARCHIVE_WEEK_RE.test(name)) {
+            assert.ok(
+                source.includes(ARCHIVE_BAR),
+                `${name} is a week-archive page: it must render ${ARCHIVE_BAR} (the week tab, with the module's counts)`,
+            )
+            continue
+        }
+        if (!classified.has(name)) {
+            assert.fail(
+                `${name} (from ${file}) is not classified: add it to BOARDS or NON_BOARD_PAGES in ` +
+                    `launch-board-tabs.test.ts — every launch page must be classified deliberately (${registries})`,
+            )
+        }
+        if (NON_BOARD_PAGES.includes(name) && source.includes('<LaunchBoardTabs')) {
+            assert.fail(
+                `${name} is a non-board page but renders <LaunchBoardTabs: reclassify it in BOARDS ` +
+                    `or remove the bar (${registries})`,
+            )
+        }
+    }
+    for (const name of classified) {
+        if (!seen.has(name)) {
+            assert.fail(
+                `missing classified launch page ${name}: every BOARDS and NON_BOARD_PAGES entry must ` +
+                    `be present in the walk (${registries})`,
+            )
+        }
+    }
+}
+
 /** Every .astro file under a directory, walked by hand so no runtime flag is needed. */
 function astroFiles(dir: URL): URL[] {
     const out: URL[] = []
@@ -264,11 +343,14 @@ describe('the launch-board tab bar', () => {
     })
 
     it('styles the count as mono secondary ink, in its own scoped block', () => {
-        const source = componentSource()
-        assert.match(source, /\.tab-count\s*\{[^}]*font-family:\s*var\(--font-mono\)/)
-        assert.match(source, /\.tab-count\s*\{[^}]*font-variant-numeric:\s*tabular-nums/)
-        assert.match(source, /\.tab-count\s*\{[^}]*color:\s*var\(--color-text-muted\)/)
-        assert.match(source, /\.tab\s*\{[^}]*white-space:\s*nowrap/, 'label and count never split across lines')
+        assert.strictEqual(hasScopedTabCountStyles(componentSource()), true)
+    })
+
+    it('negative control: dropping tabular-nums from .tab-count fails the style guard', () => {
+        assert.strictEqual(
+            hasScopedTabCountStyles(componentSource().replace('tabular-nums', 'normal')),
+            false,
+        )
     })
 
     for (const [file, current] of BOARDS) {
@@ -297,7 +379,7 @@ describe('the launch-board tab bar', () => {
 
     it('leaves no board page with a handwritten copy of the bar', () => {
         const pages = launchPages()
-        assert.ok(pages.length >= 6, `found ${pages.length} launch pages`)
+        assertEveryLaunchPageClassified(pages)
         assertNoHandwrittenBar(pages)
     })
 
@@ -345,5 +427,74 @@ describe('the tab guards bite', () => {
         ]) {
             assert.throws(() => assertNoHandwrittenBar([['fixture.astro', copy]]), /renders its own tab bar/)
         }
+    })
+
+    /** The 10 real launch pages as [path, minimal source] pairs, launchPages()-shaped. */
+    function fixtureLaunchPages(): Array<[string, string]> {
+        const board = '<LaunchBoardTabs current="today" counts={counts} />'
+        const at = (name: string) => `/x/src/pages/launches/${name}.astro`
+        return [
+            [at('index'), board],
+            [at('week'), board],
+            [at('month'), board],
+            [at('rising'), board],
+            [at('upcoming'), board],
+            [at('winners/index'), board],
+            [at('[slug]'), '<p>detail</p>'],
+            [at('winners/[week]'), '<p>archive</p>'],
+            [at('week/[week]'), ARCHIVE_BAR],
+            [at('years/[year]'), '<p>archive year</p>'],
+        ]
+    }
+
+    it('goes red when a future launch page is in neither registry', () => {
+        assert.doesNotThrow(() => assertEveryLaunchPageClassified(fixtureLaunchPages()))
+        const withYear = [...fixtureLaunchPages(), ['/x/src/pages/launches/year.astro', '<p>year</p>'] as [string, string]]
+        assert.throws(() => assertEveryLaunchPageClassified(withYear), /year[\s\S]*classif/)
+    })
+
+    it('goes red when a non-board page renders the bar', () => {
+        const withBar = fixtureLaunchPages().map(
+            ([file, source]): [string, string] =>
+                file.endsWith('[slug].astro')
+                    ? [file, '<LaunchBoardTabs current="today" counts={counts} />']
+                    : [file, source],
+        )
+        assert.throws(() => assertEveryLaunchPageClassified(withBar), /\[slug\][\s\S]*non-board/)
+    })
+
+    it('classifies week-archive pages by shape: the archive bar, or red', () => {
+        assert.doesNotThrow(() => assertEveryLaunchPageClassified(fixtureLaunchPages()))
+        const withoutBar = fixtureLaunchPages().map(
+            ([file, source]): [string, string] =>
+                file.endsWith('week/[week].astro') ? [file, '<p>archive week, no bar</p>'] : [file, source],
+        )
+        assert.throws(() => assertEveryLaunchPageClassified(withoutBar), /week\/\[week\][\s\S]*week-archive/)
+        const wrongCurrent = fixtureLaunchPages().map(
+            ([file, source]): [string, string] =>
+                file.endsWith('week/[week].astro')
+                    ? [file, '<LaunchBoardTabs current="month" counts={counts} />']
+                    : [file, source],
+        )
+        assert.throws(() => assertEveryLaunchPageClassified(wrongCurrent), /week\/\[week\][\s\S]*week-archive/)
+    })
+
+    it('classifies year-archive pages as non-board: a tab bar on one goes red', () => {
+        // GOAL-15 year half: years/[year] is an archive page, not a seventh
+        // board — no LaunchBoardKey names it, so it must carry no bar (the
+        // winners/[week] shape). Rendering one would mark a wrong tab current.
+        assert.doesNotThrow(() => assertEveryLaunchPageClassified(fixtureLaunchPages()))
+        const withBar = fixtureLaunchPages().map(
+            ([file, source]): [string, string] =>
+                file.endsWith('years/[year].astro')
+                    ? [file, '<LaunchBoardTabs current="week" counts={counts} />']
+                    : [file, source],
+        )
+        assert.throws(() => assertEveryLaunchPageClassified(withBar), /years\/\[year\][\s\S]*non-board/)
+    })
+
+    it('goes red when a classified board page disappears from the walk', () => {
+        const missingMonth = fixtureLaunchPages().filter(([file]) => !file.endsWith('/month.astro'))
+        assert.throws(() => assertEveryLaunchPageClassified(missingMonth), /missing[\s\S]*month/)
     })
 })

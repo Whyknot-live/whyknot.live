@@ -21,11 +21,23 @@
  * Pure: no Astro, no network, no database.
  */
 
+import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
+
+/** Badge states a store claim can carry after recheck (GOAL-14). */
+export type ClaimBadgeState = 'verified' | 'stale' | 'expired' | 'failed'
+
+/** The verify-state field rows carry into the pages: recheck states plus unverified. */
+export type ClaimVerifyState = ClaimBadgeState | 'unverified'
+
 export interface ApprovedClaim {
     makerHandle: string
     domain: string
     method: 'dns' | 'file' | 'meta'
     reviewedAt: Date
+    /** Derived server-side at read time (`claimBadgeState` in the backend). */
+    badgeState: ClaimBadgeState
+    /** The last passing check instant; falls back to `reviewedAt` on pre-recheck rows. */
+    lastPassAt: Date
 }
 
 export interface ClaimableMaker {
@@ -33,12 +45,63 @@ export interface ClaimableMaker {
     domain?: string
     verified: boolean
     verifiedAt?: Date
+    verifyState?: ClaimVerifyState
 }
 
 export interface ClaimableSite {
     url: string
     verified: boolean
     verifiedAt?: Date
+    verifyState?: ClaimVerifyState
+}
+
+/**
+ * The state a badge shows for a row: its `verifyState`, or the boolean fallback
+ * the badges themselves use (`SiteCard.astro`, `MakerCard` callers).
+ *
+ * `verified` alone is not that state: `applyVerifiedClaims` below sets it true
+ * for every approved claim, including a recheck-lapsed one whose badgeState is
+ * `expired`/`stale`/`failed`. Any surface that filters, ranks or pitches on the
+ * boolean alone therefore describes a lapsed profile as currently verified.
+ */
+export function effectiveVerifyState(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): ClaimVerifyState {
+    return row.verifyState ?? (row.verified ? 'verified' : 'unverified')
+}
+
+/** True only when the effective state is `verified` — the /verified directory's rule. */
+export function isCurrentlyVerified(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): boolean {
+    return effectiveVerifyState(row) === 'verified'
+}
+
+/** A verification that was real and has since lapsed: expired, stale or failed. */
+export function isLapsedVerification(row: {
+    verified: boolean
+    verifyState?: ClaimVerifyState
+}): boolean {
+    const state = effectiveVerifyState(row)
+    return state === 'expired' || state === 'stale' || state === 'failed'
+}
+
+/**
+ * Score order with lapsed-verification rows after every current row, so a ranked
+ * surface never podiums an expired/stale/failed profile above a current one.
+ * Score still decides inside each group; `tiebreak` decides equal scores.
+ */
+export function rankByScoreTrustFirst<
+    T extends { score: number; verified: boolean; verifyState?: ClaimVerifyState },
+>(rows: readonly T[], tiebreak?: (a: T, b: T) => number): T[] {
+    return [...rows].sort(
+        (a, b) =>
+            Number(isLapsedVerification(a)) - Number(isLapsedVerification(b)) ||
+            b.score - a.score ||
+            (tiebreak?.(a, b) ?? 0),
+    )
 }
 
 const HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
@@ -80,7 +143,16 @@ export function parseApprovedClaim(raw: unknown): ApprovedClaim | null {
     const stamp = row.reviewedAt
     const reviewedAt = stamp instanceof Date ? stamp : new Date(String(stamp ?? ''))
     if (Number.isNaN(reviewedAt.valueOf())) return null
-    return { makerHandle, domain, method: method as ApprovedClaim['method'], reviewedAt }
+    // GOAL-14 recheck fields are additive: an older row without them derives
+    // `verified` from its approval day. An unknown state never guesses a
+    // lapsed badge — it derives the same safe default.
+    const badgeRaw = typeof row.badgeState === 'string' ? row.badgeState.trim().toLowerCase() : ''
+    const badgeState: ClaimBadgeState =
+        badgeRaw === 'stale' || badgeRaw === 'expired' || badgeRaw === 'failed' ? badgeRaw : 'verified'
+    const passStamp = row.lastPassAt
+    const parsedPass = passStamp instanceof Date ? passStamp : new Date(String(passStamp ?? ''))
+    const lastPassAt = Number.isNaN(parsedPass.valueOf()) ? reviewedAt : parsedPass
+    return { makerHandle, domain, method: method as ApprovedClaim['method'], reviewedAt, badgeState, lastPassAt }
 }
 
 function parsedClaims(rows: readonly unknown[] | null | undefined): ApprovedClaim[] {
@@ -146,7 +218,15 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
             if (!claim || candidate.reviewedAt > claim.reviewedAt) claim = candidate
         }
         if (!claim) return maker
-        return { ...maker, domain: own || claim.domain, verified: true, verifiedAt: claim.reviewedAt }
+        // The badge date is the last pass, not the approval: a stale/expired
+        // badge must show the day it last passed, per VerifyBadge's contract.
+        return {
+            ...maker,
+            domain: own || claim.domain,
+            verified: true,
+            verifyState: claim.badgeState,
+            verifiedAt: claim.lastPassAt ?? claim.reviewedAt,
+        }
     })
 
     const nextSites = sites.map((site) => {
@@ -155,7 +235,12 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
         if (!host) return site
         const claim = byDomain.get(host)
         if (!claim) return site
-        return { ...site, verified: true, verifiedAt: claim.reviewedAt }
+        return {
+            ...site,
+            verified: true,
+            verifyState: claim.badgeState,
+            verifiedAt: claim.lastPassAt ?? claim.reviewedAt,
+        }
     })
 
     return { makers: nextMakers, sites: nextSites }
@@ -163,9 +248,6 @@ export function applyVerifiedClaims<M extends ClaimableMaker, S extends Claimabl
 
 /** Approved claims, newest approval first, capped so a read can never grow unbounded. */
 export const VERIFIED_CLAIMS_PAGE = 500
-
-/** How long a build waits on the store before falling back. A half-open socket must not hang a build. */
-const FETCH_TIMEOUT_MS = 5_000
 
 /**
  * One endpoint, one request per build. Every page that shows a maker asks for this list, and the
@@ -175,18 +257,25 @@ const FETCH_TIMEOUT_MS = 5_000
  * production build starts clean, and a dev server is restarted after the store returns, so a failed
  * read is never served to a later build.
  */
-const claimRequests = new Map<string, Promise<unknown[] | null>>()
-const implIds = new WeakMap<typeof fetch, number>()
-let nextImplId = 1
-
-function implId(fetchImpl: typeof fetch): number {
-    const existing = implIds.get(fetchImpl)
-    if (existing !== undefined) return existing
-    const id = nextImplId
-    nextImplId += 1
-    implIds.set(fetchImpl, id)
-    return id
-}
+const cachedApprovedClaims = createCachedBuildFetcher((base, fetchImpl, log) =>
+    loadJsonArrayPage(base, fetchImpl, log, {
+        path: '/api/claims/verified',
+        field: 'claims',
+        pageSize: VERIFIED_CLAIMS_PAGE,
+        // The endpoint answers `{ ok: false, claims: [] }` when the store is unreachable, so a build
+        // falls back to the checked-in content and says so, rather than silently trusting an empty list.
+        rejectOkFalse: true,
+        messages: {
+            httpError: (status) => `verified claims read answered ${status}; falling back to the checked-in content`,
+            okFalse: 'verified claims read answered ok=false; falling back to the checked-in content',
+            invalidBody: 'verified claims read did not answer a claim list; falling back to the checked-in content',
+            // No paging scheme yet: a full page may have cut off an approved claim, which would take a
+            // live badge off the site. Say so instead of shipping it quietly.
+            pageFull: (pageSize) => `verified claims page is full (${pageSize}); an older claim may be missing`,
+            requestFailed: (reason) => `verified claims read failed (${reason}); falling back to the checked-in content`,
+        },
+    })
+)
 
 /**
  * Fetch the approved claims. Returns null - never throws - when the store cannot answer, so a build
@@ -198,51 +287,5 @@ export function fetchApprovedClaims(
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = (line) => console.warn(line)
 ): Promise<unknown[] | null> {
-    const base = apiBase.trim().replace(/\/+$/, '')
-    if (!base) return Promise.resolve(null)
-    const key = `${base}#${implId(fetchImpl)}`
-    let pending = claimRequests.get(key)
-    if (!pending) {
-        pending = loadApprovedClaims(base, fetchImpl, log)
-        claimRequests.set(key, pending)
-    }
-    return pending
-}
-
-async function loadApprovedClaims(
-    base: string,
-    fetchImpl: typeof fetch,
-    log: (line: string) => void
-): Promise<unknown[] | null> {
-    try {
-        const response = await fetchImpl(`${base}/api/claims/verified?limit=${VERIFIED_CLAIMS_PAGE}`, {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        })
-        if (!response.ok) {
-            log(`verified claims read answered ${response.status}; falling back to the checked-in content`)
-            return null
-        }
-        const body = (await response.json()) as { ok?: unknown; claims?: unknown }
-        // The endpoint answers `{ ok: false, claims: [] }` when the store is unreachable, so a build
-        // falls back to the checked-in content and says so, rather than silently trusting an empty list.
-        if (body?.ok === false) {
-            log('verified claims read answered ok=false; falling back to the checked-in content')
-            return null
-        }
-        if (!Array.isArray(body?.claims)) {
-            log('verified claims read did not answer a claim list; falling back to the checked-in content')
-            return null
-        }
-        // No paging scheme yet: a full page may have cut off an approved claim, which would take a
-        // live badge off the site. Say so instead of shipping it quietly.
-        if (body.claims.length >= VERIFIED_CLAIMS_PAGE) {
-            log(`verified claims page is full (${VERIFIED_CLAIMS_PAGE}); an older claim may be missing`)
-        }
-        return body.claims
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : 'unknown error'
-        log(`verified claims read failed (${reason}); falling back to the checked-in content`)
-        return null
-    }
+    return cachedApprovedClaims(apiBase, fetchImpl, log)
 }
