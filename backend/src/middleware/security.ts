@@ -11,6 +11,43 @@ type LocalRateLimitEntry = {
 
 export type RateLimitRedisMode = 'auto' | 'flag' | 'disabled'
 
+export const MAX_LOCAL_RATE_KEYS = 2000
+
+const localRateLimitMapRefs = new Set<WeakRef<Map<string, LocalRateLimitEntry>>>()
+
+export function resetLocalRateLimiter(): void {
+   for (const ref of localRateLimitMapRefs) {
+      const map = ref.deref()
+      if (map) {
+         map.clear()
+      } else {
+         localRateLimitMapRefs.delete(ref)
+      }
+   }
+}
+
+export function getLocalRateLimiterSize(): number {
+   let total = 0
+   for (const ref of localRateLimitMapRefs) {
+      const map = ref.deref()
+      if (map) {
+         total += map.size
+      } else {
+         localRateLimitMapRefs.delete(ref)
+      }
+   }
+   return total
+}
+
+export type RateLimitRedisDeps = {
+   connectRedis?: (url?: string) => Promise<unknown>
+   rateLimitCheck?: (
+      key: string,
+      maxRequests?: number,
+      windowSeconds?: number
+   ) => Promise<{ allowed: boolean; remaining: number; resetAt: number }>
+}
+
 export type RateLimitOptions = {
    maxRequests?: number
    windowSeconds?: number
@@ -20,12 +57,12 @@ export type RateLimitOptions = {
    maxLocalKeys?: number
    endpointName?: string
    buildErrorBody?: (resetAt: number) => Record<string, unknown>
+   now?: () => number
    nowFn?: () => number
+   redis?: RateLimitRedisDeps
    connectRedisFn?: typeof connectRedis
    rateLimitCheckFn?: typeof rateLimitCheck
 }
-
-const DEFAULT_MAX_LOCAL_RATE_KEYS = 2000
 
 function defaultBuildErrorBody(resetAt: number, nowFn: () => number = Date.now): Record<string, unknown> {
    return {
@@ -65,18 +102,25 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       maxRequests = 100,
       windowSeconds = 60,
       keyPrefix = 'global',
-      redisMode = 'auto',
+      redisMode = 'flag',
       redisKeyPrefix,
-      maxLocalKeys = DEFAULT_MAX_LOCAL_RATE_KEYS,
+      maxLocalKeys = MAX_LOCAL_RATE_KEYS,
       endpointName,
-      nowFn = Date.now,
-      buildErrorBody = (resetAt: number) => defaultBuildErrorBody(resetAt, nowFn),
-      connectRedisFn = connectRedis,
-      rateLimitCheckFn = rateLimitCheck
+      now,
+      nowFn,
+      redis,
+      connectRedisFn,
+      rateLimitCheckFn
    } = options
+   const effectiveNow = now ?? nowFn ?? Date.now
+   const buildErrorBody =
+      options.buildErrorBody ?? ((resetAt: number) => defaultBuildErrorBody(resetAt, effectiveNow))
+   const effectiveConnectRedis = redis?.connectRedis ?? connectRedisFn ?? connectRedis
+   const effectiveRateLimitCheck = redis?.rateLimitCheck ?? rateLimitCheckFn ?? rateLimitCheck
 
    const maxKeys = Math.max(1, maxLocalKeys)
    const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
+   localRateLimitMapRefs.add(new WeakRef(localRateLimitMap))
    const effectiveRedisPrefix = redisKeyPrefix !== undefined ? redisKeyPrefix : keyPrefix
 
    function pruneLocalRateLimiter(now: number) {
@@ -99,15 +143,15 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
    }
 
    function applyLocalRateLimit(key: string) {
-      const now = nowFn()
-      pruneLocalRateLimiter(now)
+      const currentTime = effectiveNow()
+      pruneLocalRateLimiter(currentTime)
       const entry = localRateLimitMap.get(key)
       const windowMs = windowSeconds * 1000
-      if (!entry || entry.expiresAt <= now) {
-         const expiresAt = now + windowMs
+      if (!entry || entry.expiresAt <= currentTime) {
+         const expiresAt = currentTime + windowMs
          localRateLimitMap.set(key, { count: 1, expiresAt, limit: maxRequests })
          if (localRateLimitMap.size > maxKeys) {
-            pruneLocalRateLimiter(now)
+            pruneLocalRateLimiter(currentTime)
          }
          return { allowed: true, remaining: maxRequests - 1, resetAt: expiresAt }
       }
@@ -148,8 +192,8 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       // Use Redis rate limiting if enabled and available
       if (useRedis && redisUrl) {
          try {
-            await connectRedisFn(redisUrl)
-            const rateLimit = await rateLimitCheckFn(
+            await effectiveConnectRedis(redisUrl)
+            const rateLimit = await effectiveRateLimitCheck(
                redisKey,
                maxRequests,
                windowSeconds

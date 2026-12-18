@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { extractCallExpression, readSource } from './guard-helpers'
 import type { Filter } from 'mongodb'
 import {
   MAIL_SEARCH_MAX_LENGTH,
@@ -68,13 +68,41 @@ test('bracket-heavy input stays a literal search', () => {
   assert.ok(!pattern.test('anything else'))
 })
 
+function hasGuardedMailSearchListRoute(source: string): boolean {
+  const listRoute = extractCallExpression(source, /mailRouter\.get\s*\(\s*['"]\/mail['"]/)
+  if (!listRoute) return false
+  return (
+    listRoute.includes('verifyAdminToken') &&
+    listRoute.includes('buildMailListFilter') &&
+    listRoute.includes('clampMailLimit') &&
+    !/new\s+RegExp\s*\(/.test(listRoute)
+  )
+}
+
 test('the list route uses the shared filter and stays admin-only', () => {
-  const source = readFileSync(new URL('../routes/mail.ts', import.meta.url), 'utf8')
-  const listStart = source.indexOf("mailRouter.get('/mail'")
-  const listEnd = source.indexOf("mailRouter.get('/mail/:id'")
-  const listRoute = source.slice(listStart, listEnd)
-  assert.ok(listRoute.includes('verifyAdminToken'))
-  assert.ok(listRoute.includes('buildMailListFilter'))
-  assert.ok(listRoute.includes('clampMailLimit'))
-  assert.ok(!/new RegExp\(/.test(listRoute), 'the route must not build its own regex')
+  const source = readSource(import.meta.url, '../routes/mail.ts')
+  assert.equal(hasGuardedMailSearchListRoute(source), true, 'mail list route must stay admin-only and use buildMailListFilter without inline RegExp')
+})
+
+test('negative control: inline new RegExp or missing buildMailListFilter fails the list search guard', () => {
+  const withRawRegex = `
+    mailRouter.get('/mail', verifyAdminToken, async (c) => {
+      const q = c.req.query('q')
+      const rx = new RegExp(q, 'i')
+      const filter = buildMailListFilter(q)
+      const limit = clampMailLimit(c.req.query('limit'))
+      return c.json({ rx, filter, limit })
+    })
+  `
+  assert.equal(hasGuardedMailSearchListRoute(withRawRegex), false, 'inline new RegExp must fail')
+
+  const missingAdmin = `
+    mailRouter.get('/mail', async (c) => {
+      const filter = buildMailListFilter(c.req.query('q'))
+      const limit = clampMailLimit(c.req.query('limit'))
+      return c.json({ filter, limit })
+    })
+    mailRouter.get('/mail/:id', verifyAdminToken, async (c) => c.json({}))
+  `
+  assert.equal(hasGuardedMailSearchListRoute(missingAdmin), false, 'missing verifyAdminToken on /mail must fail')
 })

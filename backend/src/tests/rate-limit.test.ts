@@ -40,12 +40,13 @@ function assertRateLimitHeaders(res: Response, expectedLimit: number, expectedRe
 }
 
 describe('rateLimitMiddleware unit behavior', () => {
-    it('preserves default auto Redis detection and retryAfter 429 payload', async () => {
+    it('supports redisMode: auto and default retryAfter 429 payload', async () => {
         const calls: Array<{ url?: string; key: string; max?: number; window?: number }> = []
         const app = createTestApp({
             maxRequests: 2,
             windowSeconds: 60,
             keyPrefix: 'payments-verify',
+            redisMode: 'auto',
             connectRedisFn: (async (url?: string) => {
                 calls.push({ url, key: '', max: 0, window: 0 })
                 return {} as never
