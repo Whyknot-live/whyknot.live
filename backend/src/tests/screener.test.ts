@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
-import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { extractBlock, readSource } from './guard-helpers'
 import { generateScanId, type ScreenerAuditResult } from '../utils/screener'
 import {
     loadLatestScreenerReportByDomain,
@@ -149,13 +149,26 @@ describe('screener utilities', () => {
         assert.strictEqual(seen.size, 200)
     })
 
+    const usesCsprngScanId = (source: string): boolean => {
+        const region = extractBlock(source, 'export function generateScanId')
+        if (!region) return false
+        return region.includes('randomBytes') && !region.includes('Math.random')
+    }
+
     it('mints ids from node:crypto randomBytes, never Math.random', () => {
-        const source = readFileSync(new URL('../utils/screener.ts', import.meta.url), 'utf8')
-        const at = source.indexOf('export function generateScanId')
-        assert.ok(at > 0, 'generateScanId located')
-        const region = source.slice(at, source.indexOf('\n}', at) + 2)
-        assert.ok(region.includes('randomBytes'), 'CSPRNG randomBytes in generateScanId')
-        assert.strictEqual(region.includes('Math.random'), false, 'no Math.random in generateScanId')
+        const source = readSource(import.meta.url, '../utils/screener.ts')
+        assert.strictEqual(usesCsprngScanId(source), true, 'generateScanId must use randomBytes and never Math.random')
+    })
+
+    it('negative control: Math.random or commented-out randomBytes fails the CSPRNG guard', () => {
+        assert.strictEqual(
+            usesCsprngScanId('export function generateScanId() { return "scan_" + Math.random().toString(16) }'),
+            false,
+        )
+        assert.strictEqual(
+            usesCsprngScanId('export function generateScanId() { /* randomBytes */ return "scan_fixed" }'),
+            false,
+        )
     })
 })
 

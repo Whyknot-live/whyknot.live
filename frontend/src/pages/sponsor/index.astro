@@ -74,7 +74,7 @@ const TIERS = [
                         <SponsoredTag />
                     </div>
                     {/* Hide-amounts interim (Jay, 12 Dec): no amounts while checkout is unconfigured. */}
-                    <p>{checkoutOpen && <strong style="font-size: var(--text-2xl)">{tier.price}</strong>} <span class="card-tagline">{tier.period}</span></p>
+                    <p>{checkoutOpen && <strong class="price-amount">{tier.price}</strong>} <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}

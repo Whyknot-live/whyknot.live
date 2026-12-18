@@ -18,9 +18,11 @@
  * unwatched site.
  */
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
+import { SITE_SCANS_COLLECTION } from '../utils/sites'
 import {
     WATCHES_COLLECTION,
     countWatchers,
@@ -30,6 +32,7 @@ import {
     ensureWatchUniqueness,
     isDuplicateWatchError,
     normaliseDeviceKey,
+    normaliseWatchSlug,
     parseWatchInput,
     toWatchState,
     WATCH_ALERT_KEYS,
@@ -50,6 +53,7 @@ import { verifyAdminToken } from './admin'
 export interface WatchesCollection {
     find(filter: Record<string, unknown>): { toArray(): Promise<Record<string, unknown>[]> }
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    countDocuments?(filter: Record<string, unknown>): Promise<number>
     updateOne(
         filter: Record<string, unknown>,
         update: Record<string, unknown>,
@@ -111,16 +115,24 @@ function watchFenceReady(db: WatchesDb): Promise<boolean> {
 
 /** The count after a write, from the rows themselves rather than from this request's own change. */
 async function readCount(db: WatchesDb, slug: string): Promise<number> {
-    const rows = await db.collection(WATCHES_COLLECTION).find({ slug }).toArray()
+    const collection = db.collection(WATCHES_COLLECTION)
+    if (typeof collection.countDocuments === 'function') {
+        return collection.countDocuments({ slug })
+    }
+    const rows = await collection.find({ slug }).toArray()
     return countWatchers(rows)
 }
+
+const WATCH_BODY_MAX_BYTES = 4 * 1024
 
 export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
     const router = new Hono()
     const resolveDb = deps.db ?? defaultDb
 
+    router.use('*', bodyLimit({ maxSize: WATCH_BODY_MAX_BYTES }))
+
     router.get('/sites/:slug/watches', async (c) => {
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = normaliseWatchSlug(c.req.param('slug'))
         if (!slug) {
             return c.json({ ok: false, error: 'not_found' }, 404)
         }
@@ -169,7 +181,7 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
             return c.json({ ok: false, error: 'invalid_key' }, 400)
         }
 
-        const slug = (c.req.param('slug') ?? '').trim()
+        const slug = normaliseWatchSlug(c.req.param('slug'))
         if (!slug) {
             return c.json({ ok: false, error: 'not_found' }, 404)
         }
@@ -187,11 +199,17 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
-            // A saved watch that cannot be counted is not saved: fail closed when the fence is
-            // missing, because two racing clicks would otherwise become two watchers.
-            if (input.watching && !(await watchFenceReady(db))) {
-                apiLogger.error('Watch refused: the unique fence is missing', { slug })
-                return c.json({ ok: false, error: 'watches_unavailable' }, 503)
+            if (input.watching) {
+                const site = await db.collection(SITE_SCANS_COLLECTION).findOne({ host: slug })
+                if (!site) {
+                    return c.json({ ok: false, error: 'not_found' }, 404)
+                }
+                // A saved watch that cannot be counted is not saved: fail closed when the fence is
+                // missing, because two racing clicks would otherwise become two watchers.
+                if (!(await watchFenceReady(db))) {
+                    apiLogger.error('Watch refused: the unique fence is missing', { slug })
+                    return c.json({ ok: false, error: 'watches_unavailable' }, 503)
+                }
             }
 
             const collection = db.collection(WATCHES_COLLECTION)
