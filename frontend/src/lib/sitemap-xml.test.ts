@@ -36,6 +36,17 @@ describe('buildSitemapXml', () => {
         assert.ok(xml.includes('<changefreq>weekly&amp;&lt;&quot;&apos;&gt;</changefreq>'));
         assert.ok(xml.includes('<priority>0.9&amp;&lt;&quot;&apos;&gt;</priority>'));
     });
+
+    it('omits xmlns:xhtml and omits <lastmod> when absent', () => {
+        const xml = buildSitemapXml(
+            [{ url: '/makers/', changefreq: 'weekly', priority: '0.7' }],
+            'https://www.whyknot.live/',
+        );
+        assert.strictEqual(xml.includes('xmlns:xhtml'), false);
+        assert.ok(xml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+        assert.ok(xml.includes('<loc>https://www.whyknot.live/makers/</loc>'));
+        assert.strictEqual(xml.includes('<lastmod>'), false);
+    });
 });
 
 describe('buildSitemapResponse', () => {

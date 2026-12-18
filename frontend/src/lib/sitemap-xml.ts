@@ -6,19 +6,26 @@ import { escapeXml } from './xml';
  * Kept Astro-free so tests can verify XML escaping and headers directly.
  */
 export function buildSitemapXml(pages: readonly SitemapEntry[], origin: string): string {
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${pages
-    .map(
-        (page) => ` <url>
-  <loc>${escapeXml(`${origin}${page.url}`)}</loc>
-  <lastmod>${escapeXml(page.lastmod)}</lastmod>
-  <changefreq>${escapeXml(page.changefreq)}</changefreq>
-  <priority>${escapeXml(page.priority)}</priority>
-  </url>`,
-    )
-    .join('\n')}
-</urlset>`;
+    const base = origin.replace(/\/+$/, '');
+    const urls = pages
+        .map((page) => {
+            const lines = [
+                ' <url>',
+                `  <loc>${escapeXml(`${base}${page.url}`)}</loc>`,
+            ];
+            if (page.lastmod) {
+                lines.push(`  <lastmod>${escapeXml(page.lastmod)}</lastmod>`);
+            }
+            lines.push(
+                `  <changefreq>${escapeXml(page.changefreq)}</changefreq>`,
+                `  <priority>${escapeXml(page.priority)}</priority>`,
+                ' </url>',
+            );
+            return lines.join('\n');
+        })
+        .join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
 }
 
 export function buildSitemapResponse(pages: readonly SitemapEntry[], origin: string): Response {
