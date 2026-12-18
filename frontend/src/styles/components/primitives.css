@@ -69,8 +69,10 @@
     /* Anchored directly in SVG coordinate space without CSS rotation */
 }
 .score-ring .ring-num {
+    font-family: var(--font-mono);
     font-size: var(--text-md);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     fill: var(--color-text);
 }
 .score-ring[data-size="sm"] { --ring-size: 2.5rem; }
@@ -98,7 +100,7 @@
     font-size: var(--text-sm);
 }
 .score-bar .score-bar-name { color: var(--color-text-muted); font-weight: 600; }
-.score-bar .score-bar-val { font-variant-numeric: tabular-nums; font-weight: 700; }
+.score-bar .score-bar-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; }
 .score-bar .score-bar-track {
     height: 0.45rem;
     border-radius: var(--radius-full);
@@ -537,6 +539,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .site-card, .launch-card, .maker-card, .collection-card { min-width: 0; }
 .site-card-link, .launch-card-link, .collection-card-link {
     color: inherit;
+    text-decoration: none;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -635,6 +638,10 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
 }
+.launch-card h3 a, .maker-card h3 a {
+    color: inherit;
+    text-decoration: none;
+}
 /* Body-copy role (AUDIT-1213 M13): a tagline is plain text, never the inherited
    link-blue of a whole-card anchor (dark link on surface measured 4.60:1).
    Muted clears 4.5:1 on surface and bg in both themes. */
@@ -646,6 +653,9 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     color: var(--color-text-muted);
     font-size: var(--text-md);
     line-height: var(--leading-base);
+}
+a.card-tagline {
+    text-decoration: none;
 }
 .card-meta-row {
     display: flex;
@@ -668,7 +678,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-top: 1px solid var(--color-border);
 }
 .card-foot .perf-note { font-size: var(--text-sm); color: var(--color-text-muted); }
-.card-foot .perf-note strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.card-foot .perf-note strong { color: var(--color-text); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 /* The ring keeps its size in the foot, and the note beside it gives up width first. A card this
    narrow has no room for the ring's own label, which used to squeeze to one letter per line and
    overflow the card edge; the ring's aria-label still names the score. */
@@ -696,6 +706,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-variant-numeric: tabular-nums;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
+    text-decoration: none;
 }
 .launch-maker { font-size: var(--text-sm); color: var(--color-text-muted); }
 .launch-maker strong { color: var(--color-text); font-weight: 600; }
@@ -1003,7 +1014,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .maker-claim-note a { font-weight: 600; }
 .maker-bio { margin: 0; color: var(--color-text-muted); font-size: var(--text-md); }
 .maker-stats { display: flex; gap: var(--space-4); }
-.maker-stats .stat-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.maker-stats .stat-num { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; }
 .maker-stats .stat-label { font-size: var(--text-xs); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 
 .collection-count {
@@ -1146,7 +1157,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     .stat-grid[data-cols="3"] { grid-template-columns: repeat(3, 1fr); }
 }
 .stat { display: grid; gap: 0.2rem; }
-.stat .stat-num { font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .stat-num { font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat .stat-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); font-weight: 600; }
 
 /* ---------- Data table ---------- */
@@ -1175,7 +1186,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .data-table tbody tr:last-child th,
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent-400) 6%, transparent); }
-.data-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+.data-table .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .data-table code { font-size: 0.85em; }
 
 /* ---------- Tabs (static; enhance with JS per page) ---------- */
@@ -1192,6 +1203,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     font-size: var(--text-md);
     font-weight: 600;
     color: var(--color-text-muted);
+    text-decoration: none;
     cursor: pointer;
 }
 .tab:hover { color: var(--color-text); }
@@ -1269,6 +1281,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     color: var(--color-text);
+    text-decoration: none;
     font-weight: 600;
     padding-inline: 0.6rem;
 }
@@ -1282,7 +1295,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 .pagination .page-ellipsis { color: var(--color-text-muted); }
 
 .breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .7ch; font-family: var(--font-mono); font-size: .75rem; letter-spacing: .04em; }
-.breadcrumbs a { color: var(--color-text-muted); display: inline-flex; align-items: center; gap: .5ch; }
+.breadcrumbs a { color: var(--color-text-muted); text-decoration: none; display: inline-flex; align-items: center; gap: .5ch; }
 .breadcrumbs a:hover { color: var(--color-accent-600); }
 :root[data-theme="dark"] .breadcrumbs a:hover { color: var(--color-accent-200); }
 .breadcrumbs .crumb-sep { color: var(--color-text-muted); opacity: .45; }
@@ -1420,11 +1433,21 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: inherit;
+    text-decoration: none;
 }
 a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 .leaderboard-main { min-width: 0; flex: 1; }
 .leaderboard-main strong { display: block; }
-.leaderboard-main span { font-size: var(--text-sm); color: var(--color-text-muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leaderboard-main span {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    overflow-wrap: break-word;
+}
 
 /* ---------- Ranked board: /trending is a ranking, so it ranks ---------- */
 .rank-board {
@@ -1441,6 +1464,7 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     gap: var(--space-1) var(--space-4);
     padding: var(--space-4) var(--space-2);
     color: var(--color-text);
+    text-decoration: none;
     transition: background-color var(--transition-fast);
 }
 .rank-board > li:hover .rank-row-link { background: var(--color-surface-alt); }
@@ -1473,6 +1497,22 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     font-size: var(--text-xl);
     text-align: right;
 }
+@media (max-width: 767px) {
+    .leaderboard-main span {
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
+    }
+    .rank-row-link {
+        align-items: start;
+    }
+    .rank-row-link .rank-tagline {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+    }
+}
 
 /* ---------- Methodology / trust note ---------- */
 .method-note {
@@ -1486,7 +1526,6 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 
 /* ---------- Search ---------- */
 .filter-bar input[type="search"] { flex: 1 1 14rem; }
-.leaderboard-main span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- Site profile ---------- */
 .profile-hero {
@@ -1553,7 +1592,7 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
 
 /* ---------- Search input ---------- */
 .search-input { display: flex; gap: var(--space-2); align-items: center; }
-.search-input input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.search-input input[type="search"] { flex: 1 1 auto; min-width: 0; width: auto; }
 
 /* ---------- Dropdown menu ---------- */
 .dropdown { position: relative; display: inline-block; }
@@ -1579,6 +1618,7 @@ a.leaderboard-row:hover { border-color: var(--color-accent-400); }
     min-height: 2.75rem;
     border-radius: var(--radius-sm);
     color: var(--color-text);
+    text-decoration: none;
     font-size: var(--text-md);
     line-height: 1.6;
 }
@@ -1781,6 +1821,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
+    text-decoration: none;
 }
 .rank-item:hover,
 .rank-item:focus-visible { border-color: var(--color-accent-400); color: var(--color-text); }
@@ -1797,6 +1838,14 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+@media (max-width: 767px) {
+    .rank-item .rank-name {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+    }
 }
 .rank-score { font-size: var(--text-md); }
 .rank-rail .rail-end { flex: none; min-width: 11rem; border-radius: var(--radius-md); }
@@ -1840,6 +1889,7 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
     padding: var(--space-5);
     font-weight: 700;
     color: var(--color-text);
+    text-decoration: none;
 }
 .rail-end:hover { border-color: var(--color-accent-400); }
 /* Scroll progress hairline */
@@ -1984,6 +2034,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .scan-bar input {
     flex: 1 1 auto;
     min-width: 0;
+    width: auto;
     border: 0;
     background: transparent;
     box-shadow: none;
@@ -1991,7 +2042,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     height: auto;
     font-size: var(--input-font-size);
 }
-.scan-bar input::placeholder { font-size: var(--text-sm); color: var(--color-text-muted); opacity: .8; }
+.scan-bar input::placeholder { font-size: var(--text-sm); color: var(--color-text-muted); }
 .scan-bar input:focus { border: 0; box-shadow: none; background: transparent; }
 .scan-kbd {
     font-family: var(--font-mono);
@@ -2019,6 +2070,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     border-bottom: 1px solid var(--color-border);
 }
 .stat-band .band-num {
+    font-family: var(--font-mono);
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -2059,7 +2111,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 
 
 /* Cursor spotlight for cards. */
-.spot-card { position: relative; }
+.spot-card { position: relative; text-decoration: none; }
 
 /* Open sponsored slabs hug their content (SCR-21/24): the default card
    padding made a label + two lines read as a tall empty panel. */
@@ -2664,7 +2716,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 }
 .launch-fact { display: grid; gap: 2px; min-width: 0; }
 .launch-fact dt { font-size: var(--text-xs); color: var(--color-text-muted); font-weight: 500; }
-.launch-fact dd { margin: 0; font-size: var(--text-sm); color: var(--color-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.launch-fact dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .launch-fact dd a { color: inherit; text-decoration-color: var(--color-border); text-underline-offset: 3px; }
 .launch-fact dd a:hover { color: var(--color-accent); }
 @media (min-width: 768px) {
@@ -2688,3 +2740,15 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .comment-input:hover { border-color: var(--input-border-hover); }
 .comment-input:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--input-focus-ring); }
 .comment-input:disabled { cursor: not-allowed; opacity: 0.85; }
+
+/* ---------- Numeric typography primitives (CountUp & pricing) ---------- */
+.count-up-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.price-amount {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+}
