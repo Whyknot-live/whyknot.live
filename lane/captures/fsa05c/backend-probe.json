@@ -1,0 +1,13 @@
+{
+  "harness": "real backend router (backend/src/routes/newsletter.ts) served by scratch harness on 127.0.0.1:8799 over real MongoDB (docker mongo:7, TLS, capture-only container fsa05c-mongo, removed after); built frontend dist served same-origin. Email disabled (no ENABLE_EMAIL; no mail sent). Seed: unsub@example.com status=unsubscribed unsubscribedAt=2026-12-05; confirmed@example.com status=confirmed confirmedAt=2026-12-02.",
+  "directPostsAfterBrowserFrames": [
+    { "email": "unsub@example.com", "http": 409, "body": { "error": "already_exists", "status": "unsubscribed" } },
+    { "email": "confirmed@example.com", "http": 409, "body": { "error": "already_exists", "status": "confirmed" } }
+  ],
+  "storeReadBackAfterAllBrowserAndDirectPosts": [
+    { "email": "confirmed@example.com", "status": "confirmed", "createdAt": "2026-12-01T00:00:00.000Z", "confirmedAt": "2026-12-02T00:00:00.000Z" },
+    { "email": "fresh@example.com", "status": "pending", "createdAt": "2026-12-12T20:06:37.022Z" },
+    { "email": "unsub@example.com", "status": "unsubscribed", "createdAt": "2026-12-01T00:00:00.000Z", "unsubscribedAt": "2026-12-05T00:00:00.000Z" }
+  ],
+  "verdict": "store unchanged by duplicate subscribes (unsubscribedAt still the seed date, never re-subscribed); fresh subscribe still inserts pending. Copy matches the named row exactly."
+}

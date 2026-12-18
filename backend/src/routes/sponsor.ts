@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
@@ -6,13 +7,27 @@ import { validateEnv } from '../utils/env'
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
+import { rateLimitMiddleware } from '../middleware/security'
 import { verify } from 'hono/jwt'
 import { getCookie } from 'hono/cookie'
 import { apiLogger } from '../utils/logger'
+import { verifyMakerSession } from '../utils/maker-session'
+import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
+import { normalizeUrl } from '../utils/submit'
+import { extractBearerToken, makerSessionSecret } from './submit'
 
 // Sponsored slots (P1): sell attention, never rank (C3). Razorpay-first, INR-only (C1).
 // Inventory lives OUTSIDE the ranked grid — BoostSlot renders SponsoredTag and
 // rank inputs have no sponsored field (see /legal/methodology#sponsored-metrics).
+//
+// Spot claims are auth-first (ruling #9, 12 Dec 2026): POST /sponsor/order
+// requires a maker session (the comments/submit pattern) belonging to the
+// launch being sponsored — resolved from the order URL (whyknot launch-URL
+// slug form, else the submit store's urlNormalized key) and matched by the
+// house owner rule (session slug + makerHandle exact, as in submit PATCH).
+// Anonymous attribution never creates an order. After the owner match, the
+// order handler enforces listed+screened eligibility (GOAL-06) before any
+// slot read or order write; payments-unconfigured still answers first.
 
 export const SPONSORED_SLOTS = ['launch-boost', 'newsletter'] as const
 export type SponsoredSlot = (typeof SPONSORED_SLOTS)[number]
@@ -37,6 +52,13 @@ export const SLOT_WINDOW_DAYS = 30
 // not block the date for long (the old unique index blocked it forever).
 export const SLOT_PENDING_HOLD_MINUTES = 15
 export const SLOT_PENDING_HOLD_MS = SLOT_PENDING_HOLD_MINUTES * 60 * 1000
+
+// Strict per-route throttle and active-hold caps for unauthenticated order creation
+// so a single IP or email cannot exhaust the 60-slot calendar.
+export const SPONSOR_ORDER_RATE_LIMIT_MAX = 5
+export const SPONSOR_ORDER_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
+export const SPONSOR_MAX_ACTIVE_HOLDS_PER_IP = 2
+export const SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL = 2
 
 // True while an unfinished order still holds its date. A row without a usable
 // createdAt is treated as expired: an unknown age must never block a date
@@ -87,11 +109,98 @@ export function isEligibleForSponsorship(input: { listed: boolean; screened: boo
     return input.listed === true && input.screened === true
 }
 
-const router = new Hono()
-
-router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
 const emailSchema = z.string().email().max(254)
+
+const boostQuerySchema = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+
+const orderSchema = z.object({
+    email: emailSchema,
+    slot: z.enum(SPONSORED_SLOTS),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    url: z.string().url().max(2048)
+})
+
+/** The slice of the driver the sponsor routes need, so a test can pass a fake. */
+export interface SponsorCollection {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    insertOne(doc: Record<string, unknown>): Promise<{ insertedId?: unknown }>
+    find?(filter: Record<string, unknown>): {
+        project(projection: Record<string, unknown>): {
+            toArray(): Promise<Array<Record<string, unknown>>>
+        }
+    }
+    countDocuments?(filter: Record<string, unknown>): Promise<number>
+    findOneAndUpdate?(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options?: Record<string, unknown>
+    ): Promise<Record<string, unknown> | null>
+    updateOne?(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>
+    ): Promise<{ matchedCount?: number }>
+    deleteOne?(filter: Record<string, unknown>): Promise<{ deletedCount?: number }>
+}
+
+export interface SponsorDb {
+    collection(name: string): SponsorCollection
+}
+
+export type RazorpayOrderInput = {
+    amount: number
+    currency: string
+    receipt: string
+    notes: Record<string, string>
+}
+
+export interface SponsorDeps {
+    /** Resolve the database per request; production connects lazily, a test hands over a fake. */
+    db?: () => Promise<SponsorDb>
+    /** The maker-session key; a test signs its own tokens with a fixed secret. */
+    secret?: () => string
+    paymentsConfigured?: () => boolean
+    createRazorpayOrder?: (input: RazorpayOrderInput) => Promise<{ id: string; amount: number; currency: string }>
+    keyId?: () => string | undefined
+    currency?: () => string
+    now?: () => Date
+    /** Rate-limit key prefix for POST /sponsor/order (defaults to 'sponsor-order'). */
+    rateLimitKeyPrefix?: string
+}
+
+async function defaultDb(): Promise<SponsorDb> {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    return getDb() as unknown as SponsorDb
+}
+
+function defaultSecret(): string {
+    return makerSessionSecret(validateEnv())
+}
+
+async function defaultCreateRazorpayOrder(input: RazorpayOrderInput): Promise<{ id: string; amount: number; currency: string }> {
+    const rzp = getRazorpay()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (rzp.orders as any).create(input)
+}
+
+/**
+ * The launch slug a whyknot.live `/launches/<slug>` URL names, or null for any
+ * other URL (the destination-URL form the order route resolves by
+ * urlNormalized instead). The sponsor form's own placeholder teaches the
+ * whyknot form, so both spellings must find the same submission.
+ */
+function launchSlugFromUrl(raw: string): string | null {
+    try {
+        const parsed = new URL(raw)
+        if (!/(^|\.)whyknot\.live$/i.test(parsed.hostname)) return null
+        const match = /^\/launches\/([^/]+)\/?$/.exec(parsed.pathname)
+        return match ? decodeURIComponent(match[1]) : null
+    } catch {
+        return null
+    }
+}
 
 export type SlotOrderDoc = {
     orderId: string
@@ -107,6 +216,21 @@ export type SlotOrderDoc = {
     createdAt: Date
     paidAt?: Date
     conflictAt?: Date
+    // The verified maker session that claimed the spot (ruling #9). Absent on
+    // rows written before auth-first; always the SESSION identity, never payload.
+    makerHandle?: string
+    slug?: string
+}
+
+export type SlotHoldDoc = {
+    slot: SponsoredSlot
+    date: string
+    email: string
+    clientIp: string
+    holdToken: string
+    orderId?: string
+    createdAt: Date
+    expiresAt: Date
 }
 
 export type SlotEventDoc = {
@@ -175,71 +299,7 @@ export async function markSponsorOrderPaid(
         return false
     }
 }
-// Availability — next 30d, capacity 1/day per slot.
-// Taken = a paid order, or an unfinished checkout still inside its hold
-// window. Both are excluded here so this endpoint and the order insert agree
-// on what a sponsor can buy (the two used to disagree: availability counted
-// paid orders only while the database blocked on every status).
-router.get('/sponsor/availability', async (c) => {
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    try {
-        const db = getDb()
-        const dates = getSlotDateRange()
-        const holdCutoff = new Date(Date.now() - SLOT_PENDING_HOLD_MS)
-        const orders = await db
-            .collection<SlotOrderDoc>('slot_orders')
-            .find({
-                date: { $in: dates },
-                $or: [
-                    { status: 'paid' },
-                    { status: 'created', createdAt: { $gte: holdCutoff } }
-                ]
-            })
-            .project({ slot: 1, date: 1 })
-            .toArray()
-        const takenSet = new Set(orders.map((t) => `${t.slot}|${t.date}`))
-        return c.json({
-            currency: SLOT_CURRENCY,
-            capacityPerDay: SLOT_CAPACITY_PER_DAY,
-            windowDays: SLOT_WINDOW_DAYS,
-            amountsPaise: { ...SLOT_AMOUNTS_PAISE },
-            days: dates.map((date) => ({
-                date,
-                slots: {
-                    'launch-boost': { available: !takenSet.has(`launch-boost|${date}`), capacity: SLOT_CAPACITY_PER_DAY },
-                    newsletter: { available: !takenSet.has(`newsletter|${date}`), capacity: SLOT_CAPACITY_PER_DAY }
-                }
-            }))
-        })
-    } catch (err) {
-        apiLogger.error('sponsor availability failed', { error: err instanceof Error ? err.message : 'Unknown' })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
 
-// ---------- Boost-slot campaign read (the static board's beacon gate) ----------
-// The launch board is static: <BoostSlot /> cannot know at build time whether a
-// sponsor paid for today, so it fetches this endpoint client-side and arms its
-// impression/click beacons ONLY when a paid campaign exists. An open slot must
-// record nothing, or the first sponsor's CTR is diluted forever (sponsors are
-// shown these numbers — C3). Public read, deliberately tiny: slot id + title +
-// url only. Never revenue, occupancy, email, or any other order field. Rate
-// limiting/CORS/security headers come from the global /api middleware; errors
-// stay generic like the other routes in this file.
-
-// Query: optional board date (YYYY-MM-DD inside the 30d window), today by default.
-const boostQuerySchema = z.object({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
-})
-
-export type BoostCampaignRead = {
-    slot: 'launch-boost'
-    campaign: { title: string; url: string } | null
-}
-
-// The order form collects only email/slot/date/url, so the destination host is
-// the honest campaign title (no invented copy). Leading "www." dropped.
 export function campaignTitleFromUrl(url: string): string {
     try {
         return new URL(url).hostname.replace(/^www\./, '')
@@ -261,134 +321,7 @@ export async function getActiveBoostCampaign(
     return { slot: 'launch-boost', campaign: { title: campaignTitleFromUrl(doc.url), url: doc.url } }
 }
 
-router.get('/sponsor/boost', async (c) => {
-    const parsed = boostQuerySchema.safeParse(c.req.query())
-    if (!parsed.success) {
-        return c.json({ error: 'invalid_request' }, 400)
-    }
-    const date = parsed.data.date ?? formatSlotDate(new Date())
-    if (!isValidSlotDate(date)) {
-        return c.json({ error: 'invalid_date' }, 400)
-    }
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    try {
-        const db = getDb()
-        return c.json(await getActiveBoostCampaign(db.collection<SlotOrderDoc>('slot_orders'), date))
-    } catch (err) {
-        apiLogger.error('sponsor boost read failed', { error: err instanceof Error ? err.message : 'Unknown' })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
 
-const orderSchema = z.object({
-    email: emailSchema,
-    slot: z.enum(SPONSORED_SLOTS),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
-})
-
-router.post('/sponsor/order', async (c) => {
-    if (!isPaymentsConfigured()) {
-        return c.json({ error: 'payments_not_configured' }, 503)
-    }
-    const body = await c.req.json().catch(() => null)
-    const parsed = orderSchema.safeParse(body)
-    if (!parsed.success) {
-        return c.json({ error: 'invalid_request' }, 400)
-    }
-    if (!isValidSlotDate(parsed.data.date)) {
-        return c.json({ error: 'invalid_date' }, 400)
-    }
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    try {
-        const db = getDb()
-        const existing = await db.collection<SlotOrderDoc>('slot_orders').findOne({
-            slot: parsed.data.slot,
-            date: parsed.data.date,
-            status: 'paid'
-        })
-        if (existing) {
-            return c.json({ error: 'slot_taken' }, 409)
-        }
-        // A checkout that is still in flight holds its date. Without this the
-        // paid-only unique index would let a second sponsor pay for a date the
-        // first one already bought.
-        const holdCutoff = new Date(Date.now() - SLOT_PENDING_HOLD_MS)
-        const pending = await db.collection<SlotOrderDoc>('slot_orders').findOne({
-            slot: parsed.data.slot,
-            date: parsed.data.date,
-            status: 'created',
-            createdAt: { $gte: holdCutoff }
-        })
-        if (pending) {
-            return c.json({ error: 'slot_pending' }, 409)
-        }
-        const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot]
-        const currency = env.RAZORPAY_CURRENCY ?? SLOT_CURRENCY
-        const rzp = getRazorpay()
-        const receipt = `spon_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const order = await (rzp.orders as any).create({
-            amount,
-            currency,
-            receipt,
-            notes: {
-                email: parsed.data.email.toLowerCase(),
-                slot: parsed.data.slot,
-                date: parsed.data.date,
-                url: parsed.data.url
-            }
-        })
-        const doc: SlotOrderDoc = {
-            orderId: order.id,
-            email: parsed.data.email.toLowerCase(),
-            slot: parsed.data.slot,
-            date: parsed.data.date,
-            url: parsed.data.url,
-            amount: order.amount,
-            currency: order.currency,
-            status: 'created',
-            createdAt: new Date()
-        }
-        try {
-            await db.collection<SlotOrderDoc>('slot_orders').insertOne(doc)
-        } catch (err) {
-            if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
-                apiLogger.warn('sponsor slot race (duplicate key)', { slot: parsed.data.slot, date: parsed.data.date })
-                return c.json({ error: 'slot_taken' }, 409)
-            }
-            throw err
-        }
-        return c.json({
-            orderId: order.id,
-            amount: order.amount,
-            currency: order.currency,
-            keyId: env.RAZORPAY_KEY_ID,
-            eligibility: {
-                listedAndScreenedRequired: true,
-                eligiblePredicate: 'listed && screened',
-                note: ELIGIBILITY_NOTE,
-                methodology: '/legal/methodology#sponsored-metrics'
-            }
-        })
-    } catch (err) {
-        apiLogger.error('sponsor order failed', { error: err instanceof Error ? err.message : 'Unknown' })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
-
-// ---------- Slot event ingest (CTR input; fields exactly what metrics reads) ----------
-
-const eventSchema = z.object({
-    slot: z.enum(SPONSORED_SLOTS),
-    kind: z.enum(SLOT_EVENT_KINDS)
-})
-export type SlotEventInput = z.infer<typeof eventSchema>
-
-// Pure parse shared with tests. Zod strips unknown keys, so a client-supplied
-// timestamp (or anything else) can never reach slot_events — server time only.
 export function parseSlotEvent(body: unknown): SlotEventInput | null {
     const parsed = eventSchema.safeParse(body)
     return parsed.success ? parsed.data : null
@@ -398,6 +331,496 @@ export function buildSlotEvent(input: SlotEventInput, now: Date = new Date()): S
     return { slot: input.slot, kind: input.kind, createdAt: now }
 }
 
+
+export const RANK_INPUT_FIELDS = ['rank', 'publishedAt', 'votes', 'comments'] as const
+
+export function countSponsoredRankInputs(rankInputs: readonly string[]): number {
+    return rankInputs.filter((field) => /sponsor/i.test(field)).length
+}
+
+export function computeSponsorMetrics(input: {
+    paidOrders: Array<{ date?: string; amount?: number }>
+    events: Array<{ slot?: unknown; kind?: unknown }>
+    dates: string[]
+    /** Orders that were paid but lost their date to another order. */
+    conflictOrders?: Array<{ date?: string }>
+    /** Defaults to RANK_INPUT_FIELDS; tests pass realistic/leaked lists. */
+    rankInputs?: readonly string[]
+}): {
+    labelCoverage: number
+    rankInputFieldsContainingSponsored: number
+    occupancy: number
+    revenuePaise: number
+    currency: string
+    ctrPerSlot: Record<SponsoredSlot, { impressions: number; clicks: number; ctr: number }>
+    windowDays: number
+    capacityPerDay: number
+    conflicts: number
+} {
+    const { paidOrders, events, dates, conflictOrders, rankInputs } = input
+    const paidInWindow = paidOrders.filter((o) => o.date !== undefined && dates.includes(o.date))
+    const totalCapacity = SLOT_WINDOW_DAYS * SPONSORED_SLOTS.length
+    const occupancy = totalCapacity === 0 ? 0 : paidInWindow.length / totalCapacity
+    const revenuePaise = paidOrders.reduce((sum, o) => sum + (typeof o.amount === 'number' ? o.amount : 0), 0)
+    const ctrPerSlot: Record<SponsoredSlot, { impressions: number; clicks: number; ctr: number }> = {
+        'launch-boost': { impressions: 0, clicks: 0, ctr: 0 },
+        newsletter: { impressions: 0, clicks: 0, ctr: 0 }
+    }
+    for (const evt of events) {
+        if (evt.slot !== 'launch-boost' && evt.slot !== 'newsletter') continue
+        const slot: SponsoredSlot = evt.slot
+        if (evt.kind === 'impression') ctrPerSlot[slot].impressions += 1
+        if (evt.kind === 'click') ctrPerSlot[slot].clicks += 1
+    }
+    for (const slot of SPONSORED_SLOTS) {
+        const { impressions, clicks } = ctrPerSlot[slot]
+        ctrPerSlot[slot].ctr = impressions === 0 ? 0 : clicks / impressions
+    }
+    return {
+        // Label coverage is 1 by construction: BoostSlot always renders
+        // SponsoredTag. sponsor.test.ts guards the component sources themselves
+        // (there is no frontend test runner), so this constant is never
+        // self-asserted in tests.
+        labelCoverage: 1,
+        rankInputFieldsContainingSponsored: countSponsoredRankInputs(rankInputs ?? RANK_INPUT_FIELDS),
+        occupancy,
+        revenuePaise,
+        currency: SLOT_CURRENCY,
+        ctrPerSlot,
+        windowDays: SLOT_WINDOW_DAYS,
+        capacityPerDay: SLOT_CAPACITY_PER_DAY,
+        // Sponsors are shown these numbers (C3): a paid order that lost its
+        // date must be visible, never quietly dropped.
+        conflicts: (conflictOrders ?? []).length
+    }
+}
+
+
+export type BoostCampaignRead = {
+    slot: 'launch-boost'
+    campaign: { title: string; url: string } | null
+}
+
+
+const eventSchema = z.object({
+    slot: z.enum(SPONSORED_SLOTS),
+    kind: z.enum(SLOT_EVENT_KINDS)
+})
+export type SlotEventInput = z.infer<typeof eventSchema>
+
+
+// Availability — next 30d, capacity 1/day per slot.
+// Taken = a paid order, or an unfinished checkout still inside its hold
+// window. Both are excluded here so this endpoint and the order insert agree
+// on what a sponsor can buy (the two used to disagree: availability counted
+// paid orders only while the database blocked on every status).
+export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
+    const resolveDb = deps.db ?? defaultDb
+    const resolveSecret = deps.secret ?? defaultSecret
+    const resolvePaymentsConfigured = deps.paymentsConfigured ?? isPaymentsConfigured
+    const resolveCreateOrder = deps.createRazorpayOrder ?? defaultCreateRazorpayOrder
+    const resolveKeyId = deps.keyId ?? (() => validateEnv().RAZORPAY_KEY_ID)
+    const resolveCurrency = deps.currency ?? (() => validateEnv().RAZORPAY_CURRENCY ?? SLOT_CURRENCY)
+    const getNow = deps.now ?? (() => new Date())
+
+    const router = new Hono()
+
+    router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
+
+    router.get('/sponsor/availability', async (c) => {
+        try {
+            const db = await resolveDb()
+            const now = getNow()
+            const dates = getSlotDateRange(now)
+            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS)
+            const ordersCollection = db.collection('slot_orders')
+            const holdsCollection = db.collection('slot_holds')
+            const [orders, holds] = await Promise.all([
+                ordersCollection
+                    .find!({
+                        date: { $in: dates },
+                        $or: [
+                            { status: 'paid' },
+                            { status: 'created', createdAt: { $gte: holdCutoff } }
+                        ]
+                    })
+                    .project({ slot: 1, date: 1 })
+                    .toArray(),
+                holdsCollection
+                    .find!({
+                        date: { $in: dates },
+                        expiresAt: { $gt: now }
+                    })
+                    .project({ slot: 1, date: 1 })
+                    .toArray()
+            ])
+            const takenSet = new Set([
+                ...orders.map((t) => `${String(t.slot)}|${String(t.date)}`),
+                ...holds.map((h) => `${String(h.slot)}|${String(h.date)}`)
+            ])
+            return c.json({
+                currency: SLOT_CURRENCY,
+                capacityPerDay: SLOT_CAPACITY_PER_DAY,
+                windowDays: SLOT_WINDOW_DAYS,
+                amountsPaise: { ...SLOT_AMOUNTS_PAISE },
+                days: dates.map((date) => ({
+                    date,
+                    slots: {
+                        'launch-boost': { available: !takenSet.has(`launch-boost|${date}`), capacity: SLOT_CAPACITY_PER_DAY },
+                        newsletter: { available: !takenSet.has(`newsletter|${date}`), capacity: SLOT_CAPACITY_PER_DAY }
+                    }
+                }))
+            })
+        } catch (err) {
+            apiLogger.error('sponsor availability failed', { error: err instanceof Error ? err.message : 'Unknown' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    router.get('/sponsor/boost', async (c) => {
+        const parsed = boostQuerySchema.safeParse(c.req.query())
+        if (!parsed.success) {
+            return c.json({ error: 'invalid_request' }, 400)
+        }
+        const now = getNow()
+        const date = parsed.data.date ?? formatSlotDate(now)
+        if (!isValidSlotDate(date, now)) {
+            return c.json({ error: 'invalid_date' }, 400)
+        }
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        try {
+            const db = getDb()
+            return c.json(await getActiveBoostCampaign(db.collection<SlotOrderDoc>('slot_orders'), date))
+        } catch (err) {
+            apiLogger.error('sponsor boost read failed', { error: err instanceof Error ? err.message : 'Unknown' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    const orderRateLimit = rateLimitMiddleware({
+        maxRequests: SPONSOR_ORDER_RATE_LIMIT_MAX,
+        windowSeconds: SPONSOR_ORDER_RATE_LIMIT_WINDOW_SECONDS,
+        keyPrefix: deps.rateLimitKeyPrefix ?? 'sponsor-order'
+    })
+
+    router.post('/sponsor/order', orderRateLimit, async (c) => {
+        // Auth-first (ruling #9): a maker session, checked before any database
+        // work — the same gate as comments/submit. Anonymous attribution never
+        // creates an order; the owner match below binds the claim to this session.
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        if (!token || !session) {
+            apiLogger.warn('Sponsor order without a valid maker session')
+            return c.json({ error: 'unauthorized' }, 401)
+        }
+        if (!resolvePaymentsConfigured()) {
+            return c.json({ error: 'payments_not_configured' }, 503)
+        }
+        const body = await c.req.json().catch(() => null)
+        const parsed = orderSchema.safeParse(body)
+        if (!parsed.success) {
+            return c.json({ error: 'invalid_request' }, 400)
+        }
+        const now = getNow()
+        if (!isValidSlotDate(parsed.data.date, now)) {
+            return c.json({ error: 'invalid_date' }, 400)
+        }
+        try {
+            const db = await resolveDb()
+            // Resolve the sponsored launch and require THIS session to own it, by
+            // the house owner rule (submit PATCH): session slug and handle must
+            // match the submission exactly. The launch is found by the whyknot
+            // slug form when the URL has one, else by the submit store's
+            // urlNormalized key (same normalization submit writes, lowercased).
+            // No submission, wrong slug, or wrong handle all refuse as 403 —
+            // submission existence is not leaked to a non-owner.
+            const slugFromUrl = launchSlugFromUrl(parsed.data.url)
+            let submission: Record<string, unknown> | null = null
+            if (slugFromUrl) {
+                submission = await db.collection('submissions').findOne({ slug: slugFromUrl })
+            } else {
+                let urlNormalized = ''
+                try {
+                    urlNormalized = normalizeUrl(parsed.data.url).toLowerCase()
+                } catch {
+                    urlNormalized = ''
+                }
+                if (urlNormalized) {
+                    submission = await db.collection('submissions').findOne({ urlNormalized })
+                }
+            }
+            if (
+                !submission ||
+                session.slug !== String(submission.slug ?? '') ||
+                session.makerHandle !== String(submission.makerHandle ?? '')
+            ) {
+                apiLogger.warn('Sponsor order by a non-owner maker session', { slug: session.slug })
+                return c.json({ error: 'forbidden' }, 403)
+            }
+            // Eligibility (GOAL-06): listed + screened, enforced here — after owner
+            // match, before any slot read or order write. Listed means the catalog
+            // publishes it (status approved, PUBLIC_SUBMISSION_STATUS); screened is
+            // that same approval act — the store records no second screening field,
+            // and admin approval is the only screening a submission ever gets.
+            const listed = submission.status === PUBLIC_SUBMISSION_STATUS
+            if (!isEligibleForSponsorship({ listed, screened: listed })) {
+                apiLogger.warn('Sponsor order for an unlisted/unscreened launch', { slug: session.slug })
+                return c.json({ error: 'not_eligible' }, 403)
+            }
+
+            const ordersCollection = db.collection('slot_orders')
+            const holdsCollection = db.collection('slot_holds')
+            const normalizedEmail = parsed.data.email.toLowerCase()
+            const clientIp = getClientAddress(c)
+
+            const existing = await ordersCollection.findOne({
+                slot: parsed.data.slot,
+                date: parsed.data.date,
+                status: 'paid'
+            })
+            if (existing) {
+                return c.json({ error: 'slot_taken' }, 409)
+            }
+
+            // Cap active unexpired holds per IP and per email before claiming a slot
+            // or touching Razorpay so one caller cannot exhaust the 60-slot calendar.
+            const [ipActiveHolds, emailActiveHolds] = await Promise.all([
+                holdsCollection.countDocuments!({ clientIp, expiresAt: { $gt: now } }),
+                holdsCollection.countDocuments!({ email: normalizedEmail, expiresAt: { $gt: now } })
+            ])
+            if (
+                ipActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_IP ||
+                emailActiveHolds >= SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL
+            ) {
+                apiLogger.warn('sponsor active hold cap exceeded', {
+                    ip: clientIp,
+                    slot: parsed.data.slot,
+                    date: parsed.data.date
+                })
+                return c.json({ error: 'too_many_pending_holds' }, 429)
+            }
+
+            // A checkout that is still in flight holds its date (covers any legacy
+            // created order written before slot_holds existed).
+            const holdCutoff = new Date(now.getTime() - SLOT_PENDING_HOLD_MS)
+            const pending = await ordersCollection.findOne({
+                slot: parsed.data.slot,
+                date: parsed.data.date,
+                status: 'created',
+                createdAt: { $gte: holdCutoff }
+            })
+            if (pending) {
+                return c.json({ error: 'slot_pending' }, 409)
+            }
+
+            // Atomically reserve the hold in slot_holds (unique index on { slot, date })
+            // BEFORE calling Razorpay. Parallel callers race here; the loser gets E11000
+            // and returns 409 slot_pending without creating an upstream order.
+            const holdToken = randomUUID()
+            const expiresAt = new Date(now.getTime() + SLOT_PENDING_HOLD_MS)
+            let claimedHold: Record<string, unknown> | null = null
+            try {
+                claimedHold = await holdsCollection.findOneAndUpdate!(
+                    {
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        expiresAt: { $lte: now }
+                    },
+                    {
+                        $set: {
+                            slot: parsed.data.slot,
+                            date: parsed.data.date,
+                            email: normalizedEmail,
+                            clientIp,
+                            holdToken,
+                            createdAt: now,
+                            expiresAt
+                        },
+                        $unset: { orderId: '' }
+                    },
+                    {
+                        upsert: true,
+                        returnDocument: 'after'
+                    }
+                )
+            } catch (err) {
+                if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
+                    return c.json({ error: 'slot_pending' }, 409)
+                }
+                throw err
+            }
+            if (!claimedHold || claimedHold.holdToken !== holdToken) {
+                return c.json({ error: 'slot_pending' }, 409)
+            }
+
+            const releaseHold = async () => {
+                try {
+                    await holdsCollection.deleteOne!({
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        holdToken
+                    })
+                } catch (releaseErr) {
+                    apiLogger.warn('sponsor slot hold release failed', {
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        error: releaseErr instanceof Error ? releaseErr.message : 'Unknown'
+                    })
+                }
+            }
+
+            // Re-verify per-IP and per-email caps after claiming so concurrent
+            // requests across different dates cannot bypass the cap.
+            const [postIpHolds, postEmailHolds] = await Promise.all([
+                holdsCollection.countDocuments!({ clientIp, expiresAt: { $gt: now } }),
+                holdsCollection.countDocuments!({ email: normalizedEmail, expiresAt: { $gt: now } })
+            ])
+            if (
+                postIpHolds > SPONSOR_MAX_ACTIVE_HOLDS_PER_IP ||
+                postEmailHolds > SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL
+            ) {
+                await releaseHold()
+                apiLogger.warn('sponsor active hold cap exceeded (concurrent)', {
+                    ip: clientIp,
+                    slot: parsed.data.slot,
+                    date: parsed.data.date
+                })
+                return c.json({ error: 'too_many_pending_holds' }, 429)
+            }
+
+            const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot]
+            const currency = resolveCurrency()
+            const receipt = `spon_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+            let order: { id: string; amount: number; currency: string }
+            try {
+                order = await resolveCreateOrder({
+                    amount,
+                    currency,
+                    receipt,
+                    notes: {
+                        email: normalizedEmail,
+                        slot: parsed.data.slot,
+                        date: parsed.data.date,
+                        url: parsed.data.url
+                    }
+                })
+            } catch (err) {
+                await releaseHold()
+                throw err
+            }
+
+            const doc: SlotOrderDoc = {
+                orderId: order.id,
+                email: normalizedEmail,
+                slot: parsed.data.slot,
+                date: parsed.data.date,
+                url: parsed.data.url,
+                amount: order.amount,
+                currency: order.currency,
+                status: 'created',
+                createdAt: now,
+                // Stamped from the verified session (ruling #9) — never from payload fields.
+                makerHandle: session.makerHandle,
+                slug: session.slug
+            }
+            try {
+                await ordersCollection.insertOne(doc as unknown as Record<string, unknown>)
+            } catch (err) {
+                await releaseHold()
+                if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
+                    apiLogger.warn('sponsor slot race (duplicate key)', { slot: parsed.data.slot, date: parsed.data.date })
+                    return c.json({ error: 'slot_taken' }, 409)
+                }
+                throw err
+            }
+
+            await holdsCollection.updateOne!(
+                { slot: parsed.data.slot, date: parsed.data.date, holdToken },
+                { $set: { orderId: order.id } }
+            )
+
+            return c.json({
+                orderId: order.id,
+                amount: order.amount,
+                currency: order.currency,
+                keyId: resolveKeyId(),
+                eligibility: {
+                    listedAndScreenedRequired: true,
+                    eligiblePredicate: 'listed && screened',
+                    note: ELIGIBILITY_NOTE,
+                    methodology: '/legal/methodology#sponsored-metrics'
+                }
+            })
+        } catch (err) {
+            apiLogger.error('sponsor order failed', { error: err instanceof Error ? err.message : 'Unknown' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    // POST /sponsor/event — public beacon: records a slot impression or click.
+    // No PII: slot id + event type only. The timestamp is server time; no client
+    // input beyond the two enum fields (Zod-validated). Errors stay generic.
+    router.post('/sponsor/event', async (c) => {
+        const body = await c.req.json().catch(() => null)
+        const parsed = parseSlotEvent(body)
+        if (!parsed) {
+            return c.json({ error: 'invalid_request' }, 400)
+        }
+        const limited = await enforceEventRateLimit(c)
+        if (limited) return limited
+        const env = validateEnv()
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        try {
+            const db = getDb()
+            await db.collection<SlotEventDoc>('slot_events').insertOne(buildSlotEvent(parsed, getNow()))
+            return c.json({ ok: true })
+        } catch (err) {
+            apiLogger.error('sponsor event ingest failed', { error: err instanceof Error ? err.message : 'Unknown' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    router.get('/sponsor/metrics', async (c) => {
+        // Admin-only: this returns lifetime revenue and CTR, not a public methodology
+        // page (see /legal/methodology#sponsored-metrics for the public explanation).
+        const token = getCookie(c, 'adminToken')
+        if (!token) {
+            return c.json({ error: 'unauthorized' }, 401)
+        }
+        const env = validateEnv()
+        try {
+            const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
+            if (payload.sub !== 'admin') {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
+        } catch {
+            return c.json({ error: 'unauthorized' }, 401)
+        }
+
+        await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+        try {
+            const db = getDb()
+            const dates = getSlotDateRange(getNow())
+            const [paidOrders, events, conflictOrders] = await Promise.all([
+                db.collection<SlotOrderDoc>('slot_orders').find({ status: 'paid' }).project({ slot: 1, date: 1, amount: 1 }).toArray(),
+                db.collection<SlotEventDoc>('slot_events').find({}).project({ slot: 1, kind: 1 }).toArray(),
+                db.collection<SlotOrderDoc>('slot_orders').find({ status: 'conflict' }).project({ slot: 1, date: 1 }).toArray()
+            ])
+            return c.json(computeSponsorMetrics({ paidOrders, events, dates, conflictOrders }))
+        } catch (err) {
+            apiLogger.error('sponsor metrics failed', { error: err instanceof Error ? err.message : 'Unknown' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    return router
+}
+
+// ---------- Slot event ingest (CTR input; fields exactly what metrics reads) ----------
+
+// Pure parse shared with tests. Zod strips unknown keys, so a client-supplied
+// timestamp (or anything else) can never reach slot_events — server time only.
 // Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
 // configured, in-memory otherwise). Separate from the shared /api limiter so
 // impressions cannot starve other API calls from the same visitor.
@@ -473,135 +896,4 @@ async function enforceEventRateLimit(c: Context): Promise<Response | null> {
     return null
 }
 
-// POST /sponsor/event — public beacon: records a slot impression or click.
-// No PII: slot id + event type only. The timestamp is server time; no client
-// input beyond the two enum fields (Zod-validated). Errors stay generic.
-router.post('/sponsor/event', async (c) => {
-    const body = await c.req.json().catch(() => null)
-    const parsed = parseSlotEvent(body)
-    if (!parsed) {
-        return c.json({ error: 'invalid_request' }, 400)
-    }
-    const limited = await enforceEventRateLimit(c)
-    if (limited) return limited
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    try {
-        const db = getDb()
-        await db.collection<SlotEventDoc>('slot_events').insertOne(buildSlotEvent(parsed))
-        return c.json({ ok: true })
-    } catch (err) {
-        apiLogger.error('sponsor event ingest failed', { error: err instanceof Error ? err.message : 'Unknown' })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
-
-// Metrics — the proof of separation (C3): label coverage, zero rank input,
-// CTR per slot from slot_events, occupancy, revenue.
-// Pure computation, shared with tests: given the paid orders and the events
-// that A (paid flip) and B (ingest) wrote, every number below is real.
-
-// The fields launch-board ordering actually reads: the stored `rank` (archive
-// order) plus the velocity inputs every boost-adjacent board sorts by —
-// votes + triple-weighted comments per day live over publishedAt (see
-// launchEventVelocity in utils/launch-events.ts, mirrored in the frontend lib).
-// This is the single source the C3 proof derives from: /sponsor/metrics counts
-// how many of these contain a sponsored string, so a sponsored field leaking
-// into ranking flips the metric (and its test) off zero instead of passing.
-export const RANK_INPUT_FIELDS = ['rank', 'publishedAt', 'votes', 'comments'] as const
-
-export function countSponsoredRankInputs(rankInputs: readonly string[]): number {
-    return rankInputs.filter((field) => /sponsor/i.test(field)).length
-}
-
-export function computeSponsorMetrics(input: {
-    paidOrders: Array<{ date?: string; amount?: number }>
-    events: Array<{ slot?: unknown; kind?: unknown }>
-    dates: string[]
-    /** Orders that were paid but lost their date to another order. */
-    conflictOrders?: Array<{ date?: string }>
-    /** Defaults to RANK_INPUT_FIELDS; tests pass realistic/leaked lists. */
-    rankInputs?: readonly string[]
-}): {
-    labelCoverage: number
-    rankInputFieldsContainingSponsored: number
-    occupancy: number
-    revenuePaise: number
-    currency: string
-    ctrPerSlot: Record<SponsoredSlot, { impressions: number; clicks: number; ctr: number }>
-    windowDays: number
-    capacityPerDay: number
-    conflicts: number
-} {
-    const { paidOrders, events, dates, conflictOrders, rankInputs } = input
-    const paidInWindow = paidOrders.filter((o) => o.date !== undefined && dates.includes(o.date))
-    const totalCapacity = SLOT_WINDOW_DAYS * SPONSORED_SLOTS.length
-    const occupancy = totalCapacity === 0 ? 0 : paidInWindow.length / totalCapacity
-    const revenuePaise = paidOrders.reduce((sum, o) => sum + (typeof o.amount === 'number' ? o.amount : 0), 0)
-    const ctrPerSlot: Record<SponsoredSlot, { impressions: number; clicks: number; ctr: number }> = {
-        'launch-boost': { impressions: 0, clicks: 0, ctr: 0 },
-        newsletter: { impressions: 0, clicks: 0, ctr: 0 }
-    }
-    for (const evt of events) {
-        if (evt.slot !== 'launch-boost' && evt.slot !== 'newsletter') continue
-        const slot: SponsoredSlot = evt.slot
-        if (evt.kind === 'impression') ctrPerSlot[slot].impressions += 1
-        if (evt.kind === 'click') ctrPerSlot[slot].clicks += 1
-    }
-    for (const slot of SPONSORED_SLOTS) {
-        const { impressions, clicks } = ctrPerSlot[slot]
-        ctrPerSlot[slot].ctr = impressions === 0 ? 0 : clicks / impressions
-    }
-    return {
-        // Label coverage is 1 by construction: BoostSlot always renders
-        // SponsoredTag. sponsor.test.ts guards the component sources themselves
-        // (there is no frontend test runner), so this constant is never
-        // self-asserted in tests.
-        labelCoverage: 1,
-        rankInputFieldsContainingSponsored: countSponsoredRankInputs(rankInputs ?? RANK_INPUT_FIELDS),
-        occupancy,
-        revenuePaise,
-        currency: SLOT_CURRENCY,
-        ctrPerSlot,
-        windowDays: SLOT_WINDOW_DAYS,
-        capacityPerDay: SLOT_CAPACITY_PER_DAY,
-        // Sponsors are shown these numbers (C3): a paid order that lost its
-        // date must be visible, never quietly dropped.
-        conflicts: (conflictOrders ?? []).length
-    }
-}
-
-router.get('/sponsor/metrics', async (c) => {
-    // Admin-only: this returns lifetime revenue and CTR, not a public methodology
-    // page (see /legal/methodology#sponsored-metrics for the public explanation).
-    const token = getCookie(c, 'adminToken')
-    if (!token) {
-        return c.json({ error: 'unauthorized' }, 401)
-    }
-    const env = validateEnv()
-    try {
-        const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
-        if (payload.sub !== 'admin') {
-            return c.json({ error: 'unauthorized' }, 401)
-        }
-    } catch {
-        return c.json({ error: 'unauthorized' }, 401)
-    }
-
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    try {
-        const db = getDb()
-        const dates = getSlotDateRange()
-        const [paidOrders, events, conflictOrders] = await Promise.all([
-            db.collection<SlotOrderDoc>('slot_orders').find({ status: 'paid' }).project({ slot: 1, date: 1, amount: 1 }).toArray(),
-            db.collection<SlotEventDoc>('slot_events').find({}).project({ slot: 1, kind: 1 }).toArray(),
-            db.collection<SlotOrderDoc>('slot_orders').find({ status: 'conflict' }).project({ slot: 1, date: 1 }).toArray()
-        ])
-        return c.json(computeSponsorMetrics({ paidOrders, events, dates, conflictOrders }))
-    } catch (err) {
-        apiLogger.error('sponsor metrics failed', { error: err instanceof Error ? err.message : 'Unknown' })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
-
-export default router
+export default createSponsorRouter()

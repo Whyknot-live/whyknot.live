@@ -212,30 +212,9 @@
   color: var(--color-on-surface);
 }
 
-.form-input,
-.form-textarea {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-container);
-  color: var(--color-on-surface);
-  font-size: var(--text-base);
-  transition: all 0.3s ease;
-  font-family: inherit;
-}
-
-.form-input:focus,
-.form-textarea:focus {
-  outline: none;
-  border-color: var(--color-accent-300);
-  box-shadow: 0 0 0 3px rgba(32, 197, 181, 0.1);
-}
-
-.form-textarea {
-  resize: vertical;
-  min-height: 120px;
-}
+/* Inputs/textareas are owned by forms.css (single definition, token height
+   --input-height). A height-less duplicate here loaded after forms.css and
+   starved the token: claim/submit inputs measured 20px against 38px (SCR-22). */
 
 .form-button {
   width: 100%;
@@ -306,7 +285,9 @@
 
 /* FAQ section */
 .faq-section { padding: 3rem 0; }
-.faq-list { display: grid; gap: 1rem; max-width: 800px; margin: 2rem auto 0; }
+/* Full width like every sibling section (SCR-04/33): the old centred
+   800px column sat misaligned inside profile/launch pages. */
+.faq-list { display: grid; gap: 1rem; margin: 2rem 0 0; }
 .faq-item summary {
   display: flex;
   justify-content: space-between;
@@ -408,6 +389,10 @@
   line-height: 1.1;
   margin: 0 0 1rem 0;
   color: var(--color-text);
+  /* M14: the gradient .page-title sets a transparent fill; removing the
+     background here left glyphs painted with that fill (invisible H1).
+     Reset the fill to the same solid text colour. */
+  -webkit-text-fill-color: var(--color-text);
   background: none;
 }
 
