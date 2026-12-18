@@ -161,11 +161,11 @@ describe('sweep: every verifyState badge everywhere carries its date (F2)', () =
                 if (!/date=\{[^}]*verifiedAt/.test(tag)) missing.push(`${rel}: ${tag.trim()}`)
             }
         }
-        // 5 page usages + SiteCard = 6 (maker page static badge deleted by the one-chip
-        // ruling; ClaimStatus's internal badge uses initialState, not the verifyState
-        // shape, and is pinned by hasOneChipMount instead) — a deleted or added usage
-        // must not pass silently.
-        assert.strictEqual(verifyStateTotal, 6, `sweep must find exactly 6 verifyState badges across ${files.length} .astro files, found ${verifyStateTotal}`)
+        // 5 page usages + SiteCard + MakerProductRow = 7 (maker page static badge
+        // deleted by the one-chip ruling; ClaimStatus's internal badge uses
+        // initialState, not the verifyState shape, and is pinned by
+        // hasOneChipMount instead) — a deleted or added usage must not pass silently.
+        assert.strictEqual(verifyStateTotal, 7, `sweep must find exactly 7 verifyState badges across ${files.length} .astro files, found ${verifyStateTotal}`)
         assert.deepEqual(missing, [], 'every verifyState badge must carry date derived from verifiedAt in the same tag')
     })
 

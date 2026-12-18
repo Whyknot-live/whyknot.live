@@ -111,7 +111,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (!isAuth) {
         window.location.href = '/';
       }
+      return undefined;
     });
+
+    interface WaitlistUser {
+      email: string;
+      interests?: string[];
+      createdAt: string;
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -301,12 +308,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((user: any, index: number) => {
+        data.data.forEach((user: WaitlistUser, index: number) => {
           const row = document.createElement('tr');
           const position = (currentPage - 1) * limit + index + 1;
           
           // Position cell
           const posCell = document.createElement('td');
+          posCell.className = 'cell-num';
           posCell.setAttribute('data-label', '#');
           posCell.textContent = position.toString();
           
@@ -336,6 +344,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           
           // Date cell
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.setAttribute('data-label', 'Joined');
           dateCell.textContent = formatDate(user.createdAt);
           

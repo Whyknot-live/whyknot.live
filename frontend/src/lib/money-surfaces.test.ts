@@ -360,7 +360,7 @@ describe('hide-amounts: no ₹ renders while checkout is unconfigured', () => {
     })
 
     it('sponsor cards and the preselect script string gate their amounts on the open state', () => {
-        assert.match(sponsorPage, /\{checkoutOpen && <strong style="font-size: var\(--text-2xl\)">\{tier\.price\}/)
+        assert.match(sponsorPage, /\{checkoutOpen && <strong class="price-amount">\{tier\.price\}/)
         assert.match(sponsorPage, /checkoutAvailable \? 'Newsletter \(₹15,000\/issue\)' : 'Newsletter'/)
         assert.match(sponsorPage, /checkoutAvailable \? 'Boost \(₹2,500\/day\)' : 'Boost'/)
     })

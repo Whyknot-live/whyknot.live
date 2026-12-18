@@ -117,7 +117,21 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return undefined;
     });
+
+    interface AdminClaimRow {
+      claimId?: string;
+      _id: string;
+      makerHandle?: string;
+      domain?: string;
+      method?: string;
+      ownerEmail?: string;
+      status?: string;
+      checkLog?: unknown[];
+      checks?: number;
+      createdAt?: string;
+    }
 
     let currentPage = 1;
     const limit = 50;
@@ -220,7 +234,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((claim: any) => {
+        data.data.forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
 
           const handleCell = document.createElement('td');
@@ -249,10 +263,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           statusCell.textContent = claim.status ?? '';
 
           const checksCell = document.createElement('td');
+          checksCell.className = 'cell-num';
           checksCell.setAttribute('data-label', 'Checks');
           checksCell.textContent = String(claim.checkLog?.length ?? claim.checks ?? 0);
 
           const dateCell = document.createElement('td');
+          dateCell.className = 'cell-num';
           dateCell.setAttribute('data-label', 'Created');
           dateCell.textContent = claim.createdAt ? formatDate(claim.createdAt) : '';
 

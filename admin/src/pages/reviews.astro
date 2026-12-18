@@ -94,6 +94,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <script>
     window.adminAPI.isAuthenticated().then((isAuth) => {
       if (!isAuth) window.location.href = '/';
+      return undefined;
     });
 
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
@@ -144,9 +145,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     }
 
-    function cell(text: string, label: string): HTMLTableCellElement {
+    function cell(text: string, label: string, className?: string): HTMLTableCellElement {
       const td = document.createElement('td');
       td.setAttribute('data-label', label);
+      if (className) td.className = className;
       td.textContent = text;
       return td;
     }
@@ -252,9 +254,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         tr.append(site);
 
         tr.append(cell(row.author || row.handle || '-', 'Author'));
-        tr.append(cell(row.rating === null ? '-' : `${row.rating} / 5`, 'Rating'));
+        tr.append(cell(row.rating === null ? '-' : `${row.rating} / 5`, 'Rating', 'cell-num'));
         tr.append(cell(row.body, 'Review'));
-        tr.append(cell(formatDate(row.updatedAt ?? row.createdAt), 'Written'));
+        tr.append(cell(formatDate(row.updatedAt ?? row.createdAt), 'Written', 'cell-num'));
         tr.append(cell(row.status, 'Status'));
 
         const actions = document.createElement('td');

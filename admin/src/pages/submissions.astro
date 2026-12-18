@@ -339,11 +339,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       const slotCell = document.createElement('td');
       slotCell.className = 'sub-date-cell';
+      slotCell.classList.add('cell-num');
       slotCell.setAttribute('data-label', 'Slot date');
       slotCell.textContent = sub.slotDate ?? '-';
 
       const dateCell = document.createElement('td');
       dateCell.className = 'sub-date-cell';
+      dateCell.classList.add('cell-num');
       dateCell.setAttribute('data-label', 'Created');
       dateCell.textContent = sub.createdAt ? formatDate(sub.createdAt) : '';
 
