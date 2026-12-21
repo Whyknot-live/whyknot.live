@@ -49,7 +49,19 @@ function matches(row: Row, filter: Row): boolean {
 
 function fakeDb(rows: Row[]): AdminClaimsDb {
     return {
-        collection: () => ({
+        // Claims hold the rows; this maker has no listing and no account.
+        collection: (name: string) => name !== 'claims' ? {
+            countDocuments: async () => 0,
+            find: () => ({
+                project: () => ({ toArray: async () => [] }),
+                sort: () => ({ skip: () => ({ limit: () => ({ toArray: async () => [] }) }) }),
+            }),
+            updateOne: async () => ({ matchedCount: 0, modifiedCount: 0 }),
+            findOne: async () => null,
+            insertOne: async () => ({}),
+        } : {
+            findOne: async (filter: Row) => rows.find((r) => matches(r, filter)) ?? null,
+            insertOne: async (doc: Row) => rows.push(doc),
             countDocuments: async (filter) => rows.filter((row) => matches(row, filter)).length,
             find: (filter) => ({
                 project: () => ({ toArray: async () => rows.filter((row) => matches(row, filter)) }),
@@ -67,7 +79,7 @@ function fakeDb(rows: Row[]): AdminClaimsDb {
                 Object.assign(row, (update as { $set?: Row }).$set ?? {})
                 return { matchedCount: 1, modifiedCount: 1 }
             },
-        }),
+        },
     }
 }
 

@@ -247,7 +247,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
             const challenges = db.collection(MAKER_CHALLENGES_COLLECTION)
 
             const existingByEmail = await makers.findOne({ email })
-            let handle = String(existingByEmail?.handle ?? requestedHandle ?? '')
+            const handle = String(existingByEmail?.handle ?? requestedHandle ?? '')
             const proofs: ListingProof[] = []
             // Every address gets the same answer and one mail. What differs is inside the mail,
             // which only the owner of the address reads.

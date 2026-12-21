@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert'
 import { sign } from 'hono/jwt'
 import { createMakerAuthRouter, type MakerAuthDeps } from '../routes/maker-auth'
@@ -12,6 +12,24 @@ const SECRET = 'maker_hardening_test_secret_at_least_32'
 const START = new Date('2026-12-10T12:00:00.000Z')
 
 type Row = Record<string, any>
+
+// The claim route reads the environment for its rate limit.
+const ENV = {
+    MONGODB_URI: 'mongodb://127.0.0.1:1',
+    MONGODB_DB: 'whyknot_maker_hardening_test',
+    ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+    ADMIN_JWT_SECRET: SECRET,
+}
+const saved = new Map(Object.keys(ENV).map((key) => [key, process.env[key]]))
+before(() => {
+    Object.assign(process.env, ENV)
+})
+after(() => {
+    for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+    }
+})
 
 function matches(row: Row, filter: Row): boolean {
     return Object.entries(filter).every(([key, cond]) => {
