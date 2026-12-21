@@ -87,7 +87,7 @@ describe('GET /api/admin/reviews', () => {
             ]
             const router = createAdminReviewsRouter({ db: async () => fakeDb(rows) })
             const response = await router.request('/admin/reviews', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             const body = (await response.json()) as Row
@@ -119,12 +119,12 @@ describe('GET /api/admin/reviews', () => {
             ]
             const router = createAdminReviewsRouter({ db: async () => fakeDb(rows) })
             const pending = (await (
-                await router.request('/admin/reviews', { headers: { cookie: await adminCookie() } })
+                await router.request('/admin/reviews', { headers: { origin: 'https://whyknot.live', cookie: await adminCookie() } })
             ).json()) as Row
             assert.strictEqual(pending.count, 0)
             const approved = (await (
                 await router.request('/admin/reviews?status=approved', {
-                    headers: { cookie: await adminCookie() },
+                    headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
                 })
             ).json()) as Row
             assert.strictEqual(approved.count, 1)
@@ -135,7 +135,7 @@ describe('GET /api/admin/reviews', () => {
         await withFixtures(async () => {
             const router = createAdminReviewsRouter({ db: async () => fakeDb([]) })
             const response = await router.request('/admin/reviews?status=maybe', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 400)
         })
@@ -166,7 +166,7 @@ describe('POST /api/admin/reviews/:id/moderate', () => {
             const router = createAdminReviewsRouter({ db: async () => db, now: () => NOW })
             const response = await router.request('/admin/reviews/507f1f77bcf86cd799439011/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(response.status, 200)
@@ -194,7 +194,7 @@ describe('POST /api/admin/reviews/:id/moderate', () => {
             const router = createAdminReviewsRouter({ db: async () => db })
             const response = await router.request('/admin/reviews/507f1f77bcf86cd799439011/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'rejected' }),
             })
             assert.strictEqual(response.status, 200)
@@ -209,14 +209,14 @@ describe('POST /api/admin/reviews/:id/moderate', () => {
             const router = createAdminReviewsRouter({ db: async () => fakeDb([], 1) })
             const badStatus = await router.request('/admin/reviews/507f1f77bcf86cd799439011/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'pending' }),
             })
             assert.strictEqual(badStatus.status, 400)
 
             const badId = await router.request('/admin/reviews/not-an-id/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(badId.status, 400)
@@ -228,7 +228,7 @@ describe('POST /api/admin/reviews/:id/moderate', () => {
             const router = createAdminReviewsRouter({ db: async () => fakeDb([], 0) })
             const missing = await router.request('/admin/reviews/507f1f77bcf86cd799439011/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(missing.status, 404)
@@ -265,7 +265,7 @@ describe('maker replies in the admin reviews queue', () => {
             const db = fakeDb([], undefined, [pendingReply(), pendingReply({ _id: 'x2', status: 'approved' })])
             const router = createAdminReviewsRouter({ db: async () => db })
             const response = await router.request('/admin/reviews', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             const body = (await response.json()) as Row
@@ -285,7 +285,7 @@ describe('maker replies in the admin reviews queue', () => {
             const router = createAdminReviewsRouter({ db: async () => db, now: () => NOW })
             const response = await router.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(response.status, 200)
@@ -307,7 +307,7 @@ describe('maker replies in the admin reviews queue', () => {
             const decidedRouter = createAdminReviewsRouter({ db: async () => decidedDb })
             const decided = await decidedRouter.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(decided.status, 404)
@@ -315,13 +315,13 @@ describe('maker replies in the admin reviews queue', () => {
             const router = createAdminReviewsRouter({ db: async () => fakeDb([], 1, [pendingReply()]) })
             const badId = await router.request('/admin/review-replies/not-an-id/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             assert.strictEqual(badId.status, 400)
             const badStatus = await router.request('/admin/review-replies/507f1f77bcf86cd799439012/moderate', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'pending' }),
             })
             assert.strictEqual(badStatus.status, 400)

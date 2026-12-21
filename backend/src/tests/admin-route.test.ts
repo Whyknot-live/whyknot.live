@@ -457,7 +457,7 @@ describe('GET /admin/stats', () => {
             const router = createAdminRouter({ db: async () => db, now: () => FIXED_NOW })
 
             const res = await router.request('/admin/stats', {
-                headers: { cookie: await makeCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await makeCookie() },
             })
             assert.equal(res.status, 200)
             assert.deepEqual(await res.json(), {
@@ -498,7 +498,7 @@ describe('GET /admin/check, GET /admin/verify, POST /admin/logout', () => {
             assert.deepEqual(await expired.json(), { ok: true, authenticated: false })
 
             const valid = await router.request('/admin/check', {
-                headers: { cookie: await makeCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await makeCookie() },
             })
             assert.equal(valid.status, 200)
             assert.deepEqual(await valid.json(), { ok: true, authenticated: true })
@@ -516,7 +516,7 @@ describe('GET /admin/check, GET /admin/verify, POST /admin/logout', () => {
 
             const logoutRes = await router.request('/admin/logout', {
                 method: 'POST',
-                headers: { cookie },
+                headers: { origin: 'https://whyknot.live', cookie },
             })
             assert.equal(logoutRes.status, 200)
             assert.deepEqual(await logoutRes.json(), { ok: true })
@@ -542,7 +542,7 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
             const router = createAdminRouter({ db: async () => db, now: () => FIXED_NOW })
 
             const res = await router.request('/admin/submissions?status=queued&page=1&limit=1', {
-                headers: { cookie: await makeCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await makeCookie() },
             })
             assert.equal(res.status, 200)
             const body = (await res.json()) as {
@@ -653,7 +653,7 @@ describe('POST /admin/newsletter/preview and POST /admin/newsletter/send', () =>
 
             const res = await router.request('/admin/newsletter/send', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await makeCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await makeCookie() },
                 body: JSON.stringify({
                     ...validNewsletterPayload(),
                     meta: { number: 7, slug: 'issue-7', date: '2026-12-15' },
@@ -706,7 +706,7 @@ describe('POST /admin/newsletter/preview and POST /admin/newsletter/send', () =>
 
             const res = await router.request('/admin/newsletter/send', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await makeCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await makeCookie() },
                 body: JSON.stringify({
                     ...validNewsletterPayload(),
                     meta: { number: 8, slug: 'issue-8', date: '2026-12-15' },

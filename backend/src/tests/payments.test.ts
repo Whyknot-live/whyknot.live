@@ -1612,7 +1612,7 @@ describe('GET /api/payments/status admin authentication', () => {
             const app = new Hono()
             app.route('/api', paymentsRouter)
             const res = await app.request('/api/payments/status?email=not-an-email', {
-                headers: { Cookie: `adminToken=${validToken}` }
+                headers: { Origin: 'https://whyknot.live', Cookie: `adminToken=${validToken}` }
             })
             assert.strictEqual(res.status, 400)
             assert.deepStrictEqual(await res.json(), { error: 'invalid_email' })
@@ -1656,7 +1656,7 @@ describe('GET /api/payments/status admin authentication', () => {
                 'HS256'
             )
             const okRes = await app.request('/api/payments/status?email=customer%40example.com', {
-                headers: { Cookie: `adminToken=${validToken}` }
+                headers: { Origin: 'https://whyknot.live', Cookie: `adminToken=${validToken}` }
             })
             assert.strictEqual(okRes.status, 200)
             assert.deepStrictEqual(await okRes.json(), {
@@ -1669,7 +1669,7 @@ describe('GET /api/payments/status admin authentication', () => {
 
             // Authenticated admin request for unknown email returns none.
             const noneRes = await app.request('/api/payments/status?email=nobody%40example.com', {
-                headers: { Cookie: `adminToken=${validToken}` }
+                headers: { Origin: 'https://whyknot.live', Cookie: `adminToken=${validToken}` }
             })
             assert.strictEqual(noneRes.status, 200)
             assert.deepStrictEqual(await noneRes.json(), { tier: null, status: 'none' })

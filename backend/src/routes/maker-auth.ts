@@ -41,6 +41,9 @@ export const MAGIC_LINK_COOLDOWN_MS = 60 * 1000
 const MAILS_PER_ADDRESS_PER_DAY = 5
 /** Below the mail plan's 100 a day, so sign-in cannot use up every other email. */
 const MAILS_PER_DAY = 60
+/** So one visitor cannot use up another maker's five, or everyone's sixty. */
+const MAILS_PER_VISITOR_ADDRESS_PER_DAY = 3
+const MAILS_PER_VISITOR_PER_DAY = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_LISTING_KEYS = 20
 
@@ -121,22 +124,32 @@ async function takeSlot(
     }
 }
 
-async function mayMail(db: MakerAuthDb, email: string, at: Date): Promise<boolean> {
+async function mayMail(db: MakerAuthDb, email: string, at: Date, visitor: string | null): Promise<boolean> {
     const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION)
     const expiresAt = new Date(at.getTime() + DAY_MS)
     const day = at.toISOString().slice(0, 10)
+    const withinDay = async (caps: Array<[string, number]>) => {
+        for (const [key, cap] of caps) {
+            if (!(await takeSlot(slots, { key, count: { $lt: cap } }, { $inc: { count: 1 }, $set: { expiresAt } }))) {
+                return false
+            }
+        }
+        return true
+    }
+    // The visitor's own caps come first, so a capped visitor takes nothing from anyone else.
+    if (visitor && !(await withinDay([
+        [`day:${day}:${visitor}:${email}`, MAILS_PER_VISITOR_ADDRESS_PER_DAY],
+        [`day:${day}:${visitor}`, MAILS_PER_VISITOR_PER_DAY],
+    ]))) {
+        return false
+    }
     const gap = await takeSlot(
         slots,
         { key: `gap:${email}`, at: { $lte: new Date(at.getTime() - MAGIC_LINK_COOLDOWN_MS) } },
         { $set: { at, expiresAt } }
     )
     if (!gap) return false
-    for (const [key, cap] of [[`day:${day}:${email}`, MAILS_PER_ADDRESS_PER_DAY], [`day:${day}`, MAILS_PER_DAY]] as const) {
-        if (!(await takeSlot(slots, { key, count: { $lt: cap } }, { $inc: { count: 1 }, $set: { expiresAt } }))) {
-            return false
-        }
-    }
-    return true
+    return withinDay([[`day:${day}:${email}`, MAILS_PER_ADDRESS_PER_DAY], [`day:${day}`, MAILS_PER_DAY]])
 }
 
 export function normalizeMakerEmail(email: string): string {
@@ -240,7 +253,11 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
                 apiLogger.error('Sign-in refused: a unique index is missing')
                 return c.json({ ok: false, error: 'signin_unavailable' }, 503)
             }
-            if (!(await mayMail(db, email, now()))) {
+            // With no proxy setting every visitor reads as 'shared': a visitor cap would then be a cap on all.
+            const visitor = ip === 'shared'
+                ? null
+                : crypto.createHmac('sha256', resolveSecret()).update(ip).digest('hex')
+            if (!(await mayMail(db, email, now(), visitor))) {
                 return c.json({ ok: false, error: 'rate_limited' }, 429)
             }
             const makers = db.collection(MAKERS_COLLECTION)

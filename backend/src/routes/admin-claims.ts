@@ -234,7 +234,18 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
         // The new version ends every sign-in the previous owner holds.
         await makers.updateOne(
           { normalizedHandle },
-          { $set: { email, updatedAt: now, sessionVersion: Number(held.sessionVersion ?? 0) + 1 } },
+          {
+            $set: {
+              email,
+              updatedAt: now,
+              sessionVersion: Number(held.sessionVersion ?? 0) + 1,
+              // What a wrong replacement is undone from.
+              previousOwners: [
+                ...(Array.isArray(held.previousOwners) ? held.previousOwners : []),
+                { email: held.email, replacedAt: now },
+              ],
+            },
+          },
         )
       }
       apiLogger.info('Maker handle assigned by admin', { normalizedHandle })

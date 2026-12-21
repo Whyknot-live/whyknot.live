@@ -49,7 +49,7 @@ describe('admin site review', () => {
             const router = createAdminSitesRouter({ db: async () => fakeDb(1, seen) })
             const response = await router.request('/admin/sites/linear.app/review', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ reviewed: true }),
             })
             assert.strictEqual(response.status, 200)
@@ -69,7 +69,7 @@ describe('admin site review', () => {
             const router = createAdminSitesRouter({ db: async () => fakeDb(1, seen) })
             const response = await router.request('/admin/sites/linear.app/review', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ reviewed: false }),
             })
             assert.strictEqual(response.status, 200)
@@ -84,7 +84,7 @@ describe('admin site review', () => {
             const router = createAdminSitesRouter({ db: async () => fakeDb(0) })
             const response = await router.request('/admin/sites/missing.example/review', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ reviewed: true }),
             })
             assert.strictEqual(response.status, 404)
@@ -103,7 +103,7 @@ describe('admin site review', () => {
 
             const invalid = await router.request('/admin/sites/linear.app/review', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ reviewed: 'yes' }),
             })
             assert.strictEqual(invalid.status, 400)

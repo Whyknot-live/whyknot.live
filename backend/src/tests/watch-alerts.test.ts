@@ -202,7 +202,7 @@ async function moderate(db: WatchAlertsDb, id: string, status: string, now: Date
     const router = createAdminReviewsRouter({ db: async () => db as never, now: () => now })
     return router.request(`/admin/reviews/${id}/moderate`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+        headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
         body: JSON.stringify({ status }),
     })
 }
@@ -619,7 +619,7 @@ describe('round-2 hardening: moderation does not await sends (F3)', () => {
             const router = createAdminReviewsRouter({ db: async () => db as never, now: () => new Date('2026-12-05T12:00:00.000Z'), watchAlertSend: blockingSend as never })
             const responsePromise = router.request(`/admin/reviews/64b64c000000000000000001/moderate`, {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
                 body: JSON.stringify({ status: 'approved' }),
             })
             const raced = await Promise.race([

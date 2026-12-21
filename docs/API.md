@@ -124,6 +124,8 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 | `GET` | `/api/submit/handle/:handle` | `{taken, account}`, for the submit form's early warning. |
 | `POST` | `/api/admin/makers` | Admin. `{handle, email, replace?}` gives a handle to an email. |
 
+Admin writes (anything but GET) must carry an `Origin` listed in `CORS_ORIGIN`, or they get 403.
+
 ### Maker claim (DNS proof of ownership)
 
 | Method | Path | Notes |

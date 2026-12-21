@@ -98,7 +98,7 @@ function claim(over: Row): Row {
 async function decide(router: ReturnType<typeof createAdminClaimsRouter>, id: string, decision: string) {
     return router.request(`/admin/claims/${id}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+        headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
         body: JSON.stringify({ decision }),
     })
 }
@@ -189,7 +189,7 @@ describe('GET /api/admin/claims?status=awaiting (R2-67 scope fix)', () => {
                 claim({ claimId: 'r1', status: 'rejected' }),
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
-            const headers = { cookie: await adminCookie() }
+            const headers = { origin: 'https://whyknot.live', cookie: await adminCookie() }
 
             const statsRes = await router.request('/admin/claims?stats=1', { headers })
             const stats = ((await statsRes.json()) as { stats: Row }).stats
@@ -213,7 +213,7 @@ describe('GET /api/admin/claims?status=awaiting (R2-67 scope fix)', () => {
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await router.request('/admin/claims?status=pending&page=1&limit=50', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             const body = (await response.json()) as { data: Row[]; pagination: Row }
             assert.strictEqual(body.pagination.total, 1)
@@ -233,7 +233,7 @@ describe('GET /api/admin/claims?stats=1', () => {
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await router.request('/admin/claims?stats=1', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             const body = (await response.json()) as { ok: boolean; stats: Row }

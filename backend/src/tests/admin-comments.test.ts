@@ -113,7 +113,7 @@ describe('GET /api/admin/comments', () => {
                 [{ slug: 'quiet-mail', comments: 4 }],
             )
             const router = createAdminCommentsRouter({ db: async () => db })
-            const response = await router.request('/admin/comments', { headers: { cookie: await adminCookie() } })
+            const response = await router.request('/admin/comments', { headers: { origin: 'https://whyknot.live', cookie: await adminCookie() } })
             assert.strictEqual(response.status, 200)
             const body = (await response.json()) as Row
             assert.strictEqual(body.status, 'reported')
@@ -158,7 +158,7 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
             const router = createAdminCommentsRouter({ db: async () => db, now: () => NOW })
             const response = await router.request('/admin/comments/c1/hide', {
                 method: 'POST',
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             assert.deepStrictEqual(await response.json(), { ok: true, status: 'hidden' })
@@ -209,7 +209,7 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
             const router = createAdminCommentsRouter({ db: async () => db, now: () => NOW })
             const response = await router.request('/admin/comments/c1/hide', {
                 method: 'POST',
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             assert.strictEqual(row.status, 'hidden')
@@ -237,7 +237,7 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
         async function act(router: ReturnType<typeof createAdminCommentsRouter>, id: string, action: 'hide' | 'restore') {
             const response = await router.request(`/admin/comments/${id}/${action}`, {
                 method: 'POST',
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200, `${action} ${id}`)
             return response

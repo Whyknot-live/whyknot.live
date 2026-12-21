@@ -30,6 +30,7 @@ import watchesRouter from './routes/watches'
 import makerAuthRouter from './routes/maker-auth'
 import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
+import { allowedOrigins } from './utils/origins'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
 import { connectRedis, disconnectRedis, checkRedisHealth } from './utils/redis'
 import { logger, apiLogger, createRequestTimer } from './utils/logger'
@@ -68,11 +69,7 @@ app.use('*', timeout(30000))
 app.use('*', securityHeaders)
 
 // CORS for API routes - allow both www and non-www domains, plus admin
-const corsOrigins = process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) ?? ['https://whyknot.live', 'https://www.whyknot.live'];
-// Add localhost only in development environment
-if (process.env.NODE_ENV === 'development') {
-    corsOrigins.push('http://localhost:4321', 'http://127.0.0.1:4321', 'http://localhost:4322', 'http://127.0.0.1:4322');
-}
+const corsOrigins = allowedOrigins()
 // Log CORS origins at startup for debugging
 logger.info('CORS origins configured', { origins: corsOrigins });
 

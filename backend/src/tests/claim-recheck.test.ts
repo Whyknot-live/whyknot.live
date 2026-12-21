@@ -532,7 +532,7 @@ describe('POST /admin/claims/recheck', () => {
       })
       const res = await router.request('/admin/claims/recheck', {
         method: 'POST',
-        headers: { cookie: await adminCookie() },
+        headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
       })
       assert.equal(res.status, 200)
       assert.deepEqual(await res.json(), { ok: true, checked: 3, passed: 2, failed: 1, skipped: 4 })
