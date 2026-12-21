@@ -25,6 +25,7 @@ Three models, in the order they matter:
 |---|---|
 | `/api/admin/*` | HttpOnly cookie `adminToken`, a JWT signed with `ADMIN_JWT_SECRET`, subject `admin`. `POST /api/admin/login` sets it. |
 | `PATCH /api/submissions/:slug` | `Authorization: Bearer <maker session>`. The session is minted at submit time, is scoped to one listing (slug + maker handle), and carries its own audience claim, so an admin token can never be replayed as a maker token. |
+| Votes, reviews, comments, verified-maker replies | `Authorization: Bearer <maker sign-in>`, from the emailed link below. A listing key is refused. |
 | `POST /api/payments/webhook` | Razorpay signature in `x-razorpay-signature`, verified against `RAZORPAY_WEBHOOK_SECRET`. Outside development the webhook **fails closed** when the secret is unset. |
 
 Everything else is public by design: the library, the screener, availability, claim status.
@@ -109,9 +110,16 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `POST` | `/api/submit` | - | Queues a listing, auto-assigns the next free launch day. Returns `{slug, slotDate, url, editToken}`. `editToken` is the maker's session for editing that listing. |
+| `POST` | `/api/submit` | optional maker sign-in | Queues a listing, auto-assigns the next free launch day. Returns `{slug, slotDate, url, editToken}`. `editToken` is the key for editing that listing; it is returned only when the handle is free or belongs to the signed-in maker. |
 | `GET` | `/api/submissions/:slug` | - | The public view of a listing. With a valid maker session it also returns `story` (only to the owner). |
 | `PATCH` | `/api/submissions/:slug` | maker session | Edits name, tagline, topics, story. `401` without a session, `403` for someone else's listing, `409` once the listing has left the queue. |
+
+### Maker sign-in
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/maker/request` | `{email, makerHandle?, listingKeys?}`. Mails a single-use link (15 minutes). A first sign-in for a handle with listings needs the key of its first approved listing, or the email on its approved claim. |
+| `POST` | `/api/auth/maker/verify` | `{token}` from the link. Returns the sign-in (30 days). |
 
 ### Maker claim (DNS proof of ownership)
 
