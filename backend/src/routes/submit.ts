@@ -18,8 +18,31 @@ import {
     earliestSlotDate,
     findNextFreeSlot
 } from '../utils/submit'
+import { isHandleTaken } from '../utils/maker-handle'
 
-const router = new Hono()
+export interface SubmitCollection {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    insertOne(doc: Record<string, unknown>): Promise<unknown>
+    updateOne(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<unknown>
+    aggregate<T = Record<string, unknown>>(pipeline: Record<string, unknown>[]): {
+        toArray(): Promise<T[]>
+    }
+}
+
+export interface SubmitDb {
+    collection(name: string): SubmitCollection
+}
+
+export interface SubmitDeps {
+    db?: () => Promise<SubmitDb>
+    secret?: () => string
+}
+
+async function defaultDb(): Promise<SubmitDb> {
+    const env = validateEnv()
+    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    return getDb() as unknown as SubmitDb
+}
 
 const MAX_TOPICS = 5
 const MAX_TOPIC_LENGTH = 48
@@ -91,14 +114,11 @@ export function authorizeSubmissionPatch(input: {
 
 // Local in-memory rate limit state (mirrors waitlist.ts fallback)
 type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
 const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
 const MAX_TRACKED_IPS = 1000
 
-router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
-function pruneRecent(now: number) {
+function pruneRecent(recent: Map<string, LocalRateEntry>, now: number) {
     for (const [ip, entry] of recent) {
         if (entry.expiresAt <= now) {
             recent.delete(ip)
@@ -117,9 +137,13 @@ function pruneRecent(now: number) {
     }
 }
 
-function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
+function checkRateLimit(
+    recent: Map<string, LocalRateEntry>,
+    c: { header: (k: string, v: string) => void },
+    ip: string
+): boolean {
     const now = Date.now()
-    pruneRecent(now)
+    pruneRecent(recent, now)
     const entry = recent.get(ip)
     let result: { allowed: boolean; remaining: number; resetAt: number }
     if (!entry || entry.expiresAt <= now) {
@@ -139,7 +163,7 @@ function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: strin
     return result.allowed
 }
 
-async function slotCounts(db: ReturnType<typeof getDb>, fromDate: string): Promise<Record<string, number>> {
+async function slotCounts(db: SubmitDb, fromDate: string): Promise<Record<string, number>> {
     const rows = await db
         .collection('submissions')
         .aggregate<{ _id: string; count: number }>([
@@ -195,221 +219,236 @@ export function submissionVisibility(
     return { visible: false, story: false }
 }
 
-router.post('/submit', async (c) => {
-    const body = await c.req.json().catch(() => null)
-    const parsed = submitSchema.safeParse(body)
-    if (!parsed.success) {
-        apiLogger.debug('Invalid submit payload', { errors: parsed.error.format() })
-        return c.json({ error: 'invalid_request' }, 400)
-    }
+export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
+    const router = new Hono()
+    const recent = new Map<string, LocalRateEntry>()
+    const resolveDb = deps.db ?? defaultDb
+    const resolveSecret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
 
-    const ip = getClientAddress(c)
-    if (!checkRateLimit(c, ip)) {
-        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'submit' })
-        return c.json({ error: 'rate_limited' }, 429)
-    }
+    router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-    let normalized: string
-    try {
-        normalized = normalizeUrl(parsed.data.url)
-    } catch {
-        return c.json({ error: 'invalid_url' }, 400)
-    }
-
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
-
-    try {
-        const existing = await db
-            .collection('submissions')
-            .findOne({ urlNormalized: normalized.toLowerCase() })
-        if (existing) {
-            return c.json({ error: 'already_submitted' }, 409)
+    router.post('/submit', async (c) => {
+        const body = await c.req.json().catch(() => null)
+        const parsed = submitSchema.safeParse(body)
+        if (!parsed.success) {
+            apiLogger.debug('Invalid submit payload', { errors: parsed.error.format() })
+            return c.json({ error: 'invalid_request' }, 400)
         }
 
-        // Reserve a permanent slug (never changes after this — SEO URL from day one).
-        const base = slugify(parsed.data.name) || 'launch'
-        let slug = base
-        for (let attempt = 2; ; attempt++) {
-            const clash = await db.collection('submissions').findOne({ slug })
-            if (!clash) {
-                break
+        const ip = getClientAddress(c)
+        if (!checkRateLimit(recent, c, ip)) {
+            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'submit' })
+            return c.json({ error: 'rate_limited' }, 429)
+        }
+
+        let normalized: string
+        try {
+            normalized = normalizeUrl(parsed.data.url)
+        } catch {
+            return c.json({ error: 'invalid_url' }, 400)
+        }
+
+        const secret = resolveSecret()
+        const db = await resolveDb()
+
+        try {
+            const existing = await db
+                .collection('submissions')
+                .findOne({ urlNormalized: normalized.toLowerCase() })
+            if (existing) {
+                return c.json({ error: 'already_submitted' }, 409)
             }
-            slug = `${base}-${attempt}`
-        }
 
-        // Auto-assign the next free launch day.
-        const today = toSlotDateString(new Date())
-        const counts = await slotCounts(db, today)
-        const slotDate = findNextFreeSlot(counts, earliestSlotDate(), 90)
-        if (!slotDate) {
-            return c.json({ error: 'no_slots' }, 503)
-        }
+            // Reserve a permanent slug (never changes after this — SEO URL from day one).
+            const base = slugify(parsed.data.name) || 'launch'
+            let slug = base
+            for (let attempt = 2; ; attempt++) {
+                const clash = await db.collection('submissions').findOne({ slug })
+                if (!clash) {
+                    break
+                }
+                slug = `${base}-${attempt}`
+            }
 
-        const now = new Date()
-        await db.collection('submissions').insertOne({
-            url: normalized,
-            urlNormalized: normalized.toLowerCase(),
-            name: parsed.data.name,
-            slug,
-            tagline: parsed.data.tagline,
-            topics: parsed.data.topics,
-            makerHandle: parsed.data.makerHandle,
-            story: parsed.data.story ?? '',
-            status: 'queued',
-            slotDate,
-            createdAt: now,
-            updatedAt: now
-        })
+            // Auto-assign the next free launch day.
+            const today = toSlotDateString(new Date())
+            const counts = await slotCounts(db, today)
+            const slotDate = findNextFreeSlot(counts, earliestSlotDate(), 90)
+            if (!slotDate) {
+                return c.json({ error: 'no_slots' }, 503)
+            }
 
-        apiLogger.info('Submission queued', { slug, slotDate, ip })
+            // Read before the insert, so this listing does not count against itself.
+            const handleTaken = await isHandleTaken(db, parsed.data.makerHandle)
 
-        // The maker session is handed to the maker, not stored: it is the only
-        // credential that can edit this listing later.
-        const editToken = await signMakerSession(
-            { slug, makerHandle: parsed.data.makerHandle },
-            makerSessionSecret(env)
-        )
+            const now = new Date()
+            await db.collection('submissions').insertOne({
+                url: normalized,
+                urlNormalized: normalized.toLowerCase(),
+                name: parsed.data.name,
+                slug,
+                tagline: parsed.data.tagline,
+                topics: parsed.data.topics,
+                makerHandle: parsed.data.makerHandle,
+                story: parsed.data.story ?? '',
+                status: 'queued',
+                slotDate,
+                createdAt: now,
+                updatedAt: now
+            })
 
-        return c.json({ slug, slotDate, url: `/launches/${slug}`, editToken }, 201)
-    } catch (err: unknown) {
-        if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
-            return c.json({ error: 'already_submitted' }, 409)
-        }
-        apiLogger.error('Submit failed', {
-            error: err instanceof Error ? err.message : 'Unknown error'
-        })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
+            apiLogger.info('Submission queued', { slug, slotDate, ip })
 
-router.get('/submissions/:slug', async (c) => {
-    const slug = c.req.param('slug')
-    const env = validateEnv()
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
-    try {
-        const doc = await db.collection('submissions').findOne({ slug })
-        if (!doc) {
-            return c.json({ error: 'not_found' }, 404)
-        }
-        const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
-        // A pitch in progress is invisible to a guessed slug: the same 404 as a
-        // missing listing, so the unannounced name, tagline and reserved day never
-        // leak. The maker session for this listing is what unlocks it, and only
-        // that session gets the story.
-        const visibility = submissionVisibility(
-            { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
-            session
-        )
-        if (!visibility.visible) {
-            return c.json({ error: 'not_found' }, 404)
-        }
-        const view = publicView({
-            slug: String(doc.slug),
-            name: String(doc.name),
-            tagline: String(doc.tagline),
-            topics: Array.isArray(doc.topics) ? doc.topics.map(String) : [],
-            makerHandle: String(doc.makerHandle),
-            slotDate: String(doc.slotDate),
-            status: String(doc.status),
-            url: String(doc.url)
-        })
-        if (visibility.story) {
-            return c.json({ ...view, story: String(doc.story ?? '') })
-        }
-        return c.json(view)
-    } catch (err) {
-        apiLogger.error('Submission fetch failed', {
-            error: err instanceof Error ? err.message : 'Unknown error'
-        })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
+            // The listing key is handed to the maker, not stored. It is issued only for a free
+            // handle: the listing is still queued, without a key.
+            const result = { slug, slotDate, url: `/launches/${slug}` }
+            if (handleTaken) {
+                return c.json(result, 201)
+            }
+            const editToken = await signMakerSession(
+                { slug, makerHandle: parsed.data.makerHandle },
+                secret
+            )
 
-router.patch('/submissions/:slug', async (c) => {
-    const slug = c.req.param('slug')
-    const body = await c.req.json().catch(() => null)
-    const parsed = patchSchema.safeParse(body)
-    if (!parsed.success) {
-        return c.json({ error: 'invalid_request' }, 400)
-    }
-
-    const ip = getClientAddress(c)
-    if (!checkRateLimit(c, ip)) {
-        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'submission-patch' })
-        return c.json({ error: 'rate_limited' }, 429)
-    }
-
-    const env = validateEnv()
-
-    // Authenticate BEFORE any database work: an unauthenticated caller gets a
-    // 401 without the request ever reaching Mongo.
-    const token = extractBearerToken(c.req.header('Authorization'))
-    const session = token ? await verifyMakerSession(token, makerSessionSecret(env)) : null
-    if (!token || !session) {
-        apiLogger.warn('Submission patch without a valid maker session', { ip, slug })
-        return c.json({ error: 'unauthorized' }, 401)
-    }
-
-    await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-    const db = getDb()
-
-    try {
-        const doc = await db.collection('submissions').findOne({ slug })
-        if (!doc) {
-            return c.json({ error: 'not_found' }, 404)
-        }
-        const authz = authorizeSubmissionPatch({
-            token,
-            session,
-            doc: { slug: String(doc.slug), makerHandle: String(doc.makerHandle) }
-        })
-        if (!authz.ok) {
-            apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
-            return c.json({ error: authz.error }, authz.status)
-        }
-        if (doc.status !== 'queued') {
-            return c.json({ error: 'locked' }, 409)
-        }
-        const update: Record<string, unknown> = { updatedAt: new Date() }
-        if (parsed.data.name !== undefined) {
-            update.name = parsed.data.name
-        }
-        if (parsed.data.tagline !== undefined) {
-            update.tagline = parsed.data.tagline
-        }
-        if (parsed.data.topics !== undefined) {
-            update.topics = parsed.data.topics
-        }
-        if (parsed.data.story !== undefined) {
-            update.story = parsed.data.story
-        }
-        await db.collection('submissions').updateOne({ slug }, { $set: update })
-        const next = await db.collection('submissions').findOne({ slug })
-        if (!next) {
+            return c.json({ ...result, editToken }, 201)
+        } catch (err: unknown) {
+            if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
+                return c.json({ error: 'already_submitted' }, 409)
+            }
+            apiLogger.error('Submit failed', {
+                error: err instanceof Error ? err.message : 'Unknown error'
+            })
             return c.json({ error: 'server_error' }, 500)
         }
-        return c.json(
-            publicView({
-                slug: String(next.slug),
-                name: String(next.name),
-                tagline: String(next.tagline),
-                topics: Array.isArray(next.topics) ? next.topics.map(String) : [],
-                makerHandle: String(next.makerHandle),
-                slotDate: String(next.slotDate),
-                status: String(next.status),
-                url: String(next.url)
-            })
-        )
-    } catch (err) {
-        apiLogger.error('Submission patch failed', {
-            error: err instanceof Error ? err.message : 'Unknown error'
-        })
-        return c.json({ error: 'server_error' }, 500)
-    }
-})
+    })
 
-export default router
+    router.get('/submissions/:slug', async (c) => {
+        const slug = c.req.param('slug')
+        const secret = resolveSecret()
+        const db = await resolveDb()
+        try {
+            const doc = await db.collection('submissions').findOne({ slug })
+            if (!doc) {
+                return c.json({ error: 'not_found' }, 404)
+            }
+            const token = extractBearerToken(c.req.header('Authorization'))
+            const session = token ? await verifyMakerSession(token, secret) : null
+            // A pitch in progress is invisible to a guessed slug: the same 404 as a
+            // missing listing, so the unannounced name, tagline and reserved day never
+            // leak. The maker session for this listing is what unlocks it, and only
+            // that session gets the story.
+            const visibility = submissionVisibility(
+                { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
+                session
+            )
+            if (!visibility.visible) {
+                return c.json({ error: 'not_found' }, 404)
+            }
+            const view = publicView({
+                slug: String(doc.slug),
+                name: String(doc.name),
+                tagline: String(doc.tagline),
+                topics: Array.isArray(doc.topics) ? doc.topics.map(String) : [],
+                makerHandle: String(doc.makerHandle),
+                slotDate: String(doc.slotDate),
+                status: String(doc.status),
+                url: String(doc.url)
+            })
+            if (visibility.story) {
+                return c.json({ ...view, story: String(doc.story ?? '') })
+            }
+            return c.json(view)
+        } catch (err) {
+            apiLogger.error('Submission fetch failed', {
+                error: err instanceof Error ? err.message : 'Unknown error'
+            })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    router.patch('/submissions/:slug', async (c) => {
+        const slug = c.req.param('slug')
+        const body = await c.req.json().catch(() => null)
+        const parsed = patchSchema.safeParse(body)
+        if (!parsed.success) {
+            return c.json({ error: 'invalid_request' }, 400)
+        }
+
+        const ip = getClientAddress(c)
+        if (!checkRateLimit(recent, c, ip)) {
+            apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'submission-patch' })
+            return c.json({ error: 'rate_limited' }, 429)
+        }
+
+        const secret = resolveSecret()
+
+        // Authenticate BEFORE any database work: an unauthenticated caller gets a
+        // 401 without the request ever reaching Mongo.
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerSession(token, secret) : null
+        if (!token || !session) {
+            apiLogger.warn('Submission patch without a valid maker session', { ip, slug })
+            return c.json({ error: 'unauthorized' }, 401)
+        }
+
+        const db = await resolveDb()
+
+        try {
+            const doc = await db.collection('submissions').findOne({ slug })
+            if (!doc) {
+                return c.json({ error: 'not_found' }, 404)
+            }
+            const authz = authorizeSubmissionPatch({
+                token,
+                session,
+                doc: { slug: String(doc.slug), makerHandle: String(doc.makerHandle) }
+            })
+            if (!authz.ok) {
+                apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
+                return c.json({ error: authz.error }, authz.status)
+            }
+            if (doc.status !== 'queued') {
+                return c.json({ error: 'locked' }, 409)
+            }
+            const update: Record<string, unknown> = { updatedAt: new Date() }
+            if (parsed.data.name !== undefined) {
+                update.name = parsed.data.name
+            }
+            if (parsed.data.tagline !== undefined) {
+                update.tagline = parsed.data.tagline
+            }
+            if (parsed.data.topics !== undefined) {
+                update.topics = parsed.data.topics
+            }
+            if (parsed.data.story !== undefined) {
+                update.story = parsed.data.story
+            }
+            await db.collection('submissions').updateOne({ slug }, { $set: update })
+            const next = await db.collection('submissions').findOne({ slug })
+            if (!next) {
+                return c.json({ error: 'server_error' }, 500)
+            }
+            return c.json(
+                publicView({
+                    slug: String(next.slug),
+                    name: String(next.name),
+                    tagline: String(next.tagline),
+                    topics: Array.isArray(next.topics) ? next.topics.map(String) : [],
+                    makerHandle: String(next.makerHandle),
+                    slotDate: String(next.slotDate),
+                    status: String(next.status),
+                    url: String(next.url)
+                })
+            )
+        } catch (err) {
+            apiLogger.error('Submission patch failed', {
+                error: err instanceof Error ? err.message : 'Unknown error'
+            })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
+    return router
+}
+
+export default createSubmitRouter()

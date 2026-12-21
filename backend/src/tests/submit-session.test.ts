@@ -244,10 +244,10 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
         const body = src.slice(start)
         const authAt = body.indexOf('extractBearerToken(')
         const denyAt = body.indexOf("error: 'unauthorized'")
-        const dbAt = body.indexOf('connectMongo(')
+        const dbAt = body.indexOf('resolveDb()')
         assert.ok(authAt > -1 && denyAt > -1 && dbAt > -1, 'auth, the 401 and DB calls must all be present')
         assert.ok(authAt < denyAt, 'the maker session must be read before the 401 is returned')
-        assert.ok(denyAt < dbAt, 'the 401 must be returned before connectMongo()')
+        assert.ok(denyAt < dbAt, 'the 401 must be returned before the database is opened')
     })
 
     it('keeps the ownership check before the update (source guard)', () => {
