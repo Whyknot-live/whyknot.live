@@ -10,19 +10,23 @@ export interface SignInCopy {
     body: string;
 }
 
-export type LinkState = 'sent' | 'not_sent' | 'handle_required' | 'handle_taken' | 'invalid' | 'wait' | 'failed';
+export type LinkState = 'sent' | 'not_sent' | 'invalid' | 'wait' | 'failed';
 
 export const LINK_COPY: Record<LinkState, SignInCopy> = {
-    sent: { title: 'Check your email', body: 'The link works once and lasts 15 minutes.' },
-    not_sent: { title: 'The email did not leave', body: 'Sign-in mail is not going out right now. Try again later.' },
-    handle_required: { title: 'Name your handle', body: 'A first sign-in needs the handle you submit under.' },
-    handle_taken: {
-        title: 'That handle is taken',
-        body: 'If it is yours, sign in from the browser that submitted your first listing, or write to us.',
+    sent: {
+        title: 'Check your email',
+        body: 'If you can sign in, the mail holds a link that works once for 15 minutes. If not, it says why.',
     },
+    not_sent: { title: 'The email did not leave', body: 'Sign-in mail is not going out right now. Try again later.' },
     invalid: { title: 'Check the form', body: 'A valid email, and a handle of letters, numbers, - or _.' },
-    wait: { title: 'Wait a minute', body: 'One link each minute. Try again shortly.' },
+    wait: { title: 'Wait a little', body: 'Only a few links can be sent. Try again later.' },
     failed: { title: 'Nothing was sent', body: 'The service did not answer. Try again in a moment.' },
+};
+
+/** The link may already be spent by the time a server error comes back, so no promise either way. */
+export const VERIFY_FAILED_COPY: SignInCopy = {
+    title: 'We could not sign you in just now',
+    body: 'Try again. If the link is refused, ask for a new one.',
 };
 
 export interface SignInDeps {
@@ -58,7 +62,6 @@ export async function requestSignInLink(
             deps,
         );
         if (data.ok === true) return data.emailSent === true ? 'sent' : 'not_sent';
-        if (data.error === 'handle_required' || data.error === 'handle_taken') return data.error;
         if (status === 429) return 'wait';
         return status === 400 ? 'invalid' : 'failed';
     } catch {
@@ -84,5 +87,23 @@ export async function verifySignInLink(token: string, deps: SignInDeps): Promise
         return { kind: status === 400 || status === 401 || status === 409 ? 'refused' : 'failed' };
     } catch {
         return { kind: 'failed' };
+    }
+}
+
+/** The handle the link was mailed for, shown before the press spends it. */
+export function readSignInHandle(hash: string): string {
+    return new URLSearchParams(hash.replace(/^#/, '')).get('handle')?.trim() ?? '';
+}
+
+export async function signOutEverywhere(token: string, deps: SignInDeps): Promise<boolean> {
+    try {
+        const res = await (deps.fetchImpl ?? fetch)(`${deps.apiBase.replace(/\/+$/, '')}/api/auth/maker/signout-all`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        // A sign-in the server already refuses is signed out too.
+        return res.ok || res.status === 401;
+    } catch {
+        return false;
     }
 }

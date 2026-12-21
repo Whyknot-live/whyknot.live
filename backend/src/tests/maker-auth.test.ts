@@ -46,6 +46,19 @@ function matchesFilter(row: Row, filter: Row): boolean {
         }
         const val = row[key]
         if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
+            const { $lte, $lt, $in } = cond as { $lte?: Date; $lt?: number; $in?: unknown[] }
+            if ($lte) {
+                if (!(val instanceof Date) || val.getTime() > $lte.getTime()) return false
+                continue
+            }
+            if (typeof $lt === 'number') {
+                if (!(typeof val === 'number' && val < $lt)) return false
+                continue
+            }
+            if ($in) {
+                if (!$in.includes(val)) return false
+                continue
+            }
             const { $gt } = cond as { $gt?: Date }
             if ($gt) {
                 if (!(val instanceof Date) || val.getTime() <= $gt.getTime()) return false
@@ -131,8 +144,14 @@ function createSharedFakeDb() {
                     rows.push({ ...doc })
                     return { acknowledged: true, insertedId: doc.commentId ?? `id-${rows.length}` }
                 },
-                updateOne: async (filter: Row, update: Row) => {
-                    const row = rows.find((r) => matchesFilter(r, filter))
+                updateOne: async (filter: Row, update: Row, options?: { upsert: boolean }) => {
+                    let row = rows.find((r) => matchesFilter(r, filter))
+                    if (!row && options?.upsert) {
+                        if (rows.some((r) => r.key === filter.key)) {
+                            throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+                        }
+                        rows.push((row = { key: filter.key }))
+                    }
                     if (!row) return { matchedCount: 0, modifiedCount: 0 }
                     const set = (update as { $set?: Row }).$set
                     if (set) Object.assign(row, set)
@@ -199,7 +218,12 @@ describe('maker magic-link authentication and handle ownership', () => {
         const { db, stores } = createSharedFakeDb()
         let currentTime = NOW
         const sentLinks: Array<{ email: string; verifyUrl: string; handle: string }> = []
+        const notices: Array<{ email: string; notice: string }> = []
         const authRouter = createMakerAuthRouter({
+            sendNotice: async (email, notice) => {
+                notices.push({ email, notice })
+                return { ok: true }
+            },
             db: async () => db as unknown as MakerAuthDb,
             secret: () => SECRET,
             now: () => currentTime,
@@ -260,8 +284,9 @@ describe('maker magic-link authentication and handle ownership', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: 'attacker@evil.test', makerHandle: 'alice' }),
         })
-        assert.strictEqual(hijackRes.status, 409)
-        assert.deepStrictEqual(await hijackRes.json(), { ok: false, error: 'handle_taken' })
+        assert.strictEqual(hijackRes.status, 200)
+        assert.deepStrictEqual(notices, [{ email: 'attacker@evil.test', notice: 'handle_taken' }])
+        assert.strictEqual(sentLinks.length, 1)
 
         // 5. Expired magic links are rejected with 401
         currentTime = new Date(NOW.getTime() + MAGIC_LINK_COOLDOWN_MS + 1000)
@@ -306,6 +331,7 @@ describe('end-to-end separation: POST /api/submit editToken vs community routes'
             status: 'approved',
             reviewedAt: NOW,
         })
+        stores[MAKERS_COLLECTION].push({ makerId: 'maker-bob', handle: 'bob', normalizedHandle: 'bob', email: 'bob@example.com' })
         stores.submissions.push({
             slug: 'target-launch',
             url: 'https://target.test/',
@@ -494,7 +520,7 @@ describe('end-to-end separation: POST /api/submit editToken vs community routes'
                 }),
             })
             assert.strictEqual(hijackClaim.status, 403)
-            assert.deepStrictEqual(await hijackClaim.json(), { error: 'handle_owned' })
+            assert.deepStrictEqual(await hijackClaim.json(), { error: 'sign_in_required' })
 
             // Authenticated Alice binds makerId to her claim
             const aliceToken = await signMakerAuthSession(
@@ -556,11 +582,17 @@ describe('opening the account for a handle that already has listings', () => {
         const { db, stores } = createSharedFakeDb()
         stores.submissions.push(...(seed.submissions ?? []))
         stores[CLAIMS_COLLECTION].push(...(seed.claims ?? []))
+        let clock = NOW
+        let links = 0
         const router = createMakerAuthRouter({
             db: async () => db as unknown as MakerAuthDb,
             secret: () => SECRET,
-            now: () => NOW,
-            sendMagicLink: async () => ({ ok: true }),
+            now: () => clock,
+            sendMagicLink: async () => {
+                links += 1
+                return { ok: true }
+            },
+            sendNotice: async () => ({ ok: true }),
         })
         return async (email: string, keys: Array<{ slug: string; makerHandle: string }> = []) => {
             const listingKeys = await Promise.all(keys.map((key) => signMakerSession(key, SECRET)))
@@ -569,7 +601,12 @@ describe('opening the account for a handle that already has listings', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, makerHandle: 'jane', listingKeys }),
             })
-            return res.status
+            clock = NOW
+            // The answer is the same either way; only a link or a notice tells them apart.
+            if (res.status !== 200) return res.status
+            const linked = links > 0
+            links = 0
+            return linked ? 200 : 409
         }
     }
 

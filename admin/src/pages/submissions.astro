@@ -115,6 +115,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       tagline?: string;
       topics?: string[];
       makerHandle?: string;
+      handleUnproven?: boolean;
       status: string;
       slotDate?: string;
       reviewReason?: string | null;
@@ -308,6 +309,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       const makerCell = document.createElement('td');
       makerCell.textContent = sub.makerHandle ? `@${sub.makerHandle}` : '-';
+      if (sub.handleUnproven) {
+        const warning = document.createElement('div');
+        warning.textContent = 'Handle not proven: check this is that maker.';
+        makerCell.appendChild(warning);
+      }
 
       const topicsCell = document.createElement('td');
       topicsCell.className = 'sub-topics-cell';

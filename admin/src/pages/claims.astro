@@ -80,6 +80,25 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
     </div>
 
+    <form id="assignForm" class="dashboard-controls">
+      <div class="filter-group">
+        <label class="filter-label" for="assignHandle">Give a handle</label>
+        <div class="filter-field">
+          <input type="text" id="assignHandle" required maxlength="64" placeholder="Maker handle" autocomplete="off" />
+        </div>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="assignEmail">to this email</label>
+        <div class="filter-field">
+          <input type="email" id="assignEmail" required maxlength="254" placeholder="Email" autocomplete="off" />
+        </div>
+      </div>
+      <div class="control-actions">
+        <button type="submit" class="control-button" id="assignButton">Give handle</button>
+        <span id="assignResult" class="result-count" role="status"></span>
+      </div>
+    </form>
+
     <div id="loadingState" class="loading">Loading claims…</div>
 
     <div id="tableContainer" style="display: none;">
@@ -124,6 +143,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       claimId?: string;
       _id: string;
       makerHandle?: string;
+      otherListings?: string[];
       domain?: string;
       method?: string;
       ownerEmail?: string;
@@ -241,6 +261,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const handleStrong = document.createElement('strong');
           handleStrong.textContent = `@${claim.makerHandle ?? ''}`;
           handleCell.appendChild(handleStrong);
+          if (claim.otherListings?.length) {
+            const warning = document.createElement('div');
+            warning.textContent = `Has listings on other domains: ${claim.otherListings.join(', ')}`;
+            handleCell.appendChild(warning);
+          }
 
           const domainCell = document.createElement('td');
           domainCell.textContent = claim.domain ?? '';
@@ -300,14 +325,29 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
       btn.disabled = true;
       const original = btn.textContent;
+      // Set by a first refusal: the second press is the admin's explicit override.
+      const override = btn.dataset.override === 'true';
       btn.textContent = 'Saving…';
       try {
         // Integrator patch: POST /api/admin/claims/:id { decision }
         const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}`, {
           method: 'POST',
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify({ decision, ...(override ? { override } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
+        if (data.error === 'handle_has_listings') {
+          btn.disabled = false;
+          btn.dataset.override = 'true';
+          btn.textContent = 'Approve anyway';
+          alert(`This handle already has listings on: ${data.listings.join(', ')}. Press "Approve anyway" only if this claimant is that maker.`);
+          return;
+        }
+        if (data.error === 'handle_has_account') {
+          alert('Another email holds the account for this handle. Give the handle to the right email first.');
+          btn.disabled = false;
+          btn.textContent = original;
+          return;
+        }
         if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
         await Promise.all([loadStats(), loadClaims(currentPage)]);
       } catch (error) {
@@ -317,6 +357,43 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         btn.textContent = original;
       }
     }
+
+    const assignForm = document.getElementById('assignForm') as HTMLFormElement;
+    const assignButton = document.getElementById('assignButton') as HTMLButtonElement;
+    const assignResult = document.getElementById('assignResult')!;
+    // A changed field is a new request: never carry an earlier "replace" onto it.
+    assignForm.addEventListener('input', () => {
+      delete assignButton.dataset.replace;
+      assignButton.textContent = 'Give handle';
+    });
+    assignForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const handle = (document.getElementById('assignHandle') as HTMLInputElement).value.trim();
+      const email = (document.getElementById('assignEmail') as HTMLInputElement).value.trim();
+      const replace = assignButton.dataset.replace === 'true';
+      assignButton.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch('/admin/makers', {
+          method: 'POST',
+          body: JSON.stringify({ handle, email, ...(replace ? { replace } : {}) }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (data.error === 'handle_has_account') {
+          assignButton.dataset.replace = 'true';
+          assignButton.textContent = 'Replace owner';
+          assignResult.textContent = 'Another email holds this handle. Replacing signs that owner out.';
+        } else if (data.error === 'email_in_use') {
+          assignResult.textContent = 'That email already holds another handle.';
+        } else {
+          assignResult.textContent = response.ok ? 'Done. They can sign in with that email.' : 'Not saved. Try again.';
+        }
+      } catch (error) {
+        console.error('Handle assign failed:', error);
+        assignResult.textContent = 'Not saved. Try again.';
+      } finally {
+        assignButton.disabled = false;
+      }
+    });
 
     prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
     nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });

@@ -23,12 +23,63 @@ export interface HandleStore {
     }
 }
 
-/** A handle is taken once a maker account, any listing or an approved claim holds it. */
+/** Accepted by sign-in, claims and submit alike, so every new handle can do all three. */
+export const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
+
+export const MAKER_CHALLENGES_COLLECTION = 'maker_login_challenges'
+export const MAKER_MAIL_SLOTS_COLLECTION = 'maker_mail_slots'
+
+/** A listing or a claim that is not rejected holds a handle. Accounts are checked by the caller. */
 export async function isHandleTaken(db: HandleStore, handle: string): Promise<boolean> {
     const match = makerHandleMatch(handle)
-    if (await db.collection(MAKERS_COLLECTION).findOne({ normalizedHandle: makerHandleKey(handle) })) return true
     if (await db.collection('submissions').findOne({ makerHandle: match })) return true
-    return Boolean(await db.collection('claims').findOne({ status: 'approved', makerHandle: match }))
+    return Boolean(await db.collection('claims').findOne({
+        status: { $in: ['pending', 'verified', 'failed', 'approved'] },
+        makerHandle: match,
+    }))
+}
+
+export async function hasMakerAccount(db: HandleStore, handle: string): Promise<boolean> {
+    return Boolean(await db.collection(MAKERS_COLLECTION).findOne({ normalizedHandle: makerHandleKey(handle) }))
+}
+
+/** A sign-in is current while its account exists and has not been signed out everywhere. */
+export async function isSessionCurrent(
+    db: HandleStore,
+    session: { makerId: string; version?: number }
+): Promise<boolean> {
+    const maker = (await db.collection(MAKERS_COLLECTION).findOne({ makerId: session.makerId })) as
+        { sessionVersion?: unknown } | null
+    return maker !== null && Number(maker.sessionVersion ?? 0) === (session.version ?? 0)
+}
+
+const indexesReady = new WeakMap<object, true>()
+
+type IndexStore = { createIndex?(keys: Record<string, 1>, options: { unique: true; background: true }): Promise<unknown> }
+
+/**
+ * One account per handle and per email, and one mail slot per key, rest on unique indexes.
+ * False means they could not be built: the caller refuses rather than run without them.
+ */
+export async function ensureMakerIndexes(db: { collection(name: string): unknown }): Promise<boolean> {
+    if (indexesReady.get(db)) return true
+    const wanted: Array<[string, string]> = [
+        [MAKERS_COLLECTION, 'normalizedHandle'],
+        [MAKERS_COLLECTION, 'email'],
+        [MAKERS_COLLECTION, 'makerId'],
+        [MAKER_CHALLENGES_COLLECTION, 'tokenHash'],
+        [MAKER_MAIL_SLOTS_COLLECTION, 'key'],
+    ]
+    try {
+        for (const [name, field] of wanted) {
+            const collection = db.collection(name) as IndexStore
+            await collection.createIndex?.({ [field]: 1 }, { unique: true, background: true })
+        }
+    } catch {
+        return false
+    }
+    indexesReady.set(db, true)
+    return true
 }
 
 export type ListingProof = { slug: string; makerHandle: string }
@@ -36,6 +87,7 @@ export type ListingProof = { slug: string; makerHandle: string }
 /**
  * Whether this email may open the account for a handle that has no account yet.
  * - An approved claim decides it: only that claim's email.
+ * - A claim that passed its domain check and awaits approval bars every other email.
  * - Otherwise a handle with listings needs the key of its first approved listing (or its first
  *   listing when none is approved yet).
  * - A handle nobody has used is free.
@@ -46,13 +98,13 @@ export async function mayRegisterHandle(
 ): Promise<boolean> {
     const match = makerHandleMatch(input.handle)
     const claims = db.collection('claims')
-    const ownClaim = await claims.findOne({
-        status: 'approved',
-        makerHandle: match,
-        ownerEmail: { $regex: `^${escapeRegExp(input.email.trim())}$`, $options: 'i' },
-    })
-    if (ownClaim) return true
+    const ownerEmail = { $regex: `^${escapeRegExp(input.email.trim())}$`, $options: 'i' }
+    if (await claims.findOne({ status: 'approved', makerHandle: match, ownerEmail })) return true
     if (await claims.findOne({ status: 'approved', makerHandle: match })) return false
+    const awaiting = { status: 'verified', makerHandle: match }
+    if (await claims.findOne(awaiting)) {
+        if (!(await claims.findOne({ ...awaiting, ownerEmail }))) return false
+    }
 
     const submissions = db.collection('submissions')
     const oldestFirst: { sort: Record<string, 1 | -1> } = { sort: { createdAt: 1 } }

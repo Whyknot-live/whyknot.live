@@ -23,6 +23,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerAuthSession } from '../utils/maker-session'
+import { isSessionCurrent } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     CLAIMS_COLLECTION,
@@ -121,6 +122,9 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
             const submissions = db.collection('submissions')
             // Only a launch the public board can show may be backed. A queued or rejected
             // submission has no page, so a vote on it would be a count nobody could have given,

@@ -29,12 +29,13 @@ export async function signMakerSession(session: MakerSession, secret: string): P
 
 export async function verifyMakerSession(
     token: string,
-    secret: string
+    secret: string,
+    options: { exp?: boolean } = {}
 ): Promise<MakerSession | null> {
     try {
         // The audience is checked by the verifier itself: a token minted for
         // another audience (the admin cookie, for one) is rejected here.
-        const payload = await verify(token, secret, { alg: 'HS256', aud: MAKER_SESSION_AUDIENCE })
+        const payload = await verify(token, secret, { alg: 'HS256', aud: MAKER_SESSION_AUDIENCE, ...options })
         const slug = typeof payload.slug === 'string' ? payload.slug : ''
         const makerHandle = typeof payload.makerHandle === 'string' ? payload.makerHandle : ''
         if (!slug || !makerHandle) return null
@@ -50,6 +51,13 @@ export type MakerAuthSession = {
     makerId: string
     makerHandle: string
     email: string
+    /** Bumped to sign a maker out everywhere; absent on an account never signed out. */
+    version?: number
+}
+
+/** A first-listing key as proof of who submitted it. Its expiry is ignored, its signature is not. */
+export async function verifyMakerProof(token: string, secret: string): Promise<MakerSession | null> {
+    return verifyMakerSession(token, secret, { exp: false })
 }
 
 export async function signMakerAuthSession(session: MakerAuthSession, secret: string): Promise<string> {
@@ -59,6 +67,7 @@ export async function signMakerAuthSession(session: MakerAuthSession, secret: st
             makerId: session.makerId,
             makerHandle: session.makerHandle,
             email: session.email,
+            ...(session.version ? { v: session.version } : {}),
             exp: Math.floor(Date.now() / 1000) + MAKER_SESSION_TTL_SECONDS,
         },
         secret
@@ -72,7 +81,8 @@ export async function verifyMakerAuthSession(token: string, secret: string): Pro
         const makerHandle = typeof payload.makerHandle === 'string' ? payload.makerHandle : ''
         const email = typeof payload.email === 'string' ? payload.email : ''
         if (!makerId || !makerHandle || !email) return null
-        return { makerId, makerHandle, email }
+        const version = typeof payload.v === 'number' ? payload.v : 0
+        return { makerId, makerHandle, email, ...(version ? { version } : {}) }
     } catch {
         return null
     }

@@ -71,6 +71,8 @@ function fakeDb(options: FakeOptions = {}) {
             })
         }
 
+        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
+
         if (name === COMMENT_REPORTS_COLLECTION) {
             return makeCollection({
                 findOne: async (filter) =>

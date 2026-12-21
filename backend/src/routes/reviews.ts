@@ -31,6 +31,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerAuthSession } from '../utils/maker-session'
+import { isSessionCurrent } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ObjectId } from 'mongodb'
 import { claimBadgeState } from './claim'
@@ -288,6 +289,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             // Fail closed when the fence cannot be built: without it two racing submits can both
             // insert, and the profile would show two reviews from one person.
             if (!(await reviewFenceReady(db))) {
@@ -422,6 +426,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             const reviews = db.collection(REVIEWS_COLLECTION)
             const review = await reviews.findOne({ _id: new ObjectId(id), slug })
             if (!review || !isPublishedReview(review)) {
@@ -543,6 +550,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             const reviews = db.collection(REVIEWS_COLLECTION)
             const review = await reviews.findOne({ _id: new ObjectId(id), slug })
             if (!review || !isPublishedReview(review)) {

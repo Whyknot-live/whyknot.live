@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { readSignInToken, requestSignInLink, verifySignInLink } from './maker-sign-in';
+import {
+    VERIFY_FAILED_COPY,
+    readSignInHandle,
+    readSignInToken,
+    requestSignInLink,
+    signOutEverywhere,
+    verifySignInLink,
+} from './maker-sign-in';
 import {
     listListingKeys,
     readAnyMakerSession,
@@ -34,7 +41,7 @@ describe('maker sign-in', () => {
     it('says sent only when the server says the email left', async () => {
         assert.strictEqual(await requestSignInLink(ask, answering(200, { ok: true, emailSent: true })), 'sent');
         assert.strictEqual(await requestSignInLink(ask, answering(200, { ok: true, emailSent: false })), 'not_sent');
-        assert.strictEqual(await requestSignInLink(ask, answering(409, { error: 'handle_taken' })), 'handle_taken');
+        assert.strictEqual(await requestSignInLink(ask, answering(429, { error: 'rate_limited' })), 'wait');
         assert.strictEqual(await requestSignInLink(ask, answering(500, {})), 'failed');
     });
 
@@ -44,6 +51,19 @@ describe('maker sign-in', () => {
         assert.deepStrictEqual(await verifySignInLink('t', answering(401, { ok: false })), { kind: 'refused' });
         assert.strictEqual(readSignInToken('#token=abc'), 'abc');
         assert.strictEqual(readSignInToken(''), null);
+    });
+
+    it('does not promise that a link still works after a failed try', () => {
+        assert.doesNotMatch(VERIFY_FAILED_COPY.body, /still works/);
+    });
+
+    it('shows the handle the link was mailed for', () => {
+        assert.strictEqual(readSignInHandle('#token=abc&handle=jay'), 'jay');
+    });
+
+    it('reports signed out everywhere only when the server agrees', async () => {
+        assert.strictEqual(await signOutEverywhere('t', answering(200, { ok: true })), true);
+        assert.strictEqual(await signOutEverywhere('t', answering(500, {})), false);
     });
 
     it('keeps the sign-in apart from listing keys', () => {

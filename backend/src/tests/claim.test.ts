@@ -287,12 +287,16 @@ function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc
     })
 
   const db: ClaimDb = {
-    collection: () => ({
+    collection: (name: string) => ({
       insertOne: async (doc: ClaimDoc) => {
         rows.push(doc)
         return { acknowledged: true }
       },
-      findOne: async (filter: Record<string, unknown>) => rows.find((doc) => matches(doc, filter)) ?? null,
+      findOne: async (filter: Record<string, unknown>) => {
+        // Every signed-in test maker has an account.
+        if (name === 'makers') return filter.makerId ? { makerId: filter.makerId } : null
+        return rows.find((doc) => matches(doc, filter)) ?? null
+      },
       updateOne: async (
         filter: Record<string, unknown>,
         update: { $set?: Partial<ClaimDoc>; $push?: { checkLog?: ClaimDoc['checkLog'][number] } }

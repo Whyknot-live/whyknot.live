@@ -118,8 +118,11 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/auth/maker/request` | `{email, makerHandle?, listingKeys?}`. Mails a single-use link (15 minutes). A first sign-in for a handle with listings needs the key of its first approved listing, or the email on its approved claim. |
+| `POST` | `/api/auth/maker/request` | `{email, makerHandle?, listingKeys?}`. Mails one message: a single-use link (15 minutes), or why there is none. The answer is the same for every address. A first sign-in for a handle with listings needs the key of its first approved listing, or the email on its approved claim. 503 when the unique indexes are missing. |
 | `POST` | `/api/auth/maker/verify` | `{token}` from the link. Returns the sign-in (30 days). |
+| `POST` | `/api/auth/maker/signout-all` | Sign-in as bearer. Ends that maker's sign-ins on every device. |
+| `GET` | `/api/submit/handle/:handle` | `{taken, account}`, for the submit form's early warning. |
+| `POST` | `/api/admin/makers` | Admin. `{handle, email, replace?}` gives a handle to an email. |
 
 ### Maker claim (DNS proof of ownership)
 

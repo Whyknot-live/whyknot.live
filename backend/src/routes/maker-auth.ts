@@ -13,23 +13,37 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
-import { getSiteBase, sendMakerMagicLinkEmail, type NewsletterEmailResult } from '../utils/email'
-import { signMakerAuthSession, verifyMakerSession } from '../utils/maker-session'
-import { makerSessionSecret } from './submit'
+import {
+    getSiteBase,
+    sendMakerMagicLinkEmail,
+    sendMakerSignInNotice,
+    type MakerSignInNotice,
+    type NewsletterEmailResult,
+} from '../utils/email'
+import { signMakerAuthSession, verifyMakerAuthSession, verifyMakerProof } from '../utils/maker-session'
+import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     MAKERS_COLLECTION,
+    MAKER_CHALLENGES_COLLECTION,
+    MAKER_HANDLE_RE,
+    MAKER_MAIL_SLOTS_COLLECTION,
+    ensureMakerIndexes,
+    isSessionCurrent,
     makerHandleKey,
     mayRegisterHandle,
     type ListingProof,
 } from '../utils/maker-handle'
 
-export const MAKER_CHALLENGES_COLLECTION = 'maker_login_challenges'
+export { MAKER_CHALLENGES_COLLECTION }
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000 // 15 minutes
 /** One link per address per minute, so the form cannot be used to flood an inbox. */
 export const MAGIC_LINK_COOLDOWN_MS = 60 * 1000
+const MAILS_PER_ADDRESS_PER_DAY = 5
+/** Below the mail plan's 100 a day, so sign-in cannot use up every other email. */
+const MAILS_PER_DAY = 60
+const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_LISTING_KEYS = 20
 
-const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 const MAGIC_TOKEN_RE = /^[0-9a-f]{64}$/
 const EMAIL_MAX_LENGTH = 254
 
@@ -72,7 +86,8 @@ export interface MakerAuthCollection {
     insertOne(doc: Record<string, unknown>): Promise<unknown>
     updateOne(
         filter: Record<string, unknown>,
-        update: Record<string, unknown>
+        update: Record<string, unknown>,
+        options?: { upsert: boolean }
     ): Promise<{ matchedCount?: number; modifiedCount?: number }>
 }
 
@@ -84,7 +99,44 @@ export interface MakerAuthDeps {
     db?: () => Promise<MakerAuthDb>
     secret?: () => string
     sendMagicLink?: (email: string, verifyUrl: string, handle: string) => Promise<NewsletterEmailResult>
+    sendNotice?: (email: string, notice: MakerSignInNotice) => Promise<NewsletterEmailResult>
     now?: () => Date
+}
+
+/**
+ * Takes one mail slot, or says there is none. The unique index on `key` makes it atomic: when the
+ * row exists and the filter refuses it, the upsert cannot insert a second one.
+ */
+async function takeSlot(
+    slots: MakerAuthCollection,
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>
+): Promise<boolean> {
+    try {
+        await slots.updateOne(filter, update, { upsert: true })
+        return true
+    } catch (err) {
+        if (isDuplicateKeyError(err)) return false
+        throw err
+    }
+}
+
+async function mayMail(db: MakerAuthDb, email: string, at: Date): Promise<boolean> {
+    const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION)
+    const expiresAt = new Date(at.getTime() + DAY_MS)
+    const day = at.toISOString().slice(0, 10)
+    const gap = await takeSlot(
+        slots,
+        { key: `gap:${email}`, at: { $lte: new Date(at.getTime() - MAGIC_LINK_COOLDOWN_MS) } },
+        { $set: { at, expiresAt } }
+    )
+    if (!gap) return false
+    for (const [key, cap] of [[`day:${day}:${email}`, MAILS_PER_ADDRESS_PER_DAY], [`day:${day}`, MAILS_PER_DAY]] as const) {
+        if (!(await takeSlot(slots, { key, count: { $lt: cap } }, { $inc: { count: 1 }, $set: { expiresAt } }))) {
+            return false
+        }
+    }
+    return true
 }
 
 export function normalizeMakerEmail(email: string): string {
@@ -114,17 +166,20 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
     const resolveDb = deps.db ?? defaultDb
     const resolveSecret = deps.secret ?? defaultSecret
     const sendMagicLink = deps.sendMagicLink ?? sendMakerMagicLinkEmail
+    const sendNotice = deps.sendNotice ?? sendMakerSignInNotice
     const now = deps.now ?? (() => new Date())
 
     type LocalRateEntry = { count: number; expiresAt: number }
-    const recent = new Map<string, LocalRateEntry>()
+    // Asking for a link and using one are counted apart, so a burst of requests cannot stop a sign-in.
+    const requests = new Map<string, LocalRateEntry>()
+    const verifications = new Map<string, LocalRateEntry>()
     const WINDOW = 60 * 1000
     const MAX_PER_WINDOW = 10
     const MAX_TRACKED_IPS = 1000
 
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
-    function pruneRecent(timestamp: number) {
+    function pruneRecent(recent: Map<string, LocalRateEntry>, timestamp: number) {
         for (const [ip, entry] of recent) {
             if (entry.expiresAt <= timestamp) {
                 recent.delete(ip)
@@ -138,9 +193,13 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
         }
     }
 
-    function checkRateLimit(c: { header: (k: string, v: string) => void }, ip: string): boolean {
+    function checkRateLimit(
+        recent: Map<string, LocalRateEntry>,
+        c: { header: (k: string, v: string) => void },
+        ip: string
+    ): boolean {
         const timestamp = now().getTime()
-        pruneRecent(timestamp)
+        pruneRecent(recent, timestamp)
         const entry = recent.get(ip)
         let allowed = true
         let remaining = MAX_PER_WINDOW - 1
@@ -161,7 +220,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
     router.post('/auth/maker/request', async (c) => {
         const ip = getClientAddress(c)
-        if (!checkRateLimit(c, ip)) {
+        if (!checkRateLimit(requests, c, ip)) {
             apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'maker-auth-request' })
             return c.json({ ok: false, error: 'rate_limited' }, 429)
         }
@@ -177,39 +236,41 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await ensureMakerIndexes(db))) {
+                apiLogger.error('Sign-in refused: a unique index is missing')
+                return c.json({ ok: false, error: 'signin_unavailable' }, 503)
+            }
+            if (!(await mayMail(db, email, now()))) {
+                return c.json({ ok: false, error: 'rate_limited' }, 429)
+            }
             const makers = db.collection(MAKERS_COLLECTION)
             const challenges = db.collection(MAKER_CHALLENGES_COLLECTION)
 
-            const recentLink = await challenges.findOne({
-                email,
-                createdAt: { $gt: new Date(now().getTime() - MAGIC_LINK_COOLDOWN_MS) },
-            })
-            if (recentLink) {
-                return c.json({ ok: false, error: 'rate_limited' }, 429)
-            }
-
             const existingByEmail = await makers.findOne({ email })
-            let handle: string
+            let handle = String(existingByEmail?.handle ?? requestedHandle ?? '')
             const proofs: ListingProof[] = []
+            // Every address gets the same answer and one mail. What differs is inside the mail,
+            // which only the owner of the address reads.
+            let notice: MakerSignInNotice | null = null
 
-            if (existingByEmail) {
-                // The account's own handle, whatever was typed: the answer must not reveal
-                // which addresses hold an account.
-                handle = String(existingByEmail.handle ?? '')
-            } else {
+            if (!existingByEmail) {
                 if (!requestedHandle) {
-                    return c.json({ ok: false, error: 'handle_required' }, 400)
+                    notice = 'handle_required'
+                } else {
+                    const secret = resolveSecret()
+                    for (const key of parsed.data.listingKeys) {
+                        const session = await verifyMakerProof(key, secret)
+                        if (session) proofs.push(session)
+                    }
+                    const taken = await makers.findOne({ normalizedHandle: makerHandleKey(handle) })
+                    if (taken || !(await mayRegisterHandle(db, { handle, email, proofs }))) {
+                        notice = 'handle_taken'
+                    }
                 }
-                handle = requestedHandle
-                const secret = resolveSecret()
-                for (const key of parsed.data.listingKeys) {
-                    const session = await verifyMakerSession(key, secret)
-                    if (session) proofs.push(session)
-                }
-                const taken = await makers.findOne({ normalizedHandle: makerHandleKey(handle) })
-                if (taken || !(await mayRegisterHandle(db, { handle, email, proofs }))) {
-                    return c.json({ ok: false, error: 'handle_taken' }, 409)
-                }
+            }
+            if (notice) {
+                const sent = await sendNotice(email, notice)
+                return c.json({ ok: true, emailSent: sent.ok })
             }
             const normalizedHandle = makerHandleKey(handle)
 
@@ -231,7 +292,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
             await challenges.insertOne(challenge)
 
-            const verifyUrl = `${getSiteBase()}/account/signin#token=${rawToken}`
+            const verifyUrl = `${getSiteBase()}/account/signin#token=${rawToken}&handle=${encodeURIComponent(handle)}`
             const emailResult = await sendMagicLink(email, verifyUrl, handle)
 
             apiLogger.info('Maker magic link requested', {
@@ -250,7 +311,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
     router.post('/auth/maker/verify', async (c) => {
         const ip = getClientAddress(c)
-        if (!checkRateLimit(c, ip)) {
+        if (!checkRateLimit(verifications, c, ip)) {
             apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'maker-auth-verify' })
             return c.json({ ok: false, error: 'rate_limited' }, 429)
         }
@@ -266,6 +327,10 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await ensureMakerIndexes(db))) {
+                apiLogger.error('Sign-in refused: a unique index is missing')
+                return c.json({ ok: false, error: 'signin_unavailable' }, 503)
+            }
             const challenges = db.collection(MAKER_CHALLENGES_COLLECTION)
             const challenge = await challenges.findOne({ tokenHash })
 
@@ -337,7 +402,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
             const makerEmail = String(maker.email)
 
             const token = await signMakerAuthSession(
-                { makerId, makerHandle, email: makerEmail },
+                { makerId, makerHandle, email: makerEmail, version: Number(maker.sessionVersion ?? 0) },
                 resolveSecret()
             )
 
@@ -354,6 +419,30 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
             })
         } catch (err) {
             apiLogger.error('Maker verify failed', {
+                error: err instanceof Error ? err.message : 'Unknown error',
+            })
+            return c.json({ ok: false, error: 'server_error' }, 500)
+        }
+    })
+
+    router.post('/auth/maker/signout-all', async (c) => {
+        const token = extractBearerToken(c.req.header('Authorization'))
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
+        if (!session) {
+            return c.json({ ok: false, error: 'unauthorized' }, 401)
+        }
+        try {
+            const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
+            await db.collection(MAKERS_COLLECTION).updateOne(
+                { makerId: session.makerId },
+                { $inc: { sessionVersion: 1 }, $set: { updatedAt: now() } }
+            )
+            return c.json({ ok: true })
+        } catch (err) {
+            apiLogger.error('Maker sign-out failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',
             })
             return c.json({ ok: false, error: 'server_error' }, 500)

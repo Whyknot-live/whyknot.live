@@ -10,7 +10,7 @@ import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
 import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
-import { MAKERS_COLLECTION, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -361,21 +361,13 @@ router.post('/claim/start', async (c) => {
     }
   }
 
-  if (!boundMakerId) {
-    const existingMaker = (await db
-      .collection(MAKERS_COLLECTION)
-      .findOne({ normalizedHandle })) as Record<string, unknown> | null
-    if (existingMaker) {
-      const ownerEmail = typeof existingMaker.email === 'string'
-        ? existingMaker.email.trim().toLowerCase()
-        : ''
-      if (ownerEmail !== normalizedEmail) {
-        return c.json({ error: 'handle_owned' }, 403)
-      }
-      if (typeof existingMaker.makerId === 'string' && existingMaker.makerId) {
-        boundMakerId = existingMaker.makerId
-      }
+  if (authSession) {
+    if (!(await isSessionCurrent(db, authSession))) {
+      return c.json({ error: 'unauthorized' }, 401)
     }
+  } else if (await hasMakerAccount(db, parsed.data.makerHandle)) {
+    // The same answer for a right email and a wrong one, so it confirms nobody's address.
+    return c.json({ error: 'sign_in_required' }, 403)
   }
 
   const claimId = crypto.randomBytes(12).toString('hex')

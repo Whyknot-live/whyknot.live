@@ -86,6 +86,7 @@ function fakeDb(options: FakeOptions = {}) {
 
     function collection(name: string): ReviewsCollection {
         if (options.throwOnUse) throw new Error('the database must not be touched')
+        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
         if (name === 'review_helpful_votes') {
             return makeCollection({
                 findOne: async (filter) => helpfulRows.find((row) => matches(row, filter)) ?? null,

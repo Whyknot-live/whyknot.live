@@ -13,6 +13,9 @@
 import { Hono } from 'hono'
 import type { Filter } from 'mongodb'
 import { z } from 'zod'
+import crypto from 'node:crypto'
+import { MAKERS_COLLECTION, ensureMakerIndexes, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { bareSiteHost } from '../utils/editorial-sites'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
@@ -49,6 +52,8 @@ export interface AdminClaimsCollection {
     filter: Record<string, unknown>,
     update: Record<string, unknown>,
   ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+  findOne(filter: Record<string, unknown>): Promise<Row | null>
+  insertOne(doc: Record<string, unknown>): Promise<unknown>
 }
 
 export interface AdminClaimsDb {
@@ -79,6 +84,18 @@ async function defaultDb(): Promise<AdminClaimsDb> {
 
 function escapeRegexFragment(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Hosts of this handle's listings that are not the claimed domain: approving would move them. */
+async function otherListingHosts(db: AdminClaimsDb, claim: Row): Promise<string[]> {
+  const rows = await db
+    .collection('submissions')
+    .find({ makerHandle: makerHandleMatch(String(claim.makerHandle ?? '')) })
+    .project({ url: 1 })
+    .toArray()
+  const claimed = bareSiteHost(claim.domain)
+  const hosts = rows.map((row) => bareSiteHost(row.url) || String(row.url ?? ''))
+  return [...new Set(hosts)].filter((host) => host !== claimed)
 }
 
 export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
@@ -124,7 +141,12 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       else if (status) filter.status = status
       const total = await db.collection('claims').countDocuments(filter)
       const items = await db.collection('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-      return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
+      const data = await Promise.all(items.map(async (item) => (
+        CLAIM_REVIEWABLE_STATUSES.includes(item.status as 'pending' | 'verified')
+          ? { ...item, otherListings: await otherListingHosts(db, item) }
+          : item
+      )))
+      return c.json({ ok: true, data, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
     } catch (err) {
       apiLogger.error('Admin claims fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
@@ -147,8 +169,23 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
   router.post('/admin/claims/:id', requireAdmin, async (c) => {
     try {
       const db = await resolveDb()
-      const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
+      const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional(), override: z.boolean().optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      if (parsed.data.decision === 'approved') {
+        const claim = await db.collection('claims').findOne({ claimId: c.req.param('id') })
+        if (claim) {
+          const account = await db
+            .collection(MAKERS_COLLECTION)
+            .findOne({ normalizedHandle: makerHandleKey(String(claim.makerHandle ?? '')) })
+          if (account && String(account.email ?? '').toLowerCase() !== String(claim.ownerEmail ?? '').toLowerCase()) {
+            return c.json({ error: 'handle_has_account' }, 409)
+          }
+          const listings = await otherListingHosts(db, claim)
+          if (!account && listings.length > 0 && !parsed.data.override) {
+            return c.json({ error: 'handle_has_listings', listings }, 409)
+          }
+        }
+      }
       // One instant for both fields: approval is the initial pass (GOAL-14).
       const reviewedAt = new Date()
       const res = await db.collection('claims').updateOne(
@@ -166,6 +203,44 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       return c.json({ ok: true })
     } catch (err) {
       apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Give a handle to an email: for a maker locked out, or one whose handle someone else took.
+  router.post('/admin/makers', requireAdmin, async (c) => {
+    const parsed = z
+      .object({ handle: z.string().trim().min(1).max(64), email: z.string().trim().email().max(254), replace: z.boolean().optional() })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    try {
+      const db = await resolveDb()
+      if (!(await ensureMakerIndexes(db))) return c.json({ error: 'signin_unavailable' }, 503)
+      const makers = db.collection(MAKERS_COLLECTION)
+      const handle = parsed.data.handle.replace(/^@+/, '')
+      const normalizedHandle = makerHandleKey(handle)
+      const email = parsed.data.email.toLowerCase()
+      const held = await makers.findOne({ normalizedHandle })
+      const byEmail = await makers.findOne({ email })
+      if (byEmail && byEmail.normalizedHandle !== normalizedHandle) {
+        return c.json({ error: 'email_in_use' }, 409)
+      }
+      const now = new Date()
+      if (!held) {
+        const makerId = crypto.randomBytes(12).toString('hex')
+        await makers.insertOne({ makerId, handle, normalizedHandle, email, verifiedAt: now, createdAt: now, updatedAt: now })
+      } else if (held.email !== email) {
+        if (!parsed.data.replace) return c.json({ error: 'handle_has_account' }, 409)
+        // The new version ends every sign-in the previous owner holds.
+        await makers.updateOne(
+          { normalizedHandle },
+          { $set: { email, updatedAt: now, sessionVersion: Number(held.sessionVersion ?? 0) + 1 } },
+        )
+      }
+      apiLogger.info('Maker handle assigned by admin', { normalizedHandle })
+      return c.json({ ok: true })
+    } catch (err) {
+      apiLogger.error('Admin maker assign error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
     }
   })

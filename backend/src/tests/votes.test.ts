@@ -119,6 +119,8 @@ function fakeDb(options: FakeOptions = {}) {
             })
         }
 
+        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
+
         if (name === CLAIMS_COLLECTION) {
             return makeCollection({
                 findOne: async (filter) => {

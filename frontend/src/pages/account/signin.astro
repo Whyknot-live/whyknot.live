@@ -25,6 +25,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
             <p class="confirm-body" data-signin-body></p>
             <button type="button" class="btn" data-signin-open hidden>Sign in</button>
             <button type="button" class="btn btn-ghost" data-signin-out hidden>Sign out</button>
+            <button type="button" class="btn btn-ghost" data-signin-out-all hidden>Sign out on every device</button>
         </div>
 
         <form class="confirm-panel" data-signin-form hidden>
@@ -46,7 +47,15 @@ const canonical = 'https://www.whyknot.live/account/signin';
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
     import { clearMakerSignIn, listListingKeys, readMakerSignIn, saveMakerSignIn } from '../../lib/maker-session';
-    import { LINK_COPY, readSignInToken, requestSignInLink, verifySignInLink } from '../../lib/maker-sign-in';
+    import {
+        LINK_COPY,
+        VERIFY_FAILED_COPY,
+        readSignInHandle,
+        readSignInToken,
+        requestSignInLink,
+        signOutEverywhere,
+        verifySignInLink,
+    } from '../../lib/maker-sign-in';
 
     const panel = document.querySelector<HTMLElement>('[data-signin-panel]');
     const titleEl = document.querySelector<HTMLElement>('[data-signin-title]');
@@ -55,6 +64,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
     const outButton = document.querySelector<HTMLButtonElement>('[data-signin-out]');
     const form = document.querySelector<HTMLFormElement>('[data-signin-form]');
     const send = document.querySelector<HTMLButtonElement>('[data-signin-send]');
+    const outAllButton = document.querySelector<HTMLButtonElement>('[data-signin-out-all]');
     const apiBase = getApiBaseUrl();
 
     function show(state: string, title: string, body: string, actions: { open?: boolean; out?: boolean } = {}) {
@@ -64,6 +74,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
         bodyEl.textContent = body;
         openButton.hidden = !actions.open;
         outButton.hidden = !actions.out;
+        if (outAllButton) outAllButton.hidden = !actions.out;
         panel.hidden = false;
     }
 
@@ -73,12 +84,13 @@ const canonical = 'https://www.whyknot.live/account/signin';
     }
 
     let token = readSignInToken(window.location.hash);
+    const linkHandle = readSignInHandle(window.location.hash);
     // The link is spent once: drop it from the address bar and the history.
     if (token) history.replaceState(null, '', window.location.pathname);
 
     const held = readMakerSignIn();
     if (token) {
-        show('confirming', 'Finish signing in', 'Your link is ready.', { open: true });
+        show('confirming', 'Finish signing in', linkHandle ? `Sign in as @${linkHandle}.` : 'Your link is ready.', { open: true });
     } else if (held) {
         showSignedIn(held.handle);
     } else if (form) {
@@ -103,10 +115,25 @@ const canonical = 'https://www.whyknot.live/account/signin';
             if (form) form.hidden = false;
             return;
         }
-        show('server_error', 'We could not sign you in just now', 'The link still works, so try again in a moment.', { open: true });
+        show('server_error', VERIFY_FAILED_COPY.title, VERIFY_FAILED_COPY.body, { open: true });
+        if (form) form.hidden = false;
     });
 
     outButton?.addEventListener('click', () => {
+        clearMakerSignIn();
+        if (panel) panel.hidden = true;
+        if (form) form.hidden = false;
+    });
+
+    outAllButton?.addEventListener('click', async () => {
+        const current = readMakerSignIn();
+        outAllButton.disabled = true;
+        const done = current ? await signOutEverywhere(current.token, { apiBase }) : true;
+        outAllButton.disabled = false;
+        if (!done) {
+            show('server_error', 'Not signed out everywhere', 'The service did not answer. Try again in a moment.', { out: true });
+            return;
+        }
         clearMakerSignIn();
         if (panel) panel.hidden = true;
         if (form) form.hidden = false;

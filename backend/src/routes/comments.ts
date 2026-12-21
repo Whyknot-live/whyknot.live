@@ -17,6 +17,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerAuthSession } from '../utils/maker-session'
+import { isSessionCurrent } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     COMMENT_PAGE_SIZE,
@@ -121,6 +122,9 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
             const comments = db.collection(COMMENTS_COLLECTION)
             const target = await comments.findOne({ commentId: id, slug })
             // A hidden comment is already off the public page: reporting it changes nothing.
@@ -208,6 +212,9 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
             const launch = await db
                 .collection('submissions')
                 .findOne({ slug, status: PUBLIC_LAUNCH_STATUS })

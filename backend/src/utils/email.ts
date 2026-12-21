@@ -259,3 +259,27 @@ export async function sendMakerMagicLinkEmail(
     }
     return result
 }
+
+export type MakerSignInNotice = 'handle_required' | 'handle_taken'
+
+/** The mail an address gets when it cannot have a link. The request's own answer never says why. */
+export async function sendMakerSignInNotice(
+    email: string,
+    notice: MakerSignInNotice,
+): Promise<NewsletterEmailResult> {
+    const claimUrl = `${getSiteBase()}/maker/claim`
+    const signInUrl = `${getSiteBase()}/account/signin`
+    const line = notice === 'handle_required'
+        ? `This address has no maker account yet. Open ${signInUrl} and enter your handle too.`
+        : `That handle already has an owner. If it is yours, claim your domain at ${claimUrl}, or write to us.`
+    return sendNewsletterEmail({
+        to: email,
+        subject: 'Your WhyKnot sign-in',
+        html: `<html lang="en"><body><p>${escapeHtml(line)}</p><p>If you did not ask for this, ignore this email.</p></body></html>`,
+        text: `${line}\n\nIf you did not ask for this, ignore this email.`,
+        tags: [
+            { name: 'category', value: 'maker-auth' },
+            { name: 'type', value: 'notice' },
+        ],
+    })
+}
