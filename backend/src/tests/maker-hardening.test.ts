@@ -19,6 +19,8 @@ const ENV = {
     MONGODB_DB: 'whyknot_maker_hardening_test',
     ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
     ADMIN_JWT_SECRET: SECRET,
+    // So a test can say which visitor is asking.
+    TRUST_PROXY_FORWARDED: '1',
 }
 const saved = new Map(Object.keys(ENV).map((key) => [key, process.env[key]]))
 before(() => {
@@ -132,20 +134,38 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         verifyAdminToken: (async (_c: unknown, next: () => Promise<void>) => next()) as never,
     })
 
-    const post = async (router: { request: (...a: any[]) => any }, path: string, body: unknown, token?: string) => {
+    const post = async (router: { request: (...a: any[]) => any }, path: string, body: unknown, token?: string, visitor?: string) => {
         const res = await router.request(path, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...(visitor ? { 'CF-Connecting-IP': visitor } : {}),
             },
             body: JSON.stringify(body),
         })
         return { status: res.status as number, body: (await res.json()) as Row }
     }
     let listing = 0
+    // The real admin check, for the tests about who may write.
+    const guardedAdmin = createAdminClaimsRouter({ db: async () => db })
     return {
         stores,
+        guardedAssign: async (origin: string | null) => {
+            const token = await sign({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 600 }, SECRET)
+            const res = await guardedAdmin.request('/admin/makers', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'text/plain',
+                    cookie: `adminToken=${token}`,
+                    ...(origin ? { origin } : {}),
+                },
+                body: JSON.stringify({ handle: 'alice', email: 'mallory@example.com', replace: true }),
+            })
+            return res.status
+        },
+        askFrom: (visitor: string, email: string, makerHandle: string) =>
+            post(auth, '/auth/maker/request', { email, makerHandle, listingKeys: [] }, undefined, visitor),
         indexes,
         mail,
         admin,
@@ -441,5 +461,86 @@ describe('the account and the link', () => {
         const w = world({ makers: [ALICE] })
         const key = await signMakerSession({ slug: 'first', makerHandle: 'alice' }, SECRET)
         assert.strictEqual((await w.signOutAll(key)).status, 401)
+    })
+})
+
+describe('a stranger claiming a handle that has listings', () => {
+    const seed = () => ({
+        claims: [claimRow({ makerHandle: 'alice', domain: 'mallory.example', ownerEmail: 'mallory@example.com' })],
+        submissions: [LISTING],
+    })
+
+    it('does not stop the maker who holds the first listing key', async () => {
+        const w = world(seed())
+        const key = await signMakerSession({ slug: 'first', makerHandle: 'alice' }, SECRET)
+        await w.ask('alice@example.com', 'alice', [key])
+        assert.ok(w.mail[0].url)
+    })
+
+    // The claim alone still opens nothing.
+    it('does not open the account for the claimant without the key', async () => {
+        const w = world(seed())
+        await w.ask('mallory@example.com', 'alice')
+        assert.strictEqual(w.mail[0].url, undefined)
+    })
+})
+
+describe('a listing saved without a key', () => {
+    it('is not the proof a later sign-in asks for', async () => {
+        const w = world({
+            submissions: [
+                { ...LISTING, slug: 'planted', handleUnproven: true, createdAt: new Date('2026-01-01') },
+                LISTING,
+            ],
+        })
+        const key = await signMakerSession({ slug: 'first', makerHandle: 'alice' }, SECRET)
+        await w.ask('alice@example.com', 'alice', [key])
+        assert.ok(w.mail[0].url)
+    })
+})
+
+describe('an admin write', () => {
+    it('is refused from another website or with no origin', async () => {
+        const w = world({ makers: [ALICE] })
+        assert.strictEqual(await w.guardedAssign('https://evil.example'), 403)
+        assert.strictEqual(await w.guardedAssign(null), 403)
+        assert.strictEqual(w.stores.makers[0].email, 'alice@example.com')
+    })
+
+    it('is accepted from the site itself', async () => {
+        const w = world({ makers: [ALICE] })
+        assert.strictEqual(await w.guardedAssign('https://whyknot.live'), 200)
+    })
+
+    it('keeps the replaced email and the date', async () => {
+        const w = world({ makers: [ALICE] })
+        await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
+        await w.assign({ handle: 'alice', email: 'newer@example.com', replace: true })
+        const history = w.stores.makers[0].previousOwners as Row[]
+        assert.deepStrictEqual(history.map((owner) => owner.email), ['alice@example.com', 'new@example.com'])
+        assert.ok(history.every((owner) => owner.replacedAt instanceof Date))
+    })
+})
+
+describe('one visitor', () => {
+    it('cannot use up a maker’s sign-in mails for the day', async () => {
+        const w = world()
+        for (let i = 0; i < 5; i += 1) {
+            await w.askFrom('203.0.113.9', 'victim@example.com', 'fresh')
+            w.later(61_000)
+        }
+        assert.strictEqual((await w.askFrom('198.51.100.4', 'victim@example.com', 'fresh')).status, 200)
+    })
+
+    it('cannot use up the day’s sign-in mail for everyone', async () => {
+        const w = world()
+        for (let i = 0; i < 20; i += 1) {
+            await w.askFrom('203.0.113.9', `v${i}@example.com`, `fresh${i}`)
+            w.later(61_000)
+        }
+        assert.strictEqual(w.mail.length, 10)
+        assert.strictEqual((await w.askFrom('198.51.100.4', 'someone@example.com', 'other')).status, 200)
+        // The visitor's address is never stored as written.
+        assert.ok(!JSON.stringify(w.stores.maker_mail_slots).includes('203.0.113.9'))
     })
 })
