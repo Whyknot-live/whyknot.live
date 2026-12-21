@@ -2,9 +2,7 @@
 /* SiteReviews — the reviews a site profile has earned.
    The cards and the average come from `GET /api/sites/:slug/reviews` in the browser, because a
    profile page is built once, at build time, and a review written afterwards cannot be in that
-   HTML. Writing needs the maker session this browser already holds from submitting a launch
-   (`lib/maker-session.ts`); there is no sign-in page, and the copy says so rather than promising
-   one. Every number on screen is the server's, never a local count: `lib/reviews.ts`.
+   HTML. Writing needs the maker sign-in from /account/signin (`lib/maker-session.ts`). Every number on screen is the server's, never a local count: `lib/reviews.ts`.
    Server-rendered HTML carries the honest empty line only - a sample review here would be a
    testimonial nobody wrote. */
 import ReviewStars from './ReviewStars.astro';
@@ -60,8 +58,7 @@ const { slug, siteName } = Astro.props;
     </form>
 
     <p class="reviews-gate" data-reviews-gate hidden>
-        Reviews are written by makers. <a href="/submit">Submit a launch</a> to write one; the
-        session it creates in this browser is the one used here.
+        Reviews are written by makers. <a href="/account/signin">Sign in</a> to write one.
     </p>
 </section>
 
@@ -176,7 +173,7 @@ const { slug, siteName } = Astro.props;
 
 <script>
     import { readSiteReviews, averageLabel, replyFormProblem, reviewFormProblem, writeHelpfulVote, writeMakerReply, writeReview, MAX_BODY, MAX_REPLY_BODY } from '../lib/reviews';
-    import { readAnyMakerSession } from '../lib/maker-session';
+    import { clearMakerSignIn, readMakerSignIn } from '../lib/maker-session';
     import { resolveApiBaseUrl } from '../lib/api-base';
 
     const apiBase = resolveApiBaseUrl();
@@ -315,11 +312,11 @@ const { slug, siteName } = Astro.props;
         function paint(served: { average: number | null; count: number; reviews: { id?: string; author: string; handle: string; rating: number; date: string; body: string; helpfulCount?: number; replies?: { author: string; handle: string; date: string; body: string }[] }[] }): void {
             if (!list || !summary) return;
             summary.textContent = averageLabel(served.average, served.count);
-            const canReply = readAnyMakerSession() !== null;
+            const canReply = readMakerSignIn() !== null;
             list.innerHTML = served.reviews.map((review) => cardHtml(review, canReply)).join('');
         }
 
-        const session = readAnyMakerSession();
+        const session = readMakerSignIn();
         if (session) {
             form.hidden = false;
             gate.hidden = true;
@@ -343,9 +340,9 @@ const { slug, siteName } = Astro.props;
             }
             const btn = target?.closest<HTMLButtonElement>('[data-helpful-review]');
             if (!btn || btn.disabled) return;
-            const held = readAnyMakerSession();
+            const held = readMakerSignIn();
             if (!held) {
-                say('Submit a launch to mark reviews helpful — the session it creates in this browser is the one used here.');
+                say('Sign in to mark reviews helpful.');
                 return;
             }
             const reviewId = btn.dataset.helpfulReview ?? '';
@@ -357,9 +354,10 @@ const { slug, siteName } = Astro.props;
                 return;
             }
             btn.disabled = false;
+            if (result.kind === 'unauthorized') clearMakerSignIn();
             say(
                 result.kind === 'unauthorized'
-                    ? 'This browser no longer holds a maker session. Submit a launch to vote.'
+                    ? 'Your sign-in has ended. Sign in again to vote.'
                     : 'That vote did not save. Please try again.',
             );
         });
@@ -380,9 +378,9 @@ const { slug, siteName } = Astro.props;
                 say(problem);
                 return;
             }
-            const held = readAnyMakerSession();
+            const held = readMakerSignIn();
             if (!held) {
-                say('This browser no longer holds a maker session. Submit a launch to reply.');
+                say('Sign in to reply.');
                 return;
             }
             if (send) send.disabled = true;
@@ -401,7 +399,8 @@ const { slug, siteName } = Astro.props;
                 return;
             }
             if (result.kind === 'unauthorized') {
-                say('This browser no longer holds a maker session. Submit a launch to reply.');
+                clearMakerSignIn();
+                say('Your sign-in has ended. Sign in again to reply.');
                 return;
             }
             if (result.kind === 'invalid') {
@@ -432,9 +431,9 @@ const { slug, siteName } = Astro.props;
                 say(problem);
                 return;
             }
-            const held = readAnyMakerSession();
+            const held = readMakerSignIn();
             if (!held) {
-                say('This browser no longer holds a maker session. Submit a launch to write a review.');
+                say('Sign in to write a review.');
                 form.hidden = true;
                 gate.hidden = false;
                 return;
@@ -465,7 +464,8 @@ const { slug, siteName } = Astro.props;
                 return;
             }
             if (result.kind === 'unauthorized') {
-                say('That session has expired. Submit a launch to write a review.');
+                clearMakerSignIn();
+                say('Your sign-in has ended. Sign in again to write a review.');
                 return;
             }
             if (result.kind === 'invalid') {

@@ -7,6 +7,7 @@ import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import {
     signMakerSession,
+    verifyMakerAuthSession,
     verifyMakerSession,
     type MakerSession
 } from '../utils/maker-session'
@@ -18,7 +19,7 @@ import {
     earliestSlotDate,
     findNextFreeSlot
 } from '../utils/submit'
-import { isHandleTaken } from '../utils/maker-handle'
+import { isHandleTaken, makerHandleKey } from '../utils/maker-handle'
 
 export interface SubmitCollection {
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
@@ -279,7 +280,11 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             }
 
             // Read before the insert, so this listing does not count against itself.
-            const handleTaken = await isHandleTaken(db, parsed.data.makerHandle)
+            const bearer = extractBearerToken(c.req.header('Authorization'))
+            const signedIn = bearer ? await verifyMakerAuthSession(bearer, secret) : null
+            const ownsHandle =
+                signedIn !== null && makerHandleKey(signedIn.makerHandle) === makerHandleKey(parsed.data.makerHandle)
+            const handleTaken = !ownsHandle && (await isHandleTaken(db, parsed.data.makerHandle))
 
             const now = new Date()
             await db.collection('submissions').insertOne({
@@ -300,7 +305,7 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             apiLogger.info('Submission queued', { slug, slotDate, ip })
 
             // The listing key is handed to the maker, not stored. It is issued only for a free
-            // handle: the listing is still queued, without a key.
+            // handle or the signed-in owner: otherwise the listing is queued without a key.
             const result = { slug, slotDate, url: `/launches/${slug}` }
             if (handleTaken) {
                 return c.json(result, 201)

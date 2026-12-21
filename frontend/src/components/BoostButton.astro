@@ -1,9 +1,8 @@
 ---
 /* BoostButton — community backing control in WhyKnot's own language.
-   It backs the launch for real: the browser posts the maker session it already holds (stored at
-   submit, `lib/maker-session.ts`) to `POST /api/launches/:slug/vote`, and the number it shows
-   afterwards is the count the server returns, never a local increment. No sign-in page exists and
-   none is implied: submitting a launch in this browser is what mints the session.
+   It backs the launch for real: the browser posts the maker sign-in from /account/signin
+   (`lib/maker-session.ts`) to `POST /api/launches/:slug/vote`, and the number it shows
+   afterwards is the count the server returns, never a local increment.
    Paid promotion is always "Sponsored" and never uses this control. */
 export interface Props {
     boosts: number;
@@ -42,7 +41,7 @@ const { boosts, slug, boosted = false } = Astro.props;
 
 <script>
     import { boostLaunch } from '../lib/boost';
-    import { clearMakerSession, readAnyMakerSession } from '../lib/maker-session';
+    import { clearMakerSignIn, readMakerSignIn } from '../lib/maker-session';
 
     const apiBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
 
@@ -56,6 +55,14 @@ const { boosts, slug, boosted = false } = Astro.props;
         if (!note) return;
         note.textContent = message;
         note.hidden = message.length === 0;
+    }
+
+    function askToSignIn(button: HTMLElement, lead: string): void {
+        say(button, `${lead} `);
+        const link = document.createElement('a');
+        link.href = '/account/signin';
+        link.textContent = 'Sign in';
+        noteFor(button)?.append(link);
     }
 
     function paint(button: HTMLElement, votes: number, boosted: boolean): void {
@@ -137,9 +144,9 @@ const { boosts, slug, boosted = false } = Astro.props;
             const slug = button.dataset.launch ?? '';
             if (!slug || button.dataset.busy === '1') return;
 
-            const session = readAnyMakerSession(undefined, slug);
+            const session = readMakerSignIn();
             if (!session) {
-                say(button, 'Submitting a launch in this browser is what lets you boost. Backing needs that maker session.');
+                askToSignIn(button, 'Makers boost.');
                 return;
             }
 
@@ -159,10 +166,10 @@ const { boosts, slug, boosted = false } = Astro.props;
                 return;
             }
             if (result.kind === 'unauthorized') {
-                // The stored token is 30 days old or was issued for another signing key; forget it
+                // The stored sign-in has expired or was issued for another signing key; forget it
                 // rather than letting every tap fail silently.
-                clearMakerSession(session.slug);
-                say(button, 'That maker session has expired. Submit a launch again in this browser to keep backing.');
+                clearMakerSignIn();
+                askToSignIn(button, 'Your sign-in has ended.');
                 return;
             }
             if (result.kind === 'not_found') {

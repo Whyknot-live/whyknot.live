@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { createVotesRouter, type VotesCollection, type VotesDb } from '../routes/votes'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
     CLAIMS_COLLECTION,
     LAUNCH_VOTES_COLLECTION,
@@ -35,19 +35,39 @@ function makeCollection(overrides: Partial<VotesCollection> = {}): VotesCollecti
  * case-insensitive handle match `approvedClaimFilter` builds. A fake that only compared strings
  * would hide a case bug the real store would show.
  */
+function matchesRegexOrEq(value: unknown, condition: unknown): boolean {
+    if (condition && typeof condition === 'object') {
+        const { $regex, $options, $exists } = condition as {
+            $regex?: string
+            $options?: string
+            $exists?: boolean
+        }
+        if (typeof $exists === 'boolean') {
+            const present = value !== undefined
+            return present === $exists
+        }
+        if (typeof $regex === 'string') {
+            const pattern = new RegExp($regex, typeof $options === 'string' ? $options : '')
+            return typeof value === 'string' && pattern.test(value)
+        }
+    }
+    return value === condition
+}
+
 function matchesClaim(row: Row, filter: Row): boolean {
     if (filter.status !== undefined && row.status !== filter.status) return false
 
-    const handle = filter.makerHandle
-    if (handle && typeof handle === 'object') {
-        const { $regex, $options } = handle as { $regex?: string; $options?: string }
-        if (typeof $regex === 'string') {
-            const pattern = new RegExp($regex, typeof $options === 'string' ? $options : '')
-            if (typeof row.makerHandle !== 'string' || !pattern.test(row.makerHandle)) return false
-        }
-        return true
+    if (filter.makerHandle !== undefined && !matchesRegexOrEq(row.makerHandle, filter.makerHandle)) {
+        return false
     }
-    return row.makerHandle === handle
+
+    if (Array.isArray(filter.$or)) {
+        return (filter.$or as Row[]).some((branch) =>
+            Object.entries(branch).every(([key, cond]) => matchesRegexOrEq(row[key], cond))
+        )
+    }
+
+    return true
 }
 
 interface FakeOptions {
@@ -154,6 +174,8 @@ function approvedClaim(overrides: Row = {}): Row {
     return {
         claimId: 'a1b2c3d4e5f60718293a4b5c',
         makerHandle: 'jay',
+        makerId: 'maker-jay',
+        ownerEmail: 'jay@example.com',
         domain: 'jay.test',
         method: 'dns',
         status: 'approved',
@@ -168,11 +190,19 @@ function routerFor(db: VotesDb) {
 async function vote(
     router: ReturnType<typeof routerFor>,
     slug: string,
-    session: { slug: string; makerHandle: string } | null
+    session: { slug?: string; makerHandle: string; makerId?: string; email?: string } | null
 ) {
     const headers: Record<string, string> = {}
     if (session) {
-        headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+        const normalized = session.makerHandle.trim().toLowerCase()
+        headers.Authorization = `Bearer ${await signMakerAuthSession(
+            {
+                makerId: session.makerId ?? `maker-${normalized}`,
+                makerHandle: session.makerHandle,
+                email: session.email ?? `${normalized}@example.com`,
+            },
+            SECRET
+        )}`
     }
     return router.request(`/launches/${slug}/vote`, { method: 'POST', headers })
 }
@@ -353,6 +383,14 @@ describe('POST /api/launches/:slug/vote', () => {
         })
         assert.strictEqual(garbage.status, 401)
         assert.deepStrictEqual(await garbage.json(), { error: 'unauthorized' })
+
+        const editToken = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
+        const listingTokenRes = await router.request('/launches/acme/vote', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${editToken}` },
+        })
+        assert.strictEqual(listingTokenRes.status, 401)
+        assert.deepStrictEqual(await listingTokenRes.json(), { error: 'unauthorized' })
     })
 
     it('404s a launch that does not exist, whatever launch the session was minted for', async () => {
@@ -468,12 +506,38 @@ describe('the vote boundary', () => {
         assert.strictEqual(voteRows.length, 0)
     })
 
-    // Belt and braces on the weight: a row for somebody else must never confer the full vote, even
-    // if a driver or a fake ever answers a filter with the wrong handle.
-    it('never takes full weight from an approved claim for another handle', () => {
-        assert.strictEqual(isApprovedClaim({ status: 'approved', makerHandle: 'jo' }, 'jay'), false)
-        assert.strictEqual(isApprovedClaim({ status: 'approved', makerHandle: 'Jay' }, 'jay'), true)
-        assert.strictEqual(isApprovedClaim({ status: 'pending', makerHandle: 'jay' }, 'jay'), false)
-        assert.strictEqual(isApprovedClaim(null, 'jay'), false)
+    // Belt and braces on the weight: a row for somebody else or an unlinked handle string must
+    // never confer the full vote, even if a driver or a fake ever answers a filter with one.
+    it('never takes full weight from an approved claim for another handle or another maker account', () => {
+        const jay = { voterHandle: 'jay', makerId: 'maker-jay', email: 'jay@example.com' }
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'jo', makerId: 'maker-jay', ownerEmail: 'jay@example.com' }, jay),
+            false
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'Jay', makerId: 'maker-jay' }, jay),
+            true
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'Jay', ownerEmail: 'JAY@example.com' }, jay),
+            true
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'jay', makerId: 'other-maker', ownerEmail: 'jay@example.com' }, jay),
+            false
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'jay', ownerEmail: 'someone-else@example.com' }, jay),
+            false
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'approved', makerHandle: 'jay' }, jay),
+            false
+        )
+        assert.strictEqual(
+            isApprovedClaim({ status: 'pending', makerHandle: 'jay', makerId: 'maker-jay' }, jay),
+            false
+        )
+        assert.strictEqual(isApprovedClaim(null, jay), false)
     })
 })

@@ -1,0 +1,127 @@
+---
+/* /account/signin — the page the comment box, the review gate and the boost note point to, and
+   the page the sign-in email opens (`backend/src/routes/maker-auth.ts`). */
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+import FormField from '../../components/FormField.astro';
+
+const title = 'Sign in | WhyKnot';
+const description = 'Makers sign in by email to boost, review and comment.';
+const canonical = 'https://www.whyknot.live/account/signin';
+---
+
+<Layout title={title} description={description} canonical={canonical} noindex constrainContent>
+    <div class="container section stage-center">
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Sign in' }]} />
+        <SectionHeader level={1}
+            eyebrow="Makers"
+            title="Sign in"
+            description="A link by email. No password."
+        />
+
+        <div class="confirm-panel" data-signin-panel role="status" aria-live="polite" hidden>
+            <h2 class="confirm-title" data-signin-title></h2>
+            <p class="confirm-body" data-signin-body></p>
+            <button type="button" class="btn" data-signin-open hidden>Sign in</button>
+            <button type="button" class="btn btn-ghost" data-signin-out hidden>Sign out</button>
+        </div>
+
+        <form class="confirm-panel" data-signin-form hidden>
+            <FormField label="Email" inputId="signin-email" required>
+                <input type="email" id="signin-email" name="email" required maxlength="254" autocomplete="email" />
+            </FormField>
+            <FormField label="Maker handle" inputId="signin-handle" hint="Needed for the first sign-in: the handle you submit under.">
+                <input type="text" id="signin-handle" name="handle" maxlength="64" autocomplete="username" aria-describedby="signin-handle-hint" />
+            </FormField>
+            <button type="submit" class="btn" data-signin-send>Send link</button>
+        </form>
+
+        <noscript>
+            <p class="confirm-note">Signing in needs JavaScript. Enable it and open this page again.</p>
+        </noscript>
+    </div>
+</Layout>
+
+<script>
+    import { getApiBaseUrl } from '../../lib/api-base';
+    import { clearMakerSignIn, listListingKeys, readMakerSignIn, saveMakerSignIn } from '../../lib/maker-session';
+    import { LINK_COPY, readSignInToken, requestSignInLink, verifySignInLink } from '../../lib/maker-sign-in';
+
+    const panel = document.querySelector<HTMLElement>('[data-signin-panel]');
+    const titleEl = document.querySelector<HTMLElement>('[data-signin-title]');
+    const bodyEl = document.querySelector<HTMLElement>('[data-signin-body]');
+    const openButton = document.querySelector<HTMLButtonElement>('[data-signin-open]');
+    const outButton = document.querySelector<HTMLButtonElement>('[data-signin-out]');
+    const form = document.querySelector<HTMLFormElement>('[data-signin-form]');
+    const send = document.querySelector<HTMLButtonElement>('[data-signin-send]');
+    const apiBase = getApiBaseUrl();
+
+    function show(state: string, title: string, body: string, actions: { open?: boolean; out?: boolean } = {}) {
+        if (!panel || !titleEl || !bodyEl || !openButton || !outButton) return;
+        panel.dataset.state = state;
+        titleEl.textContent = title;
+        bodyEl.textContent = body;
+        openButton.hidden = !actions.open;
+        outButton.hidden = !actions.out;
+        panel.hidden = false;
+    }
+
+    function showSignedIn(handle: string) {
+        if (form) form.hidden = true;
+        show('confirmed', `Signed in as @${handle}`, 'Boosts, reviews and comments from this browser carry your handle.', { out: true });
+    }
+
+    let token = readSignInToken(window.location.hash);
+    // The link is spent once: drop it from the address bar and the history.
+    if (token) history.replaceState(null, '', window.location.pathname);
+
+    const held = readMakerSignIn();
+    if (token) {
+        show('confirming', 'Finish signing in', 'Your link is ready.', { open: true });
+    } else if (held) {
+        showSignedIn(held.handle);
+    } else if (form) {
+        form.hidden = false;
+    }
+
+    // A press, not the page load, spends the link: mail scanners open links.
+    openButton?.addEventListener('click', async () => {
+        if (!token) return;
+        openButton.disabled = true;
+        const outcome = await verifySignInLink(token, { apiBase });
+        openButton.disabled = false;
+        if (outcome.kind === 'signed_in') {
+            token = null;
+            saveMakerSignIn(outcome.signIn);
+            showSignedIn(outcome.signIn.handle);
+            return;
+        }
+        if (outcome.kind === 'refused') {
+            token = null;
+            show('invalid', 'This link is no longer valid', 'Ask for a new one below.');
+            if (form) form.hidden = false;
+            return;
+        }
+        show('server_error', 'We could not sign you in just now', 'The link still works, so try again in a moment.', { open: true });
+    });
+
+    outButton?.addEventListener('click', () => {
+        clearMakerSignIn();
+        if (panel) panel.hidden = true;
+        if (form) form.hidden = false;
+    });
+
+    form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!send) return;
+        const data = new FormData(form);
+        send.disabled = true;
+        const state = await requestSignInLink(
+            { email: String(data.get('email') ?? ''), makerHandle: String(data.get('handle') ?? ''), listingKeys: listListingKeys() },
+            { apiBase },
+        );
+        send.disabled = false;
+        show(state === 'sent' ? 'confirmed' : 'invalid', LINK_COPY[state].title, LINK_COPY[state].body);
+    });
+</script>

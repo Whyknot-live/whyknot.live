@@ -173,6 +173,10 @@ export async function connectMongo(uri: string, dbName: string) {
             { status: 1, createdAt: -1 },
             { background: true }
         )
+        await db.collection('claims').createIndex(
+            { makerId: 1, status: 1 },
+            { background: true }
+        )
         try {
             await db.collection('claims').createIndex(
                 { makerHandle: 1 },
@@ -188,6 +192,26 @@ export async function connectMongo(uri: string, dbName: string) {
                 error: error instanceof Error ? error.message : 'Unknown error'
             })
         }
+        await db.collection('makers').createIndex(
+            { normalizedHandle: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('makers').createIndex(
+            { email: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('makers').createIndex(
+            { makerId: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('maker_login_challenges').createIndex(
+            { tokenHash: 1 },
+            { unique: true, background: true }
+        )
+        await db.collection('maker_login_challenges').createIndex(
+            { expiresAt: 1 },
+            { expireAfterSeconds: 0, background: true }
+        )
         await db.collection('newsletter_subscribers').createIndex(
             { email: 1 },
             { unique: true, background: true }

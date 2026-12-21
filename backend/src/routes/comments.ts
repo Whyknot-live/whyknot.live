@@ -16,7 +16,7 @@ import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
+import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     COMMENT_PAGE_SIZE,
@@ -107,11 +107,11 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
     })
 
     router.post('/launches/:slug/comments/:id/report', async (c) => {
-        // Same gate as the write below: a maker session, checked before any database work.
+        // Same gate as the write below: an authenticated maker session, checked before any database work.
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Comment report without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Comment report without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ error: 'unauthorized' }, 401)
         }
 
@@ -177,11 +177,11 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
 
     router.post('/launches/:slug/comments', async (c) => {
         // Authenticate before the slug check and before any database work: an unauthenticated
-        // caller gets a 401 without the request ever reaching Mongo.
+        // caller (or a listing edit token from POST /api/submit) gets a 401 without reaching Mongo.
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Comment without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Comment without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ error: 'unauthorized' }, 401)
         }
 
