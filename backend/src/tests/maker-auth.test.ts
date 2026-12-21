@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { decode, sign } from 'hono/jwt'
+import { decode } from 'hono/jwt'
 import {
     MAKER_AUTH_AUDIENCE,
     MAKER_SESSION_AUDIENCE,

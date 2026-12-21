@@ -190,7 +190,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
 
             const existingByEmail = await makers.findOne({ email })
             let handle: string
-            let proofs: ListingProof[] = []
+            const proofs: ListingProof[] = []
 
             if (existingByEmail) {
                 // The account's own handle, whatever was typed: the answer must not reveal
