@@ -55,7 +55,7 @@ export async function isSessionCurrent(
 
 const indexesReady = new WeakMap<object, true>()
 
-type IndexStore = { createIndex?(keys: Record<string, 1>, options: { unique: true; background: true }): Promise<unknown> }
+type IndexStore = { createIndex?(keys: Record<string, 1>, options: Record<string, unknown>): Promise<unknown> }
 
 /**
  * One account per handle and per email, and one mail slot per key, rest on unique indexes.
@@ -75,6 +75,9 @@ export async function ensureMakerIndexes(db: { collection(name: string): unknown
             const collection = db.collection(name) as IndexStore
             await collection.createIndex?.({ [field]: 1 }, { unique: true, background: true })
         }
+        // A mail slot names an email address, so it is deleted when its day is over.
+        const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION) as IndexStore
+        await slots.createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0, background: true })
     } catch {
         return false
     }

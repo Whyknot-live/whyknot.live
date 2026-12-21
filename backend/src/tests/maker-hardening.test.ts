@@ -405,6 +405,8 @@ describe('the account and the link', () => {
         for (const wanted of ['makers:normalizedHandle', 'makers:email', 'maker_mail_slots:key']) {
             assert.ok(unique.includes(wanted), wanted)
         }
+        const expiring = w.indexes.filter((i) => i.options?.expireAfterSeconds === 0).map((i) => i.name)
+        assert.ok(expiring.includes('maker_mail_slots'), 'mail slots must expire')
     })
 
     it('checks ownership again when the link is used', async () => {
