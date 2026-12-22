@@ -11,9 +11,13 @@ type LocalRateLimitEntry = {
 
 const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
 export const MAX_LOCAL_RATE_KEYS = 2000
+// Finished entries already count as finished when read, so clearing them can wait.
+const SWEEP_INTERVAL_MS = 10_000
+let nextSweepAt = 0
 
 export function resetLocalRateLimiter(): void {
    localRateLimitMap.clear()
+   nextSweepAt = 0
 }
 
 export function getLocalRateLimiterSize(): number {
@@ -21,6 +25,10 @@ export function getLocalRateLimiterSize(): number {
 }
 
 function pruneLocalRateLimiter(now: number) {
+   if (now < nextSweepAt && localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
+      return
+   }
+   nextSweepAt = now + SWEEP_INTERVAL_MS
    for (const [key, entry] of localRateLimitMap) {
       if (entry.expiresAt <= now) {
          localRateLimitMap.delete(key)

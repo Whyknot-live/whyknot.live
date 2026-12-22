@@ -183,6 +183,34 @@ describe('rateLimitMiddleware', () => {
       assert.equal(afterReset.headers.get('X-RateLimit-Reset'), String(currentTime + 30_000))
    })
 
+   it('does not walk the whole list on every request', async () => {
+      process.env.TRUST_PROXY_FORWARDED = '1'
+      let currentTime = 1_700_000_000_000
+      const app = new Hono()
+      app.use('/api/*', rateLimitMiddleware({ maxRequests: 50, windowSeconds: 60, keyPrefix: 'walk', now: () => currentTime }))
+      app.get('/api/items', (c) => c.json({ ok: true }))
+      const ask = (ip: string) => app.request('/api/items', { headers: { 'x-real-ip': ip } })
+      for (let i = 0; i < 600; i++) await ask(`198.51.${Math.floor(i / 256)}.${i % 256}`)
+
+      let walks = 0
+      const walk = Map.prototype[Symbol.iterator]
+      Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
+         if (this.size >= 600) walks += 1
+         return walk.call(this)
+      }
+      try {
+         for (let i = 0; i < 20; i++) await ask('198.51.0.1')
+      } finally {
+         Map.prototype[Symbol.iterator] = walk
+      }
+      assert.ok(walks <= 1, `20 requests walked the list ${walks} times`)
+
+      // Finished entries are still cleared, so the list cannot grow forever.
+      currentTime += 61_000
+      await ask('198.51.0.1')
+      assert.equal(getLocalRateLimiterSize(), 1)
+   })
+
    it('evicts earliest-expiring keys when exceeding MAX_LOCAL_RATE_KEYS', async () => {
       process.env.TRUST_PROXY_FORWARDED = '1'
       let currentTime = 1_700_000_000_000
