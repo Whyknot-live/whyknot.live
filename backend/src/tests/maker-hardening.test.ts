@@ -7,6 +7,7 @@ import { createVotesRouter } from '../routes/votes'
 import { createClaimRouter } from '../routes/claim'
 import { createAdminClaimsRouter } from '../routes/admin-claims'
 import { MAKER_SESSION_AUDIENCE, signMakerAuthSession, signMakerSession } from '../utils/maker-session'
+import { mayRegisterHandle } from '../utils/maker-handle'
 
 const SECRET = 'maker_hardening_test_secret_at_least_32'
 const START = new Date('2026-12-10T12:00:00.000Z')
@@ -150,6 +151,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
     // The real admin check, for the tests about who may write.
     const guardedAdmin = createAdminClaimsRouter({ db: async () => db })
     return {
+        db,
         stores,
         guardedAssign: async (origin: string | null) => {
             const token = await sign({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 600 }, SECRET)
@@ -542,5 +544,86 @@ describe('one visitor', () => {
         assert.strictEqual((await w.askFrom('198.51.100.4', 'someone@example.com', 'other')).status, 200)
         // The visitor's address is never stored as written.
         assert.ok(!JSON.stringify(w.stores.maker_mail_slots).includes('203.0.113.9'))
+    })
+})
+
+// Every cell of the ownership table: what the listings are, crossed with what the claim says.
+describe('who may open the account for a handle', () => {
+    const KEYLESS = { ...LISTING, slug: 'keyless', makerHandle: 'bob', handleUnproven: true }
+    const KEYED = { ...LISTING, makerHandle: 'bob' }
+    const listings = { none: [], keyless: [KEYLESS], keyed: [KEYED, KEYLESS] }
+    const claims = ['none', 'pending', 'failed', 'rejected', 'verified', 'approved'] as const
+    type Who = 'claimant' | 'stranger' | 'keyHolder'
+    const everyone: Who[] = ['claimant', 'stranger', 'keyHolder']
+    const expected = (held: keyof typeof listings, claim: (typeof claims)[number]): Who[] => {
+        if (claim === 'approved') return ['claimant']
+        if (held === 'keyed') return ['keyHolder']
+        if (claim === 'verified') return ['claimant']
+        return held === 'none' ? everyone : []
+    }
+
+    for (const held of Object.keys(listings) as Array<keyof typeof listings>) {
+        for (const claim of claims) {
+            it(`listings ${held}, claim ${claim}`, async () => {
+                const w = world({
+                    submissions: listings[held],
+                    claims: claim === 'none' ? [] : [claimRow({ status: claim })],
+                })
+                // The key holder has the key of the first keyed listing; a keyless one has none to give.
+                const proofs: Record<Who, Array<{ slug: string; makerHandle: string }>> = {
+                    claimant: [],
+                    stranger: [{ slug: 'keyless', makerHandle: 'bob' }],
+                    keyHolder: [{ slug: 'first', makerHandle: 'bob' }],
+                }
+                const allowed: Who[] = []
+                for (const who of everyone) {
+                    const email = who === 'claimant' ? 'bob@example.com' : `${who}@example.com`
+                    if (await mayRegisterHandle(w.db, { handle: 'bob', email, proofs: proofs[who] })) allowed.push(who)
+                }
+                assert.deepStrictEqual(allowed, expected(held, claim))
+            })
+        }
+    }
+})
+
+describe('the admin origin list', () => {
+    it('never lets a write through without an origin, however the setting is typed', async () => {
+        const saved = process.env.CORS_ORIGIN
+        try {
+            for (const value of ['', ',https://whyknot.live', 'https://whyknot.live, ']) {
+                process.env.CORS_ORIGIN = value
+                const w = world({ makers: [ALICE] })
+                assert.strictEqual(await w.guardedAssign(null), 403, JSON.stringify(value))
+            }
+        } finally {
+            if (saved === undefined) delete process.env.CORS_ORIGIN
+            else process.env.CORS_ORIGIN = saved
+        }
+    })
+})
+
+describe('visitor limits', () => {
+    it('counts an IPv6 network as one visitor', async () => {
+        const w = world()
+        for (const last of ['1', '2', '3']) {
+            await w.askFrom(`2001:db8:1:2::${last}`, 'victim@example.com', 'fresh')
+            w.later(61_000)
+        }
+        assert.strictEqual((await w.askFrom('2001:0db8:0001:0002:ffff::9', 'victim@example.com', 'fresh')).status, 429)
+        assert.strictEqual((await w.askFrom('2001:db8:1:3::1', 'victim@example.com', 'fresh')).status, 200)
+    })
+
+    it('does not count a request the one-minute wait refused', async () => {
+        const w = world()
+        const ask = () => w.askFrom('203.0.113.9', 'a@example.com', 'fresh')
+        assert.strictEqual((await ask()).status, 200)
+        assert.strictEqual((await ask()).status, 429)
+        assert.strictEqual((await ask()).status, 429)
+        for (const attempt of [2, 3]) {
+            w.later(61_000)
+            assert.strictEqual((await ask()).status, 200, String(attempt))
+        }
+        w.later(61_000)
+        assert.strictEqual((await ask()).status, 429)
     })
 })
