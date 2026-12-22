@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import bcrypt from 'bcrypt'
 import { sign } from 'hono/jwt'
+import { resetLocalRateLimiter } from '../middleware/security'
 import {
     createAdminRouter,
     type AdminDb,
@@ -358,6 +359,39 @@ describe('POST /admin/login', () => {
             }
         )
     })
+
+    for (const [label, env] of [
+        ['Redis is off', {}],
+        ['Redis is failing', { USE_REDIS_RATE_LIMIT: '1', REDIS_URL: 'redis://127.0.0.1:6379' }],
+    ] as const) {
+        it(`refuses the sixth password guess when ${label}, and opens again after 15 minutes`, async () => {
+            await withEnv(env, async () => {
+                resetLocalRateLimiter()
+                let clock = FIXED_NOW.getTime()
+                const router = createAdminRouter({
+                    db: async () => createFakeDb(),
+                    now: () => new Date(clock),
+                    redisRateLimit: async () => { throw new Error('redis down') },
+                })
+                const guess = (password: string) => router.request('/admin/login', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ password }),
+                })
+                try {
+                    for (let n = 0; n < 5; n += 1) assert.equal((await guess('wrong-password')).status, 401)
+                    const refused = await guess(TEST_PASSWORD)
+                    assert.equal(refused.status, 429)
+                    assert.equal(((await refused.json()) as { retryAfter: number }).retryAfter, 900)
+
+                    clock += 900_001
+                    assert.equal((await guess(TEST_PASSWORD)).status, 200)
+                } finally {
+                    resetLocalRateLimiter()
+                }
+            })
+        })
+    }
 })
 
 describe('GET /admin/waitlist', () => {

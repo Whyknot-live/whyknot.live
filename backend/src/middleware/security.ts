@@ -47,7 +47,7 @@ function pruneLocalRateLimiter(now: number) {
    }
 }
 
-function applyLocalRateLimit(
+export function applyLocalRateLimit(
    key: string,
    maxRequests: number,
    windowSeconds: number,
