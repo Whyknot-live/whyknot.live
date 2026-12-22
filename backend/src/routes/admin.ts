@@ -6,6 +6,7 @@ import type { Filter } from 'mongodb'
 import bcrypt from 'bcrypt'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
+import { allowedOrigins } from '../utils/origins'
 import { getClientAddress } from '../utils/request'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
@@ -75,6 +76,13 @@ export async function verifyAdminToken<E extends Env, P extends string>(
     if (payload.sub !== 'admin') {
       authLogger.warn('Invalid admin token subject', { subject: payload.sub })
       return c.json({ error: 'unauthorized' }, 401)
+    }
+
+    // The admin cookie travels cross-site, so a write must also come from one of our own pages:
+    // another website can send the cookie, but cannot forge the Origin header.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && !allowedOrigins().includes(c.req.header('Origin') ?? '')) {
+      authLogger.warn('Admin write from a disallowed origin')
+      return c.json({ error: 'forbidden' }, 403)
     }
 
     authLogger.debug('Admin token verified successfully')

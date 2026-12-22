@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { ObjectId } from 'mongodb'
 import { createReviewsRouter, type ReviewsCollection, type ReviewsDb, type ReviewsDeps } from '../routes/reviews'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
     MAX_BODY,
     MAX_REVIEWS,
@@ -64,8 +64,10 @@ function fakeDb(options: FakeOptions = {}) {
 
     function matches(row: Row, filter: Row): boolean {
         return Object.entries(filter).every(([key, value]) => {
+            if (key === '$or') return (value as Row[]).some((branch) => matches(row, branch))
             if (value !== null && typeof value === 'object') {
                 const cond = value as Row
+                if (typeof cond.$exists === 'boolean') return (row[key] !== undefined) === cond.$exists
                 if (typeof cond.$regex === 'string') {
                     const flags = typeof cond.$options === 'string' && cond.$options.includes('i') ? 'i' : ''
                     return typeof row[key] === 'string' && new RegExp(cond.$regex, flags).test(row[key] as string)
@@ -86,6 +88,7 @@ function fakeDb(options: FakeOptions = {}) {
 
     function collection(name: string): ReviewsCollection {
         if (options.throwOnUse) throw new Error('the database must not be touched')
+        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
         if (name === 'review_helpful_votes') {
             return makeCollection({
                 findOne: async (filter) => helpfulRows.find((row) => matches(row, filter)) ?? null,
@@ -240,10 +243,18 @@ function routerFor(db: ReviewsDb, editorialSites?: ReviewsDeps['editorialSites']
     return createReviewsRouter({ db: async () => db, secret: () => SECRET, now: () => NOW, editorialSites })
 }
 
-async function headersFor(session: { slug: string; makerHandle: string } | null) {
+async function headersFor(session: { slug?: string; makerHandle: string; makerId?: string; email?: string } | null) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (session) {
-        headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+        const normalized = session.makerHandle.trim().toLowerCase()
+        headers.Authorization = `Bearer ${await signMakerAuthSession(
+            {
+                makerId: session.makerId ?? `maker-${normalized}`,
+                makerHandle: session.makerHandle,
+                email: session.email ?? `${normalized}@example.com`,
+            },
+            SECRET
+        )}`
     }
     return headers
 }
@@ -334,6 +345,21 @@ describe('POST /api/sites/:slug/reviews', () => {
         assert.strictEqual(response.status, 401)
         assert.strictEqual(fake.inserts(), 0)
         assert.strictEqual(fake.rows.length, 0)
+    })
+
+    it('refuses a listing edit token from POST /api/submit with 401 without touching the database', async () => {
+        const fake = fakeDb({ throwOnUse: true })
+        const editToken = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
+        const response = await routerFor(fake.db).request('/sites/acme.test/reviews', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${editToken}`,
+            },
+            body: JSON.stringify({ rating: 5, body: GOOD_BODY }),
+        })
+        assert.strictEqual(response.status, 401)
+        assert.deepStrictEqual(await response.json(), { ok: false, error: 'unauthorized' })
     })
 
     it('refuses a rating that is not a whole star from 1 to 5', async () => {
@@ -779,6 +805,7 @@ describe('POST maker replies (FSA-03 remainder)', () => {
     /** An approved claim whose badge derives 'verified' at NOW. */
     const verifiedClaim = (over: Row = {}): Row => ({
         makerHandle: 'Jay',
+        ownerEmail: 'Jay@Example.com',
         domain: 'acme.test',
         method: 'dns',
         status: 'approved',
@@ -853,6 +880,13 @@ describe('POST maker replies (FSA-03 remainder)', () => {
         const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
         assert.strictEqual(response.status, 403)
         assert.strictEqual(fake.replyRows.length, 0)
+    })
+
+    it('refuses a reply when the claim under this handle belongs to another account', async () => {
+        const row = publishedRow()
+        const fake = fakeDb({ reviews: [row], claims: [verifiedClaim({ ownerEmail: 'someone-else@example.com' })] })
+        const response = await reply(routerFor(fake.db), 'acme.test', String(row._id), ownerSession, { body: REPLY_BODY })
+        assert.strictEqual(response.status, 403)
     })
 
     it('refuses a verified claim held under a different handle with 403', async () => {

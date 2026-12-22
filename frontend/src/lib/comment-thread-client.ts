@@ -23,7 +23,7 @@ import {
     reportComment,
     type ThreadComment,
 } from './comments'
-import { readAnyMakerSession } from './maker-session'
+import { readMakerSignIn } from './maker-session'
 
 export interface MountOptions {
     apiBase: string
@@ -168,7 +168,7 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
         return
     }
 
-    const session = readAnyMakerSession(undefined, options.slug)
+    const session = readMakerSignIn()
 
     // Wire every rendered Report button. render() replaces the thread's nodes outright,
     // so wiring after each render cannot double-wire a button that is still on the page.
@@ -178,7 +178,7 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
             button.dataset.reportWired = '1'
             button.addEventListener('click', async () => {
                 if (!session) {
-                    say('Sign in with a maker session to report a comment.', 'error')
+                    say('Sign in to report a comment.', 'error')
                     return
                 }
                 const commentId = button.dataset.commentReport ?? ''
@@ -198,7 +198,7 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
                 }
                 button.disabled = false
                 const reportMessages: Record<string, string> = {
-                    unauthorized: 'Your session has ended. Submit a launch again in this browser to report a comment.',
+                    unauthorized: 'Your sign-in has ended. Sign in again to report a comment.',
                     not_found: 'That comment is no longer on this launch.',
                     unavailable: 'Reporting is unavailable just now. Nothing was reported.',
                     unconfigured: 'Reporting is not available on this build.',
@@ -269,7 +269,7 @@ export async function mountCommentThread(root: HTMLElement, options: MountOption
         }
 
         const messages: Record<string, string> = {
-            unauthorized: 'Your session has ended. Submit a launch again in this browser to comment.',
+            unauthorized: 'Your sign-in has ended. Sign in again to comment.',
             not_found: 'This launch is no longer on the board.',
             too_short: `A comment needs at least ${MIN_BODY} characters.`,
             too_long: `A comment can be at most ${MAX_BODY} characters.`,

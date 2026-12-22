@@ -7,6 +7,7 @@ import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import {
     signMakerSession,
+    verifyMakerAuthSession,
     verifyMakerSession,
     type MakerSession
 } from '../utils/maker-session'
@@ -18,7 +19,14 @@ import {
     earliestSlotDate,
     findNextFreeSlot
 } from '../utils/submit'
-import { isHandleTaken } from '../utils/maker-handle'
+import {
+    MAKER_HANDLE_RE,
+    hasMakerAccount,
+    isHandleTaken,
+    isSessionCurrent,
+    isListingKeyVoid,
+    makerHandleKey,
+} from '../utils/maker-handle'
 
 export interface SubmitCollection {
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
@@ -47,7 +55,7 @@ async function defaultDb(): Promise<SubmitDb> {
 const MAX_TOPICS = 5
 const MAX_TOPIC_LENGTH = 48
 const MAX_NAME_LENGTH = 120
-const MAX_HANDLE_LENGTH = 64
+const MAX_HANDLE_LENGTH = 65
 const MAX_STORY_LENGTH = 5000
 
 const topicSchema = z.string().trim().min(1).max(MAX_TOPIC_LENGTH)
@@ -57,7 +65,9 @@ const submitSchema = z.object({
     name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
     tagline: z.string().trim().min(1).max(TAGLINE_MAX_LENGTH),
     topics: z.array(topicSchema).max(MAX_TOPICS).default([]),
-    makerHandle: z.string().trim().min(1).max(MAX_HANDLE_LENGTH),
+    makerHandle: z.string().trim().max(MAX_HANDLE_LENGTH)
+        .transform((value) => value.replace(/^@+/, ''))
+        .pipe(z.string().regex(MAKER_HANDLE_RE)),
     story: z.string().trim().max(MAX_STORY_LENGTH).optional()
 })
 
@@ -279,7 +289,20 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             }
 
             // Read before the insert, so this listing does not count against itself.
-            const handleTaken = await isHandleTaken(db, parsed.data.makerHandle)
+            const bearer = c.req.header('Authorization')
+            const token = extractBearerToken(bearer)
+            const signedIn = token ? await verifyMakerAuthSession(token, secret) : null
+            // A sign-in that no longer counts is refused before anything is saved, so the maker
+            // can sign in and send the same listing again.
+            if (bearer !== undefined && (!signedIn || !(await isSessionCurrent(db, signedIn)))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
+            const ownsHandle =
+                signedIn !== null && makerHandleKey(signedIn.makerHandle) === makerHandleKey(parsed.data.makerHandle)
+            if (!ownsHandle && (await hasMakerAccount(db, parsed.data.makerHandle))) {
+                return c.json({ error: 'handle_owned' }, 403)
+            }
+            const handleTaken = !ownsHandle && (await isHandleTaken(db, parsed.data.makerHandle))
 
             const now = new Date()
             await db.collection('submissions').insertOne({
@@ -291,6 +314,8 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 topics: parsed.data.topics,
                 makerHandle: parsed.data.makerHandle,
                 story: parsed.data.story ?? '',
+                // The admin queue shows this: nobody proved the handle is theirs.
+                ...(handleTaken ? { handleUnproven: true } : {}),
                 status: 'queued',
                 slotDate,
                 createdAt: now,
@@ -300,7 +325,7 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             apiLogger.info('Submission queued', { slug, slotDate, ip })
 
             // The listing key is handed to the maker, not stored. It is issued only for a free
-            // handle: the listing is still queued, without a key.
+            // handle or the signed-in owner: otherwise the listing is queued without a key.
             const result = { slug, slotDate, url: `/launches/${slug}` }
             if (handleTaken) {
                 return c.json(result, 201)
@@ -322,6 +347,22 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
         }
     })
 
+    // So the form can say, before anything is sent, that a handle is already someone's.
+    router.get('/submit/handle/:handle', async (c) => {
+        if (!checkRateLimit(recent, c, getClientAddress(c))) {
+            return c.json({ error: 'rate_limited' }, 429)
+        }
+        const handle = (c.req.param('handle') ?? '').trim()
+        try {
+            const db = await resolveDb()
+            const account = await hasMakerAccount(db, handle)
+            return c.json({ account, taken: account || (await isHandleTaken(db, handle)) })
+        } catch (err) {
+            apiLogger.error('Handle check failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+            return c.json({ error: 'server_error' }, 500)
+        }
+    })
+
     router.get('/submissions/:slug', async (c) => {
         const slug = c.req.param('slug')
         const secret = resolveSecret()
@@ -339,7 +380,7 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             // that session gets the story.
             const visibility = submissionVisibility(
                 { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
-                session
+                session && (await isListingKeyVoid(db, doc)) ? null : session
             )
             if (!visibility.visible) {
                 return c.json({ error: 'not_found' }, 404)
@@ -406,6 +447,10 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             if (!authz.ok) {
                 apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
                 return c.json({ error: authz.error }, authz.status)
+            }
+            if (await isListingKeyVoid(db, doc)) {
+                apiLogger.warn('Submission patch with a key from before the handle moved', { ip, slug })
+                return c.json({ error: 'forbidden' }, 403)
             }
             if (doc.status !== 'queued') {
                 return c.json({ error: 'locked' }, 409)

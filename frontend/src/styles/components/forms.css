@@ -459,3 +459,9 @@
 .slot-card-badge.is-full {
   color: var(--color-text-muted);
 }
+
+/* Claim page: the error stays in the card, in the flow, so nothing can be drawn over it. */
+.claim-form .form-error {
+  position: static;
+  scroll-margin-block: var(--space-4);
+}

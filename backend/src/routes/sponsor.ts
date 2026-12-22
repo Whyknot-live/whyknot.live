@@ -12,6 +12,7 @@ import { verify } from 'hono/jwt'
 import { getCookie } from 'hono/cookie'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerSession } from '../utils/maker-session'
+import { isListingKeyVoid } from '../utils/maker-handle'
 import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
 import { normalizeUrl } from '../utils/submit'
 import { extractBearerToken, makerSessionSecret } from './submit'
@@ -556,6 +557,10 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 session.makerHandle !== String(submission.makerHandle ?? '')
             ) {
                 apiLogger.warn('Sponsor order by a non-owner maker session', { slug: session.slug })
+                return c.json({ error: 'forbidden' }, 403)
+            }
+            if (await isListingKeyVoid(db, submission)) {
+                apiLogger.warn('Sponsor order with a key from before the handle moved', { slug: session.slug })
                 return c.json({ error: 'forbidden' }, 403)
             }
             // Eligibility (GOAL-06): listed + screened, enforced here — after owner

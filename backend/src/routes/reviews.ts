@@ -30,10 +30,12 @@ import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
+import { verifyMakerAuthSession } from '../utils/maker-session'
+import { isSessionCurrent, ownRowFilter } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ObjectId } from 'mongodb'
 import { claimBadgeState } from './claim'
+import { isApprovedClaim, voterKey } from '../utils/votes'
 import { bareSiteHost, replyTargetHost, type EditorialSiteRegistry } from '../utils/editorial-sites'
 import {
     MAX_REVIEWS,
@@ -256,11 +258,11 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
     router.post('/sites/:slug/reviews', async (c) => {
         // Authenticate BEFORE the slug check and before any database work: an unauthenticated
-        // caller gets a 401 without the request ever reaching Mongo.
+        // caller (or a listing edit token from POST /api/submit) gets a 401 without reaching Mongo.
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Review without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Review without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ ok: false, error: 'unauthorized' }, 401)
         }
 
@@ -287,6 +289,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             // Fail closed when the fence cannot be built: without it two racing submits can both
             // insert, and the profile would show two reviews from one person.
             if (!(await reviewFenceReady(db))) {
@@ -314,6 +319,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 try {
                     await collection.insertOne({
                         ...doc,
+                        authorMakerId: session.makerId,
                         authorName: session.makerHandle,
                         updatedAt: null,
                     })
@@ -328,12 +334,13 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             if (!created) {
                 // The edit path, and the loser of a race. `updatedAt` marks the correction; the
                 // original `createdAt` is kept so the card still shows when it was first written.
-                await collection.updateOne(
-                    { slug, authorHandle },
+                const edited = await collection.updateOne(
+                    { slug, authorHandle, ...(await ownRowFilter(db, session)) },
                     {
                         $set: {
                             rating: doc.rating,
                             body: doc.body,
+                            authorMakerId: session.makerId,
                             authorName: session.makerHandle,
                             updatedAt: doc.updatedAt ?? doc.createdAt,
                             // An edit re-enters the queue: approved words swapped for new ones
@@ -342,6 +349,8 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         },
                     }
                 )
+                // A previous owner of this handle wrote it: it is not this account's to change.
+                if (edited.matchedCount === 0) return c.json({ ok: false, error: 'forbidden' }, 403)
             }
 
             // Read the site's set back for the true numbers: the answer a reader sees must be the
@@ -389,9 +398,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
     // rules, one per (review, maker): a re-submit edits and re-queues it.
     router.post('/sites/:slug/reviews/:id/replies', async (c) => {
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Maker reply without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Maker reply without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ ok: false, error: 'unauthorized' }, 401)
         }
 
@@ -419,6 +428,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             const reviews = db.collection(REVIEWS_COLLECTION)
             const review = await reviews.findOne({ _id: new ObjectId(id), slug })
             if (!review || !isPublishedReview(review)) {
@@ -448,8 +460,12 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                 return c.json({ ok: false, error: 'reviews_unavailable' }, 503)
             }
             const at = now()
-            const verified = claimRows.some((row) =>
-                isVerifiedMakerReplyClaim(row, { makerHandleKey: authorHandle, slug, now: at, editorialSites: deps.editorialSites }),
+            // The claim must also belong to this account, not only carry the same handle.
+            const voter = { voterHandle: voterKey(session.makerHandle) ?? '', makerId: session.makerId, email: session.email }
+            const verified = claimRows.some(
+                (row) =>
+                    isApprovedClaim(row, voter) &&
+                    isVerifiedMakerReplyClaim(row, { makerHandleKey: authorHandle, slug, now: at, editorialSites: deps.editorialSites }),
             )
             if (!verified) {
                 apiLogger.warn('Maker reply by a session with no verified claim for this site', { slug })
@@ -478,7 +494,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             let created = false
             if (!existing) {
                 try {
-                    await replies.insertOne({ ...doc })
+                    await replies.insertOne({ ...doc, authorMakerId: session.makerId })
                     created = true
                 } catch (err) {
                     // Two racing first-writes: one owns the row now, so this one edits it.
@@ -487,10 +503,11 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             }
 
             if (!created) {
-                await replies.updateOne(
-                    { reviewId: id, authorHandle },
+                const edited = await replies.updateOne(
+                    { reviewId: id, authorHandle, ...(await ownRowFilter(db, session)) },
                     {
                         $set: {
+                            authorMakerId: session.makerId,
                             body: doc.body,
                             authorName: session.makerHandle,
                             updatedAt: doc.updatedAt ?? doc.createdAt,
@@ -499,6 +516,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         },
                     },
                 )
+                if (edited.matchedCount === 0) return c.json({ ok: false, error: 'forbidden' }, 403)
             }
 
             return c.json({ ok: true, created, status: 'pending' })
@@ -517,9 +535,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
     // the count never touches the average or any editorial score.
     router.post('/sites/:slug/reviews/:id/helpful', async (c) => {
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Helpful vote without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Helpful vote without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ ok: false, error: 'unauthorized' }, 401)
         }
 
@@ -536,6 +554,9 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ ok: false, error: 'unauthorized' }, 401)
+            }
             const reviews = db.collection(REVIEWS_COLLECTION)
             const review = await reviews.findOne({ _id: new ObjectId(id), slug })
             if (!review || !isPublishedReview(review)) {

@@ -12,6 +12,7 @@ function matches(row: Row, filter: Row): boolean {
             const { $regex, $options } = cond as { $regex: string; $options: string }
             return typeof row[key] === 'string' && new RegExp($regex, $options).test(row[key])
         }
+        if (cond && typeof cond === 'object' && '$in' in cond) return (cond.$in as unknown[]).includes(row[key])
         return row[key] === cond
     })
 }
@@ -70,7 +71,7 @@ describe('listing keys and handle ownership', () => {
 
     // Negative control: the check must not refuse everyone.
     it('issues a key for a free handle, including one that only resembles a taken one', async () => {
-        const submit = submitApp({ submissions: [APPROVED], claims: [{ makerHandle: 'bob', status: 'pending' }] })
+        const submit = submitApp({ submissions: [APPROVED], claims: [{ makerHandle: 'bob', status: 'rejected' }] })
         for (const handle of ['alice2', 'al', 'bob']) {
             assert.ok((await submit(handle)).body.editToken, handle)
         }

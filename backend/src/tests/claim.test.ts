@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import { z } from 'zod'
 import * as emailUtils from '../utils/email'
 import { createClaimRouter, verifiedClaimsTruncationWarning, type ClaimDb, type ClaimDoc } from '../routes/claim'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -274,18 +274,38 @@ describe('verified claims truncation warning', () => {
   })
 })
 
+/** A whole row, so the stand-in keeps the collection's type; the route reads only the account's fields. */
+const accountRow = (makerId: string): ClaimDoc => ({
+  claimId: '', makerHandle: '', makerId, domain: '', method: 'dns', ownerEmail: '', token: '',
+  status: 'pending', checkLog: [], createdAt: new Date(0), updatedAt: new Date(0),
+})
+
 function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc[] } {
   const rows: ClaimDoc[] = [...initial]
   const matches = (doc: ClaimDoc, filter: Record<string, unknown>) =>
-    Object.entries(filter).every(([key, value]) => (doc as Record<string, unknown>)[key] === value)
+    Object.entries(filter).every(([key, value]) => {
+      const held = (doc as Record<string, unknown>)[key]
+      if (value && typeof value === 'object' && '$in' in value) {
+        return (value as { $in: unknown[] }).$in.includes(held)
+      }
+      if (value && typeof value === 'object' && '$regex' in value) {
+        const { $regex, $options } = value as { $regex: string; $options: string }
+        return typeof held === 'string' && new RegExp($regex, $options).test(held)
+      }
+      return held === value
+    })
 
   const db: ClaimDb = {
-    collection: () => ({
+    collection: (name: string) => ({
       insertOne: async (doc: ClaimDoc) => {
         rows.push(doc)
         return { acknowledged: true }
       },
-      findOne: async (filter: Record<string, unknown>) => rows.find((doc) => matches(doc, filter)) ?? null,
+      findOne: async (filter: Record<string, unknown>) => {
+        // Every signed-in test maker has an account.
+        if (name === 'makers') return filter.makerId ? accountRow(String(filter.makerId)) : null
+        return rows.find((doc) => matches(doc, filter)) ?? null
+      },
       updateOne: async (
         filter: Record<string, unknown>,
         update: { $set?: Partial<ClaimDoc>; $push?: { checkLog?: ClaimDoc['checkLog'][number] } }
@@ -386,7 +406,7 @@ describe('Claim route protections', () => {
     })
   })
 
-  it('rejects POST /claim/start for an approved handle when maker session belongs to another handle', async () => {
+  it('rejects POST /claim/start for an approved handle when maker auth session belongs to another handle', async () => {
     await withEnv(async () => {
       const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
       const router = createClaimRouter({
@@ -394,7 +414,10 @@ describe('Claim route protections', () => {
         secret: () => TEST_SECRET,
         sendEmail: async () => ({ ok: true }),
       })
-      const bobToken = await signMakerSession({ slug: 'bob-app', makerHandle: 'bob' }, TEST_SECRET)
+      const bobToken = await signMakerAuthSession(
+        { makerId: 'maker_bob', makerHandle: 'bob', email: 'bob@example.com' },
+        TEST_SECRET
+      )
 
       const res = await router.request('/claim/start', {
         method: 'POST',
@@ -410,12 +433,12 @@ describe('Claim route protections', () => {
         }),
       })
 
-      assert.strictEqual(res.status, 409)
+      assert.strictEqual(res.status, 403)
       assert.strictEqual(rows.length, 1)
     })
   })
 
-  it('allows POST /claim/start for an approved handle with a valid maker session for that handle', async () => {
+  it('rejects POST /claim/start for an approved handle when given a listing edit token', async () => {
     await withEnv(async () => {
       const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
       const router = createClaimRouter({
@@ -423,7 +446,39 @@ describe('Claim route protections', () => {
         secret: () => TEST_SECRET,
         sendEmail: async () => ({ ok: true }),
       })
-      const aliceToken = await signMakerSession({ slug: 'alice-app', makerHandle: 'alice' }, TEST_SECRET)
+      const editToken = await signMakerSession({ slug: 'alice-app', makerHandle: 'alice' }, TEST_SECRET)
+
+      const res = await router.request('/claim/start', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${editToken}`,
+        },
+        body: JSON.stringify({
+          makerHandle: 'alice',
+          domain: 'new-alice.example',
+          method: 'dns',
+          ownerEmail: 'alice@example.com',
+        }),
+      })
+
+      assert.strictEqual(res.status, 401)
+      assert.strictEqual(rows.length, 1)
+    })
+  })
+
+  it('allows POST /claim/start for an approved handle with a valid maker auth session for that handle', async () => {
+    await withEnv(async () => {
+      const { db, rows } = makeInMemoryClaimDb([makeClaimDoc({ makerHandle: 'alice', status: 'approved' })])
+      const router = createClaimRouter({
+        db: async () => db,
+        secret: () => TEST_SECRET,
+        sendEmail: async () => ({ ok: true }),
+      })
+      const aliceToken = await signMakerAuthSession(
+        { makerId: 'maker_alice', makerHandle: 'alice', email: 'alice@example.com' },
+        TEST_SECRET
+      )
 
       const res = await router.request('/claim/start', {
         method: 'POST',

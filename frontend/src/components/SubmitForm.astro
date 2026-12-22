@@ -138,7 +138,7 @@ import SlotPicker from './SlotPicker.astro';
 </form>
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
-    import { saveMakerSession } from '../lib/maker-session';
+    import { clearMakerSignIn, readMakerSignIn, saveMakerSession } from '../lib/maker-session';
 
     const form = document.getElementById('submit-form');
     const panels = Array.from(document.querySelectorAll('[data-step-panel]'));
@@ -280,6 +280,10 @@ import SlotPicker from './SlotPicker.astro';
                     showStepError(2, 'Add your maker handle so voters know who built this.');
                     return;
                 }
+                if (!/^@*[A-Za-z0-9_-]{1,64}$/.test(handleInput.value.trim())) {
+                    showStepError(2, 'A handle uses letters, numbers, - or _ only.');
+                    return;
+                }
             }
             showStep(Math.min(3, currentStep + 1));
         });
@@ -290,6 +294,23 @@ import SlotPicker from './SlotPicker.astro';
             clearStepError(currentStep);
             showStep(Math.max(1, currentStep - 1));
         });
+    });
+
+    // Says before anything is sent that the handle is already someone's.
+    handleInput?.addEventListener('change', async () => {
+        const handle = handleInput.value.trim().replace(/^@+/, '');
+        if (!apiBaseUrl || !handle) return;
+        const own = readMakerSignIn()?.handle.toLowerCase() === handle.toLowerCase();
+        if (own) return;
+        try {
+            const res = await fetch(`${apiBaseUrl}/api/submit/handle/${encodeURIComponent(handle)}`);
+            const data = await res.json().catch(() => ({}));
+            if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
+            else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.');
+            else clearStepError(2);
+        } catch {
+            // The submit itself answers; this is only an early word.
+        }
     });
 
     form?.addEventListener('submit', async (e) => {
@@ -319,16 +340,25 @@ import SlotPicker from './SlotPicker.astro';
         finalBtn.disabled = true;
         const orig = finalBtn.textContent;
         finalBtn.textContent = 'Submitting…';
+        const signIn = readMakerSignIn();
         try {
             const res = await fetch(`${apiBaseUrl}/api/submit`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(signIn ? { Authorization: `Bearer ${signIn.token}` } : {}),
+                },
                 body: JSON.stringify(payload)
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 if (res.status === 429) throw new Error('Too many requests. Please try again later.');
                 if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
+                if (res.status === 401) {
+                    clearMakerSignIn();
+                    throw new Error('Your sign-in expired and nothing was saved. Sign in again, then submit.');
+                }
+                if (data.error === 'handle_owned') throw new Error('That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
                 if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
                 throw new Error('Submit failed. Please check your details and retry.');
             }
@@ -349,6 +379,8 @@ import SlotPicker from './SlotPicker.astro';
                     editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
                     editLink.removeAttribute('hidden');
                 }
+            } else if (text) {
+                text.textContent += ' That handle already has an owner, so this browser holds no edit key. Sign in first to get one.';
             }
             if (box) box.hidden = false;
         } catch (error) {

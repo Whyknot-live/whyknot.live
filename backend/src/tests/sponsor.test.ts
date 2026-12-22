@@ -845,6 +845,8 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 if (name === 'submissions') return submissionsCollection
                 if (name === 'slot_orders') return slotOrdersCollection
                 if (name === 'slot_holds') return slotHoldsCollection
+                // No handle here was ever given by an editor.
+                if (name === 'makers') return { ...submissionsCollection, findOne: async () => null }
                 throw new Error(`Unexpected collection: ${name}`)
             }
         } as unknown as SponsorDb

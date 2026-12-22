@@ -133,18 +133,19 @@ const { initialHandle = '' } = Astro.props;
             </div>
             <p class="method-note" id="claim-check-hint">Checks run live against your domain. DNS can take minutes to 24 hours. You can re-check any time.</p>
         </fieldset>
+        <div class="form-error" id="claim-error" role="alert">
+            <span id="claim-error-text">Something went wrong. Please try again.</span>
+        </div>
     </form>
 
     <div class="form-success" id="claim-success" role="status" aria-live="polite">
         <span id="claim-success-text">Claim started. Check your email for the token.</span>
     </div>
-    <div class="form-error" id="claim-error" role="alert">
-        <span id="claim-error-text">Something went wrong. Please try again.</span>
-    </div>
 </div>
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { readMakerSignIn } from '../lib/maker-session';
 
     const root = document.querySelector('[data-claim-root]') as HTMLElement | null;
     const form = document.getElementById('claim-form') as HTMLFormElement | null;
@@ -219,7 +220,12 @@ const { initialHandle = '' } = Astro.props;
     function showError(message: string) {
         hideMessages();
         if (errorText) errorText.textContent = message;
+        revealError();
+    }
+
+    function revealError() {
         errorBox?.classList.add('show');
+        errorBox?.scrollIntoView?.({ block: 'nearest' });
     }
 
     function hideMessages() {
@@ -298,15 +304,21 @@ const { initialHandle = '' } = Astro.props;
 
         if (startBtn) startBtn.disabled = true;
         hideMessages();
+        const signIn = readMakerSignIn();
         try {
             const response = await fetch(`${apiBaseUrl}/api/claim/start`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(signIn?.handle.toLowerCase() === makerHandle.toLowerCase() ? { Authorization: `Bearer ${signIn.token}` } : {}),
+                },
                 body: JSON.stringify({ makerHandle, domain, method: selectedMethod(), ownerEmail }),
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 if (response.status === 429) showError('Too many requests. Please try again later.');
+                else if (data.error === 'sign_in_required') showError('That handle has an account. Sign in with its email, then claim. If someone else holds it, contact us and we will check and sort it out.');
+                else if (response.status === 401) showError('Your sign-in expired. Sign in again, then claim.');
                 else if (response.status === 409 && data.error === 'already_claimed') showError('This maker profile has already been claimed.');
                 else if (response.status === 400 && data.error === 'invalid_domain') showError('That domain looks invalid. Use e.g. example.com.');
                 else if (response.status === 400 && data.error === 'blocked_domain') showError('Local or private domains cannot be claimed.');
@@ -371,8 +383,8 @@ const { initialHandle = '' } = Astro.props;
                 const status = String(data.claim.status ?? '');
                 if (status === 'approved') successText.textContent = 'Claim approved. This profile is now maker-owned.';
                 else if (status === 'rejected' && errorText) {
-                    errorBox?.classList.add('show');
                     errorText.textContent = 'This claim was not approved. Contact us if you think that is a mistake.';
+                    revealError();
                 }
             }
         } catch {

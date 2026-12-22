@@ -25,6 +25,7 @@ Three models, in the order they matter:
 |---|---|
 | `/api/admin/*` | HttpOnly cookie `adminToken`, a JWT signed with `ADMIN_JWT_SECRET`, subject `admin`. `POST /api/admin/login` sets it. |
 | `PATCH /api/submissions/:slug` | `Authorization: Bearer <maker session>`. The session is minted at submit time, is scoped to one listing (slug + maker handle), and carries its own audience claim, so an admin token can never be replayed as a maker token. |
+| Votes, reviews, comments, verified-maker replies | `Authorization: Bearer <maker sign-in>`, from the emailed link below. A listing key is refused. |
 | `POST /api/payments/webhook` | Razorpay signature in `x-razorpay-signature`, verified against `RAZORPAY_WEBHOOK_SECRET`. Outside development the webhook **fails closed** when the secret is unset. |
 
 Everything else is public by design: the library, the screener, availability, claim status.
@@ -109,9 +110,26 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `POST` | `/api/submit` | - | Queues a listing, auto-assigns the next free launch day. Returns `{slug, slotDate, url, editToken}`. `editToken` is the maker's session for editing that listing. |
+| `POST` | `/api/submit` | optional maker sign-in | Queues a listing, auto-assigns the next free launch day. Returns `{slug, slotDate, url, editToken}`. `editToken` is the key for editing that listing; it is returned only when the handle is free or belongs to the signed-in maker. |
 | `GET` | `/api/submissions/:slug` | - | The public view of a listing. With a valid maker session it also returns `story` (only to the owner). |
 | `PATCH` | `/api/submissions/:slug` | maker session | Edits name, tagline, topics, story. `401` without a session, `403` for someone else's listing, `409` once the listing has left the queue. |
+
+### Maker sign-in
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/maker/request` | `{email, makerHandle?, listingKeys?}`. Mails one message: a single-use link (15 minutes), or why there is none. The answer is the same for every address. A first sign-in for a handle with listings needs the key of its first approved listing, or the email on its approved claim. 503 when the unique indexes are missing. |
+| `POST` | `/api/auth/maker/verify` | `{token}` from the link. Returns the sign-in (30 days). |
+| `POST` | `/api/auth/maker/signout-all` | Sign-in as bearer. Ends that maker's sign-ins on every device. |
+| `GET` | `/api/submit/handle/:handle` | `{taken, account}`, for the submit form's early warning. |
+| `POST` | `/api/admin/makers` | Admin. `{handle, email, replace?}` gives a handle to an email. |
+
+Admin writes (anything but GET) must carry an `Origin` listed in `CORS_ORIGIN`, or they get 403.
+
+`POST /api/admin/claims/:id` approves only a `verified` claim (409 `not_verified`, `handle_has_approval`); approving one
+rejects the other claimants on that handle. `POST /api/admin/claims/:id/withdraw` turns an approved claim into a rejected
+one. `POST /api/admin/makers` withdraws other emails' approvals, voids listing keys made before it, gives a new account id
+on a change of email and answers `openSponsorOrders`. `POST /api/claim/start` is capped per visitor and per day (429).
 
 ### Maker claim (DNS proof of ownership)
 
@@ -173,6 +191,7 @@ Every route below needs the `adminToken` cookie, except `login` and `check`.
 | `GET` | `/api/admin/stats` | Counts and totals. |
 | `GET` | `/api/admin/claims` | Maker-claim review queue. |
 | `POST` | `/api/admin/claims/:id` | Approve or reject a claim. |
+| `POST` | `/api/admin/claims/:id/reject-group` | Reject the unchecked (`pending`) claims that share this claim's email and domain; a domain-checked claim is never included. Body `{ claimIds }`: only those, and only while still unchecked. |
 | `GET` | `/api/admin/submissions` | Submission review queue. |
 | `POST` | `/api/admin/submissions/:slug` | Approve, request changes, or reject. |
 | `POST` | `/api/admin/newsletter/preview` | Renders an issue without sending it. |

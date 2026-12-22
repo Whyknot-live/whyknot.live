@@ -89,7 +89,7 @@ describe('claims.astro behavioral tests', () => {
               domain: 'grace.io',
               method: 'file',
               ownerEmail: 'grace@grace.io',
-              status: 'pending',
+              status: 'verified',
               checks: 1,
               createdAt: '2026-12-10T10:00:00Z',
             },
@@ -124,6 +124,94 @@ describe('claims.astro behavioral tests', () => {
     const postReqs = env.requests.filter((r) => r.method === 'POST' && r.url.includes('/admin/claims/claim-42'));
     assert.equal(postReqs.length, 2);
     assert.deepEqual(postReqs[1].json, { decision: 'rejected' });
+
+    await env.cleanup();
+  });
+
+  it('offers no approval for a claim that has not passed its domain check, and still rejects it', async () => {
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith('/admin/check')) return jsonResponse({ authenticated: true });
+        if (init?.method === 'POST') return jsonResponse({ ok: true });
+        if (parsed.searchParams.get('stats') === '1') return jsonResponse({ ok: true, stats: { pending: 1, approved: 0 } });
+        return jsonResponse({
+          ok: true,
+          data: [{ claimId: 'claim-7', makerHandle: 'lin', domain: 'lin.dev', method: 'dns', ownerEmail: 'lin@lin.dev', status: 'pending' }],
+          pagination: { page: 1, pages: 1, total: 1 },
+        });
+      },
+    });
+    await env.flush();
+
+    const buttons = Array.from(env.document.querySelectorAll('#tableBody button')) as unknown as Array<{
+      textContent: string;
+      disabled: boolean;
+      click(): void;
+    }>;
+    assert.equal(buttons.find((b) => b.textContent === 'Approve')!.disabled, true);
+    buttons.find((b) => b.textContent === 'Reject')!.click();
+    await env.flush();
+    assert.deepEqual(env.requests.find((r) => r.method === 'POST')!.json, { decision: 'rejected' });
+
+    await env.cleanup();
+  });
+
+  it('counts and names the whole group it rejects, and sends exactly that', async () => {
+    // Three claims in the group, one on this page: the others are on another page or hidden by a search.
+    const group = [
+      { claimId: 'claim-a', makerHandle: 'junk-a' },
+      { claimId: 'claim-b', makerHandle: 'junk-b' },
+      { claimId: 'claim-c', makerHandle: 'junk-c' },
+    ];
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith('/admin/check')) return jsonResponse({ authenticated: true });
+        if (init?.method === 'POST') return jsonResponse({ ok: true, rejected: 3 });
+        if (parsed.searchParams.get('stats') === '1') return jsonResponse({ ok: true, stats: { pending: 3, approved: 0 } });
+        return jsonResponse({
+          ok: true,
+          data: [{ ...group[0], domain: 'spam.example', method: 'dns', ownerEmail: 'x@spam.example', status: 'pending', group }],
+          pagination: { page: 1, pages: 3, total: 3 },
+        });
+      },
+    });
+    await env.flush();
+
+    const asked: string[] = [];
+    let answer = false;
+    const saved = globalThis.confirm;
+    globalThis.confirm = (message?: string) => {
+      asked.push(String(message));
+      return answer;
+    };
+    try {
+      const press = async () => {
+        const buttons = Array.from(env.document.querySelectorAll('#tableBody button')) as unknown as Array<{
+          textContent: string;
+          click(): void;
+        }>;
+        buttons.find((b) => b.textContent === 'Reject all 3')!.click();
+        await env.flush();
+      };
+      const posts = () => env.requests.filter((r) => r.method === 'POST');
+
+      await press();
+      assert.match(asked[0], /^Reject 3 claims /);
+      for (const member of group) assert.ok(asked[0].includes(`@${member.makerHandle}`), member.makerHandle);
+      assert.equal(posts().length, 0, 'Cancel sends nothing');
+
+      answer = true;
+      await press();
+      assert.equal(posts().length, 1);
+      assert.ok(posts()[0].url.endsWith('/admin/claims/claim-a/reject-group'));
+      assert.deepEqual(posts()[0].json, { claimIds: ['claim-a', 'claim-b', 'claim-c'] });
+    } finally {
+      globalThis.confirm = saved;
+    }
 
     await env.cleanup();
   });

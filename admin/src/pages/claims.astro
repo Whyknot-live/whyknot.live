@@ -80,6 +80,25 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       </div>
     </div>
 
+    <form id="assignForm" class="dashboard-controls">
+      <div class="filter-group">
+        <label class="filter-label" for="assignHandle">Give a handle</label>
+        <div class="filter-field">
+          <input type="text" id="assignHandle" required maxlength="64" placeholder="Maker handle" autocomplete="off" />
+        </div>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="assignEmail">to this email</label>
+        <div class="filter-field">
+          <input type="email" id="assignEmail" required maxlength="254" placeholder="Email" autocomplete="off" />
+        </div>
+      </div>
+      <div class="control-actions">
+        <button type="submit" class="control-button" id="assignButton">Give handle</button>
+        <span id="assignResult" class="result-count" role="status"></span>
+      </div>
+    </form>
+
     <div id="loadingState" class="loading">Loading claims…</div>
 
     <div id="tableContainer" style="display: none;">
@@ -121,9 +140,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     interface AdminClaimRow {
+      rivals?: Array<{ ownerEmail: string; domain: string; status: string }>;
+      rejectedBefore?: boolean;
+      hasAccount?: boolean;
+      group?: Array<{ claimId: string; makerHandle: string }>;
       claimId?: string;
       _id: string;
       makerHandle?: string;
+      otherListings?: string[];
       domain?: string;
       method?: string;
       ownerEmail?: string;
@@ -234,13 +258,53 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((claim: AdminClaimRow) => {
+        // One claimant's unchecked claims sit together, under one row that rejects them all.
+        const groupKey = (claim: AdminClaimRow) =>
+          (claim.group?.length ?? 0) > 1 ? claim.group!.map((member) => member.claimId).sort().join(' ') : claim.claimId ?? claim._id;
+        const groups = new Map<string, AdminClaimRow[]>();
+        for (const claim of data.data as AdminClaimRow[]) {
+          groups.set(groupKey(claim), [...(groups.get(groupKey(claim)) ?? []), claim]);
+        }
+
+        [...groups.values()].flat().forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
+
+          const members = groups.get(groupKey(claim))!;
+          const group = claim.group ?? [];
+          if (group.length > 1 && members[0] === claim) {
+            const header = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 8;
+            const label = document.createElement('strong');
+            label.textContent = `${group.length} unchecked claims from ${claim.ownerEmail ?? ''} on ${claim.domain ?? ''} `;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'control-button is-danger';
+            button.textContent = `Reject all ${group.length}`;
+            button.addEventListener('click', () => { void rejectGroup(claim, group, button); });
+            cell.append(label, button);
+            header.appendChild(cell);
+            tableBody.appendChild(header);
+          }
 
           const handleCell = document.createElement('td');
           const handleStrong = document.createElement('strong');
           handleStrong.textContent = `@${claim.makerHandle ?? ''}`;
           handleCell.appendChild(handleStrong);
+          const notes: string[] = [];
+          for (const rival of claim.rivals ?? []) notes.push(`Also claimed by ${rival.ownerEmail} (${rival.domain}, ${rival.status})`);
+          if (claim.rejectedBefore) notes.push('Rejected before');
+          if (claim.hasAccount) notes.push('This handle has an account. Rejecting does not close it.');
+          for (const text of notes) {
+            const note = document.createElement('div');
+            note.textContent = text;
+            handleCell.appendChild(note);
+          }
+          if (claim.otherListings?.length) {
+            const warning = document.createElement('div');
+            warning.textContent = `Has listings on other domains: ${claim.otherListings.join(', ')}`;
+            handleCell.appendChild(warning);
+          }
 
           const domainCell = document.createElement('td');
           domainCell.textContent = claim.domain ?? '';
@@ -272,7 +336,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';
           approveBtn.textContent = 'Approve';
-          approveBtn.disabled = claim.status === 'approved';
+          // Only a claim that passed its domain check can be approved.
+          approveBtn.disabled = claim.status !== 'verified';
           approveBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'approved', approveBtn); });
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
@@ -282,6 +347,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           rejectBtn.disabled = claim.status === 'rejected';
           rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
           actions.append(approveBtn, rejectBtn);
+          if (claim.status === 'approved') {
+            const withdrawBtn = document.createElement('button');
+            withdrawBtn.type = 'button';
+            withdrawBtn.className = 'control-button';
+            withdrawBtn.classList.add('is-danger');
+            withdrawBtn.textContent = 'Withdraw approval';
+            withdrawBtn.addEventListener('click', () => { void withdrawClaim(claim.claimId ?? claim._id, withdrawBtn); });
+            rejectBtn.disabled = true;
+            actions.append(withdrawBtn);
+          }
           actionsCell.appendChild(actions);
 
           row.append(handleCell, domainCell, methodCell, emailCell, statusCell, checksCell, dateCell, actionsCell);
@@ -297,17 +372,72 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
+    async function rejectGroup(claim: AdminClaimRow, group: NonNullable<AdminClaimRow['group']>, btn: HTMLButtonElement) {
+      // Every handle is named: some of them may be on another page or hidden by the search.
+      const handles = group.map((member) => `@${member.makerHandle}`).join(', ');
+      if (!confirm(`Reject ${group.length} claims from ${claim.ownerEmail ?? ''} on ${claim.domain ?? ''}? Handles: ${handles}. Checked and approved claims are not touched.`)) return;
+      const claimIds = group.map((member) => member.claimId);
+      btn.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(claim.claimId ?? claim._id)}/reject-group`, {
+          method: 'POST',
+          body: JSON.stringify({ claimIds }),
+        });
+        if (!response.ok) throw new Error('reject_group_failed');
+        await Promise.all([loadStats(), loadClaims(currentPage)]);
+      } catch (error) {
+        console.error('Claim group reject failed:', error);
+        alert('Unable to reject the claims. Please try again.');
+        btn.disabled = false;
+      }
+    }
+
+    async function withdrawClaim(id: string, btn: HTMLButtonElement) {
+      if (!confirm('Withdraw this approval? An account already open stays open. The badge stays on the site until the next build.')) return;
+      btn.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}/withdraw`, { method: 'POST' });
+        if (!response.ok) throw new Error('withdraw_failed');
+        await Promise.all([loadStats(), loadClaims(currentPage)]);
+      } catch (error) {
+        console.error('Claim withdraw failed:', error);
+        alert('Unable to withdraw the approval. Please try again.');
+        btn.disabled = false;
+      }
+    }
+
     async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
       btn.disabled = true;
       const original = btn.textContent;
+      // Set by a first refusal: the second press is the admin's explicit override.
+      const override = btn.dataset.override === 'true';
       btn.textContent = 'Saving…';
       try {
         // Integrator patch: POST /api/admin/claims/:id { decision }
         const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}`, {
           method: 'POST',
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify({ decision, ...(override ? { override } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
+        if (data.error === 'handle_has_listings') {
+          btn.disabled = false;
+          btn.dataset.override = 'true';
+          btn.textContent = 'Approve anyway';
+          alert(`This handle already has listings on: ${data.listings.join(', ')}. Press "Approve anyway" only if this claimant is that maker.`);
+          return;
+        }
+        if (data.error === 'handle_has_approval') {
+          alert('Another claim on this handle is already approved. Withdraw that approval first.');
+          btn.disabled = false;
+          btn.textContent = original;
+          return;
+        }
+        if (data.error === 'handle_has_account') {
+          alert('Another email holds the account for this handle. Give the handle to the right email first.');
+          btn.disabled = false;
+          btn.textContent = original;
+          return;
+        }
         if (!response.ok || data.ok === false) throw new Error(data.error ?? 'decision_failed');
         await Promise.all([loadStats(), loadClaims(currentPage)]);
       } catch (error) {
@@ -317,6 +447,47 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         btn.textContent = original;
       }
     }
+
+    const assignForm = document.getElementById('assignForm') as HTMLFormElement;
+    const assignButton = document.getElementById('assignButton') as HTMLButtonElement;
+    const assignResult = document.getElementById('assignResult')!;
+    // A changed field is a new request: never carry an earlier "replace" onto it.
+    assignForm.addEventListener('input', () => {
+      delete assignButton.dataset.replace;
+      assignButton.textContent = 'Give handle';
+    });
+    assignForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const handle = (document.getElementById('assignHandle') as HTMLInputElement).value.trim();
+      const email = (document.getElementById('assignEmail') as HTMLInputElement).value.trim();
+      const replace = assignButton.dataset.replace === 'true';
+      assignButton.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch('/admin/makers', {
+          method: 'POST',
+          body: JSON.stringify({ handle, email, ...(replace ? { replace } : {}) }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (data.error === 'handle_has_account') {
+          assignButton.dataset.replace = 'true';
+          assignButton.textContent = 'Replace owner';
+          assignResult.textContent = 'Another email holds this handle. Replacing signs that owner out.';
+        } else if (data.error === 'email_in_use') {
+          assignResult.textContent = 'That email already holds another handle.';
+        } else {
+          const orders = Array.isArray(data.openSponsorOrders) ? data.openSponsorOrders : [];
+          assignResult.textContent = !response.ok ? 'Not saved. Try again.'
+            : 'Done. They can sign in with that email.' + (orders.length
+              ? ` Open sponsor orders on this handle: ${orders.map((order: { slot: string; date: string; status: string; email: string }) => `${order.slot} ${order.date} ${order.status} ${order.email}`).join('; ')}.`
+              : '');
+        }
+      } catch (error) {
+        console.error('Handle assign failed:', error);
+        assignResult.textContent = 'Not saved. Try again.';
+      } finally {
+        assignButton.disabled = false;
+      }
+    });
 
     prevBtn.addEventListener('click', () => { if (currentPage > 1) loadClaims(currentPage - 1); });
     nextBtn.addEventListener('click', () => { if (currentPage < totalPages) loadClaims(currentPage + 1); });

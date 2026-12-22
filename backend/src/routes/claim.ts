@@ -8,8 +8,10 @@ import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
-import { verifyMakerSession } from '../utils/maker-session'
+import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
+import { ensureMakerIndexes, hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { claimStartCaps, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -26,6 +28,7 @@ export type ClaimStatus = 'pending' | 'verified' | 'failed' | 'approved' | 'reje
 export type ClaimDoc = {
   claimId: string
   makerHandle: string
+  makerId?: string
   domain: string
   method: ClaimMethod
   ownerEmail: string
@@ -69,7 +72,7 @@ export interface ClaimDeps {
   db?: () => Promise<ClaimDb>
   /** Injected so a test can watch the order of the store write and the provider call. */
   sendEmail?: (to: string, doc: ClaimDoc) => Promise<{ ok: boolean; reason?: string }>
-  /** The maker session key; a test signs its own tokens with a fixed secret. */
+  /** The maker auth session secret; injectable for tests. */
   secret?: () => string
   /** Injected so route tests can verify POST /api/claim/check without live DNS/HTTP I/O. */
   runCheck?: typeof runCheck
@@ -322,20 +325,63 @@ router.post('/claim/start', async (c) => {
   if (isBlockedHostname(domain)) {
     return c.json({ error: 'blocked_domain' }, 400)
   }
+
+  const normalizedHandle = makerHandleKey(parsed.data.makerHandle)
+  const normalizedEmail = parsed.data.ownerEmail.trim().toLowerCase()
+  let boundMakerId: string | undefined
+  let authSession: Awaited<ReturnType<typeof verifyMakerAuthSession>> = null
+
+  const authHeader = c.req.header('Authorization')
+  if (authHeader !== undefined) {
+    const bearer = extractBearerToken(authHeader)
+    const session = bearer ? await verifyMakerAuthSession(bearer, resolveSecret()) : null
+    if (!bearer || !session) {
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    if (session.makerHandle.trim().toLowerCase() !== normalizedHandle) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    if (session.email.trim().toLowerCase() !== normalizedEmail) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    authSession = session
+    boundMakerId = session.makerId
+  }
+
   const db = await resolveDb()
 
   const existingApproved = await db
     .collection('claims')
-    .findOne({ makerHandle: parsed.data.makerHandle, status: 'approved' })
+    .findOne({ makerHandle: makerHandleMatch(parsed.data.makerHandle), status: 'approved' })
   if (existingApproved) {
-    const bearerToken = extractBearerToken(c.req.header('Authorization'))
-    const session = bearerToken ? await verifyMakerSession(bearerToken, resolveSecret()) : null
-    if (!session || session.makerHandle !== parsed.data.makerHandle) {
+    if (!authSession || authSession.makerHandle.trim().toLowerCase() !== normalizedHandle) {
       apiLogger.warn('Rejected claim start for already-approved handle', {
         makerHandle: parsed.data.makerHandle,
       })
       return c.json({ error: 'already_claimed' }, 409)
     }
+  }
+
+  if (authSession) {
+    if (!(await isSessionCurrent(db, authSession))) {
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+  } else if (await hasMakerAccount(db, parsed.data.makerHandle)) {
+    // The same answer for a right email and a wrong one, so it confirms nobody's address.
+    return c.json({ error: 'sign_in_required' }, 403)
+  }
+
+  // Counted only for a start that would otherwise be accepted. The visitor's cap comes first, so
+  // a capped visitor takes nothing from the overall one.
+  if (!(await ensureMakerIndexes(db))) return c.json({ error: 'server_error' }, 503)
+  const visitor = visitorKey(getClientAddress(c), resolveSecret())
+  const limits = claimStartCaps()
+  const caps: Array<[string, number]> = [
+    ...(visitor ? [[`claim:${visitor}`, limits.perVisitorPerDay] as [string, number]] : []),
+    ['claim:all', limits.overallPerDay],
+  ]
+  if (!(await withinDailyCaps(db, new Date(), caps))) {
+    return c.json({ error: 'rate_limited' }, 429)
   }
 
   const claimId = crypto.randomBytes(12).toString('hex')
@@ -344,9 +390,10 @@ router.post('/claim/start', async (c) => {
   const doc: ClaimDoc = {
     claimId,
     makerHandle: parsed.data.makerHandle,
+    ...(boundMakerId ? { makerId: boundMakerId } : {}),
     domain,
     method: parsed.data.method,
-    ownerEmail: parsed.data.ownerEmail,
+    ownerEmail: normalizedEmail,
     token,
     status: 'pending',
     checkLog: [],
@@ -417,13 +464,18 @@ router.post('/claim/check', async (c) => {
   const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
   const now = new Date()
 
-  await db.collection('claims').updateOne(
-    { claimId: claim.claimId },
+  // The check is slow: an editor may have decided the claim while it ran, and that stands.
+  const written = (await db.collection('claims').updateOne(
+    { claimId: claim.claimId, status: { $in: ['pending', 'failed', 'verified'] } },
     {
       $set: { status: nextStatus, updatedAt: now },
       $push: { checkLog: { at: now, ok: result.ok, detail: result.detail } },
     }
-  )
+  )) as { matchedCount?: number } | undefined
+  if (written?.matchedCount === 0) {
+    const decided = await db.collection('claims').findOne({ claimId: claim.claimId })
+    return c.json({ ok: true, verified: decided?.status === 'approved', status: decided?.status })
+  }
 
   apiLogger.info('Claim check completed', {
     claimId: claim.claimId,

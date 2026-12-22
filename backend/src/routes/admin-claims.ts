@@ -13,6 +13,9 @@
 import { Hono } from 'hono'
 import type { Filter } from 'mongodb'
 import { z } from 'zod'
+import crypto from 'node:crypto'
+import { MAKERS_COLLECTION, ensureMakerIndexes, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { bareSiteHost } from '../utils/editorial-sites'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
@@ -49,6 +52,8 @@ export interface AdminClaimsCollection {
     filter: Record<string, unknown>,
     update: Record<string, unknown>,
   ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+  findOne(filter: Record<string, unknown>): Promise<Row | null>
+  insertOne(doc: Record<string, unknown>): Promise<unknown>
 }
 
 export interface AdminClaimsDb {
@@ -79,6 +84,74 @@ async function defaultDb(): Promise<AdminClaimsDb> {
 
 function escapeRegexFragment(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Claims on the same handle, in any spelling. */
+async function handleClaims(db: AdminClaimsDb, handle: unknown): Promise<Row[]> {
+  return db
+    .collection('claims')
+    .find({ makerHandle: makerHandleMatch(String(handle ?? '')) })
+    .project({ claimId: 1, ownerEmail: 1, domain: 1, status: 1 })
+    .toArray()
+}
+
+const emailOf = (row: Row) => String(row.ownerEmail ?? '').toLowerCase()
+
+/** One claimant: the same email on the same domain. */
+const groupOf = (row: Row) => `${emailOf(row)} ${String(row.domain ?? '').toLowerCase()}`
+
+/**
+ * The unchecked claims, by claimant: what one press may reject. A claim start only types the email
+ * and domain, so anyone can join a group. A checked claim proved its domain and is never in one.
+ */
+async function uncheckedGroups(db: AdminClaimsDb): Promise<Map<string, Row[]>> {
+  const rows = await db
+    .collection('claims')
+    .find({ status: 'pending' })
+    .project({ claimId: 1, makerHandle: 1, ownerEmail: 1, domain: 1 })
+    .toArray()
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    const member = { claimId: row.claimId, makerHandle: row.makerHandle }
+    groups.set(groupOf(row), [...(groups.get(groupOf(row)) ?? []), member])
+  }
+  return groups
+}
+
+/** What the editor must see before deciding: rivals, an earlier refusal, an account already open. */
+async function decisionContext(db: AdminClaimsDb, claim: Row) {
+  const others = (await handleClaims(db, claim.makerHandle)).filter((row) => row.claimId !== claim.claimId)
+  const account = await db
+    .collection(MAKERS_COLLECTION)
+    .findOne({ normalizedHandle: makerHandleKey(String(claim.makerHandle ?? '')) })
+  return {
+    otherListings: await otherListingHosts(db, claim),
+    rivals: others
+      .filter((row) => emailOf(row) !== emailOf(claim) && ['pending', 'verified', 'approved'].includes(String(row.status)))
+      .map((row) => ({ ownerEmail: row.ownerEmail, domain: row.domain, status: row.status })),
+    rejectedBefore: others.some((row) => row.status === 'rejected' && emailOf(row) === emailOf(claim)),
+    hasAccount: Boolean(account),
+  }
+}
+
+/** A withdrawn approval is stored as a rejected claim: already a finished state everywhere. */
+async function withdrawApproval(db: AdminClaimsDb, claimId: unknown, note: string) {
+  const at = new Date()
+  return db
+    .collection('claims')
+    .updateOne({ claimId, status: 'approved' }, { $set: { status: 'rejected', reviewerNote: note, withdrawnAt: at, updatedAt: at } })
+}
+
+/** Hosts of this handle's listings that are not the claimed domain: approving would move them. */
+async function otherListingHosts(db: AdminClaimsDb, claim: Row): Promise<string[]> {
+  const rows = await db
+    .collection('submissions')
+    .find({ makerHandle: makerHandleMatch(String(claim.makerHandle ?? '')) })
+    .project({ url: 1 })
+    .toArray()
+  const claimed = bareSiteHost(claim.domain)
+  const hosts = rows.map((row) => bareSiteHost(row.url) || String(row.url ?? ''))
+  return [...new Set(hosts)].filter((host) => host !== claimed)
 }
 
 export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
@@ -124,7 +197,13 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       else if (status) filter.status = status
       const total = await db.collection('claims').countDocuments(filter)
       const items = await db.collection('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-      return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
+      const groups = await uncheckedGroups(db)
+      const data = await Promise.all(items.map(async (item) => (
+        CLAIM_REVIEWABLE_STATUSES.includes(item.status as 'pending' | 'verified')
+          ? { ...item, ...(await decisionContext(db, item)), group: item.status === 'pending' ? groups.get(groupOf(item)) ?? [] : [] }
+          : item
+      )))
+      return c.json({ ok: true, data, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
     } catch (err) {
       apiLogger.error('Admin claims fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
@@ -147,12 +226,36 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
   router.post('/admin/claims/:id', requireAdmin, async (c) => {
     try {
       const db = await resolveDb()
-      const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
+      const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional(), override: z.boolean().optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      if (parsed.data.decision === 'approved') {
+        const claim = await db.collection('claims').findOne({ claimId: c.req.param('id') })
+        if (claim) {
+          // Only a claim that passed its domain check can be approved.
+          if (claim.status === 'pending') return c.json({ error: 'not_verified' }, 409)
+          const others = await handleClaims(db, claim.makerHandle)
+          if (others.some((row) => row.claimId !== claim.claimId && row.status === 'approved')) {
+            return c.json({ error: 'handle_has_approval' }, 409)
+          }
+          const account = await db
+            .collection(MAKERS_COLLECTION)
+            .findOne({ normalizedHandle: makerHandleKey(String(claim.makerHandle ?? '')) })
+          if (account && String(account.email ?? '').toLowerCase() !== String(claim.ownerEmail ?? '').toLowerCase()) {
+            return c.json({ error: 'handle_has_account' }, 409)
+          }
+          const listings = await otherListingHosts(db, claim)
+          if (!account && listings.length > 0 && !parsed.data.override) {
+            return c.json({ error: 'handle_has_listings', listings }, 409)
+          }
+        }
+      }
       // One instant for both fields: approval is the initial pass (GOAL-14).
       const reviewedAt = new Date()
       const res = await db.collection('claims').updateOne(
-        { claimId: c.req.param('id'), status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } },
+        {
+          claimId: c.req.param('id'),
+          status: { $in: parsed.data.decision === 'approved' ? ['verified'] : [...CLAIM_REVIEWABLE_STATUSES] },
+        },
         {
           $set: {
             status: parsed.data.decision,
@@ -163,9 +266,133 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
         }
       )
       if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+      if (parsed.data.decision === 'approved') {
+        // Approving one claimant refuses the others still waiting on this handle.
+        const claim = await db.collection('claims').findOne({ claimId: c.req.param('id') })
+        const rivals = claim ? (await handleClaims(db, claim.makerHandle)).filter((row) => emailOf(row) !== emailOf(claim)) : []
+        for (const rival of rivals) {
+          await db.collection('claims').updateOne(
+            { claimId: rival.claimId, status: { $in: ['pending', 'verified', 'failed'] } },
+            { $set: { status: 'rejected', reviewerNote: 'Another claim on this handle was approved', reviewedAt } },
+          )
+        }
+      }
       return c.json({ ok: true })
     } catch (err) {
       apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Rejects the unchecked claims of one claimant: only those the editor was shown, and only while
+  // each is still unchecked, so one checked or decided meanwhile is not touched.
+  router.post('/admin/claims/:id/reject-group', requireAdmin, async (c) => {
+    const parsed = z
+      .object({ claimIds: z.array(z.string().max(64)).min(1).max(500) })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    try {
+      const db = await resolveDb()
+      const anchor = await db.collection('claims').findOne({ claimId: c.req.param('id') })
+      if (!anchor) return c.json({ error: 'not_found' }, 404)
+      const shown = new Set<unknown>(parsed.data.claimIds)
+      const reviewedAt = new Date()
+      let rejected = 0
+      for (const { claimId } of (await uncheckedGroups(db)).get(groupOf(anchor)) ?? []) {
+        if (!shown.has(claimId)) continue
+        const res = (await db.collection('claims').updateOne(
+          { claimId, status: 'pending' },
+          { $set: { status: 'rejected', reviewerNote: 'Rejected with the other claims from this claimant', reviewedAt } },
+        )) as { matchedCount: number }
+        rejected += res.matchedCount
+      }
+      return c.json({ ok: true, rejected })
+    } catch (err) {
+      apiLogger.error('Admin claim group reject error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  router.post('/admin/claims/:id/withdraw', requireAdmin, async (c) => {
+    try {
+      const db = await resolveDb()
+      const res = await withdrawApproval(db, c.req.param('id'), 'Approval withdrawn')
+      if (res.matchedCount === 0) return c.json({ error: 'not_approved' }, 409)
+      return c.json({ ok: true })
+    } catch (err) {
+      apiLogger.error('Admin claim withdraw error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Give a handle to an email: for a maker locked out, or one whose handle someone else took.
+  router.post('/admin/makers', requireAdmin, async (c) => {
+    const parsed = z
+      .object({ handle: z.string().trim().min(1).max(64), email: z.string().trim().email().max(254), replace: z.boolean().optional() })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    try {
+      const db = await resolveDb()
+      if (!(await ensureMakerIndexes(db))) return c.json({ error: 'signin_unavailable' }, 503)
+      const makers = db.collection(MAKERS_COLLECTION)
+      const handle = parsed.data.handle.replace(/^@+/, '')
+      const normalizedHandle = makerHandleKey(handle)
+      const email = parsed.data.email.toLowerCase()
+      const held = await makers.findOne({ normalizedHandle })
+      const byEmail = await makers.findOne({ email })
+      if (byEmail && byEmail.normalizedHandle !== normalizedHandle) {
+        return c.json({ error: 'email_in_use' }, 409)
+      }
+      if (held && held.email !== email && !parsed.data.replace) {
+        return c.json({ error: 'handle_has_account' }, 409)
+      }
+      const now = new Date()
+      // Giving the handle settles it: nobody else keeps an approval for it.
+      for (const claim of await handleClaims(db, handle)) {
+        if (claim.status === 'approved' && emailOf(claim) !== email) {
+          await withdrawApproval(db, claim.claimId, 'The handle was given to another email')
+        }
+      }
+      // Keys of listings made before this moment prove, show, edit and sponsor nothing.
+      if (!held) {
+        const makerId = crypto.randomBytes(12).toString('hex')
+        await makers.insertOne({
+          makerId, handle, normalizedHandle, email, keysVoidBefore: now, verifiedAt: now, createdAt: now, updatedAt: now,
+        })
+      } else if (held.email === email) {
+        await makers.updateOne({ normalizedHandle }, { $set: { keysVoidBefore: now, updatedAt: now } })
+      } else {
+        const previous = (Array.isArray(held.previousOwners) ? held.previousOwners : []) as Row[]
+        // Undoing a move gives the earlier owner their account id back, and with it their reviews.
+        const returning = [...previous].reverse().find((owner) => owner.email === email)
+        await makers.updateOne(
+          { normalizedHandle },
+          {
+            $set: {
+              email,
+              makerId: returning?.makerId ?? crypto.randomBytes(12).toString('hex'),
+              keysVoidBefore: now,
+              updatedAt: now,
+              // The new version ends every sign-in the previous owner holds.
+              sessionVersion: Number(held.sessionVersion ?? 0) + 1,
+              // What a wrong replacement is undone from.
+              previousOwners: [...previous, { email: held.email, makerId: held.makerId, replacedAt: now }],
+            },
+          },
+        )
+      }
+      // Sponsor orders still open on this handle, for the editor to look at.
+      const orders = await db
+        .collection('slot_orders')
+        .find({ makerHandle: makerHandleMatch(handle), status: { $in: ['created', 'paid'] } })
+        .project({ orderId: 1, slot: 1, date: 1, status: 1, email: 1, _id: 0 })
+        .toArray()
+      const today = now.toISOString().slice(0, 10)
+      const openSponsorOrders = orders.filter((order) => String(order.date ?? '') >= today)
+      apiLogger.info('Maker handle assigned by admin', { normalizedHandle })
+      return c.json({ ok: true, openSponsorOrders })
+    } catch (err) {
+      apiLogger.error('Admin maker assign error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
     }
   })

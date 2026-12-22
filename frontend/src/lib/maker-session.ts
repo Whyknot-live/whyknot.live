@@ -104,3 +104,56 @@ export function clearMakerSession(
         // A storage that cannot delete still holds a token the server will refuse; no throw.
     }
 }
+
+/*
+ * Maker sign-in. A listing key above edits one listing; voting, reviews and comments need this,
+ * which the emailed link on /account/signin creates.
+ */
+export const MAKER_SIGN_IN_KEY = 'whyknot:maker-sign-in';
+
+export type MakerSignIn = { token: string; handle: string };
+
+export function saveMakerSignIn(signIn: MakerSignIn, storage: SessionStorage | null = browserStorage()): void {
+    if (!storage) return;
+    try {
+        storage.setItem(MAKER_SIGN_IN_KEY, JSON.stringify(signIn));
+    } catch {
+        // Private mode or a full quota: the sign-in lasts no longer than this page.
+    }
+}
+
+export function readMakerSignIn(storage: SessionStorage | null = browserStorage()): MakerSignIn | null {
+    if (!storage) return null;
+    try {
+        const stored = JSON.parse(storage.getItem(MAKER_SIGN_IN_KEY) ?? 'null') as Partial<MakerSignIn> | null;
+        if (typeof stored?.token !== 'string' || !stored.token) return null;
+        return { token: stored.token, handle: typeof stored.handle === 'string' ? stored.handle : '' };
+    } catch {
+        return null;
+    }
+}
+
+export function clearMakerSignIn(storage: SessionStorage | null = browserStorage()): void {
+    try {
+        storage?.removeItem?.(MAKER_SIGN_IN_KEY);
+    } catch {
+        // A storage that cannot delete still holds a token the server will refuse; no throw.
+    }
+}
+
+/** Every listing key this browser holds: how a maker with listings shows the handle is theirs. */
+export function listListingKeys(storage: SessionStorage | null = browserStorage()): string[] {
+    const keys: string[] = [];
+    try {
+        const total = storage?.length ?? 0;
+        for (let index = 0; index < total; index += 1) {
+            const name = storage?.key?.(index);
+            if (!name?.startsWith(MAKER_SESSION_KEY_PREFIX)) continue;
+            const token = storage?.getItem(name);
+            if (token) keys.push(token);
+        }
+    } catch {
+        return keys;
+    }
+    return keys.slice(0, 20);
+}

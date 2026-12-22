@@ -164,3 +164,48 @@ describe('backend/.env.example scrub guard', () => {
         assert.deepEqual(problems(CLEAN_FIXTURE), [], "'<your-strong-password>' placeholder syntax must not match")
     })
 })
+
+// Every example file, every setting: empty or an obvious filler. The repository is public.
+const FILLER = 'replace-me'
+const REAL_LOOKING: Array<[string, RegExp]> = [
+    ['bcrypt', BCRYPT_ANYWHERE],
+    ['password-in-url', /:\/\/(?![^\s@]*replace-me)[^\s/:]+:[^\s/@]+@/],
+    ['provider-key', /\b(?:re|sk|pk|rnd|rzp_live|rzp_test|xkeysib)[_-][A-Za-z0-9]{8,}/],
+    ['publisher-id', /pub-\d{10,}/],
+    ['long-token', /\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{24,}\b/],
+]
+
+/** Line numbers and names only, never a value. */
+function notFillers(text: string): string[] {
+    const found: string[] = []
+    text.split('\n').forEach((line, i) => {
+        const match = line.match(/^\s*#?\s*([A-Z][A-Z0-9_]*)=(.*)$/)
+        if (match && match[2].trim() && !match[2].includes(FILLER)) found.push(`${i + 1}:${match[1]}`)
+        for (const [code, pattern] of REAL_LOOKING) if (pattern.test(line)) found.push(`${i + 1}:${code}`)
+    })
+    return found
+}
+
+describe('the tracked example files hold fillers only', () => {
+    for (const app of ['admin', 'backend', 'frontend']) {
+        it(`${app}/.env.example`, () => {
+            const text = readFileSync(new URL(`../../../${app}/.env.example`, import.meta.url), 'utf8')
+            assert.deepEqual(notFillers(text), [])
+        })
+    }
+
+    it('negative control: real-looking values are flagged, set or commented out', () => {
+        for (const planted of [
+            'PUBLIC_SITE_NAME=Some Site',
+            '# SMTP_HOST=smtp.mail-host.net',
+            'MONGODB_URI=mongodb+srv://someone:pa55word@cluster.mongodb.net/db',
+            '# then use re_8fKq2mZr71LpXw',
+            `# token ${LONG_TOKEN}`,
+            'PUBLIC_GOOGLE_ADSENSE_ID=ca-pub-1234567890123456',
+            '# publisher pub-1234567890123456',
+        ]) {
+            assert.notDeepEqual(notFillers(planted), [], planted.split('=')[0])
+        }
+        assert.deepEqual(notFillers('NAME=\n# OTHER=replace-me\nURL=https://replace-me.example.com'), [])
+    })
+})

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 
 import { createCommentsRouter, type CommentsCollection, type CommentsDb } from '../routes/comments'
-import { signMakerSession } from '../utils/maker-session'
+import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
     COMMENTS_COLLECTION,
     COMMENT_REPORTS_COLLECTION,
@@ -70,6 +70,8 @@ function fakeDb(options: FakeOptions = {}) {
                 },
             })
         }
+
+        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
 
         if (name === COMMENT_REPORTS_COLLECTION) {
             return makeCollection({
@@ -164,10 +166,20 @@ async function post(
     router: ReturnType<typeof routerFor>,
     slug: string,
     payload: unknown,
-    session: { slug: string; makerHandle: string } | null = { slug, makerHandle: 'jay' }
+    session: { slug?: string; makerHandle: string; makerId?: string; email?: string } | null = { slug, makerHandle: 'jay' }
 ) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (session) headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+    if (session) {
+        const normalized = session.makerHandle.trim().toLowerCase()
+        headers.Authorization = `Bearer ${await signMakerAuthSession(
+            {
+                makerId: session.makerId ?? `maker-${normalized}`,
+                makerHandle: session.makerHandle,
+                email: session.email ?? `${normalized}@example.com`,
+            },
+            SECRET
+        )}`
+    }
     return router.request(`/launches/${slug}/comments`, {
         method: 'POST',
         headers,
@@ -182,7 +194,17 @@ async function report(
     session: { slug: string; makerHandle: string } | null = { slug, makerHandle: 'jay' }
 ) {
     const headers: Record<string, string> = {}
-    if (session) headers.Authorization = `Bearer ${await signMakerSession(session, SECRET)}`
+    if (session) {
+        const normalized = session.makerHandle.trim().toLowerCase()
+        headers.Authorization = `Bearer ${await signMakerAuthSession(
+            {
+                makerId: `maker-${normalized}`,
+                makerHandle: session.makerHandle,
+                email: `${normalized}@example.com`,
+            },
+            SECRET
+        )}`
+    }
     return router.request(`/launches/${slug}/comments/${id}/report`, { method: 'POST', headers })
 }
 
@@ -358,6 +380,21 @@ describe('POST /api/launches/:slug/comments', () => {
         const { db } = fakeDb({ throwOnUse: true })
         const response = await post(routerFor(db), 'quiet-mail', { body: 'Hello there' }, null)
         assert.strictEqual(response.status, 401)
+    })
+
+    it('refuses a listing edit token from POST /api/submit with 401 without touching the store', async () => {
+        const { db } = fakeDb({ throwOnUse: true })
+        const editToken = await signMakerSession({ slug: 'quiet-mail', makerHandle: 'jay' }, SECRET)
+        const response = await routerFor(db).request('/launches/quiet-mail/comments', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${editToken}`,
+            },
+            body: JSON.stringify({ body: 'Hello there' }),
+        })
+        assert.strictEqual(response.status, 401)
+        assert.deepStrictEqual(await response.json(), { error: 'unauthorized' })
     })
 
     it('refuses a body that is not a comment', async () => {

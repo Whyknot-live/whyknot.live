@@ -22,7 +22,8 @@ import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
-import { verifyMakerSession } from '../utils/maker-session'
+import { verifyMakerAuthSession } from '../utils/maker-session'
+import { isSessionCurrent } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     CLAIMS_COLLECTION,
@@ -99,11 +100,11 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
 
     router.post('/launches/:slug/vote', async (c) => {
         // Authenticate BEFORE the slug check and before any database work: an unauthenticated
-        // caller gets a 401 without the request ever reaching Mongo.
+        // caller (or a listing edit token from POST /api/submit) gets a 401 without reaching Mongo.
         const token = extractBearerToken(c.req.header('Authorization'))
-        const session = token ? await verifyMakerSession(token, resolveSecret()) : null
+        const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
         if (!token || !session) {
-            apiLogger.warn('Vote without a valid maker session', { slug: c.req.param('slug') })
+            apiLogger.warn('Vote without a valid authenticated maker session', { slug: c.req.param('slug') })
             return c.json({ error: 'unauthorized' }, 401)
         }
 
@@ -121,6 +122,9 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
 
         try {
             const db = await resolveDb()
+            if (!(await isSessionCurrent(db, session))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
             const submissions = db.collection('submissions')
             // Only a launch the public board can show may be backed. A queued or rejected
             // submission has no page, so a vote on it would be a count nobody could have given,
@@ -140,11 +144,15 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
                 return c.json({ error: 'voting_unavailable' }, 503)
             }
 
-            // The weight belongs to the voter, not to the launch: an approved claim on this
-            // handle is full, everything else - including a claims store we cannot read - is the
-            // unverified quarter. A broken store must never block a vote or invent trust.
+            // The weight belongs to the authenticated voter, not to the launch: an approved claim
+            // bound to this maker account ID or verified email is full, everything else - including
+            // a claims store we cannot read - is the unverified quarter.
             const claims = db.collection(CLAIMS_COLLECTION)
-            const verification = await readVoterVerification(claims, voterHandle)
+            const verification = await readVoterVerification(claims, {
+                voterHandle,
+                makerId: session.makerId,
+                email: session.email,
+            })
             if (verification.failed) {
                 apiLogger.warn('Vote stored as unverified: the claims store could not be read', {
                     slug,

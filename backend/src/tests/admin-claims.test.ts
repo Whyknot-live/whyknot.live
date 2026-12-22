@@ -49,7 +49,19 @@ function matches(row: Row, filter: Row): boolean {
 
 function fakeDb(rows: Row[]): AdminClaimsDb {
     return {
-        collection: () => ({
+        // Claims hold the rows; this maker has no listing and no account.
+        collection: (name: string) => name !== 'claims' ? {
+            countDocuments: async () => 0,
+            find: () => ({
+                project: () => ({ toArray: async () => [] }),
+                sort: () => ({ skip: () => ({ limit: () => ({ toArray: async () => [] }) }) }),
+            }),
+            updateOne: async () => ({ matchedCount: 0, modifiedCount: 0 }),
+            findOne: async () => null,
+            insertOne: async () => ({}),
+        } : {
+            findOne: async (filter: Row) => rows.find((r) => matches(r, filter)) ?? null,
+            insertOne: async (doc: Row) => rows.push(doc),
             countDocuments: async (filter) => rows.filter((row) => matches(row, filter)).length,
             find: (filter) => ({
                 project: () => ({ toArray: async () => rows.filter((row) => matches(row, filter)) }),
@@ -67,7 +79,7 @@ function fakeDb(rows: Row[]): AdminClaimsDb {
                 Object.assign(row, (update as { $set?: Row }).$set ?? {})
                 return { matchedCount: 1, modifiedCount: 1 }
             },
-        }),
+        },
     }
 }
 
@@ -86,7 +98,7 @@ function claim(over: Row): Row {
 async function decide(router: ReturnType<typeof createAdminClaimsRouter>, id: string, decision: string) {
     return router.request(`/admin/claims/${id}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: await adminCookie() },
+        headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await adminCookie() },
         body: JSON.stringify({ decision }),
     })
 }
@@ -111,13 +123,13 @@ describe('POST /api/admin/claims/:id', () => {
         })
     })
 
-    it('still approves a pending claim (regression)', async () => {
+    it('refuses to approve a claim that has not passed its domain check', async () => {
         await withFixtures(async () => {
             const rows = [claim({ claimId: 'c-pending', status: 'pending' })]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await decide(router, 'c-pending', 'approved')
-            assert.strictEqual(response.status, 200)
-            assert.strictEqual(rows[0].status, 'approved')
+            assert.strictEqual(response.status, 409)
+            assert.strictEqual(rows[0].status, 'pending')
         })
     })
 
@@ -177,7 +189,7 @@ describe('GET /api/admin/claims?status=awaiting (R2-67 scope fix)', () => {
                 claim({ claimId: 'r1', status: 'rejected' }),
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
-            const headers = { cookie: await adminCookie() }
+            const headers = { origin: 'https://whyknot.live', cookie: await adminCookie() }
 
             const statsRes = await router.request('/admin/claims?stats=1', { headers })
             const stats = ((await statsRes.json()) as { stats: Row }).stats
@@ -201,7 +213,7 @@ describe('GET /api/admin/claims?status=awaiting (R2-67 scope fix)', () => {
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await router.request('/admin/claims?status=pending&page=1&limit=50', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             const body = (await response.json()) as { data: Row[]; pagination: Row }
             assert.strictEqual(body.pagination.total, 1)
@@ -221,7 +233,7 @@ describe('GET /api/admin/claims?stats=1', () => {
             ]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await router.request('/admin/claims?stats=1', {
-                headers: { cookie: await adminCookie() },
+                headers: { origin: 'https://whyknot.live', cookie: await adminCookie() },
             })
             assert.strictEqual(response.status, 200)
             const body = (await response.json()) as { ok: boolean; stats: Row }
