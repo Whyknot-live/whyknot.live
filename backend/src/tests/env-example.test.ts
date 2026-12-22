@@ -171,7 +171,7 @@ const REAL_LOOKING: Array<[string, RegExp]> = [
     ['bcrypt', BCRYPT_ANYWHERE],
     ['password-in-url', /:\/\/(?![^\s@]*replace-me)[^\s/:]+:[^\s/@]+@/],
     ['provider-key', /\b(?:re|sk|pk|rnd|rzp_live|rzp_test|xkeysib)[_-][A-Za-z0-9]{8,}/],
-    ['publisher-id', /ca-pub-\d{10,}/],
+    ['publisher-id', /pub-\d{10,}/],
     ['long-token', /\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{24,}\b/],
 ]
 
@@ -202,6 +202,7 @@ describe('the tracked example files hold fillers only', () => {
             '# then use re_8fKq2mZr71LpXw',
             `# token ${LONG_TOKEN}`,
             'PUBLIC_GOOGLE_ADSENSE_ID=ca-pub-1234567890123456',
+            '# publisher pub-1234567890123456',
         ]) {
             assert.notDeepEqual(notFillers(planted), [], planted.split('=')[0])
         }
