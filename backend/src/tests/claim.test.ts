@@ -274,6 +274,12 @@ describe('verified claims truncation warning', () => {
   })
 })
 
+/** A whole row, so the stand-in keeps the collection's type; the route reads only the account's fields. */
+const accountRow = (makerId: string): ClaimDoc => ({
+  claimId: '', makerHandle: '', makerId, domain: '', method: 'dns', ownerEmail: '', token: '',
+  status: 'pending', checkLog: [], createdAt: new Date(0), updatedAt: new Date(0),
+})
+
 function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc[] } {
   const rows: ClaimDoc[] = [...initial]
   const matches = (doc: ClaimDoc, filter: Record<string, unknown>) =>
@@ -297,7 +303,7 @@ function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc
       },
       findOne: async (filter: Record<string, unknown>) => {
         // Every signed-in test maker has an account.
-        if (name === 'makers') return filter.makerId ? { makerId: filter.makerId } : null
+        if (name === 'makers') return filter.makerId ? accountRow(String(filter.makerId)) : null
         return rows.find((doc) => matches(doc, filter)) ?? null
       },
       updateOne: async (

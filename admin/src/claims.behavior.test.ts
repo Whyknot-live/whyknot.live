@@ -89,7 +89,7 @@ describe('claims.astro behavioral tests', () => {
               domain: 'grace.io',
               method: 'file',
               ownerEmail: 'grace@grace.io',
-              status: 'pending',
+              status: 'verified',
               checks: 1,
               createdAt: '2026-12-10T10:00:00Z',
             },
@@ -124,6 +124,36 @@ describe('claims.astro behavioral tests', () => {
     const postReqs = env.requests.filter((r) => r.method === 'POST' && r.url.includes('/admin/claims/claim-42'));
     assert.equal(postReqs.length, 2);
     assert.deepEqual(postReqs[1].json, { decision: 'rejected' });
+
+    await env.cleanup();
+  });
+
+  it('offers no approval for a claim that has not passed its domain check, and still rejects it', async () => {
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith('/admin/check')) return jsonResponse({ authenticated: true });
+        if (init?.method === 'POST') return jsonResponse({ ok: true });
+        if (parsed.searchParams.get('stats') === '1') return jsonResponse({ ok: true, stats: { pending: 1, approved: 0 } });
+        return jsonResponse({
+          ok: true,
+          data: [{ claimId: 'claim-7', makerHandle: 'lin', domain: 'lin.dev', method: 'dns', ownerEmail: 'lin@lin.dev', status: 'pending' }],
+          pagination: { page: 1, pages: 1, total: 1 },
+        });
+      },
+    });
+    await env.flush();
+
+    const buttons = Array.from(env.document.querySelectorAll('#tableBody button')) as unknown as Array<{
+      textContent: string;
+      disabled: boolean;
+      click(): void;
+    }>;
+    assert.equal(buttons.find((b) => b.textContent === 'Approve')!.disabled, true);
+    buttons.find((b) => b.textContent === 'Reject')!.click();
+    await env.flush();
+    assert.deepEqual(env.requests.find((r) => r.method === 'POST')!.json, { decision: 'rejected' });
 
     await env.cleanup();
   });
