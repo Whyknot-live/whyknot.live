@@ -124,6 +124,18 @@ async function takeSlot(
     }
 }
 
+/** One IPv6 customer holds a whole /64, so the /64 is the visitor. */
+function visitorNetwork(ip: string): string {
+    if (!ip.includes(':')) return ip
+    // An IPv4 address written as IPv6 is still that one address.
+    if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1)
+    const [head, tail] = ip.toLowerCase().split('::')
+    const front = head ? head.split(':') : []
+    const back = tail ? tail.split(':') : []
+    const groups = [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back]
+    return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')
+}
+
 async function mayMail(db: MakerAuthDb, email: string, at: Date, visitor: string | null): Promise<boolean> {
     const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION)
     const expiresAt = new Date(at.getTime() + DAY_MS)
@@ -136,19 +148,21 @@ async function mayMail(db: MakerAuthDb, email: string, at: Date, visitor: string
         }
         return true
     }
-    // The visitor's own caps come first, so a capped visitor takes nothing from anyone else.
-    if (visitor && !(await withinDay([
-        [`day:${day}:${visitor}:${email}`, MAILS_PER_VISITOR_ADDRESS_PER_DAY],
-        [`day:${day}:${visitor}`, MAILS_PER_VISITOR_PER_DAY],
-    ]))) {
-        return false
-    }
+    // The minute's slot comes first, so a request it refuses is counted against nobody.
     const gap = await takeSlot(
         slots,
         { key: `gap:${email}`, at: { $lte: new Date(at.getTime() - MAGIC_LINK_COOLDOWN_MS) } },
         { $set: { at, expiresAt } }
     )
     if (!gap) return false
+    if (visitor && !(await withinDay([
+        [`day:${day}:${visitor}:${email}`, MAILS_PER_VISITOR_ADDRESS_PER_DAY],
+        [`day:${day}:${visitor}`, MAILS_PER_VISITOR_PER_DAY],
+    ]))) {
+        // A capped visitor must not hold the minute's slot against the address's owner.
+        await slots.updateOne({ key: `gap:${email}` }, { $set: { at: new Date(0) } })
+        return false
+    }
     return withinDay([[`day:${day}:${email}`, MAILS_PER_ADDRESS_PER_DAY], [`day:${day}`, MAILS_PER_DAY]])
 }
 
@@ -256,7 +270,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
             // With no proxy setting every visitor reads as 'shared': a visitor cap would then be a cap on all.
             const visitor = ip === 'shared'
                 ? null
-                : crypto.createHmac('sha256', resolveSecret()).update(ip).digest('hex')
+                : crypto.createHmac('sha256', resolveSecret()).update(visitorNetwork(ip)).digest('hex')
             if (!(await mayMail(db, email, now(), visitor))) {
                 return c.json({ ok: false, error: 'rate_limited' }, 429)
             }

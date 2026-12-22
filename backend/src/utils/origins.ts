@@ -1,6 +1,7 @@
 /** The websites whose pages may call this API with credentials. CORS and admin writes share it. */
 export function allowedOrigins(): string[] {
-    const origins = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim())
+    // An empty entry would match a request that sends no Origin at all.
+    const origins = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean)
         ?? ['https://whyknot.live', 'https://www.whyknot.live']
     // Localhost only in development.
     if (process.env.NODE_ENV === 'development') {

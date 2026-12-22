@@ -89,12 +89,15 @@ export type ListingProof = { slug: string; makerHandle: string }
 
 /**
  * Whether this email may open the account for a handle that has no account yet.
- * - An approved claim decides it: only that claim's email.
- * - Otherwise a handle with listings needs the key of its first approved listing (or its first
- *   listing when none is approved yet). Listings saved without a key do not count.
- * - With no such listing, a claim that passed its domain check and awaits approval bars every
- *   other email; a handle nobody has used is free.
- * A claim nobody approved never overrides a listing key, or anyone could lock a maker out.
+ *
+ * listings        | no claim in force | verified claim  | approved claim
+ * none            | anyone            | claimant only   | claimant only
+ * keyless only    | nobody (admin)    | claimant only   | claimant only
+ * a keyed listing | key holder        | key holder      | claimant only
+ *
+ * Pending, failed and rejected claims are not in force: anyone can start one. A verified claim
+ * never beats a listing key, or anyone could lock a maker out. The key is the one of the first
+ * approved keyed listing, else the first keyed listing.
  */
 export async function mayRegisterHandle(
     db: HandleStore,
@@ -115,7 +118,8 @@ export async function mayRegisterHandle(
         return input.proofs.some((proof) => proof.slug === first.slug && makerHandleKey(proof.makerHandle) === key)
     }
 
-    const awaiting = { status: 'verified', makerHandle: match }
-    if (!(await claims.findOne(awaiting))) return true
-    return Boolean(await claims.findOne({ ...awaiting, ownerEmail }))
+    if (await claims.findOne({ status: 'verified', makerHandle: match, ownerEmail })) return true
+    // Only keyless listings are left: somebody else held the handle when they were sent.
+    if (await submissions.findOne({ makerHandle: match })) return false
+    return !(await claims.findOne({ status: 'verified', makerHandle: match }))
 }
