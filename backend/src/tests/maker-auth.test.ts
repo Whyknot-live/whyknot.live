@@ -176,12 +176,17 @@ function createSharedFakeDb() {
                     return { deletedCount: idx >= 0 ? 1 : 0 }
                 },
                 find: (filter: Row) => ({
-                    sort: () => ({
-                        toArray: async () => rows.filter((r) => matchesFilter(r, filter)),
-                        limit: (n: number) => ({
-                            toArray: async () => rows.filter((r) => matchesFilter(r, filter)).slice(0, n),
-                        }),
-                    }),
+                    // Ordered as asked: which listing is oldest decides who may open a handle.
+                    sort: (order: Record<string, number> = {}) => {
+                        const direction = order.createdAt ?? 0
+                        const found = () => rows
+                            .filter((r) => matchesFilter(r, filter))
+                            .sort((x, y) => (Number(x.createdAt ?? 0) - Number(y.createdAt ?? 0)) * direction)
+                        return {
+                            toArray: async () => found(),
+                            limit: (n: number) => ({ toArray: async () => found().slice(0, n) }),
+                        }
+                    },
                 }),
                 aggregate: () => ({
                     toArray: async () => [],

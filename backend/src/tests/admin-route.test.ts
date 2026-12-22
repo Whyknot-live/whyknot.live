@@ -573,7 +573,7 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
 
             const badDecision = await router.request('/admin/submissions/launch-one', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
                 body: JSON.stringify({ decision: 'maybe' }),
             })
             assert.equal(badDecision.status, 400)
@@ -581,7 +581,7 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
 
             const changes = await router.request('/admin/submissions/launch-one', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
                 body: JSON.stringify({ decision: 'changes_requested', reason: 'Add screenshots' }),
             })
             assert.equal(changes.status, 200)
@@ -592,7 +592,7 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
 
             const missing = await router.request('/admin/submissions/no-such-slug', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
                 body: JSON.stringify({ decision: 'approved' }),
             })
             assert.equal(missing.status, 404)
@@ -609,7 +609,7 @@ describe('POST /admin/newsletter/preview and POST /admin/newsletter/send', () =>
 
             const bad = await router.request('/admin/newsletter/preview', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
                 body: JSON.stringify({ rising: [], deals: [], underdog: {} }),
             })
             assert.equal(bad.status, 400)
@@ -617,7 +617,7 @@ describe('POST /admin/newsletter/preview and POST /admin/newsletter/send', () =>
 
             const ok = await router.request('/admin/newsletter/preview', {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', cookie },
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
                 body: JSON.stringify(validNewsletterPayload()),
             })
             assert.equal(ok.status, 200)

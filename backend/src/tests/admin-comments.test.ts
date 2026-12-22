@@ -182,20 +182,20 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
             const router = createAdminCommentsRouter({ db: async () => db, now: () => NOW })
             const cookie = await adminCookie()
 
-            assert.strictEqual(((await (await router.request('/admin/comments/c1/hide', { method: 'POST', headers: { cookie } })).json()) as Row).status, 'hidden')
+            assert.strictEqual(((await (await router.request('/admin/comments/c1/hide', { method: 'POST', headers: { origin: 'https://whyknot.live', cookie } })).json()) as Row).status, 'hidden')
             assert.strictEqual(submission.comments, 0)
 
-            const secondHide = await router.request('/admin/comments/c1/hide', { method: 'POST', headers: { cookie } })
+            const secondHide = await router.request('/admin/comments/c1/hide', { method: 'POST', headers: { origin: 'https://whyknot.live', cookie } })
             assert.strictEqual(secondHide.status, 200)
             assert.strictEqual(submission.comments, 0, 'hiding an already hidden comment must not decrement twice')
 
-            const restored = await router.request('/admin/comments/c1/restore', { method: 'POST', headers: { cookie } })
+            const restored = await router.request('/admin/comments/c1/restore', { method: 'POST', headers: { origin: 'https://whyknot.live', cookie } })
             assert.strictEqual(restored.status, 200)
             assert.deepStrictEqual(await restored.json(), { ok: true, status: 'published' })
             assert.strictEqual(row.status, 'published')
             assert.strictEqual(submission.comments, 1)
 
-            const secondRestore = await router.request('/admin/comments/c1/restore', { method: 'POST', headers: { cookie } })
+            const secondRestore = await router.request('/admin/comments/c1/restore', { method: 'POST', headers: { origin: 'https://whyknot.live', cookie } })
             assert.strictEqual(secondRestore.status, 200)
             assert.strictEqual(submission.comments, 1, 'restoring a published comment must not increment twice')
         })
@@ -325,7 +325,7 @@ describe('POST /api/admin/comments/:id/hide and /restore', () => {
             const router = createAdminCommentsRouter({ db: async () => db })
             const cookie = await adminCookie()
             assert.strictEqual(
-                (await router.request('/admin/comments/nope/hide', { method: 'POST', headers: { cookie } })).status,
+                (await router.request('/admin/comments/nope/hide', { method: 'POST', headers: { origin: 'https://whyknot.live', cookie } })).status,
                 404,
             )
             assert.strictEqual((await router.request('/admin/comments/c1/hide', { method: 'POST' })).status, 401)
