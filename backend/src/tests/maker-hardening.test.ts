@@ -1,13 +1,17 @@
 import { after, before, describe, it } from 'node:test'
+import { ObjectId } from 'mongodb'
 import assert from 'node:assert'
 import { sign } from 'hono/jwt'
 import { createMakerAuthRouter, type MakerAuthDeps } from '../routes/maker-auth'
 import { createSubmitRouter } from '../routes/submit'
 import { createVotesRouter } from '../routes/votes'
+import { createReviewsRouter } from '../routes/reviews'
+import { createCommentsRouter } from '../routes/comments'
+import { createSponsorRouter } from '../routes/sponsor'
+import { CLAIM_START_CAPS } from '../utils/maker-limits'
 import { createClaimRouter } from '../routes/claim'
 import { createAdminClaimsRouter } from '../routes/admin-claims'
 import { MAKER_SESSION_AUDIENCE, signMakerAuthSession, signMakerSession } from '../utils/maker-session'
-import { mayRegisterHandle } from '../utils/maker-handle'
 
 const SECRET = 'maker_hardening_test_secret_at_least_32'
 const START = new Date('2026-12-10T12:00:00.000Z')
@@ -36,9 +40,11 @@ after(() => {
 
 function matches(row: Row, filter: Row): boolean {
     return Object.entries(filter).every(([key, cond]) => {
+        if (key === '$or') return (cond as Row[]).some((branch) => matches(row, branch))
         const val = row[key]
         if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
             if ('$gt' in cond) return val > cond.$gt
+            if ('$gte' in cond) return val >= cond.$gte
             if ('$lte' in cond) return val <= cond.$lte
             if ('$lt' in cond) return val < cond.$lt
             if ('$in' in cond) return cond.$in.includes(val)
@@ -58,7 +64,7 @@ function duplicate(): Error {
     return Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
 }
 
-function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: boolean } = {}) {
+function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: boolean; duringCheck?: () => void } = {}) {
     const stores: Record<string, Row[]> = {}
     for (const [name, rows] of Object.entries(seed)) stores[name] = rows.map((row) => ({ ...row }))
     const indexes: Array<{ name: string; keys: Row; options?: Row }> = []
@@ -71,7 +77,10 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
             const rows = (stores[name] ??= [])
             const found = (filter: Row) => rows.filter((row) => matches(row, filter))
             const cursor = (list: Row[]): any => ({
-                sort: () => cursor(list),
+                sort: (order: Row = {}) => {
+                    const [[field, direction] = ['createdAt', 0]] = Object.entries<number>(order)
+                    return cursor([...list].sort((a, b) => (Number(a[field]) - Number(b[field])) * direction))
+                },
                 skip: (n: number) => cursor(list.slice(n)),
                 limit: (n: number) => cursor(list.slice(0, n)),
                 project: () => cursor(list),
@@ -129,6 +138,20 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         db: async () => db,
         secret: () => SECRET,
         sendEmail: async () => ({ ok: true }) as never,
+        runCheck: async () => {
+            options.duringCheck?.()
+            return { ok: true, detail: 'found' }
+        },
+    })
+    const reviews = createReviewsRouter({ db: async () => db, secret: () => SECRET, now: () => clock })
+    const comments = createCommentsRouter({ db: async () => db, secret: () => SECRET })
+    const sponsor = createSponsorRouter({
+        db: async () => db,
+        secret: () => SECRET,
+        paymentsConfigured: () => true,
+        createRazorpayOrder: async () => ({ id: 'order_1', amount: 1, currency: 'INR' }),
+        now: () => clock,
+        rateLimitKeyPrefix: `hardening-${Math.random()}`,
     })
     const admin = createAdminClaimsRouter({
         db: async () => db,
@@ -150,9 +173,45 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
     let listing = 0
     // The real admin check, for the tests about who may write.
     const guardedAdmin = createAdminClaimsRouter({ db: async () => db })
+    const send = async (router: { request: (...a: any[]) => any }, path: string, method: string, token: string, body?: unknown) => {
+        const res = await router.request(path, {
+            method,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            ...(body ? { body: JSON.stringify(body) } : {}),
+        })
+        return { status: res.status as number, body: (await res.json().catch(() => ({}))) as Row }
+    }
     return {
         db,
         stores,
+        /** The whole sign-in: ask, then press the link if one was sent. True when it signed in. */
+        async signIn(email: string, handle: string, listingKeys: string[] = []) {
+            const before = mail.length
+            await post(auth, '/auth/maker/request', { email, makerHandle: handle, listingKeys })
+            const url = mail[before]?.url
+            if (!url) return false
+            return (await post(auth, '/auth/maker/verify', { token: tokenIn(url) })).status === 200
+        },
+        claimFrom: (visitor: string, makerHandle: string, ownerEmail: string) =>
+            post(claim, '/claim/start', { makerHandle, ownerEmail, domain: 'mine.example', method: 'dns' }, undefined, visitor),
+        check: (claimId: string, claimToken: string) => post(claim, '/claim/check', { claimId, claimToken }),
+        withdraw: (id: string) => post(admin, `/admin/claims/${id}/withdraw`, {}),
+        adminClaims: async () => ((await (await admin.request('/admin/claims')).json()) as { data: Row[] }).data,
+        view: (slug: string, key: string) => send(submit, `/submissions/${slug}`, 'GET', key),
+        edit: (slug: string, key: string) => send(submit, `/submissions/${slug}`, 'PATCH', key, { name: 'Edited' }),
+        sponsorOrder: (slug: string, key: string) =>
+            send(sponsor, '/sponsor/order', 'POST', key, {
+                slot: 'launch-boost',
+                date: '2026-12-20',
+                email: 'ada@example.com',
+                url: `https://whyknot.live/launches/${slug}`,
+            }),
+        review: (token: string, body = 'A review long enough to be accepted by the store.') =>
+            send(reviews, '/sites/acme.test/reviews', 'POST', token, { rating: 4, body }),
+        reply: (id: string, token: string, body = 'A reply long enough to be accepted by the store.') =>
+            send(reviews, `/sites/acme.test/reviews/${id}/reply`, 'POST', token, { body }),
+        comment: (token: string) =>
+            send(comments, '/launches/first/comments', 'POST', token, { body: 'A comment on this launch.' }),
         guardedAssign: async (origin: string | null) => {
             const token = await sign({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 600 }, SECRET)
             const res = await guardedAdmin.request('/admin/makers', {
@@ -224,12 +283,10 @@ const session = (over: Partial<{ makerId: string; makerHandle: string; email: st
     signMakerAuthSession({ makerId: 'maker-alice', makerHandle: 'alice', email: 'alice@example.com', ...over }, SECRET)
 
 describe('a claim awaiting approval', () => {
-    it('lets only its own email open the account', async () => {
+    it('opens the account for nobody, its own email included', async () => {
         const w = world({ claims: [claimRow()] })
-        await w.ask('mallory@example.com', 'bob')
-        assert.strictEqual(w.mail[0].url, undefined)
-        await w.ask('bob@example.com', 'bob')
-        assert.ok(w.mail[1].url)
+        assert.strictEqual(await w.signIn('mallory@example.com', 'bob'), false)
+        assert.strictEqual(await w.signIn('bob@example.com', 'bob'), false)
     })
 
     it('cannot be approved over an account held by another email', async () => {
@@ -310,12 +367,6 @@ describe('publishing under a handle', () => {
         }
     })
 
-    it('treats a handle under claim as taken', async () => {
-        for (const status of ['pending', 'verified']) {
-            const w = world({ claims: [claimRow({ status })] })
-            assert.strictEqual((await w.submit('bob')).body.editToken, undefined, status)
-        }
-    })
 })
 
 describe('makers who were here before sign-in', () => {
@@ -547,45 +598,6 @@ describe('one visitor', () => {
     })
 })
 
-// Every cell of the ownership table: what the listings are, crossed with what the claim says.
-describe('who may open the account for a handle', () => {
-    const KEYLESS = { ...LISTING, slug: 'keyless', makerHandle: 'bob', handleUnproven: true }
-    const KEYED = { ...LISTING, makerHandle: 'bob' }
-    const listings = { none: [], keyless: [KEYLESS], keyed: [KEYED, KEYLESS] }
-    const claims = ['none', 'pending', 'failed', 'rejected', 'verified', 'approved'] as const
-    type Who = 'claimant' | 'stranger' | 'keyHolder'
-    const everyone: Who[] = ['claimant', 'stranger', 'keyHolder']
-    const expected = (held: keyof typeof listings, claim: (typeof claims)[number]): Who[] => {
-        if (claim === 'approved') return ['claimant']
-        if (held === 'keyed') return ['keyHolder']
-        if (claim === 'verified') return ['claimant']
-        return held === 'none' ? everyone : []
-    }
-
-    for (const held of Object.keys(listings) as Array<keyof typeof listings>) {
-        for (const claim of claims) {
-            it(`listings ${held}, claim ${claim}`, async () => {
-                const w = world({
-                    submissions: listings[held],
-                    claims: claim === 'none' ? [] : [claimRow({ status: claim })],
-                })
-                // The key holder has the key of the first keyed listing; a keyless one has none to give.
-                const proofs: Record<Who, Array<{ slug: string; makerHandle: string }>> = {
-                    claimant: [],
-                    stranger: [{ slug: 'keyless', makerHandle: 'bob' }],
-                    keyHolder: [{ slug: 'first', makerHandle: 'bob' }],
-                }
-                const allowed: Who[] = []
-                for (const who of everyone) {
-                    const email = who === 'claimant' ? 'bob@example.com' : `${who}@example.com`
-                    if (await mayRegisterHandle(w.db, { handle: 'bob', email, proofs: proofs[who] })) allowed.push(who)
-                }
-                assert.deepStrictEqual(allowed, expected(held, claim))
-            })
-        }
-    }
-})
-
 describe('the admin origin list', () => {
     it('never lets a write through without an origin, however the setting is typed', async () => {
         const saved = process.env.CORS_ORIGIN
@@ -625,5 +637,341 @@ describe('visitor limits', () => {
         }
         w.later(61_000)
         assert.strictEqual((await ask()).status, 429)
+    })
+})
+
+// The signed table. Numbers in the names are the reviewer's list of tests that must exist.
+const SECOND = { ...LISTING, slug: 'second', url: 'https://other.example', urlNormalized: 'https://other.example', createdAt: new Date(START.getTime() + 1000) }
+const keyFor = (slug: string, makerHandle = 'alice') => signMakerSession({ slug, makerHandle }, SECRET)
+const approved = (over: Row = {}): Row =>
+    claimRow({ status: 'approved', reviewedAt: START, lastPassAt: START, ...over })
+
+describe('1. every cell of the table', () => {
+    type Who = 'claimant' | 'stranger' | 'keyHolder' | 'allKeys'
+    const everyone: Who[] = ['claimant', 'stranger', 'keyHolder', 'allKeys']
+    const first = (status: string) => ({ ...LISTING, status })
+    const listings: Record<string, Row[]> = {
+        none: [],
+        keyless: [{ ...LISTING, slug: 'keyless', handleUnproven: true }],
+        queued: [first('queued')],
+        'changes requested': [first('changes_requested')],
+        approved: [first('approved')],
+        rejected: [first('rejected')],
+        disputed: [first('approved'), SECOND],
+    }
+    const claims = ['none', 'pending', 'failed', 'rejected', 'verified', 'approved']
+    const expected = (held: string, claim: string): Who[] => {
+        if (claim === 'approved') return ['claimant']
+        if (held === 'none') return claim === 'verified' ? [] : everyone
+        if (held === 'keyless' || held === 'rejected') return []
+        return held === 'disputed' ? ['allKeys'] : ['keyHolder', 'allKeys']
+    }
+
+    for (const held of Object.keys(listings)) {
+        for (const claim of claims) {
+            it(`listings ${held}, claim ${claim}`, async () => {
+                const keys: Record<Who, string[]> = {
+                    claimant: [],
+                    stranger: [await keyFor('keyless')],
+                    keyHolder: [await keyFor('first')],
+                    allKeys: [await keyFor('first'), await keyFor('second')],
+                }
+                const opened: Who[] = []
+                for (const who of everyone) {
+                    const w = world({
+                        submissions: listings[held],
+                        claims: claim === 'none' ? [] : [claimRow({ makerHandle: 'alice', ownerEmail: 'claimant@example.com', status: claim })],
+                    })
+                    const done = await w.signIn(`${who}@example.com`, 'alice', keys[who])
+                    assert.strictEqual(w.stores.makers?.length ?? 0, done ? 1 : 0, who)
+                    if (done) opened.push(who)
+                }
+                assert.deepStrictEqual(opened, expected(held, claim))
+            })
+        }
+    }
+})
+
+describe('2. two verified claimants', () => {
+    for (const order of [['ann', 'mal'], ['mal', 'ann']]) {
+        it(`neither opens, and approving one rejects the other (${order.join(' then ')})`, async () => {
+            const w = world({
+                claims: order.map((name) => claimRow({ claimId: name, ownerEmail: `${name}@example.com`, domain: `${name}.example` })),
+            })
+            for (const name of order) assert.strictEqual(await w.signIn(`${name}@example.com`, 'bob'), false)
+            const listed = (await w.adminClaims()).find((row) => row.claimId === 'ann')
+            assert.deepStrictEqual(listed?.rivals.map((rival: Row) => rival.ownerEmail), ['mal@example.com'])
+            w.later(61_000)
+            assert.strictEqual((await w.decide('ann', { decision: 'approved' })).status, 200)
+            assert.strictEqual(w.stores.claims.find((row) => row.claimId === 'mal')?.status, 'rejected')
+            assert.strictEqual(await w.signIn('mal@example.com', 'bob'), false)
+            w.later(61_000)
+            assert.strictEqual(await w.signIn('ann@example.com', 'bob'), true)
+        })
+    }
+})
+
+describe('3. rejected, then claimed and verified again', () => {
+    it('stays closed and is shown as rejected before', async () => {
+        const w = world({ claims: [claimRow({ claimId: 'old', status: 'rejected' })] })
+        const started = await w.claim('bob', 'bob@example.com')
+        await w.check(started.body.claimId, started.body.token)
+        assert.strictEqual(await w.signIn('bob@example.com', 'bob'), false)
+        const listed = (await w.adminClaims()).find((row) => row.claimId === started.body.claimId)
+        assert.strictEqual(listed?.rejectedBefore, true)
+    })
+})
+
+describe('4. a claim that lands between the request and the link press', () => {
+    for (const status of ['verified', 'approved']) {
+        it(`refuses the stranger once it is ${status}`, async () => {
+            const w = world()
+            await w.ask('mallory@example.com', 'bob')
+            w.stores.claims = [claimRow({ status })]
+            assert.strictEqual((await w.verify(tokenIn(w.mail[0].url))).status, 409)
+            assert.strictEqual(w.stores.makers?.length ?? 0, 0)
+        })
+    }
+})
+
+describe('5. which claims make a first listing keyless', () => {
+    it('not a pending or failed one, but a verified or approved one', async () => {
+        for (const [status, keyed] of [['pending', true], ['failed', true], ['verified', false], ['approved', false]] as const) {
+            const w = world({ claims: [claimRow({ status })] })
+            assert.strictEqual(Boolean((await w.submit('bob')).body.editToken), keyed, status)
+        }
+    })
+})
+
+describe('6. listings on two websites', () => {
+    it('need a key for both, until the planted one is rejected', async () => {
+        const seed = () => ({ submissions: [LISTING, SECOND] })
+        const one = world(seed())
+        assert.strictEqual(await one.signIn('alice@example.com', 'alice', [await keyFor('first')]), false)
+        const both = world(seed())
+        assert.strictEqual(await both.signIn('alice@example.com', 'alice', [await keyFor('first'), await keyFor('second')]), true)
+        const cleared = world({ submissions: [LISTING, { ...SECOND, status: 'rejected' }] })
+        assert.strictEqual(await cleared.signIn('alice@example.com', 'alice', [await keyFor('first')]), true)
+    })
+})
+
+describe('7. the oldest listing decides, not the order of approval', () => {
+    const later = { ...SECOND, url: LISTING.url, urlNormalized: 'https://alice.example/second' }
+
+    it('keeps a later listing approved first from opening the account', async () => {
+        const seed = () => ({ submissions: [{ ...LISTING, status: 'queued' }, later] })
+        assert.strictEqual(await world(seed()).signIn('m@example.com', 'alice', [await keyFor('second')]), false)
+        assert.strictEqual(await world(seed()).signIn('alice@example.com', 'alice', [await keyFor('first')]), true)
+    })
+})
+
+describe('8. a listing nobody holds a key for', () => {
+    it('is opened only by the admin', async () => {
+        const w = world({ submissions: [LISTING] })
+        assert.strictEqual(await w.signIn('alice@example.com', 'alice'), false)
+        assert.strictEqual((await w.assign({ handle: 'alice', email: 'alice@example.com' })).status, 200)
+        w.later(61_000)
+        assert.strictEqual(await w.signIn('alice@example.com', 'alice'), true)
+    })
+})
+
+describe('9. spellings of one handle', () => {
+    it('are one handle to submit, claim, approval and sign-in', async () => {
+        const w = world({ makers: [ALICE] })
+        for (const spelling of ['Alice', '@alice']) assert.strictEqual((await w.submit(spelling)).status, 403, spelling)
+        assert.strictEqual((await w.claim('Alice', 'guess@example.com')).body.error, 'sign_in_required')
+    })
+
+    it('refuses a second approval under another spelling', async () => {
+        const w = world({
+            claims: [approved({ claimId: 'a', makerHandle: 'Alice', ownerEmail: 'a@example.com' }),
+                claimRow({ claimId: 'b', makerHandle: 'alice', ownerEmail: 'b@example.com' })],
+        })
+        assert.strictEqual((await w.decide('b', { decision: 'approved' })).status, 409)
+    })
+
+    it('opens nothing when two approvals carry different emails', async () => {
+        const seed = () => ({
+            claims: [approved({ claimId: 'a', makerHandle: 'Alice', ownerEmail: 'a@example.com' }),
+                approved({ claimId: 'b', makerHandle: 'alice', ownerEmail: 'b@example.com' })],
+        })
+        for (const email of ['a@example.com', 'b@example.com']) {
+            assert.strictEqual(await world(seed()).signIn(email, 'alice'), false, email)
+        }
+    })
+})
+
+describe('10. approval and finished claims', () => {
+    it('refuses to approve a claim that is not verified', async () => {
+        const w = world({ claims: [claimRow({ status: 'pending' })] })
+        assert.strictEqual((await w.decide('c1', { decision: 'approved' })).status, 409)
+        assert.strictEqual(w.stores.claims[0].status, 'pending')
+    })
+
+    for (const decided of ['approved', 'rejected']) {
+        it(`does not let a slow check undo a claim that was ${decided}`, async () => {
+            const claimId = 'a'.repeat(24)
+            const w: ReturnType<typeof world> = world(
+                { claims: [claimRow({ claimId, status: 'pending', token: 'tok', method: 'dns' })] },
+                { duringCheck: () => { w.stores.claims[0].status = decided } },
+            )
+            const res = await w.check(claimId, 'tok')
+            assert.strictEqual(w.stores.claims[0].status, decided)
+            assert.strictEqual(res.body.status, decided)
+        })
+    }
+})
+
+describe('11. a handle that moved', () => {
+    const queued = { ...LISTING, status: 'queued', createdAt: new Date('2026-12-01') }
+    const seed = () => ({
+        makers: [ALICE],
+        submissions: [queued],
+        claims: [approved({ claimId: 'old', makerHandle: 'alice', ownerEmail: 'alice@example.com', makerId: 'maker-alice' })],
+    })
+    const move = (w: ReturnType<typeof world>) => w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
+
+    it('ends the old sign-in everywhere', async () => {
+        const w = world(seed())
+        const held = await session()
+        assert.strictEqual((await move(w)).status, 200)
+        const id = String(new ObjectId())
+        for (const [name, answer] of [
+            ['vote', await w.vote(held)],
+            ['comment', await w.comment(held)],
+            ['review', await w.review(held)],
+            ['reply', await w.reply(id, held)],
+            ['claim', await w.claim('alice', 'alice@example.com', held)],
+            ['submit', await w.submit('alice', held)],
+        ] as const) {
+            assert.strictEqual(answer.status, 401, name)
+        }
+    })
+
+    it('ends the old listing keys in all four places', async () => {
+        const w = world(seed())
+        const key = await keyFor('first')
+        assert.strictEqual((await w.view('first', key)).status, 200)
+        assert.strictEqual((await w.sponsorOrder('first', key)).body.error, 'not_eligible')
+        await move(w)
+        assert.strictEqual((await w.view('first', key)).status, 404, 'view')
+        assert.strictEqual((await w.edit('first', key)).status, 403, 'edit')
+        assert.strictEqual((await w.sponsorOrder('first', key)).body.error, 'forbidden', 'sponsor')
+        assert.strictEqual(await w.signIn('alice@example.com', 'alice', [key]), false, 'proof')
+    })
+
+    it('withdraws the other email’s approval and lets the new owner in', async () => {
+        const w = world(seed())
+        await move(w)
+        assert.strictEqual(w.stores.claims[0].status, 'rejected')
+        assert.ok(w.stores.claims[0].withdrawnAt instanceof Date)
+        assert.notStrictEqual(w.stores.makers[0].makerId, 'maker-alice')
+        assert.strictEqual(await w.signIn('new@example.com', 'alice'), true)
+    })
+})
+
+describe('12. giving a handle that has no account', () => {
+    it('withdraws a rival approval, so the rival cannot open it', async () => {
+        const w = world({ claims: [approved({ ownerEmail: 'rival@example.com' })] })
+        await w.assign({ handle: 'bob', email: 'bob@example.com' })
+        assert.strictEqual(w.stores.claims[0].status, 'rejected')
+        assert.strictEqual(await w.signIn('rival@example.com', 'bob'), false)
+    })
+})
+
+describe('13. reviews and replies of a previous owner', () => {
+    const mine = (over: Row = {}): Row => ({
+        _id: new ObjectId(), slug: 'acme.test', authorHandle: 'alice', authorName: 'alice', authorMakerId: 'maker-alice',
+        rating: 5, body: 'The words the first owner wrote here.', status: 'approved', createdAt: START, updatedAt: null, ...over,
+    })
+    const newOwner = async (w: ReturnType<typeof world>) => {
+        await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
+        return session({ makerId: w.stores.makers[0].makerId, email: 'new@example.com' })
+    }
+
+    it('cannot be overwritten, even by two writes at once', async () => {
+        const w = world({ makers: [ALICE], reviews: [mine()] })
+        const token = await newOwner(w)
+        const results = await Promise.all([w.review(token), w.review(token)])
+        assert.deepStrictEqual(results.map((r) => r.status), [403, 403])
+        assert.strictEqual(w.stores.reviews[0].body, 'The words the first owner wrote here.')
+    })
+
+    it('includes a review with no account id written before the move', async () => {
+        const w = world({ makers: [ALICE], reviews: [mine({ authorMakerId: undefined })] })
+        const token = await newOwner(w)
+        assert.strictEqual((await w.review(token)).status, 403)
+    })
+
+    it('keeps a previous owner’s maker reply', async () => {
+        const id = new ObjectId()
+        const w = world({
+            makers: [ALICE],
+            reviews: [mine({ _id: id, authorHandle: 'sam' })],
+            review_replies: [mine({ reviewId: String(id), body: 'The reply the first owner wrote.' })],
+        })
+        const token = await newOwner(w)
+        w.stores.claims = [approved({ makerHandle: 'alice', domain: 'acme.test', ownerEmail: 'new@example.com', makerId: w.stores.makers[0].makerId })]
+        assert.strictEqual((await w.reply(String(id), token)).status, 403)
+        assert.strictEqual(w.stores.review_replies[0].body, 'The reply the first owner wrote.')
+    })
+
+    // Negative control.
+    it('still lets the owner edit their own', async () => {
+        const w = world({ makers: [ALICE], reviews: [mine()] })
+        assert.strictEqual((await w.review(await session())).status, 200)
+        assert.notStrictEqual(w.stores.reviews[0].body, 'The words the first owner wrote here.')
+    })
+})
+
+describe('14. undoing a move', () => {
+    it('gives the old owner their account id back and revives no sign-in', async () => {
+        const w = world({ makers: [ALICE] })
+        const first = await session()
+        await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
+        const between = await session({ makerId: w.stores.makers[0].makerId, email: 'new@example.com' })
+        await w.assign({ handle: 'alice', email: 'alice@example.com', replace: true })
+        assert.strictEqual(w.stores.makers[0].makerId, 'maker-alice')
+        assert.strictEqual((await w.vote(first)).status, 401)
+        assert.strictEqual((await w.vote(between)).status, 401)
+    })
+})
+
+describe('15. asking for another handle on an open account', () => {
+    it('names the held handle only in the mail', async () => {
+        const w = world({ makers: [ALICE] })
+        const answer = await w.ask('alice@example.com', 'someone-else')
+        assert.deepStrictEqual(answer.body, { ok: true, emailSent: true })
+        assert.ok(w.mail[0].url?.includes('handle=alice'))
+    })
+})
+
+describe('16. claim starts', () => {
+    it('are capped per visitor without blocking another visitor', async () => {
+        const w = world()
+        for (let i = 0; i < CLAIM_START_CAPS.perVisitorPerDay; i += 1) {
+            assert.strictEqual((await w.claimFrom('203.0.113.9', `h${i}`, 'a@example.com')).status, 201, String(i))
+        }
+        assert.strictEqual((await w.claimFrom('203.0.113.9', 'more', 'a@example.com')).status, 429)
+        assert.strictEqual((await w.claimFrom('198.51.100.4', 'other', 'b@example.com')).status, 201)
+    })
+
+    it('are capped overall', async () => {
+        const w = world()
+        for (let i = 0; i < CLAIM_START_CAPS.overallPerDay; i += 1) {
+            await w.claimFrom(`198.51.100.${i}`, `h${i}`, 'a@example.com')
+        }
+        assert.strictEqual((await w.claimFrom('203.0.113.9', 'late', 'a@example.com')).status, 429)
+        assert.strictEqual(w.stores.claims.length, CLAIM_START_CAPS.overallPerDay)
+    })
+})
+
+describe('withdrawing an approval', () => {
+    it('turns the claim into a rejected one and only that', async () => {
+        const w = world({ claims: [approved(), claimRow({ claimId: 'c2' })] })
+        assert.strictEqual((await w.withdraw('c2')).status, 409)
+        assert.strictEqual((await w.withdraw('c1')).status, 200)
+        assert.strictEqual(w.stores.claims[0].status, 'rejected')
+        assert.ok(w.stores.claims[0].withdrawnAt instanceof Date)
     })
 })
