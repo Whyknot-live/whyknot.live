@@ -8,7 +8,7 @@ import { createVotesRouter } from '../routes/votes'
 import { createReviewsRouter } from '../routes/reviews'
 import { createCommentsRouter } from '../routes/comments'
 import { createSponsorRouter } from '../routes/sponsor'
-import { CLAIM_START_CAPS } from '../utils/maker-limits'
+import { claimStartCaps, mailCaps } from '../utils/maker-limits'
 import { createClaimRouter } from '../routes/claim'
 import { createAdminClaimsRouter } from '../routes/admin-claims'
 import { MAKER_SESSION_AUDIENCE, signMakerAuthSession, signMakerSession } from '../utils/maker-session'
@@ -997,7 +997,7 @@ describe('15. asking for another handle on an open account', () => {
 describe('16. claim starts', () => {
     it('are capped per visitor without blocking another visitor', async () => {
         const w = world()
-        for (let i = 0; i < CLAIM_START_CAPS.perVisitorPerDay; i += 1) {
+        for (let i = 0; i < claimStartCaps().perVisitorPerDay; i += 1) {
             assert.strictEqual((await w.claimFrom('203.0.113.9', `h${i}`, 'a@example.com')).status, 201, String(i))
         }
         assert.strictEqual((await w.claimFrom('203.0.113.9', 'more', 'a@example.com')).status, 429)
@@ -1006,11 +1006,51 @@ describe('16. claim starts', () => {
 
     it('are capped overall', async () => {
         const w = world()
-        for (let i = 0; i < CLAIM_START_CAPS.overallPerDay; i += 1) {
+        for (let i = 0; i < claimStartCaps().overallPerDay; i += 1) {
             await w.claimFrom(`198.51.100.${i}`, `h${i}`, 'a@example.com')
         }
         assert.strictEqual((await w.claimFrom('203.0.113.9', 'late', 'a@example.com')).status, 429)
-        assert.strictEqual(w.stores.claims.length, CLAIM_START_CAPS.overallPerDay)
+        assert.strictEqual(w.stores.claims.length, claimStartCaps().overallPerDay)
+    })
+})
+
+describe('the limits as server settings', () => {
+    const settings = {
+        MAKER_MAIL_PER_ADDRESS_PER_DAY: () => mailCaps().perAddressPerDay,
+        MAKER_MAIL_OVERALL_PER_DAY: () => mailCaps().overallPerDay,
+        MAKER_MAIL_PER_VISITOR_ADDRESS_PER_DAY: () => mailCaps().perVisitorAddressPerDay,
+        MAKER_MAIL_PER_VISITOR_PER_DAY: () => mailCaps().perVisitorPerDay,
+        MAKER_CLAIM_PER_VISITOR_PER_DAY: () => claimStartCaps().perVisitorPerDay,
+        MAKER_CLAIM_OVERALL_PER_DAY: () => claimStartCaps().overallPerDay,
+    }
+    const withSetting = async (name: string, value: string | undefined, run: () => unknown) => {
+        const before = process.env[name]
+        try {
+            if (value === undefined) delete process.env[name]
+            else process.env[name] = value
+            await run()
+        } finally {
+            if (before === undefined) delete process.env[name]
+            else process.env[name] = before
+        }
+    }
+
+    it('keeps the default when unset or badly typed, and takes a good number', async () => {
+        const defaults = [5, 60, 3, 10, 5, 30]
+        for (const [i, [name, read]] of Object.entries(settings).entries()) {
+            for (const bad of [undefined, '', '0', '-1', '1.5', '1e3', 'ten', '1000000']) {
+                await withSetting(name, bad, () => assert.strictEqual(read(), defaults[i], `${name}=${bad}`))
+            }
+            await withSetting(name, ' 7 ', () => assert.strictEqual(read(), 7, name))
+        }
+    })
+
+    it('is what the route counts against', async () => {
+        await withSetting('MAKER_CLAIM_PER_VISITOR_PER_DAY', '1', async () => {
+            const w = world()
+            assert.strictEqual((await w.claimFrom('203.0.113.9', 'h0', 'a@example.com')).status, 201)
+            assert.strictEqual((await w.claimFrom('203.0.113.9', 'h1', 'a@example.com')).status, 429)
+        })
     })
 })
 

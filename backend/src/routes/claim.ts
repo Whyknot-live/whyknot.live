@@ -11,7 +11,7 @@ import { sendClaimVerificationEmail } from '../utils/email'
 import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ensureMakerIndexes, hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
-import { CLAIM_START_CAPS, visitorKey, withinDailyCaps } from '../utils/maker-limits'
+import { claimStartCaps, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -375,9 +375,10 @@ router.post('/claim/start', async (c) => {
   // a capped visitor takes nothing from the overall one.
   if (!(await ensureMakerIndexes(db))) return c.json({ error: 'server_error' }, 503)
   const visitor = visitorKey(getClientAddress(c), resolveSecret())
+  const limits = claimStartCaps()
   const caps: Array<[string, number]> = [
-    ...(visitor ? [[`claim:${visitor}`, CLAIM_START_CAPS.perVisitorPerDay] as [string, number]] : []),
-    ['claim:all', CLAIM_START_CAPS.overallPerDay],
+    ...(visitor ? [[`claim:${visitor}`, limits.perVisitorPerDay] as [string, number]] : []),
+    ['claim:all', limits.overallPerDay],
   ]
   if (!(await withinDailyCaps(db, new Date(), caps))) {
     return c.json({ error: 'rate_limited' }, 429)

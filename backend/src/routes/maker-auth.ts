@@ -33,7 +33,7 @@ import {
     mayRegisterHandle,
     type ListingProof,
 } from '../utils/maker-handle'
-import { DAY_MS, MAIL_CAPS, takeSlot, visitorKey, withinDailyCaps } from '../utils/maker-limits'
+import { DAY_MS, mailCaps, takeSlot, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 
 export { MAKER_CHALLENGES_COLLECTION }
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000 // 15 minutes
@@ -112,15 +112,16 @@ async function mayMail(db: MakerAuthDb, email: string, at: Date, visitor: string
         { $set: { at, expiresAt: new Date(at.getTime() + DAY_MS) } }
     )
     if (!gap) return false
+    const caps = mailCaps()
     if (visitor && !(await withinDailyCaps(db, at, [
-        [`${visitor}:${email}`, MAIL_CAPS.perVisitorAddressPerDay],
-        [visitor, MAIL_CAPS.perVisitorPerDay],
+        [`${visitor}:${email}`, caps.perVisitorAddressPerDay],
+        [visitor, caps.perVisitorPerDay],
     ]))) {
         // A capped visitor must not hold the minute's slot against the address's owner.
         await slots.updateOne({ key: `gap:${email}` }, { $set: { at: new Date(0) } })
         return false
     }
-    return withinDailyCaps(db, at, [[email, MAIL_CAPS.perAddressPerDay], ['all', MAIL_CAPS.overallPerDay]])
+    return withinDailyCaps(db, at, [[email, caps.perAddressPerDay], ['all', caps.overallPerDay]])
 }
 
 export function normalizeMakerEmail(email: string): string {

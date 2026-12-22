@@ -271,7 +271,7 @@ export async function sendMakerSignInNotice(
     const signInUrl = `${getSiteBase()}/account/signin`
     const line = notice === 'handle_required'
         ? `This address has no maker account yet. Open ${signInUrl} and enter your handle too.`
-        : `That handle is already in use, so we cannot send a sign-in link. If it is yours, reply to this email and we will give it to you. If nobody has an account under it yet, you can also claim your domain at ${claimUrl}.`
+        : `That handle is already in use, so we cannot send a sign-in link. If it is yours, reply to this email and we will check and sort it out. If nobody has an account under it yet, you can also claim your domain at ${claimUrl}.`
     return sendNewsletterEmail({
         to: email,
         subject: 'Your WhyKnot sign-in',

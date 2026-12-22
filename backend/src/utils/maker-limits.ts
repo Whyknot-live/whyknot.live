@@ -1,24 +1,31 @@
 /**
- * Every sign-in and claim number, in one place. Jay has NOT approved them: they are recommendations.
+ * Every sign-in and claim number, in one place, each a server setting with its default here.
+ * Jay has NOT approved the defaults: they are recommendations.
  * A day is a UTC day. A visitor is a network address (an IPv6 /64).
  */
 import crypto from 'node:crypto'
 import { MAKER_MAIL_SLOTS_COLLECTION } from './maker-handle'
 
-export const MAIL_CAPS = {
-    perAddressPerDay: 5,
-    /** Below the mail plan's 100 a day, so sign-in cannot use up every other email. */
-    overallPerDay: 60,
-    /** So one visitor cannot use up another maker's five, or everyone's sixty. */
-    perVisitorAddressPerDay: 3,
-    perVisitorPerDay: 10,
+/** A whole number from 1 up, or the default: a typing slip must not remove or zero a limit. */
+function setting(name: string, fallback: number): number {
+    const value = process.env[name]?.trim() ?? ''
+    return /^[1-9]\d{0,5}$/.test(value) ? Number(value) : fallback
 }
 
-export const CLAIM_START_CAPS = {
-    perVisitorPerDay: 5,
+export const mailCaps = () => ({
+    perAddressPerDay: setting('MAKER_MAIL_PER_ADDRESS_PER_DAY', 5),
+    /** Below the mail plan's 100 a day, so sign-in cannot use up every other email. */
+    overallPerDay: setting('MAKER_MAIL_OVERALL_PER_DAY', 60),
+    /** So one visitor cannot use up another maker's five, or everyone's sixty. */
+    perVisitorAddressPerDay: setting('MAKER_MAIL_PER_VISITOR_ADDRESS_PER_DAY', 3),
+    perVisitorPerDay: setting('MAKER_MAIL_PER_VISITOR_PER_DAY', 10),
+})
+
+export const claimStartCaps = () => ({
+    perVisitorPerDay: setting('MAKER_CLAIM_PER_VISITOR_PER_DAY', 5),
     /** Each start sends one email, so sign-in (60) and claims (30) stay below the plan's 100. */
-    overallPerDay: 30,
-}
+    overallPerDay: setting('MAKER_CLAIM_OVERALL_PER_DAY', 30),
+})
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
