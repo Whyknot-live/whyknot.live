@@ -27,6 +27,9 @@ export const claimStartCaps = () => ({
     overallPerDay: setting('MAKER_CLAIM_OVERALL_PER_DAY', 30),
 })
 
+/** Emails a stranger can cause to one address each day, per kind of email. */
+export const inboxMailCap = () => setting('MAIL_PER_INBOX_PER_DAY', 3)
+
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 export interface SlotStore {
@@ -73,6 +76,11 @@ export async function withinDailyCaps(
         if (!taken) return false
     }
     return true
+}
+
+/** Whether one more email of this kind may go to this address today, whoever asked for it. */
+export function mayMailInbox(db: { collection(name: string): unknown }, kind: 'claim' | 'newsletter', email: string): Promise<boolean> {
+    return withinDailyCaps(db, new Date(), [[`inbox:${kind}:${email}`, inboxMailCap()]])
 }
 
 /** One IPv6 customer holds a whole /64, so the /64 is the visitor. */

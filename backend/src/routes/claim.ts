@@ -11,7 +11,7 @@ import { sendClaimVerificationEmail } from '../utils/email'
 import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ensureMakerIndexes, hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
-import { claimStartCaps, visitorKey, withinDailyCaps } from '../utils/maker-limits'
+import { claimStartCaps, mayMailInbox, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -417,7 +417,9 @@ router.post('/claim/start', async (c) => {
     method: doc.method,
   })
 
-  const emailResult = await sendEmail(doc.ownerEmail, doc)
+  // The claim still starts without the email: the page shows the same instructions.
+  const mayMail = await mayMailInbox(db, 'claim', doc.ownerEmail).catch(() => false)
+  const emailResult = mayMail ? await sendEmail(doc.ownerEmail, doc) : { ok: false }
 
   return c.json(
     {
