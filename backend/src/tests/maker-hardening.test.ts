@@ -201,6 +201,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
             post(claim, '/claim/start', { makerHandle, ownerEmail, domain: 'mine.example', method: 'dns' }, undefined, visitor),
         check: (claimId: string, claimToken: string) => post(claim, '/claim/check', { claimId, claimToken }),
         withdraw: (id: string) => post(admin, `/admin/claims/${id}/withdraw`, {}),
+        rejectGroup: (id: string, claimIds: string[]) => post(admin, `/admin/claims/${id}/reject-group`, { claimIds }),
         adminClaims: async () => ((await (await admin.request('/admin/claims')).json()) as { data: Row[] }).data,
         view: (slug: string, key: string) => send(submit, `/submissions/${slug}`, 'GET', key),
         edit: (slug: string, key: string) => send(submit, `/submissions/${slug}`, 'PATCH', key, { name: 'Edited' }),
@@ -1011,6 +1012,64 @@ describe('16. claim starts', () => {
         }
         assert.strictEqual((await w.claimFrom('203.0.113.9', 'late', 'a@example.com')).status, 429)
         assert.strictEqual(w.stores.claims.length, claimStartCaps().overallPerDay)
+    })
+})
+
+describe('claims from one email on one domain', () => {
+    const one = (claimId: string, over: Row = {}): Row =>
+        claimRow({ claimId, makerHandle: claimId, ownerEmail: 'x@example.com', domain: 'spam.example', status: 'pending', ...over })
+    const seed = () => ({
+        claims: [
+            one('unchecked'),
+            one('checked', { status: 'verified', ownerEmail: 'X@example.com' }),
+            one('approved', { status: 'approved' }),
+            one('failed', { status: 'failed' }),
+            one('other-email', { ownerEmail: 'y@example.com' }),
+            one('other-domain', { domain: 'else.example' }),
+        ],
+    })
+    const statuses = (w: ReturnType<typeof world>) =>
+        Object.fromEntries(w.stores.claims.map((row) => [row.claimId, row.status]))
+    const before = statuses(world(seed()))
+
+    it('are listed as one group of the claims still waiting', async () => {
+        const rows = await world(seed()).adminClaims()
+        const group = (id: string) => [...(rows.find((row) => row.claimId === id)?.groupIds ?? [])].sort()
+        assert.deepStrictEqual(group('unchecked'), ['checked', 'unchecked'])
+        assert.deepStrictEqual(group('checked'), ['checked', 'unchecked'])
+        assert.deepStrictEqual(group('other-email'), ['other-email'])
+        assert.deepStrictEqual(group('other-domain'), ['other-domain'])
+    })
+
+    it('are rejected together, and nothing else is touched', async () => {
+        const w = world(seed())
+        const res = await w.rejectGroup('unchecked', Object.keys(before))
+        assert.deepStrictEqual([res.status, res.body.rejected], [200, 2])
+        assert.deepStrictEqual(statuses(w), { ...before, unchecked: 'rejected', checked: 'rejected' })
+    })
+
+    it('are never more than the screen counted', async () => {
+        const w = world(seed())
+        assert.strictEqual((await w.rejectGroup('unchecked', ['unchecked'])).body.rejected, 1)
+        assert.deepStrictEqual(statuses(w), { ...before, unchecked: 'rejected' })
+    })
+
+    it('do not include one decided at the same moment', async () => {
+        const w = world(seed())
+        const real = w.db.collection.bind(w.db)
+        w.db.collection = (name: string) => {
+            const collection = real(name)
+            if (name !== 'claims') return collection
+            return {
+                ...collection,
+                updateOne: async (filter: Row, update: Row) => {
+                    w.stores.claims[1].status = 'approved'
+                    return collection.updateOne(filter, update)
+                },
+            }
+        }
+        assert.strictEqual((await w.rejectGroup('unchecked', ['unchecked', 'checked'])).body.rejected, 1)
+        assert.strictEqual(w.stores.claims[1].status, 'approved')
     })
 })
 
