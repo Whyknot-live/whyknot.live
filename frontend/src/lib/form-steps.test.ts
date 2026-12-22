@@ -202,17 +202,36 @@ describe('claim error is readable: in the card, in the flow, brought on screen',
         assert.ok(inForm(claimSrc), '#claim-error must be inside #claim-form')
     })
 
-    it('the claim page takes it out of the floating position', () => {
-        assert.ok(bodiesFor([formsCss], '.claim-form .form-error').some((b) => /position:\s*static\b/.test(b)), '.claim-form .form-error { position: static }')
-    })
-
     it('every show of the error scrolls it into view', () => {
         const shows = [...claimSrc.matchAll(/errorBox\?\.classList\.add\('show'\)/g)]
-        assert.strictEqual(shows.length, 1, 'one place shows the box')
+        assert.strictEqual(shows.length, 1, 'one place shows the error')
         assert.ok(/errorBox\?\.classList\.add\('show'\);\s*errorBox\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\)/.test(claimSrc))
     })
 
     it('negative control: a box after the form fails', () => {
         assert.ok(!inForm('<form id="claim-form"></form><div id="claim-error"></div>'))
+    })
+})
+
+describe('form messages never float: they take room where they are and are brought on screen', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+    it('no shared message rule takes the box out of the flow', () => {
+        for (const selector of ['.form-success', '.form-error']) {
+            const floating = bodiesFor([tokensCss, formsCss], selector).filter((b) => /position:\s*(absolute|fixed)\b/.test(b))
+            assert.deepStrictEqual(floating, [], `${selector} must stay in the flow`)
+        }
+    })
+
+    it('every page that shows one scrolls it into view', () => {
+        const scroll = /\.classList\.add\('show'\)[;\s]*[\w?.]*scrollIntoView\?\.\(\{ block: 'nearest' \}\)/g
+        for (const [path, shows] of [['../components/ClaimForm.astro', 2], ['../components/Waitlist.astro', 2], ['../components/NewsletterSubscribe.astro', 1]] as const) {
+            assert.strictEqual([...read(path).matchAll(scroll)].length, shows, path)
+        }
+    })
+
+    it('the claim success message sits inside the form card', () => {
+        const form = claimSrc.slice(claimSrc.indexOf('<form id="claim-form"'), claimSrc.indexOf('</form>'))
+        assert.ok(form.includes('id="claim-success"'))
     })
 })

@@ -109,6 +109,7 @@ const emailId = `newsletter-email-${variant}`;
                     // The winning display rule (waitlist.css) only paints .show notes;
                     // flipping `hidden` alone left the copy computed display:none (FSA-05b).
                     el.classList.add('show');
+                    el.scrollIntoView?.({ block: 'nearest' });
                 }
             };
             const hide = (el: unknown) => {

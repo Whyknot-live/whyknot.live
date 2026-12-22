@@ -176,13 +176,15 @@ import Icon from './Icon.astro';
             const label = formSuccess.querySelector('span');
             if (label && msg) label.textContent = msg;
             formSuccess.classList.add('show');
+            formSuccess.scrollIntoView?.({ block: 'nearest' });
         }
     }
 
     function showError(msg: string) {
         if (formSuccess) formSuccess.classList.remove('show');
         if (errorText) errorText.textContent = msg;
-        if (formError) formError.classList.add('show');
+        formError?.classList.add('show');
+        formError?.scrollIntoView?.({ block: 'nearest' });
     }
 
     if (waitlistForm) {
