@@ -1021,7 +1021,8 @@ describe('claims from one email on one domain', () => {
     const seed = () => ({
         claims: [
             one('unchecked'),
-            one('checked', { status: 'verified', ownerEmail: 'X@example.com' }),
+            one('unchecked2', { ownerEmail: 'X@example.com' }),
+            one('checked', { status: 'verified' }),
             one('approved', { status: 'approved' }),
             one('failed', { status: 'failed' }),
             one('other-email', { ownerEmail: 'y@example.com' }),
@@ -1032,20 +1033,35 @@ describe('claims from one email on one domain', () => {
         Object.fromEntries(w.stores.claims.map((row) => [row.claimId, row.status]))
     const before = statuses(world(seed()))
 
-    it('are listed as one group of the claims still waiting', async () => {
+    it('are listed as one group of the unchecked claims, with every handle', async () => {
         const rows = await world(seed()).adminClaims()
-        const group = (id: string) => [...(rows.find((row) => row.claimId === id)?.groupIds ?? [])].sort()
-        assert.deepStrictEqual(group('unchecked'), ['checked', 'unchecked'])
-        assert.deepStrictEqual(group('checked'), ['checked', 'unchecked'])
-        assert.deepStrictEqual(group('other-email'), ['other-email'])
-        assert.deepStrictEqual(group('other-domain'), ['other-domain'])
+        const group = (id: string) =>
+            [...(rows.find((row) => row.claimId === id)?.group ?? [])].map((member: Row) => `${member.claimId}:${member.makerHandle}`).sort()
+        assert.deepStrictEqual(group('unchecked'), ['unchecked2:unchecked2', 'unchecked:unchecked'])
+        assert.deepStrictEqual(group('unchecked2'), group('unchecked'))
+        assert.deepStrictEqual(group('other-email'), ['other-email:other-email'])
+        assert.deepStrictEqual(group('other-domain'), ['other-domain:other-domain'])
+        // A checked claim proved its domain, so it is never one of a group.
+        assert.deepStrictEqual(group('checked'), [])
     })
 
-    it('are rejected together, and nothing else is touched', async () => {
+    it('are rejected together, and nothing else is touched, checked claims included', async () => {
         const w = world(seed())
         const res = await w.rejectGroup('unchecked', Object.keys(before))
         assert.deepStrictEqual([res.status, res.body.rejected], [200, 2])
-        assert.deepStrictEqual(statuses(w), { ...before, unchecked: 'rejected', checked: 'rejected' })
+        assert.deepStrictEqual(statuses(w), { ...before, unchecked: 'rejected', unchecked2: 'rejected' })
+    })
+
+    it('leave the real owner’s checked claim when a stranger types their email and domain', async () => {
+        const w = world()
+        const real = await w.claim('bob', 'bob@example.com')
+        await w.check(real.body.claimId, real.body.token)
+        for (const handle of ['junk1', 'junk2']) await w.claim(handle, 'bob@example.com')
+        const [mine, ...junk] = w.stores.claims
+        assert.strictEqual(mine.status, 'verified')
+        const res = await w.rejectGroup(junk[0].claimId, w.stores.claims.map((row) => row.claimId))
+        assert.strictEqual(res.body.rejected, 2)
+        assert.deepStrictEqual(w.stores.claims.map((row) => row.status), ['verified', 'rejected', 'rejected'])
     })
 
     it('are never more than the screen counted', async () => {
@@ -1054,7 +1070,7 @@ describe('claims from one email on one domain', () => {
         assert.deepStrictEqual(statuses(w), { ...before, unchecked: 'rejected' })
     })
 
-    it('do not include one decided at the same moment', async () => {
+    it('do not include one that passes its check at the same moment', async () => {
         const w = world(seed())
         const real = w.db.collection.bind(w.db)
         w.db.collection = (name: string) => {
@@ -1063,13 +1079,13 @@ describe('claims from one email on one domain', () => {
             return {
                 ...collection,
                 updateOne: async (filter: Row, update: Row) => {
-                    w.stores.claims[1].status = 'approved'
+                    w.stores.claims[1].status = 'verified'
                     return collection.updateOne(filter, update)
                 },
             }
         }
-        assert.strictEqual((await w.rejectGroup('unchecked', ['unchecked', 'checked'])).body.rejected, 1)
-        assert.strictEqual(w.stores.claims[1].status, 'approved')
+        assert.strictEqual((await w.rejectGroup('unchecked', ['unchecked', 'unchecked2'])).body.rejected, 1)
+        assert.strictEqual(w.stores.claims[1].status, 'verified')
     })
 })
 
