@@ -191,3 +191,28 @@ describe('B3: form behaviour wiring unchanged', () => {
         }
     })
 })
+
+describe('claim error is readable: in the card, in the flow, brought on screen', () => {
+    const inForm = (src: string) => {
+        const form = src.slice(src.indexOf('<form id="claim-form"'), src.indexOf('</form>'))
+        return form.includes('id="claim-error"')
+    }
+
+    it('the error box sits inside the form card', () => {
+        assert.ok(inForm(claimSrc), '#claim-error must be inside #claim-form')
+    })
+
+    it('the claim page takes it out of the floating position', () => {
+        assert.ok(bodiesFor([formsCss], '.claim-form .form-error').some((b) => /position:\s*static\b/.test(b)), '.claim-form .form-error { position: static }')
+    })
+
+    it('every show of the error scrolls it into view', () => {
+        const shows = [...claimSrc.matchAll(/errorBox\?\.classList\.add\('show'\)/g)]
+        assert.strictEqual(shows.length, 1, 'one place shows the box')
+        assert.ok(/errorBox\?\.classList\.add\('show'\);\s*errorBox\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\)/.test(claimSrc))
+    })
+
+    it('negative control: a box after the form fails', () => {
+        assert.ok(!inForm('<form id="claim-form"></form><div id="claim-error"></div>'))
+    })
+})
