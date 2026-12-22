@@ -460,8 +460,8 @@
   color: var(--color-text-muted);
 }
 
-/* Claim page: the error stays in the card, in the flow, so nothing can be drawn over it. */
-.claim-form .form-error {
-  position: static;
+/* Form messages take room where they are (never float) and keep clear of the screen edge. */
+.form-success,
+.form-error {
   scroll-margin-block: var(--space-4);
 }
