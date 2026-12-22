@@ -42,6 +42,7 @@ function matches(row: Row, filter: Row): boolean {
     return Object.entries(filter).every(([key, cond]) => {
         if (key === '$or') return (cond as Row[]).some((branch) => matches(row, branch))
         const val = row[key]
+        if (cond instanceof ObjectId) return String(val) === String(cond)
         if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
             if ('$gt' in cond) return val > cond.$gt
             if ('$gte' in cond) return val >= cond.$gte

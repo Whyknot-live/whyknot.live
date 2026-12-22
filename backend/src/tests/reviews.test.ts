@@ -64,8 +64,10 @@ function fakeDb(options: FakeOptions = {}) {
 
     function matches(row: Row, filter: Row): boolean {
         return Object.entries(filter).every(([key, value]) => {
+            if (key === '$or') return (value as Row[]).some((branch) => matches(row, branch))
             if (value !== null && typeof value === 'object') {
                 const cond = value as Row
+                if (typeof cond.$exists === 'boolean') return (row[key] !== undefined) === cond.$exists
                 if (typeof cond.$regex === 'string') {
                     const flags = typeof cond.$options === 'string' && cond.$options.includes('i') ? 'i' : ''
                     return typeof row[key] === 'string' && new RegExp(cond.$regex, flags).test(row[key] as string)

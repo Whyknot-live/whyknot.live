@@ -140,6 +140,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     interface AdminClaimRow {
+      rivals?: Array<{ ownerEmail: string; domain: string; status: string }>;
+      rejectedBefore?: boolean;
+      hasAccount?: boolean;
       claimId?: string;
       _id: string;
       makerHandle?: string;
@@ -261,6 +264,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           const handleStrong = document.createElement('strong');
           handleStrong.textContent = `@${claim.makerHandle ?? ''}`;
           handleCell.appendChild(handleStrong);
+          const notes: string[] = [];
+          for (const rival of claim.rivals ?? []) notes.push(`Also claimed by ${rival.ownerEmail} (${rival.domain}, ${rival.status})`);
+          if (claim.rejectedBefore) notes.push('Rejected before');
+          if (claim.hasAccount) notes.push('This handle has an account. Rejecting does not close it.');
+          for (const text of notes) {
+            const note = document.createElement('div');
+            note.textContent = text;
+            handleCell.appendChild(note);
+          }
           if (claim.otherListings?.length) {
             const warning = document.createElement('div');
             warning.textContent = `Has listings on other domains: ${claim.otherListings.join(', ')}`;
@@ -297,7 +309,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           approveBtn.type = 'button';
           approveBtn.className = 'control-button';
           approveBtn.textContent = 'Approve';
-          approveBtn.disabled = claim.status === 'approved';
+          // Only a claim that passed its domain check can be approved.
+          approveBtn.disabled = claim.status !== 'verified';
           approveBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'approved', approveBtn); });
           const rejectBtn = document.createElement('button');
           rejectBtn.type = 'button';
@@ -307,6 +320,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           rejectBtn.disabled = claim.status === 'rejected';
           rejectBtn.addEventListener('click', () => { void decideClaim(claim.claimId ?? claim._id, 'rejected', rejectBtn); });
           actions.append(approveBtn, rejectBtn);
+          if (claim.status === 'approved') {
+            const withdrawBtn = document.createElement('button');
+            withdrawBtn.type = 'button';
+            withdrawBtn.className = 'control-button';
+            withdrawBtn.classList.add('is-danger');
+            withdrawBtn.textContent = 'Withdraw approval';
+            withdrawBtn.addEventListener('click', () => { void withdrawClaim(claim.claimId ?? claim._id, withdrawBtn); });
+            rejectBtn.disabled = true;
+            actions.append(withdrawBtn);
+          }
           actionsCell.appendChild(actions);
 
           row.append(handleCell, domainCell, methodCell, emailCell, statusCell, checksCell, dateCell, actionsCell);
@@ -319,6 +342,20 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       } catch (error) {
         console.error('Failed to load claims:', error);
         loadingState.textContent = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+      }
+    }
+
+    async function withdrawClaim(id: string, btn: HTMLButtonElement) {
+      if (!confirm('Withdraw this approval? The badge stays on the site until the next build.')) return;
+      btn.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(id)}/withdraw`, { method: 'POST' });
+        if (!response.ok) throw new Error('withdraw_failed');
+        await Promise.all([loadStats(), loadClaims(currentPage)]);
+      } catch (error) {
+        console.error('Claim withdraw failed:', error);
+        alert('Unable to withdraw the approval. Please try again.');
+        btn.disabled = false;
       }
     }
 
@@ -340,6 +377,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           btn.dataset.override = 'true';
           btn.textContent = 'Approve anyway';
           alert(`This handle already has listings on: ${data.listings.join(', ')}. Press "Approve anyway" only if this claimant is that maker.`);
+          return;
+        }
+        if (data.error === 'handle_has_approval') {
+          alert('Another claim on this handle is already approved. Withdraw that approval first.');
+          btn.disabled = false;
+          btn.textContent = original;
           return;
         }
         if (data.error === 'handle_has_account') {
@@ -385,7 +428,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         } else if (data.error === 'email_in_use') {
           assignResult.textContent = 'That email already holds another handle.';
         } else {
-          assignResult.textContent = response.ok ? 'Done. They can sign in with that email.' : 'Not saved. Try again.';
+          const orders = Array.isArray(data.openSponsorOrders) ? data.openSponsorOrders : [];
+          assignResult.textContent = !response.ok ? 'Not saved. Try again.'
+            : 'Done. They can sign in with that email.' + (orders.length
+              ? ` Open sponsor orders on this handle: ${orders.map((order: { slot: string; date: string; status: string; email: string }) => `${order.slot} ${order.date} ${order.status} ${order.email}`).join('; ')}.`
+              : '');
         }
       } catch (error) {
         console.error('Handle assign failed:', error);

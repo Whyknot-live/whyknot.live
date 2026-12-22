@@ -31,7 +31,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerAuthSession } from '../utils/maker-session'
-import { isSessionCurrent } from '../utils/maker-handle'
+import { isSessionCurrent, ownRowFilter } from '../utils/maker-handle'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import { ObjectId } from 'mongodb'
 import { claimBadgeState } from './claim'
@@ -334,8 +334,8 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             if (!created) {
                 // The edit path, and the loser of a race. `updatedAt` marks the correction; the
                 // original `createdAt` is kept so the card still shows when it was first written.
-                await collection.updateOne(
-                    { slug, authorHandle },
+                const edited = await collection.updateOne(
+                    { slug, authorHandle, ...(await ownRowFilter(db, session)) },
                     {
                         $set: {
                             rating: doc.rating,
@@ -349,6 +349,8 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         },
                     }
                 )
+                // A previous owner of this handle wrote it: it is not this account's to change.
+                if (edited.matchedCount === 0) return c.json({ ok: false, error: 'forbidden' }, 403)
             }
 
             // Read the site's set back for the true numbers: the answer a reader sees must be the
@@ -492,7 +494,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             let created = false
             if (!existing) {
                 try {
-                    await replies.insertOne({ ...doc })
+                    await replies.insertOne({ ...doc, authorMakerId: session.makerId })
                     created = true
                 } catch (err) {
                     // Two racing first-writes: one owns the row now, so this one edits it.
@@ -501,10 +503,11 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             }
 
             if (!created) {
-                await replies.updateOne(
-                    { reviewId: id, authorHandle },
+                const edited = await replies.updateOne(
+                    { reviewId: id, authorHandle, ...(await ownRowFilter(db, session)) },
                     {
                         $set: {
+                            authorMakerId: session.makerId,
                             body: doc.body,
                             authorName: session.makerHandle,
                             updatedAt: doc.updatedAt ?? doc.createdAt,
@@ -513,6 +516,7 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
                         },
                     },
                 )
+                if (edited.matchedCount === 0) return c.json({ ok: false, error: 'forbidden' }, 403)
             }
 
             return c.json({ ok: true, created, status: 'pending' })

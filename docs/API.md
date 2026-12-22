@@ -126,6 +126,11 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 
 Admin writes (anything but GET) must carry an `Origin` listed in `CORS_ORIGIN`, or they get 403.
 
+`POST /api/admin/claims/:id` approves only a `verified` claim (409 `not_verified`, `handle_has_approval`); approving one
+rejects the other claimants on that handle. `POST /api/admin/claims/:id/withdraw` turns an approved claim into a rejected
+one. `POST /api/admin/makers` withdraws other emails' approvals, voids listing keys made before it, gives a new account id
+on a change of email and answers `openSponsorOrders`. `POST /api/claim/start` is capped per visitor and per day (429).
+
 ### Maker claim (DNS proof of ownership)
 
 | Method | Path | Notes |

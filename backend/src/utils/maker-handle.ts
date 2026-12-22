@@ -1,3 +1,5 @@
+import { bareSiteHost } from './editorial-sites'
+
 // Handles are compared without case, surrounding space or a leading @, so "Jay", "jay" and "@jay"
 // are one person everywhere ownership is decided.
 export function makerHandleKey(handle: string): string {
@@ -29,12 +31,15 @@ export const MAKER_HANDLE_RE = /^[A-Za-z0-9_-]{1,64}$/
 export const MAKER_CHALLENGES_COLLECTION = 'maker_login_challenges'
 export const MAKER_MAIL_SLOTS_COLLECTION = 'maker_mail_slots'
 
-/** A listing or a claim that is not rejected holds a handle. Accounts are checked by the caller. */
+/**
+ * A listing, or a verified or approved claim, holds a handle. A pending or failed claim does not:
+ * anyone can start one. Accounts are checked by the caller.
+ */
 export async function isHandleTaken(db: HandleStore, handle: string): Promise<boolean> {
     const match = makerHandleMatch(handle)
     if (await db.collection('submissions').findOne({ makerHandle: match })) return true
     return Boolean(await db.collection('claims').findOne({
-        status: { $in: ['pending', 'verified', 'failed', 'approved'] },
+        status: { $in: ['verified', 'approved'] },
         makerHandle: match,
     }))
 }
@@ -87,39 +92,79 @@ export async function ensureMakerIndexes(db: { collection(name: string): unknown
 
 export type ListingProof = { slug: string; makerHandle: string }
 
+export interface HandleListStore extends HandleStore {
+    collection(name: string): ReturnType<HandleStore['collection']> & {
+        find(filter: Record<string, unknown>): {
+            sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> }
+        }
+    }
+}
+
 /**
- * Whether this email may open the account for a handle that has no account yet.
+ * Whether this email may open the account for a handle that has no account yet. Three ways only:
+ * a handle nobody has used, the key of its first listing, or an editor's approval.
  *
- * listings        | no claim in force | verified claim  | approved claim
- * none            | anyone            | claimant only   | claimant only
- * keyless only    | nobody (admin)    | claimant only   | claimant only
- * a keyed listing | key holder        | key holder      | claimant only
+ * listings                  | no approved claim                     | approved claim
+ * none                      | anyone, unless a claim is verified    | its email only
+ * keyless only              | nobody                                | its email only
+ * first listing not refused | its key                               | its email only
+ * first listing rejected    | nobody                                | its email only
+ * on several websites       | the first key and one for each site   | its email only
  *
- * Pending, failed and rejected claims are not in force: anyone can start one. A verified claim
- * never beats a listing key, or anyone could lock a maker out. The key is the one of the first
- * approved keyed listing, else the first keyed listing.
+ * A verified claim opens nothing: anyone who owns any domain can get one. Approvals that carry
+ * different emails open nothing. Keyless listings and later rejected ones do not count.
  */
 export async function mayRegisterHandle(
-    db: HandleStore,
+    db: HandleListStore,
     input: { handle: string; email: string; proofs: ListingProof[] }
 ): Promise<boolean> {
     const match = makerHandleMatch(input.handle)
     const claims = db.collection('claims')
-    const ownerEmail = { $regex: `^${escapeRegExp(input.email.trim())}$`, $options: 'i' }
-    if (await claims.findOne({ status: 'approved', makerHandle: match, ownerEmail })) return true
-    if (await claims.findOne({ status: 'approved', makerHandle: match })) return false
-    const submissions = db.collection('submissions')
-    const proven = { makerHandle: match, handleUnproven: { $exists: false } }
-    const oldestFirst: { sort: Record<string, 1 | -1> } = { sort: { createdAt: 1 } }
-    const first = ((await submissions.findOne({ ...proven, status: 'approved' }, oldestFirst)) ??
-        (await submissions.findOne(proven, oldestFirst))) as { slug?: unknown } | null
-    if (first) {
-        const key = makerHandleKey(input.handle)
-        return input.proofs.some((proof) => proof.slug === first.slug && makerHandleKey(proof.makerHandle) === key)
+    const approved = await claims.find({ status: 'approved', makerHandle: match }).sort({ createdAt: 1 }).toArray()
+    if (approved.length > 0) {
+        const email = input.email.trim().toLowerCase()
+        return approved.every((claim) => String(claim.ownerEmail ?? '').toLowerCase() === email)
     }
+    const listings = await db.collection('submissions').find({ makerHandle: match }).sort({ createdAt: 1 }).toArray()
+    if (listings.length === 0) return !(await claims.findOne({ status: 'verified', makerHandle: match }))
 
-    if (await claims.findOne({ status: 'verified', makerHandle: match, ownerEmail })) return true
-    // Only keyless listings are left: somebody else held the handle when they were sent.
-    if (await submissions.findOne({ makerHandle: match })) return false
-    return !(await claims.findOne({ status: 'verified', makerHandle: match }))
+    const keyed = listings.filter((listing) => listing.handleUnproven === undefined)
+    const first = keyed[0]
+    if (!first || first.status === 'rejected') return false
+    const key = makerHandleKey(input.handle)
+    const held = (listing: Record<string, unknown>) =>
+        input.proofs.some((proof) => proof.slug === listing.slug && makerHandleKey(proof.makerHandle) === key)
+    if (!held(first)) return false
+    const site = (listing: Record<string, unknown>) => bareSiteHost(listing.url) || String(listing.url ?? '')
+    const counted = keyed.filter((listing) => listing.status !== 'rejected')
+    return counted.every((listing) => counted.some((other) => site(other) === site(listing) && held(other)))
+}
+
+/** A listing made before the handle was last given by an editor has a key that does nothing. */
+export async function isListingKeyVoid(
+    db: HandleStore,
+    listing: { makerHandle?: unknown; createdAt?: unknown }
+): Promise<boolean> {
+    const maker = (await db
+        .collection(MAKERS_COLLECTION)
+        .findOne({ normalizedHandle: makerHandleKey(String(listing.makerHandle ?? '')) })) as
+        { keysVoidBefore?: Date } | null
+    if (!maker?.keysVoidBefore) return false
+    return new Date(listing.createdAt as Date).getTime() < new Date(maker.keysVoidBefore).getTime()
+}
+
+/**
+ * The part of an update filter that keeps a previous owner's words: rows are keyed by handle, so
+ * the account id must match. A row with no id is refused only if it was written before a move.
+ */
+export async function ownRowFilter(db: HandleStore, session: { makerId: string }): Promise<Record<string, unknown>> {
+    const maker = (await db.collection(MAKERS_COLLECTION).findOne({ makerId: session.makerId })) as
+        { previousOwners?: Array<{ replacedAt: Date }> } | null
+    const movedAt = maker?.previousOwners?.at(-1)?.replacedAt
+    return {
+        $or: [
+            { authorMakerId: session.makerId },
+            { authorMakerId: { $exists: false }, ...(movedAt ? { createdAt: { $gte: movedAt } } : {}) },
+        ],
+    }
 }

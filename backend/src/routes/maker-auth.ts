@@ -33,18 +33,12 @@ import {
     mayRegisterHandle,
     type ListingProof,
 } from '../utils/maker-handle'
+import { DAY_MS, MAIL_CAPS, takeSlot, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 
 export { MAKER_CHALLENGES_COLLECTION }
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000 // 15 minutes
 /** One link per address per minute, so the form cannot be used to flood an inbox. */
 export const MAGIC_LINK_COOLDOWN_MS = 60 * 1000
-const MAILS_PER_ADDRESS_PER_DAY = 5
-/** Below the mail plan's 100 a day, so sign-in cannot use up every other email. */
-const MAILS_PER_DAY = 60
-/** So one visitor cannot use up another maker's five, or everyone's sixty. */
-const MAILS_PER_VISITOR_ADDRESS_PER_DAY = 3
-const MAILS_PER_VISITOR_PER_DAY = 10
-const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_LISTING_KEYS = 20
 
 const MAGIC_TOKEN_RE = /^[0-9a-f]{64}$/
@@ -82,6 +76,9 @@ export type MakerChallengeDoc = {
 }
 
 export interface MakerAuthCollection {
+    find(filter: Record<string, unknown>): {
+        sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> }
+    }
     findOne(
         filter: Record<string, unknown>,
         options?: { sort: Record<string, 1 | -1> }
@@ -106,64 +103,24 @@ export interface MakerAuthDeps {
     now?: () => Date
 }
 
-/**
- * Takes one mail slot, or says there is none. The unique index on `key` makes it atomic: when the
- * row exists and the filter refuses it, the upsert cannot insert a second one.
- */
-async function takeSlot(
-    slots: MakerAuthCollection,
-    filter: Record<string, unknown>,
-    update: Record<string, unknown>
-): Promise<boolean> {
-    try {
-        await slots.updateOne(filter, update, { upsert: true })
-        return true
-    } catch (err) {
-        if (isDuplicateKeyError(err)) return false
-        throw err
-    }
-}
-
-/** One IPv6 customer holds a whole /64, so the /64 is the visitor. */
-function visitorNetwork(ip: string): string {
-    if (!ip.includes(':')) return ip
-    // An IPv4 address written as IPv6 is still that one address.
-    if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1)
-    const [head, tail] = ip.toLowerCase().split('::')
-    const front = head ? head.split(':') : []
-    const back = tail ? tail.split(':') : []
-    const groups = [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back]
-    return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')
-}
-
 async function mayMail(db: MakerAuthDb, email: string, at: Date, visitor: string | null): Promise<boolean> {
     const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION)
-    const expiresAt = new Date(at.getTime() + DAY_MS)
-    const day = at.toISOString().slice(0, 10)
-    const withinDay = async (caps: Array<[string, number]>) => {
-        for (const [key, cap] of caps) {
-            if (!(await takeSlot(slots, { key, count: { $lt: cap } }, { $inc: { count: 1 }, $set: { expiresAt } }))) {
-                return false
-            }
-        }
-        return true
-    }
     // The minute's slot comes first, so a request it refuses is counted against nobody.
     const gap = await takeSlot(
         slots,
         { key: `gap:${email}`, at: { $lte: new Date(at.getTime() - MAGIC_LINK_COOLDOWN_MS) } },
-        { $set: { at, expiresAt } }
+        { $set: { at, expiresAt: new Date(at.getTime() + DAY_MS) } }
     )
     if (!gap) return false
-    if (visitor && !(await withinDay([
-        [`day:${day}:${visitor}:${email}`, MAILS_PER_VISITOR_ADDRESS_PER_DAY],
-        [`day:${day}:${visitor}`, MAILS_PER_VISITOR_PER_DAY],
+    if (visitor && !(await withinDailyCaps(db, at, [
+        [`${visitor}:${email}`, MAIL_CAPS.perVisitorAddressPerDay],
+        [visitor, MAIL_CAPS.perVisitorPerDay],
     ]))) {
         // A capped visitor must not hold the minute's slot against the address's owner.
         await slots.updateOne({ key: `gap:${email}` }, { $set: { at: new Date(0) } })
         return false
     }
-    return withinDay([[`day:${day}:${email}`, MAILS_PER_ADDRESS_PER_DAY], [`day:${day}`, MAILS_PER_DAY]])
+    return withinDailyCaps(db, at, [[email, MAIL_CAPS.perAddressPerDay], ['all', MAIL_CAPS.overallPerDay]])
 }
 
 export function normalizeMakerEmail(email: string): string {
@@ -267,10 +224,7 @@ export function createMakerAuthRouter(deps: MakerAuthDeps = {}): Hono {
                 apiLogger.error('Sign-in refused: a unique index is missing')
                 return c.json({ ok: false, error: 'signin_unavailable' }, 503)
             }
-            // With no proxy setting every visitor reads as 'shared': a visitor cap would then be a cap on all.
-            const visitor = ip === 'shared'
-                ? null
-                : crypto.createHmac('sha256', resolveSecret()).update(visitorNetwork(ip)).digest('hex')
+            const visitor = visitorKey(ip, resolveSecret())
             if (!(await mayMail(db, email, now(), visitor))) {
                 return c.json({ ok: false, error: 'rate_limited' }, 429)
             }

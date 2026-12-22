@@ -123,13 +123,13 @@ describe('POST /api/admin/claims/:id', () => {
         })
     })
 
-    it('still approves a pending claim (regression)', async () => {
+    it('refuses to approve a claim that has not passed its domain check', async () => {
         await withFixtures(async () => {
             const rows = [claim({ claimId: 'c-pending', status: 'pending' })]
             const router = createAdminClaimsRouter({ db: async () => fakeDb(rows) })
             const response = await decide(router, 'c-pending', 'approved')
-            assert.strictEqual(response.status, 200)
-            assert.strictEqual(rows[0].status, 'approved')
+            assert.strictEqual(response.status, 409)
+            assert.strictEqual(rows[0].status, 'pending')
         })
     })
 

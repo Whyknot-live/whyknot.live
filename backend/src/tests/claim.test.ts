@@ -279,6 +279,9 @@ function makeInMemoryClaimDb(initial: ClaimDoc[]): { db: ClaimDb; rows: ClaimDoc
   const matches = (doc: ClaimDoc, filter: Record<string, unknown>) =>
     Object.entries(filter).every(([key, value]) => {
       const held = (doc as Record<string, unknown>)[key]
+      if (value && typeof value === 'object' && '$in' in value) {
+        return (value as { $in: unknown[] }).$in.includes(held)
+      }
       if (value && typeof value === 'object' && '$regex' in value) {
         const { $regex, $options } = value as { $regex: string; $options: string }
         return typeof held === 'string' && new RegExp($regex, $options).test(held)

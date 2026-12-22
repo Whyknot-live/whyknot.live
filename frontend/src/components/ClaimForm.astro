@@ -312,7 +312,7 @@ const { initialHandle = '' } = Astro.props;
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 if (response.status === 429) showError('Too many requests. Please try again later.');
-                else if (data.error === 'sign_in_required') showError('That handle has an account. Sign in with its email, then claim.');
+                else if (data.error === 'sign_in_required') showError('That handle has an account. Sign in with its email, then claim. If someone else holds it, contact us and we will give it to you.');
                 else if (response.status === 401) showError('Your sign-in expired. Sign in again, then claim.');
                 else if (response.status === 409 && data.error === 'already_claimed') showError('This maker profile has already been claimed.');
                 else if (response.status === 400 && data.error === 'invalid_domain') showError('That domain looks invalid. Use e.g. example.com.');

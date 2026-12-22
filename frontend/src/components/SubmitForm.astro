@@ -305,7 +305,7 @@ import SlotPicker from './SlotPicker.astro';
         try {
             const res = await fetch(`${apiBaseUrl}/api/submit/handle/${encodeURIComponent(handle)}`);
             const data = await res.json().catch(() => ({}));
-            if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it.');
+            if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
             else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.');
             else clearStepError(2);
         } catch {
@@ -358,7 +358,7 @@ import SlotPicker from './SlotPicker.astro';
                     clearMakerSignIn();
                     throw new Error('Your sign-in expired and nothing was saved. Sign in again, then submit.');
                 }
-                if (data.error === 'handle_owned') throw new Error('That handle has an account. Sign in with its email to submit under it.');
+                if (data.error === 'handle_owned') throw new Error('That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
                 if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
                 throw new Error('Submit failed. Please check your details and retry.');
             }

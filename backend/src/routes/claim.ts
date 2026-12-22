@@ -10,7 +10,8 @@ import { apiLogger } from '../utils/logger'
 import { sendClaimVerificationEmail } from '../utils/email'
 import { verifyMakerAuthSession } from '../utils/maker-session'
 import { extractBearerToken, makerSessionSecret } from './submit'
-import { hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { ensureMakerIndexes, hasMakerAccount, isSessionCurrent, makerHandleKey, makerHandleMatch } from '../utils/maker-handle'
+import { CLAIM_START_CAPS, visitorKey, withinDailyCaps } from '../utils/maker-limits'
 import {
   CLAIM_METHODS,
   DOMAIN_RE,
@@ -370,6 +371,18 @@ router.post('/claim/start', async (c) => {
     return c.json({ error: 'sign_in_required' }, 403)
   }
 
+  // Counted only for a start that would otherwise be accepted. The visitor's cap comes first, so
+  // a capped visitor takes nothing from the overall one.
+  if (!(await ensureMakerIndexes(db))) return c.json({ error: 'server_error' }, 503)
+  const visitor = visitorKey(getClientAddress(c), resolveSecret())
+  const caps: Array<[string, number]> = [
+    ...(visitor ? [[`claim:${visitor}`, CLAIM_START_CAPS.perVisitorPerDay] as [string, number]] : []),
+    ['claim:all', CLAIM_START_CAPS.overallPerDay],
+  ]
+  if (!(await withinDailyCaps(db, new Date(), caps))) {
+    return c.json({ error: 'rate_limited' }, 429)
+  }
+
   const claimId = crypto.randomBytes(12).toString('hex')
   const token = crypto.randomBytes(16).toString('hex')
   const now = new Date()
@@ -450,13 +463,18 @@ router.post('/claim/check', async (c) => {
   const nextStatus: ClaimStatus = result.ok ? 'verified' : 'failed'
   const now = new Date()
 
-  await db.collection('claims').updateOne(
-    { claimId: claim.claimId },
+  // The check is slow: an editor may have decided the claim while it ran, and that stands.
+  const written = (await db.collection('claims').updateOne(
+    { claimId: claim.claimId, status: { $in: ['pending', 'failed', 'verified'] } },
     {
       $set: { status: nextStatus, updatedAt: now },
       $push: { checkLog: { at: now, ok: result.ok, detail: result.detail } },
     }
-  )
+  )) as { matchedCount?: number } | undefined
+  if (written?.matchedCount === 0) {
+    const decided = await db.collection('claims').findOne({ claimId: claim.claimId })
+    return c.json({ ok: true, verified: decided?.status === 'approved', status: decided?.status })
+  }
 
   apiLogger.info('Claim check completed', {
     claimId: claim.claimId,

@@ -24,6 +24,7 @@ import {
     hasMakerAccount,
     isHandleTaken,
     isSessionCurrent,
+    isListingKeyVoid,
     makerHandleKey,
 } from '../utils/maker-handle'
 
@@ -379,7 +380,7 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             // that session gets the story.
             const visibility = submissionVisibility(
                 { slug: String(doc.slug), makerHandle: String(doc.makerHandle), status: String(doc.status) },
-                session
+                session && (await isListingKeyVoid(db, doc)) ? null : session
             )
             if (!visibility.visible) {
                 return c.json({ error: 'not_found' }, 404)
@@ -446,6 +447,10 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             if (!authz.ok) {
                 apiLogger.warn('Submission patch by a non-owner maker session', { ip, slug })
                 return c.json({ error: authz.error }, authz.status)
+            }
+            if (await isListingKeyVoid(db, doc)) {
+                apiLogger.warn('Submission patch with a key from before the handle moved', { ip, slug })
+                return c.json({ error: 'forbidden' }, 403)
             }
             if (doc.status !== 'queued') {
                 return c.json({ error: 'locked' }, 409)
