@@ -97,6 +97,21 @@ async function handleClaims(db: AdminClaimsDb, handle: unknown): Promise<Row[]> 
 
 const emailOf = (row: Row) => String(row.ownerEmail ?? '').toLowerCase()
 
+/** One claimant: the same email on the same domain. */
+const groupOf = (row: Row) => `${emailOf(row)} ${String(row.domain ?? '').toLowerCase()}`
+
+/** The claims still waiting for a decision, by claimant. */
+async function waitingGroups(db: AdminClaimsDb): Promise<Map<string, unknown[]>> {
+  const rows = await db
+    .collection('claims')
+    .find({ status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } })
+    .project({ claimId: 1, ownerEmail: 1, domain: 1 })
+    .toArray()
+  const groups = new Map<string, unknown[]>()
+  for (const row of rows) groups.set(groupOf(row), [...(groups.get(groupOf(row)) ?? []), row.claimId])
+  return groups
+}
+
 /** What the editor must see before deciding: rivals, an earlier refusal, an account already open. */
 async function decisionContext(db: AdminClaimsDb, claim: Row) {
   const others = (await handleClaims(db, claim.makerHandle)).filter((row) => row.claimId !== claim.claimId)
@@ -176,9 +191,10 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       else if (status) filter.status = status
       const total = await db.collection('claims').countDocuments(filter)
       const items = await db.collection('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
+      const groups = await waitingGroups(db)
       const data = await Promise.all(items.map(async (item) => (
         CLAIM_REVIEWABLE_STATUSES.includes(item.status as 'pending' | 'verified')
-          ? { ...item, ...(await decisionContext(db, item)) }
+          ? { ...item, ...(await decisionContext(db, item)), groupIds: groups.get(groupOf(item)) ?? [] }
           : item
       )))
       return c.json({ ok: true, data, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
@@ -258,6 +274,35 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       return c.json({ ok: true })
     } catch (err) {
       apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Rejects the waiting claims of one claimant: only those the editor was shown, and only while
+  // each is still waiting, so one decided meanwhile is not overwritten.
+  router.post('/admin/claims/:id/reject-group', requireAdmin, async (c) => {
+    const parsed = z
+      .object({ claimIds: z.array(z.string().max(64)).min(1).max(500) })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    try {
+      const db = await resolveDb()
+      const anchor = await db.collection('claims').findOne({ claimId: c.req.param('id') })
+      if (!anchor) return c.json({ error: 'not_found' }, 404)
+      const shown = new Set<unknown>(parsed.data.claimIds)
+      const reviewedAt = new Date()
+      let rejected = 0
+      for (const claimId of (await waitingGroups(db)).get(groupOf(anchor)) ?? []) {
+        if (!shown.has(claimId)) continue
+        const res = (await db.collection('claims').updateOne(
+          { claimId, status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } },
+          { $set: { status: 'rejected', reviewerNote: 'Rejected with the other claims from this claimant', reviewedAt } },
+        )) as { matchedCount: number }
+        rejected += res.matchedCount
+      }
+      return c.json({ ok: true, rejected })
+    } catch (err) {
+      apiLogger.error('Admin claim group reject error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
     }
   })

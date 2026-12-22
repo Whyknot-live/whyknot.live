@@ -143,6 +143,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       rivals?: Array<{ ownerEmail: string; domain: string; status: string }>;
       rejectedBefore?: boolean;
       hasAccount?: boolean;
+      groupIds?: string[];
       claimId?: string;
       _id: string;
       makerHandle?: string;
@@ -257,8 +258,34 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
-        data.data.forEach((claim: AdminClaimRow) => {
+        // One claimant's waiting claims sit together, under one row that rejects them all.
+        const groupKey = (claim: AdminClaimRow) =>
+          (claim.groupIds?.length ?? 0) > 1 ? [...claim.groupIds!].sort().join(' ') : claim.claimId ?? claim._id;
+        const groups = new Map<string, AdminClaimRow[]>();
+        for (const claim of data.data as AdminClaimRow[]) {
+          groups.set(groupKey(claim), [...(groups.get(groupKey(claim)) ?? []), claim]);
+        }
+
+        [...groups.values()].flat().forEach((claim: AdminClaimRow) => {
           const row = document.createElement('tr');
+
+          const members = groups.get(groupKey(claim))!;
+          const ids = claim.groupIds ?? [];
+          if (ids.length > 1 && members[0] === claim) {
+            const header = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 8;
+            const label = document.createElement('strong');
+            label.textContent = `${ids.length} claims waiting from ${claim.ownerEmail ?? ''} on ${claim.domain ?? ''} `;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'control-button is-danger';
+            button.textContent = `Reject all ${ids.length}`;
+            button.addEventListener('click', () => { void rejectGroup(claim, ids, button); });
+            cell.append(label, button);
+            header.appendChild(cell);
+            tableBody.appendChild(header);
+          }
 
           const handleCell = document.createElement('td');
           const handleStrong = document.createElement('strong');
@@ -342,6 +369,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       } catch (error) {
         console.error('Failed to load claims:', error);
         loadingState.textContent = 'Failed to load claims. The /api/admin/claims endpoint may not be deployed yet.';
+      }
+    }
+
+    async function rejectGroup(claim: AdminClaimRow, claimIds: string[], btn: HTMLButtonElement) {
+      if (!confirm(`Reject ${claimIds.length} claims from ${claim.ownerEmail ?? ''} on ${claim.domain ?? ''}? Approved claims are not touched.`)) return;
+      btn.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch(`/admin/claims/${encodeURIComponent(claim.claimId ?? claim._id)}/reject-group`, {
+          method: 'POST',
+          body: JSON.stringify({ claimIds }),
+        });
+        if (!response.ok) throw new Error('reject_group_failed');
+        await Promise.all([loadStats(), loadClaims(currentPage)]);
+      } catch (error) {
+        console.error('Claim group reject failed:', error);
+        alert('Unable to reject the claims. Please try again.');
+        btn.disabled = false;
       }
     }
 
