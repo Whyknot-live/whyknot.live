@@ -319,6 +319,13 @@ describe('boost slot campaign read (arms beacons only for a paid campaign)', () 
         })
     })
 
+    it('hides a stored paid address that is not a web address', async () => {
+        for (const url of ['javascript:alert(1)', 'javascript://whyknot.live/launches/x?%0aalert(1)', 'data:text/html,x', 'ftp://example.com']) {
+            const read = await getActiveBoostCampaign(fakeStore(makeOrder({ url })), '2026-10-08')
+            assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null }, url)
+        }
+    })
+
     it('returns campaign null when nothing was paid (empty response)', async () => {
         const read = await getActiveBoostCampaign(fakeStore(null), '2026-10-08')
         assert.deepStrictEqual(read, { slot: 'launch-boost', campaign: null })
@@ -1420,6 +1427,19 @@ describe('POST /sponsor/order requires the launch owner maker session', () => {
         )
         assert.strictEqual(res.status, 200)
         assert.strictEqual(orders.length, 1)
+    })
+
+    it('refuses an address that is not http or https, even from the launch owner', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const token = await tokenFor('quiet-mail', 'ada')
+        // The host and path name the owner's launch, so only the scheme can refuse this one.
+        for (const url of ['javascript://whyknot.live/launches/quiet-mail?%0aalert(1)', 'ftp://whyknot.live/launches/quiet-mail']) {
+            const res = await postOrder(router, payload({ url }), token)
+            assert.strictEqual(res.status, 400, url)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
+        }
+        assert.strictEqual(orders.length, 0)
     })
 
     it('negative control: payload-supplied identity fields cannot override the session', async () => {

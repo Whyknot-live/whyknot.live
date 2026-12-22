@@ -10,6 +10,7 @@
    Clicks on data-no-track links (SponsoredTag's "Why?" methodology link) are
    never counted. Beacons are fire-and-forget and never block or break the page. */
 import SponsoredTag from './SponsoredTag.astro';
+import { safeSponsorHref } from '../lib/sponsor-href';
 
 interface Props {
     title?: string;
@@ -25,7 +26,7 @@ const heading = hasHeader ? title : 'Sponsor this board';
 const body = hasHeader
     ? blurb
     : 'The boost slot above the board: one paid placement a day, labeled Sponsored, never ranked.';
-const linkHref = disabled ? null : hasHeader ? href ?? null : '/sponsor';
+const linkHref = disabled ? null : hasHeader ? safeSponsorHref(href) : '/sponsor';
 const showHeader = Boolean(heading ?? body);
 ---
 <aside class="card launch-card spot-card boost-slot" data-ad-slot="launch-boost" data-boost-render={hasHeader ? 'props' : 'open'} aria-label="Sponsored placement (does not affect rank)">
@@ -47,6 +48,7 @@ const showHeader = Boolean(heading ?? body);
 
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
+    import { safeSponsorHref } from '../lib/sponsor-href';
 
     // Pre-launch owner decision: no advertising requests or measurement.
     // A future launch requires explicit approval, never a calendar-triggered switch.
@@ -70,7 +72,9 @@ const showHeader = Boolean(heading ?? body);
                 .then((data: unknown): BoostCampaign | null => {
                     const campaign = (data as { campaign?: Partial<BoostCampaign> } | null)?.campaign;
                     if (campaign && typeof campaign.title === 'string' && typeof campaign.url === 'string') {
-                        return { title: campaign.title, url: campaign.url };
+                        // Not a web address: the slot stays open, as if nothing was sold.
+                        const url = safeSponsorHref(campaign.url);
+                        return url ? { title: campaign.title, url } : null;
                     }
                     return null;
                 })

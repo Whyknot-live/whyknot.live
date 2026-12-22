@@ -116,11 +116,20 @@ const boostQuerySchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 })
 
+/** `z.url()` alone accepts any scheme, `javascript:` included, and this address becomes a visitor's link. */
+function isWebAddress(url: string): boolean {
+    try {
+        return ['http:', 'https:'].includes(new URL(url).protocol)
+    } catch {
+        return false
+    }
+}
+
 const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.string().url().max(2048).refine(isWebAddress)
 })
 
 /** The slice of the driver the sponsor routes need, so a test can pass a fake. */
@@ -316,7 +325,7 @@ export async function getActiveBoostCampaign(
     date: string
 ): Promise<BoostCampaignRead> {
     const doc = await store.findOne({ slot: 'launch-boost', date, status: 'paid' })
-    if (!doc || typeof doc.url !== 'string' || !doc.url) {
+    if (!doc || typeof doc.url !== 'string' || !isWebAddress(doc.url)) {
         return { slot: 'launch-boost', campaign: null }
     }
     return { slot: 'launch-boost', campaign: { title: campaignTitleFromUrl(doc.url), url: doc.url } }
