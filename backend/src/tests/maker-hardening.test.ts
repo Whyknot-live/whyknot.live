@@ -182,17 +182,21 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         })
         return { status: res.status as number, body: (await res.json().catch(() => ({}))) as Row }
     }
+    /** The whole sign-in: ask, then press the link if one was sent. The sign-in, or nothing. */
+    const tokenFor = async (email: string, handle: string, listingKeys: string[] = []) => {
+        const before = mail.length
+        await post(auth, '/auth/maker/request', { email, makerHandle: handle, listingKeys })
+        const url = mail[before]?.url
+        if (!url) return ''
+        const res = await post(auth, '/auth/maker/verify', { token: tokenIn(url) })
+        return res.status === 200 ? String(res.body.token) : ''
+    }
     return {
         db,
         stores,
-        /** The whole sign-in: ask, then press the link if one was sent. True when it signed in. */
-        async signIn(email: string, handle: string, listingKeys: string[] = []) {
-            const before = mail.length
-            await post(auth, '/auth/maker/request', { email, makerHandle: handle, listingKeys })
-            const url = mail[before]?.url
-            if (!url) return false
-            return (await post(auth, '/auth/maker/verify', { token: tokenIn(url) })).status === 200
-        },
+        tokenFor,
+        signIn: async (email: string, handle: string, listingKeys: string[] = []) =>
+            Boolean(await tokenFor(email, handle, listingKeys)),
         claimFrom: (visitor: string, makerHandle: string, ownerEmail: string) =>
             post(claim, '/claim/start', { makerHandle, ownerEmail, domain: 'mine.example', method: 'dns' }, undefined, visitor),
         check: (claimId: string, claimToken: string) => post(claim, '/claim/check', { claimId, claimToken }),
@@ -210,7 +214,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         review: (token: string, body = 'A review long enough to be accepted by the store.') =>
             send(reviews, '/sites/acme.test/reviews', 'POST', token, { rating: 4, body }),
         reply: (id: string, token: string, body = 'A reply long enough to be accepted by the store.') =>
-            send(reviews, `/sites/acme.test/reviews/${id}/reply`, 'POST', token, { body }),
+            send(reviews, `/sites/acme.test/reviews/${id}/replies`, 'POST', token, { body }),
         comment: (token: string) =>
             send(comments, '/launches/first/comments', 'POST', token, { body: 'A comment on this launch.' }),
         guardedAssign: async (origin: string | null) => {
@@ -871,6 +875,25 @@ describe('11. a handle that moved', () => {
     })
 })
 
+describe('the sponsor orders shown when a handle moves', () => {
+    it('lists the open ones for that handle and no others', async () => {
+        const order = (orderId: string, over: Row = {}): Row =>
+            ({ orderId, makerHandle: 'Alice', slot: 'launch-boost', date: '2999-01-01', status: 'paid', ...over })
+        const w = world({
+            makers: [ALICE],
+            slot_orders: [
+                order('open'),
+                order('unpaid', { status: 'created' }),
+                order('past', { date: '2000-01-01' }),
+                order('cancelled', { status: 'cancelled' }),
+                order('other', { makerHandle: 'alicia' }),
+            ],
+        })
+        const moved = await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
+        assert.deepStrictEqual(moved.body.openSponsorOrders.map((row: Row) => row.orderId), ['open', 'unpaid'])
+    })
+})
+
 describe('12. giving a handle that has no account', () => {
     it('withdraws a rival approval, so the rival cannot open it', async () => {
         const w = world({ claims: [approved({ ownerEmail: 'rival@example.com' })] })
@@ -887,7 +910,9 @@ describe('13. reviews and replies of a previous owner', () => {
     })
     const newOwner = async (w: ReturnType<typeof world>) => {
         await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
-        return session({ makerId: w.stores.makers[0].makerId, email: 'new@example.com' })
+        const token = await w.tokenFor('new@example.com', 'alice')
+        assert.ok(token, 'the new owner signs in')
+        return token
     }
 
     it('cannot be overwritten, even by two writes at once', async () => {
@@ -917,24 +942,46 @@ describe('13. reviews and replies of a previous owner', () => {
         assert.strictEqual(w.stores.review_replies[0].body, 'The reply the first owner wrote.')
     })
 
-    // Negative control.
+    // Negative controls: the same two writes by their own author go through.
     it('still lets the owner edit their own', async () => {
         const w = world({ makers: [ALICE], reviews: [mine()] })
         assert.strictEqual((await w.review(await session())).status, 200)
         assert.notStrictEqual(w.stores.reviews[0].body, 'The words the first owner wrote here.')
     })
+
+    it('still lets the owner edit their own maker reply', async () => {
+        const id = new ObjectId()
+        const w = world({
+            makers: [ALICE],
+            reviews: [mine({ _id: id, authorHandle: 'sam' })],
+            review_replies: [mine({ reviewId: String(id), body: 'The reply the first owner wrote.' })],
+            claims: [approved({ makerHandle: 'alice', domain: 'acme.test', ownerEmail: 'alice@example.com', makerId: 'maker-alice' })],
+        })
+        assert.strictEqual((await w.reply(String(id), await session())).status, 200)
+        assert.notStrictEqual(w.stores.review_replies[0].body, 'The reply the first owner wrote.')
+    })
 })
 
 describe('14. undoing a move', () => {
-    it('gives the old owner their account id back and revives no sign-in', async () => {
-        const w = world({ makers: [ALICE] })
+    it('gives the old owner their account id and reviews back, and revives no sign-in', async () => {
+        const words = 'The words the first owner wrote here.'
+        const w = world({
+            makers: [ALICE],
+            submissions: [LISTING],
+            reviews: [{ _id: new ObjectId(), slug: 'acme.test', authorHandle: 'alice', authorName: 'alice', authorMakerId: 'maker-alice',
+                rating: 5, body: words, status: 'approved', createdAt: START, updatedAt: null }],
+        })
         const first = await session()
         await w.assign({ handle: 'alice', email: 'new@example.com', replace: true })
-        const between = await session({ makerId: w.stores.makers[0].makerId, email: 'new@example.com' })
+        const between = await w.tokenFor('new@example.com', 'alice')
+        assert.strictEqual((await w.vote(between)).status, 200, 'works before the undo')
         await w.assign({ handle: 'alice', email: 'alice@example.com', replace: true })
         assert.strictEqual(w.stores.makers[0].makerId, 'maker-alice')
         assert.strictEqual((await w.vote(first)).status, 401)
         assert.strictEqual((await w.vote(between)).status, 401)
+        const returned = await w.tokenFor('alice@example.com', 'alice')
+        assert.strictEqual((await w.review(returned)).status, 200)
+        assert.notStrictEqual(w.stores.reviews[0].body, words)
     })
 })
 

@@ -2,13 +2,14 @@
  * The claims the stand-in store cannot prove, because it enforces its own rules: the unique
  * indexes, and two writes at the same moment. Run against a throwaway MongoDB only:
  *
- *   MAKER_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 bun test ./src/tests/maker-db.check.ts
+ *   MAKER_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 bun run test:db
  *
  * Not part of `bun test`: the name keeps it out, and it fails loudly without a database.
  */
 import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert'
 import { MongoClient, type Db } from 'mongodb'
+import { createMakerAuthRouter, type MakerAuthDeps } from '../routes/maker-auth'
 import { ensureMakerIndexes, ownRowFilter } from '../utils/maker-handle'
 import { visitorKey, withinDailyCaps } from '../utils/maker-limits'
 
@@ -35,6 +36,29 @@ describe('maker accounts on a real database', () => {
         for (const clash of [{ makerId: 'b', email: 'b@example.com' }, { makerId: 'b', normalizedHandle: 'b' }, { normalizedHandle: 'b', email: 'b@example.com' }]) {
             await assert.rejects(db.collection('makers').insertOne(maker(clash)), { code: 11000 })
         }
+    })
+
+    it('gives one handle to one of two sign-ins that arrive at the same moment', async () => {
+        const links: string[] = []
+        const auth = createMakerAuthRouter({
+            db: async () => db,
+            secret: () => 'maker_db_check_secret_at_least_32_chars',
+            sendMagicLink: async (_to: string, url: string) => {
+                links.push(url)
+                return { ok: true }
+            },
+            sendNotice: async () => ({ ok: true }),
+        } as unknown as MakerAuthDeps)
+        const post = (path: string, body: unknown) =>
+            auth.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        for (const email of ['one@example.com', 'two@example.com']) {
+            await post('/auth/maker/request', { email, makerHandle: 'racer', listingKeys: [] })
+        }
+        const tokens = links.map((url) => new URLSearchParams(new URL(url).hash.slice(1)).get('token'))
+        assert.strictEqual(tokens.length, 2)
+        const results = await Promise.all(tokens.map((token) => post('/auth/maker/verify', { token })))
+        assert.deepStrictEqual(results.map((res) => res.status).sort(), [200, 409])
+        assert.strictEqual(await db.collection('makers').countDocuments({ normalizedHandle: 'racer' }), 1)
     })
 
     it('never takes more slots than the cap, however many ask at once', async () => {
