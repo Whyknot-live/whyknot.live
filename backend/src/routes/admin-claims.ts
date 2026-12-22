@@ -100,15 +100,21 @@ const emailOf = (row: Row) => String(row.ownerEmail ?? '').toLowerCase()
 /** One claimant: the same email on the same domain. */
 const groupOf = (row: Row) => `${emailOf(row)} ${String(row.domain ?? '').toLowerCase()}`
 
-/** The claims still waiting for a decision, by claimant. */
-async function waitingGroups(db: AdminClaimsDb): Promise<Map<string, unknown[]>> {
+/**
+ * The unchecked claims, by claimant: what one press may reject. A claim start only types the email
+ * and domain, so anyone can join a group. A checked claim proved its domain and is never in one.
+ */
+async function uncheckedGroups(db: AdminClaimsDb): Promise<Map<string, Row[]>> {
   const rows = await db
     .collection('claims')
-    .find({ status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } })
-    .project({ claimId: 1, ownerEmail: 1, domain: 1 })
+    .find({ status: 'pending' })
+    .project({ claimId: 1, makerHandle: 1, ownerEmail: 1, domain: 1 })
     .toArray()
-  const groups = new Map<string, unknown[]>()
-  for (const row of rows) groups.set(groupOf(row), [...(groups.get(groupOf(row)) ?? []), row.claimId])
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    const member = { claimId: row.claimId, makerHandle: row.makerHandle }
+    groups.set(groupOf(row), [...(groups.get(groupOf(row)) ?? []), member])
+  }
   return groups
 }
 
@@ -191,10 +197,10 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       else if (status) filter.status = status
       const total = await db.collection('claims').countDocuments(filter)
       const items = await db.collection('claims').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray()
-      const groups = await waitingGroups(db)
+      const groups = await uncheckedGroups(db)
       const data = await Promise.all(items.map(async (item) => (
         CLAIM_REVIEWABLE_STATUSES.includes(item.status as 'pending' | 'verified')
-          ? { ...item, ...(await decisionContext(db, item)), groupIds: groups.get(groupOf(item)) ?? [] }
+          ? { ...item, ...(await decisionContext(db, item)), group: item.status === 'pending' ? groups.get(groupOf(item)) ?? [] : [] }
           : item
       )))
       return c.json({ ok: true, data, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
@@ -278,8 +284,8 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
     }
   })
 
-  // Rejects the waiting claims of one claimant: only those the editor was shown, and only while
-  // each is still waiting, so one decided meanwhile is not overwritten.
+  // Rejects the unchecked claims of one claimant: only those the editor was shown, and only while
+  // each is still unchecked, so one checked or decided meanwhile is not touched.
   router.post('/admin/claims/:id/reject-group', requireAdmin, async (c) => {
     const parsed = z
       .object({ claimIds: z.array(z.string().max(64)).min(1).max(500) })
@@ -292,10 +298,10 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       const shown = new Set<unknown>(parsed.data.claimIds)
       const reviewedAt = new Date()
       let rejected = 0
-      for (const claimId of (await waitingGroups(db)).get(groupOf(anchor)) ?? []) {
+      for (const { claimId } of (await uncheckedGroups(db)).get(groupOf(anchor)) ?? []) {
         if (!shown.has(claimId)) continue
         const res = (await db.collection('claims').updateOne(
-          { claimId, status: { $in: [...CLAIM_REVIEWABLE_STATUSES] } },
+          { claimId, status: 'pending' },
           { $set: { status: 'rejected', reviewerNote: 'Rejected with the other claims from this claimant', reviewedAt } },
         )) as { matchedCount: number }
         rejected += res.matchedCount

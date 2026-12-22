@@ -191,7 +191,7 @@ Every route below needs the `adminToken` cookie, except `login` and `check`.
 | `GET` | `/api/admin/stats` | Counts and totals. |
 | `GET` | `/api/admin/claims` | Maker-claim review queue. |
 | `POST` | `/api/admin/claims/:id` | Approve or reject a claim. |
-| `POST` | `/api/admin/claims/:id/reject-group` | Reject the waiting claims that share this claim's email and domain. Body `{ claimIds }`: only those, and only while still waiting. |
+| `POST` | `/api/admin/claims/:id/reject-group` | Reject the unchecked (`pending`) claims that share this claim's email and domain; a domain-checked claim is never included. Body `{ claimIds }`: only those, and only while still unchecked. |
 | `GET` | `/api/admin/submissions` | Submission review queue. |
 | `POST` | `/api/admin/submissions/:slug` | Approve, request changes, or reject. |
 | `POST` | `/api/admin/newsletter/preview` | Renders an issue without sending it. |
