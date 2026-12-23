@@ -20,4 +20,4 @@ if (isStale(POLICY_UPDATED, lastChange)) {
     console.error(`release check FAILED: "Last updated" is ${POLICY_UPDATED}, a policy page changed ${lastChange}. Set POLICY_UPDATED in src/lib/policy-date.ts.`)
     process.exit(1)
 }
-console.log(`release check: policy date ${POLICY_UPDATED}, last change ${lastChange}`)
+console.info(`release check: policy date ${POLICY_UPDATED}, last change ${lastChange}`)
