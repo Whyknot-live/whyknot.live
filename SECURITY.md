@@ -157,7 +157,7 @@ npm audit
 npm update
 
 # DO: Review dependency changes
-npm outdated
+bun outdated
 ```
 
 ## Out of Scope

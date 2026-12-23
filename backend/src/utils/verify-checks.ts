@@ -7,7 +7,20 @@
  * live verification with a 5s timeout, manual redirects, and an SSRF guard
  * that blocks localhost / private IPs before any outbound request.
  */
-import { resolveTxt, lookup } from 'node:dns/promises'
+import { resolveTxt } from 'node:dns/promises'
+import type { LookupAddress } from 'node:dns'
+import {
+  SsrfError,
+  isBlockedHostname,
+  isPrivateIp,
+  isPrivateIpv4,
+  isPrivateIpv6,
+  resolvePublicHost,
+  safeFetch,
+  type LookupAllFn,
+} from './ssrf'
+
+export { isBlockedHostname, isPrivateIp, isPrivateIpv4, isPrivateIpv6 }
 
 export type ClaimMethod = 'dns' | 'file' | 'meta'
 
@@ -28,7 +41,7 @@ const VERIFY_USER_AGENT = 'whyknot-verify/1.0'
 export type CheckResult = { ok: boolean; detail: string }
 export type CheckDeps = {
   fetchFn?: typeof fetch
-  lookupFn?: typeof lookup
+  lookupFn?: LookupAllFn | ((hostname: string, options?: { all: true }) => Promise<LookupAddress[]>)
 }
 
 /**
@@ -95,77 +108,22 @@ export function matchMetaHtml(html: string, token: string): boolean {
   return nameFirst.test(html) || contentFirst.test(html)
 }
 
-/** True for IPv4 addresses in private / loopback / link-local / reserved ranges. */
-export function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split('.')
-  if (parts.length !== 4) return false
-  const nums = parts.map((p) => Number(p))
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false
-  const [a, b] = nums as [number, number, number, number]
-  if (a === 10) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 127) return true
-  if (a === 0) return true
-  if (a === 169 && b === 254) return true
-  if (a >= 224) return true // multicast + reserved
-  return false
-}
-
-/** True for IPv6 loopback / private / link-local / unique-local / unspecified. */
-export function isPrivateIpv6(ip: string): boolean {
-  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (v === '::1' || v === '::') return true
-  if (v.startsWith('fe80:') || v.startsWith('fec0:') || v.startsWith('ff')) return true
-  if (v.startsWith('fc') || v.startsWith('fd')) return true
-  if (v === '::ffff:127.0.0.1') return true
-  const embedded = v.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-  if (embedded?.[1] && isPrivateIpv4(embedded[1])) return true
-  return false
-}
-
-/** True for any private IP literal (v4 or v6). */
-export function isPrivateIp(ip: string): boolean {
-  return isPrivateIpv4(ip.trim()) || isPrivateIpv6(ip.trim())
-}
-
 /**
- * SSRF guard on a hostname: blocks localhost variants and IP literals that
- * resolve to private ranges. Returns true when the target must NOT be fetched.
+ * Resolve a hostname and reject it when ANY address is private or DNS lookup fails / returns empty.
+ * Fails closed by throwing Error('blocked_target') whenever the target cannot be verified as public.
  */
-export function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '')
-  if (!host) return true
-  if (host === 'localhost' || host.endsWith('.localhost')) return true
-  if (host === '::1' || host === '::') return true
-  // Bare IP literal in the hostname position
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateIpv4(host)
-  if (host.includes(':')) return isPrivateIpv6(host)
-  return false
-}
-
-/**
- * Resolve a hostname and reject it when ANY address is private.
- * Throws an Error('blocked_target') when the target must not be fetched.
- */
-async function assertPublicHostname(
+export async function assertPublicHostname(
   hostname: string,
-  lookupFn: typeof lookup = lookup
+  lookupFn?: CheckDeps['lookupFn'],
+  timeoutMs: number = FETCH_TIMEOUT_MS
 ): Promise<void> {
-  if (isBlockedHostname(hostname)) {
-    throw new Error('blocked_target')
-  }
   try {
-    const records = await lookupFn(hostname, { all: true })
-    for (const record of records) {
-      if (isPrivateIp(record.address)) {
-        throw new Error('blocked_target')
-      }
-    }
+    const normalizedLookup: LookupAllFn | undefined = lookupFn
+      ? (host) => lookupFn(host, { all: true })
+      : undefined
+    await resolvePublicHost(hostname, { lookupFn: normalizedLookup, timeoutMs })
   } catch (err) {
-    if (err instanceof Error && err.message === 'blocked_target') throw err
-    // DNS lookup failure here is not fatal: the subsequent fetch / resolveTxt
-    // will surface it as a normal check failure. Only the explicit block throws.
+    throw new Error('blocked_target', { cause: err })
   }
 }
 
@@ -247,26 +205,56 @@ export async function checkFile(
   token: string,
   deps?: CheckDeps
 ): Promise<CheckResult> {
-  const fetchFn = deps?.fetchFn ?? fetch
-  const lookupFn = deps?.lookupFn ?? lookup
   let origin: string
   try {
     origin = originForTarget(domainOrUrl)
   } catch {
     return { ok: false, detail: 'invalid_url' }
   }
-  const hostname = new URL(origin).hostname
-  try {
-    await assertPublicHostname(hostname, lookupFn)
-  } catch {
-    return { ok: false, detail: 'blocked_target' }
-  }
   const url = `${origin}${verificationFilePath(token)}`
+  const headers = { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,text/plain,*/*' }
+
+  if (deps?.fetchFn) {
+    const hostname = new URL(origin).hostname
+    try {
+      await assertPublicHostname(hostname, deps.lookupFn)
+    } catch {
+      return { ok: false, detail: 'blocked_target' }
+    }
+    try {
+      const response = await deps.fetchFn(url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers,
+      })
+      if (response.status >= 300 && response.status < 400) {
+        return { ok: false, detail: 'redirect_not_followed' }
+      }
+      if (!response.ok) {
+        return { ok: false, detail: `file_http_${response.status}` }
+      }
+      const body = await readResponseTextCapped(response, MAX_BODY_BYTES)
+      return matchFileBody(body, token)
+        ? { ok: true, detail: 'file_match' }
+        : { ok: false, detail: 'file_token_not_found' }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        return { ok: false, detail: 'file_timeout' }
+      }
+      return { ok: false, detail: 'file_fetch_failed' }
+    }
+  }
+
   try {
-    const response = await fetchFn(url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,text/plain,*/*' },
+    const normalizedLookup: LookupAllFn | undefined = deps?.lookupFn
+      ? (host) => deps.lookupFn!(host, { all: true })
+      : undefined
+    const response = await safeFetch(url, {
+      followRedirects: false,
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxBytes: MAX_BODY_BYTES,
+      lookupFn: normalizedLookup,
+      headers,
     })
     if (response.status >= 300 && response.status < 400) {
       return { ok: false, detail: 'redirect_not_followed' }
@@ -274,13 +262,20 @@ export async function checkFile(
     if (!response.ok) {
       return { ok: false, detail: `file_http_${response.status}` }
     }
-    const body = await readResponseTextCapped(response, MAX_BODY_BYTES)
-    return matchFileBody(body, token)
+    return matchFileBody(response.body, token)
       ? { ok: true, detail: 'file_match' }
       : { ok: false, detail: 'file_token_not_found' }
   } catch (err) {
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return { ok: false, detail: 'file_timeout' }
+    if (err instanceof SsrfError) {
+      if (err.code === 'blocked_host' || err.code === 'dns_unreachable') {
+        return { ok: false, detail: 'blocked_target' }
+      }
+      if (err.code === 'invalid_url') {
+        return { ok: false, detail: 'invalid_url' }
+      }
+      if (err.code === 'timeout') {
+        return { ok: false, detail: 'file_timeout' }
+      }
     }
     return { ok: false, detail: 'file_fetch_failed' }
   }
@@ -295,13 +290,53 @@ export async function checkMeta(
   token: string,
   deps?: CheckDeps
 ): Promise<CheckResult> {
-  const fetchFn = deps?.fetchFn ?? fetch
-  const lookupFn = deps?.lookupFn ?? lookup
   let currentUrl: string
   try {
     currentUrl = `${originForTarget(domainOrUrl)}/`
   } catch {
     return { ok: false, detail: 'invalid_url' }
+  }
+  const headers = { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' }
+
+  if (!deps?.fetchFn) {
+    try {
+      const normalizedLookup: LookupAllFn | undefined = deps?.lookupFn
+        ? (host) => deps.lookupFn!(host, { all: true })
+        : undefined
+      const response = await safeFetch(currentUrl, {
+        followRedirects: true,
+        maxRedirects: MAX_META_REDIRECTS,
+        timeoutMs: FETCH_TIMEOUT_MS,
+        maxBytes: MAX_BODY_BYTES,
+        lookupFn: normalizedLookup,
+        headers,
+      })
+      if (META_REDIRECT_STATUSES.has(response.status)) {
+        return { ok: false, detail: 'meta_redirect_missing_location' }
+      }
+      if (!response.ok) {
+        return { ok: false, detail: `meta_http_${response.status}` }
+      }
+      return matchMetaHtml(response.body, token)
+        ? { ok: true, detail: 'meta_match' }
+        : { ok: false, detail: 'meta_token_not_found' }
+    } catch (err) {
+      if (err instanceof SsrfError) {
+        if (err.code === 'blocked_host' || err.code === 'dns_unreachable') {
+          return { ok: false, detail: 'blocked_target' }
+        }
+        if (err.code === 'invalid_url') {
+          return { ok: false, detail: 'invalid_url' }
+        }
+        if (err.code === 'too_many_redirects') {
+          return { ok: false, detail: 'meta_too_many_redirects' }
+        }
+        if (err.code === 'timeout') {
+          return { ok: false, detail: 'meta_timeout' }
+        }
+      }
+      return { ok: false, detail: 'meta_fetch_failed' }
+    }
   }
 
   const deadline = Date.now() + FETCH_TIMEOUT_MS
@@ -317,8 +352,12 @@ export async function checkMeta(
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
       return { ok: false, detail: 'blocked_target' }
     }
+    const lookupBudgetMs = deadline - Date.now()
+    if (lookupBudgetMs <= 0) {
+      return { ok: false, detail: 'meta_timeout' }
+    }
     try {
-      await assertPublicHostname(parsedUrl.hostname, lookupFn)
+      await assertPublicHostname(parsedUrl.hostname, deps.lookupFn, lookupBudgetMs)
     } catch {
       return { ok: false, detail: 'blocked_target' }
     }
@@ -330,10 +369,10 @@ export async function checkMeta(
 
     let response: Response
     try {
-      response = await fetchFn(currentUrl, {
+      response = await deps.fetchFn(currentUrl, {
         redirect: 'manual',
         signal: AbortSignal.timeout(remainingMs),
-        headers: { 'User-Agent': VERIFY_USER_AGENT, Accept: 'text/html,*/*' },
+        headers,
       })
     } catch (err) {
       if (err instanceof Error && err.name === 'TimeoutError') {

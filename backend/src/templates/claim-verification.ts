@@ -78,7 +78,7 @@ function buildMethodText(input: ClaimVerificationEmailInput): string {
     return [
       'Method: DNS TXT record',
       'Type: TXT',
-      'Host: @',
+      `Host: @ (root of ${input.domain}; do not use _whyknot.${input.domain})`,
       `Value: ${input.expected}`,
       'Propagation: Minutes to 24 hours',
     ].join('\n')
@@ -144,7 +144,7 @@ export function buildClaimVerificationEmailHtml(input: ClaimVerificationEmailInp
                   <a href="${safeUrl}" style="color: #1a6994; word-break: break-all;">${safeUrl}</a>
                 </p>
                 <p style="margin: 24px 0 0; padding-top: 18px; border-top: 1px solid #d8e7e4; font-size: 12px; line-height: 1.6; color: #486664;">
-                  Once your token resolves, your claim enters the manual review queue. Reviews complete within 48 hours. If you did not start this claim, ignore this email.
+                  Receiving this email does not verify ownership. Once your token resolves, your claim enters the manual review queue. Reviews complete within 48 hours. If you did not start this claim, ignore this email.
                 </p>
               </td>
             </tr>
@@ -170,7 +170,7 @@ ${buildMethodText(input)}
 Resume your claim from any device (valid for 7 days):
 ${input.resumeUrl}
 
-Once your token resolves, your claim enters the manual review queue. Reviews complete within 48 hours.
+Receiving this email does not verify ownership. Once your token resolves, your claim enters the manual review queue. Reviews complete within 48 hours.
 If you did not start this claim, ignore this email.
 WhyKnot Live · hello@whyknot.live
   `.trim()

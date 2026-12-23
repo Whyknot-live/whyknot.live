@@ -1,0 +1,103 @@
+{
+  "pages": [
+    {
+      "screen": "launch-thread-light",
+      "theme": "light",
+      "reports": [
+        "Report",
+        "Report",
+        "Report"
+      ],
+      "rule": true,
+      "threadText": "ABAda Byron@ada-byronDec 5, 2026Does the digest arrive before or after the launch window opens?ReportBCBo Chen@bochenDec 5, 2026It lands at the start of the window in the thread I read.ReportCDCy Dial",
+      "pageerrors": []
+    },
+    {
+      "screen": "launch-thread-reported-light",
+      "button": "Reported",
+      "status": "Thanks. A moderator will look at that comment."
+    },
+    {
+      "screen": "stub-state-after-report-click",
+      "state": {
+        "hidden": false,
+        "reportsSeen": [
+          "c1"
+        ]
+      }
+    },
+    {
+      "screen": "launch-thread-dark",
+      "theme": "dark",
+      "reports": [
+        "Report",
+        "Report",
+        "Report"
+      ],
+      "rule": true,
+      "threadText": "ABAda Byron@ada-byronDec 5, 2026Does the digest arrive before or after the launch window opens?ReportBCBo Chen@bochenDec 5, 2026It lands at the start of the window in the thread I read.ReportCDCy Dial",
+      "pageerrors": []
+    },
+    {
+      "screen": "admin-reported-light",
+      "url": "/comments.html",
+      "theme": "light",
+      "nav": [
+        "/dashboard",
+        "/claims",
+        "/submissions",
+        "/reviews",
+        "/comments",
+        "/mail"
+      ],
+      "heading": "Comments queue",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00publishedHide"
+      ],
+      "actions": [
+        "Hide"
+      ],
+      "pageerrors": []
+    },
+    {
+      "screen": "admin-hidden-light",
+      "emptyBeforeFilter": "No comments are waiting for a moderator.",
+      "statusShown": "hidden",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00hiddenRestore"
+      ],
+      "actions": [
+        "Restore"
+      ]
+    },
+    {
+      "screen": "admin-restored-light",
+      "rows": 1,
+      "actions": [
+        "Hide"
+      ]
+    },
+    {
+      "screen": "admin-reported-dark",
+      "url": "/comments.html",
+      "theme": "dark",
+      "nav": [
+        "/dashboard",
+        "/claims",
+        "/submissions",
+        "/reviews",
+        "/comments",
+        "/mail"
+      ],
+      "heading": "Comments queue",
+      "rows": [
+        "quiet-mailAda ByronDoes the digest arrive before or after the launch window opens?25 Dec 2026, 10:00publishedHide"
+      ],
+      "actions": [
+        "Hide"
+      ],
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
