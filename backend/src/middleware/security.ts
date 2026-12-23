@@ -10,7 +10,15 @@ type LocalRateLimitEntry = {
 }
 
 const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
-const MAX_LOCAL_RATE_KEYS = 2000
+export const MAX_LOCAL_RATE_KEYS = 2000
+
+export function resetLocalRateLimiter(): void {
+   localRateLimitMap.clear()
+}
+
+export function getLocalRateLimiterSize(): number {
+   return localRateLimitMap.size
+}
 
 function pruneLocalRateLimiter(now: number) {
    for (const [key, entry] of localRateLimitMap) {
@@ -31,8 +39,13 @@ function pruneLocalRateLimiter(now: number) {
    }
 }
 
-export function applyLocalRateLimit(key: string, maxRequests: number, windowSeconds: number) {
-   const now = Date.now()
+export function applyLocalRateLimit(
+   key: string,
+   maxRequests: number,
+   windowSeconds: number,
+   nowFn: () => number = Date.now
+) {
+   const now = nowFn()
    pruneLocalRateLimiter(now)
    const entry = localRateLimitMap.get(key)
    const windowMs = windowSeconds * 1000
@@ -73,17 +86,34 @@ export const securityHeaders = createMiddleware(async (c, next) => {
    )
 })
 
-// Rate limiting middleware factory
-export function rateLimitMiddleware(options: {
+export type RateLimitRedisDeps = {
+   connectRedis?: (url?: string) => Promise<unknown>
+   rateLimitCheck?: (
+      key: string,
+      maxRequests?: number,
+      windowSeconds?: number
+   ) => Promise<{ allowed: boolean; remaining: number; resetAt: number }>
+}
+
+export type RateLimitOptions = {
    maxRequests?: number
    windowSeconds?: number
    keyPrefix?: string
-} = {}) {
+   now?: () => number
+   redis?: RateLimitRedisDeps
+}
+
+// Rate limiting middleware factory
+export function rateLimitMiddleware(options: RateLimitOptions = {}) {
    const {
       maxRequests = 100,
       windowSeconds = 60,
-      keyPrefix = 'global'
+      keyPrefix = 'global',
+      now = Date.now,
+      redis
    } = options
+   const connectRedisFn = redis?.connectRedis ?? connectRedis
+   const rateLimitCheckFn = redis?.rateLimitCheck ?? rateLimitCheck
 
    return createMiddleware(async (c, next) => {
       // Skip rate limiting for health checks
@@ -97,11 +127,12 @@ export function rateLimitMiddleware(options: {
 
       securityLogger.debug('Rate limit check', { ip, path: c.req.path, keyPrefix })
 
-      // Use Redis rate limiting if available
-      if (process.env.REDIS_URL) {
+      // Use Redis rate limiting only when explicitly opted in and configured
+      const redisUrl = process.env.REDIS_URL
+      if (process.env.USE_REDIS_RATE_LIMIT === '1' && Boolean(redisUrl)) {
          try {
-            await connectRedis(process.env.REDIS_URL)
-            const rateLimit = await rateLimitCheck(
+            await connectRedisFn(redisUrl)
+            const rateLimit = await rateLimitCheckFn(
                rateLimitKey,
                maxRequests,
                windowSeconds
@@ -119,7 +150,7 @@ export function rateLimitMiddleware(options: {
                return c.json({
                   error: 'rate_limited',
                   message: 'Too many requests, please try again later',
-                  retryAfter: Math.ceil((rateLimit.resetAt - Date.now()) / 1000)
+                  retryAfter: Math.ceil((rateLimit.resetAt - now()) / 1000)
                }, 429)
             }
          } catch (error) {
@@ -131,7 +162,7 @@ export function rateLimitMiddleware(options: {
       }
 
       if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds)
+         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds, now)
          c.header('X-RateLimit-Limit', String(maxRequests))
          c.header('X-RateLimit-Remaining', String(fallback.remaining))
          c.header('X-RateLimit-Reset', String(fallback.resetAt))
@@ -140,7 +171,7 @@ export function rateLimitMiddleware(options: {
             return c.json({
                error: 'rate_limited',
                message: 'Too many requests, please try again later',
-               retryAfter: Math.ceil((fallback.resetAt - Date.now()) / 1000)
+               retryAfter: Math.ceil((fallback.resetAt - now()) / 1000)
             }, 429)
          }
       }
