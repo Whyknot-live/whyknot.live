@@ -5,7 +5,9 @@ import { validateEnv } from './env'
 // One-time Verified + Pro/Team subscriptions. Backend is source of truth.
 
 export const PLANS = {
-    verified: { kind: 'one_time' as const, amountPaise: 99900, currency: 'INR', label: 'Verified' },
+    // One-time claim. Price and name are Jay's (4 Dec 2026): Rs 2,999, "Claim your site".
+    // The plan id stays `verified` - a rename would orphan every order already stored under it.
+    verified: { kind: 'one_time' as const, amountPaise: 299900, currency: 'INR', label: 'Claim your site' },
     pro: { kind: 'subscription' as const, label: 'Pro' },
     team: { kind: 'subscription' as const, label: 'Team' }
 } as const
@@ -32,6 +34,10 @@ export function getPaymentsPublicConfig() {
 }
 
 let singleton: Razorpay | null = null
+
+export function resetRazorpayForTests(): void {
+    singleton = null
+}
 
 export function getRazorpay(): Razorpay {
     const env = validateEnv()

@@ -1,6 +1,6 @@
 # L04 helperA — WhyKnot maker-claim flow, end to end (read-only code research)
 
-Worktree: `/Users/jay/Development/Projects/.agent-worktrees/whyknot/whyknot-launch`
+Worktree: `/Users/jay/Development/Projects/PersonalProjects/WhyknotLive`
 Branch: `agent/whyknot-launch` (confirmed `git branch --show-current`).
 Scope: read-only. Every claim below carries a `file:line` read this run. Anything not directly
 confirmed is prefixed `UNVERIFIED:`.

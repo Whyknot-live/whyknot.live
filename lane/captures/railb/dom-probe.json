@@ -1,0 +1,179 @@
+{
+  "frames": [
+    {
+      "screen": "01-today-rail-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "railBelowRows": -445,
+      "railRightOfRows": 24,
+      "layoutCols": 2,
+      "scrollW": 1140,
+      "clientW": 1140,
+      "pageerrors": []
+    },
+    {
+      "screen": "02-today-rail-1140-dark.png",
+      "theme": "dark",
+      "width": 1140,
+      "path": "/launches/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "railBelowRows": -445,
+      "railRightOfRows": 24,
+      "layoutCols": 2,
+      "scrollW": 1140,
+      "clientW": 1140,
+      "pageerrors": []
+    },
+    {
+      "screen": "03-week-rail-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/week/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "railBelowRows": -175,
+      "railRightOfRows": 24,
+      "layoutCols": 2,
+      "scrollW": 1140,
+      "clientW": 1140,
+      "pageerrors": []
+    },
+    {
+      "screen": "04-today-rail-390-light.png",
+      "theme": "light",
+      "width": 390,
+      "path": "/launches/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "railBelowRows": 24,
+      "railRightOfRows": -326,
+      "layoutCols": 1,
+      "scrollW": 390,
+      "clientW": 390,
+      "pageerrors": []
+    },
+    {
+      "screen": "05-today-rail-390-dark.png",
+      "theme": "dark",
+      "width": 390,
+      "path": "/launches/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "railBelowRows": 24,
+      "railRightOfRows": -326,
+      "layoutCols": 1,
+      "scrollW": 390,
+      "clientW": 390,
+      "pageerrors": []
+    },
+    {
+      "screen": "06-slots-unavailable-1140-light.png",
+      "theme": "light",
+      "width": 1140,
+      "path": "/launches/",
+      "railPresent": true,
+      "winnerCard": true,
+      "winnerName": "Last Winner",
+      "places": [
+        "Last Second",
+        "Last Third"
+      ],
+      "chips": [
+        "Availability unavailable.",
+        "Availability unavailable."
+      ],
+      "railBelowRows": -445,
+      "railRightOfRows": 24,
+      "layoutCols": 2,
+      "scrollW": 1140,
+      "clientW": 1140,
+      "state": "availability 503",
+      "pageerrors": []
+    },
+    {
+      "screen": "07-mail-armed-1140-light.png",
+      "state": "armed after preview",
+      "confirmHidden": false,
+      "armDisabled": true,
+      "pageerrors": [
+        "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.",
+        "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag."
+      ]
+    },
+    {
+      "screen": "08-mail-disarmed-on-edit-1140-light.png",
+      "state": "edited after arm",
+      "confirmHidden": true,
+      "armDisabled": true,
+      "status": "Content changed since the preview — preview again before sending.",
+      "calls": {
+        "sendCalls": 0
+      },
+      "pageerrors": [
+        "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.",
+        "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag."
+      ]
+    },
+    {
+      "screen": "07-quiet-no-winner-1140-light.png",
+      "state": "quiet catalogue: no winner card, slots only",
+      "winnerCard": false,
+      "railPresent": true,
+      "chips": [
+        "Booking opens at launch. Availability is not shown yet.",
+        "Booking opens at launch. Availability is not shown yet."
+      ],
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}
