@@ -58,7 +58,7 @@ export interface FailurePageContent {
 
 const KNOWN_ERROR_COPY: Record<string, string> = {
     payments_not_configured: 'Checkout is not active yet. Join the loop for launch access.',
-    subscription_plan_not_configured: 'Monthly subscriptions are not open yet. Join the loop for priority access.',
+    subscription_plan_not_configured: 'Subscriptions open soon. Join the loop for priority access.',
     invalid_request: 'Check your details and try again.',
     invalid_signature: 'We could not verify the payment signature. Keep your payment ID and retry or contact support.',
     amount_mismatch: 'The payment amount did not match the plan total. Contact support with your payment ID.',
@@ -321,7 +321,7 @@ export function resolveFailureContent(
             reason: 'verify',
             eyebrow: 'Verification pending',
             title: 'Payment received. Verification pending.',
-            description: 'We could not confirm the payment signature yet. Do not pay a second time. Contact support with your payment ID so we can verify and activate your entitlement.',
+            description: 'We could not verify the payment signature yet. Do not pay a second time. Contact support with your payment ID so we can verify and activate your entitlement.',
             paymentId,
             supportHref: buildSupportContactUrl({ topic: 'payment-verify', paymentId, plan }),
             showPaymentId: Boolean(paymentId),

@@ -3,23 +3,21 @@
    No fake setTimeout form submission; direct mailto:hello@whyknot.live with
    query-driven subject/body prefill and a copyable address. */
 import Layout from '../layouts/Layout.astro';
-import AccordionItem from '../components/AccordionItem.astro';
-import Breadcrumbs from '../components/Breadcrumbs.astro';
 import Icon from '../components/Icon.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 ---
 
 <Layout
-    title="Contact and Support | WhyKnot"
-    description="Direct email support for WhyKnot payments, domain verification, and sponsored slots."
+    title="Contact | WhyKnot"
+    description="Questions, corrections and support for WhyKnot."
     constrainContent
 >
-    <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Contact' }]} />
+    <article class="section stage-center">
         <SectionHeader
-            eyebrow="Support"
-            title="Direct support by email."
-            description="Write to the WhyKnot team directly. Payment verification, domain claims, and sponsored slot inquiries are handled on weekdays (IST)."
+            level={1}
+            eyebrow="Contact"
+            title="Talk to the people behind the directory."
+            description="Questions, corrections and support go to the same inbox."
         />
 
         <div class="contact-context-banner" id="contact-context-banner" hidden>
@@ -30,58 +28,35 @@ import SectionHeader from '../components/SectionHeader.astro';
             <p class="card-tagline" id="contact-context-summary" style="margin: 0"></p>
         </div>
 
-        <div class="card-grid" data-cols="2">
-            <article class="card spot-card">
-                <div class="card-meta-row">
-                    <h2 style="margin: 0; font-size: var(--text-title-sm)">Email support</h2>
-                    <Icon name="mail" size="md" />
-                </div>
-                <p class="card-tagline" id="contact-primary-copy">
-                    Opens your email client with the subject and details prefilled.
-                </p>
-                <div class="contact-address-row">
-                    <code class="contact-address-code">hello@whyknot.live</code>
-                    <button type="button" class="btn btn-ghost" id="contact-copy-email">
-                        <Icon name="copy" size="sm" />
-                        <span id="contact-copy-label">Copy address</span>
-                    </button>
-                </div>
-                <div class="card-foot">
-                    <a class="btn btn-primary" id="contact-mailto-link" href="mailto:hello@whyknot.live?subject=WhyKnot%20support%20inquiry">
-                        Email hello@whyknot.live
-                        <Icon name="arrow-right" size="sm" />
-                    </a>
-                </div>
-            </article>
+        <p class="card-tagline" id="contact-primary-copy" hidden></p>
 
-            <article class="card spot-card">
-                <div class="card-meta-row">
-                    <h2 style="margin: 0; font-size: var(--text-title-sm)">What to include</h2>
-                    <Icon name="file" size="md" />
-                </div>
-                <ul>
-                    <li>For payment verification: your Razorpay payment ID and receipt email.</li>
-                    <li>For Pinned Week slots: your listed launch URL and preferred start date.</li>
-                    <li>For domain claims: the domain name and verification method used.</li>
-                </ul>
-                <div class="card-foot">
-                    <a class="btn btn-ghost" href="/pricing">View pricing</a>
-                    <a class="btn btn-ghost" href="/sponsor#book" style="margin-left: var(--space-2)">Sponsor slots</a>
-                </div>
-            </article>
+        <div class="contact-address-row">
+            <a
+                class="btn"
+                id="contact-mailto-link"
+                href="mailto:hello@whyknot.live"
+            >
+                Email hello@whyknot.live
+            </a>
+            <button type="button" class="btn btn-ghost" id="contact-copy-email">
+                <Icon name="copy" size="sm" />
+                <span id="contact-copy-label">Copy address</span>
+            </button>
         </div>
 
-        <h2 style="margin-top: var(--space-10)">Questions</h2>
-        <AccordionItem title="How fast do you respond?" open={true} id="contact-faq-response">
-            <p>We respond within one business day on weekdays (Monday to Friday, 09:00 to 18:00 IST). Payment verification checks are prioritized.</p>
-        </AccordionItem>
-        <AccordionItem title="My payment succeeded but verification timed out. Should I pay again?" id="contact-faq-verify">
-            <p>No. Do not submit a second payment. Send us your Razorpay payment ID and receipt email and we will confirm the charge and activate your entitlement.</p>
-        </AccordionItem>
-        <AccordionItem title="How do I book a Pinned Week sponsored slot?" id="contact-faq-pinned-week">
-            <p>Email hello@whyknot.live with your listed and screened WhyKnot launch URL and your preferred week. We confirm availability and send a Razorpay invoice in INR.</p>
-        </AccordionItem>
-    </div>
+        <h2>Help us understand the issue</h2>
+        <p>Include the page address, what happened and what was expected. For a payment question, include the order reference or Razorpay payment ID. Never send passwords, payment card details or verification tokens.</p>
+
+        <h2>Looking for something specific?</h2>
+        <ul>
+            <li><a href="/feedback">Email us about a problem or an idea</a></li>
+            <li><a href="/maker/claim">Claim a maker profile</a></li>
+            <li><a href="/legal/methodology">Understand screening and ranking</a></li>
+            <li><a href="/status">Check service availability</a></li>
+            <li><a href="/pricing">View pricing</a></li>
+            <li><a href="/sponsor#book">Sponsored slots</a></li>
+        </ul>
+    </article>
 </Layout>
 
 <script>
@@ -100,7 +75,7 @@ import SectionHeader from '../components/SectionHeader.astro';
         const copyBtn = document.getElementById('contact-copy-email');
         const copyLabel = document.getElementById('contact-copy-label');
 
-        if (mailtoLink) {
+        if (mailtoLink && ctx.hasContext) {
             mailtoLink.href = ctx.mailtoHref;
         }
 
@@ -115,8 +90,9 @@ import SectionHeader from '../components/SectionHeader.astro';
             paymentIdEl.textContent = ctx.paymentId ? `Payment ID: ${ctx.paymentId}` : '';
         }
 
-        if (primaryCopy && ctx.hasContext) {
-            primaryCopy.textContent = `Prefilled subject: "${ctx.subject}".`;
+        if (primaryCopy) {
+            primaryCopy.hidden = !ctx.hasContext;
+            primaryCopy.textContent = ctx.hasContext ? `Prefilled subject: "${ctx.subject}".` : '';
         }
 
         if (copyBtn && !copyBtn.hasAttribute('data-bound')) {

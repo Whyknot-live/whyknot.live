@@ -1,23 +1,19 @@
 ---
 /* /payment/failure — static-safe payment issue page.
-   Renders neutral placeholder copy in static HTML, then hydrates distinct
-   cancelled, verify, and network states from runtime query parameters. */
+   Server-renders the cancelled default so no-JS reads cleanly, then hydrates
+   distinct cancelled, verify, and network states (plus copyable payment_id)
+   from runtime query parameters. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import Icon from '../../components/Icon.astro';
+import SectionHeader from '../../components/SectionHeader.astro';
+
+const copy = 'Checkout was closed before completion. No charge was made.';
 ---
-<Layout title="Payment not completed | WhyKnot" description="Status and recovery options for an incomplete WhyKnot payment." constrainContent>
-    <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment status' }]} />
-        <header class="section-header" id="payment-failure-header">
-            <div class="section-header-main">
-                <p class="eyebrow"><span id="payment-failure-eyebrow">Payment status</span></p>
-                <h1 id="payment-failure-title">Payment not completed.</h1>
-                <p class="section-description" id="payment-failure-description">
-                    Checking your checkout status.
-                </p>
-            </div>
-        </header>
+<Layout title="Payment not completed | WhyKnot" description="Your WhyKnot payment did not complete.">
+    <div class="container section stage-center stage-center--bounded">
+        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Payment issue' }]} />
+        <SectionHeader level={1} eyebrow="Payment not completed" title="No charge made." description={copy} />
 
         <div class="payment-id-box" id="payment-failure-id-box" hidden>
             <div class="payment-id-meta">
@@ -30,9 +26,16 @@ import Icon from '../../components/Icon.astro';
             </button>
         </div>
 
-        <div class="payment-actions">
-            <a class="btn btn-primary" id="payment-failure-support-link" href="/contact?topic=payment-help">Contact support</a>
-            <a class="btn btn-ghost" href="/pricing">Back to pricing</a>
+        <div class="cluster">
+            <a class="btn" href="/pricing">Back to pricing</a>
+            <a class="btn btn-ghost" href="/contact" id="payment-failure-support-link">Contact support</a>
+        </div>
+        <div class="method-note" style="margin-top: var(--space-5)">
+            <p style="margin: 0 0 var(--space-2)">What to do next:</p>
+            <ul style="margin: 0; padding-left: var(--space-5)">
+                <li>Try again from pricing when you are ready.</li>
+                <li data-failure-charge-bullet>If a charge still looks wrong, contact support with your payment ID.</li>
+            </ul>
         </div>
     </div>
 </Layout>
@@ -42,20 +45,34 @@ import Icon from '../../components/Icon.astro';
 
     function hydratePaymentFailure() {
         const params = new URLSearchParams(window.location.search);
-        const content = resolveFailureContent(params.get('reason'), params.get('payment_id'), params.get('plan'));
+        const failureReason = new URLSearchParams(window.location.search).get('reason');
+        const content = resolveFailureContent(failureReason, params.get('payment_id'), params.get('plan'));
 
-        const eyebrowEl = document.getElementById('payment-failure-eyebrow');
-        const titleEl = document.getElementById('payment-failure-title');
-        const descEl = document.getElementById('payment-failure-description');
+        const eyebrowEl = document.querySelector('.section-header .eyebrow');
+        const titleEl = document.querySelector('.section-header h1');
+        const descEl = document.querySelector('.section-description');
+        const bullet = document.querySelector('[data-failure-charge-bullet]');
         const idBox = document.getElementById('payment-failure-id-box');
         const idVal = document.getElementById('payment-failure-id-value');
         const copyBtn = document.getElementById('payment-failure-copy-btn');
         const copyLabel = document.getElementById('payment-failure-copy-label');
         const supportLink = document.getElementById('payment-failure-support-link') as HTMLAnchorElement | null;
 
-        if (eyebrowEl) eyebrowEl.textContent = content.eyebrow;
-        if (titleEl) titleEl.textContent = content.title;
-        if (descEl) descEl.textContent = content.description;
+        if (failureReason === 'verify') {
+            if (eyebrowEl) eyebrowEl.textContent = content.eyebrow;
+            if (titleEl) titleEl.textContent = content.title;
+            if (descEl) {
+                descEl.textContent =
+                    'We could not verify the payment signature. No entitlement was granted. Contact us with your payment ID.';
+            }
+            if (bullet) bullet.textContent = 'Contact us with your payment ID.';
+        } else if (failureReason === 'network') {
+            if (eyebrowEl) eyebrowEl.textContent = content.eyebrow;
+            if (titleEl) titleEl.textContent = content.title;
+            if (descEl) descEl.textContent = content.description;
+            if (bullet) bullet.textContent = 'Contact us with your payment ID.';
+        }
+
         if (supportLink) supportLink.href = content.supportHref;
 
         if (idBox && idVal) {

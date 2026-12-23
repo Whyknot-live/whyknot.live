@@ -129,7 +129,7 @@ Internal failures are logged in full server-side and returned as `{"error":"serv
 | `POST` | `/api/payments/create-order` | - | One-time order. |
 | `POST` | `/api/payments/create-subscription` | - | Pro or Team subscription. |
 | `POST` | `/api/payments/verify` | - | Verifies the payment signature and grants the entitlement. |
-| `GET` | `/api/payments/status` | - | Entitlement status for a payment. |
+| `GET` | `/api/payments/status` | admin | Entitlement status for a payment. **Admin only** — requires the `adminToken` cookie; returns `401` before email validation or database access. |
 | `POST` | `/api/payments/webhook` | Razorpay signature | Grants entitlements and flips sponsored slot orders to paid. Idempotent: the event id is the dedupe key, and a failed effect clears it so Razorpay can retry. |
 
 ### Sponsored slots

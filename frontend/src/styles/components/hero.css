@@ -81,7 +81,7 @@
     color: var(--color-accent-300);
 }
 .proof-num {
-    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-family: var(--font-mono);
     font-size: clamp(2.4rem, 5vw, 3.4rem);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
@@ -268,6 +268,31 @@
     background-size: auto, 22px 22px;
 }
 .constellation-bg[data-constellation="live"] .constellation-poster { opacity: 0; }
+/* Poster paint (SCR-01): the knot art sits where the live knot frames —
+   right of the type on wide screens, above it when narrow — and stays put
+   under reduced motion, where the canvas never mounts. */
+.constellation-poster-art {
+    position: absolute;
+    top: 16%;
+    right: 6%;
+    width: clamp(12rem, 30vw, 24rem);
+    height: auto;
+    overflow: visible;
+    opacity: 0.9;
+}
+@media (max-width: 959px) {
+    .constellation-poster-art {
+        top: 6%;
+        right: 50%;
+        transform: translateX(50%);
+        width: clamp(9rem, 44vw, 15rem);
+    }
+}
+/* Proof strip (SCR-01): with the collections cell hidden at zero, three
+   cells fill the desktop row instead of leaving an empty fourth column. */
+@media (min-width: 768px) {
+    .prism-proof-inner[data-proof-cols="3"] { grid-template-columns: repeat(3, 1fr); }
+}
 .constellation-hud {
     position: absolute;
     z-index: 2;
@@ -284,16 +309,13 @@
    House rules: Caveat only, always tilted, never body copy. */
 .tape-note {
     display: inline-block;
-    background: color-mix(in srgb, #e8d9a8 88%, var(--color-bg));
-    color: #5c4a1f;
+    background: color-mix(in srgb, var(--note-paper) 88%, var(--color-bg));
+    color: var(--note-paper-ink);
+    border: 1px solid var(--color-border);
     padding: 0.45rem 1rem 0.4rem;
     box-shadow: var(--shadow-md);
     transform: rotate(2deg);
     position: relative;
-}
-:root[data-theme="dark"] .tape-note {
-    background: color-mix(in srgb, #e8d9a8 82%, #0c1f1d);
-    color: #6b5830;
 }
 .tape-note::before,
 .tape-note::after {
@@ -302,8 +324,8 @@
     top: -0.6rem;
     width: 2.2rem;
     height: 1.1rem;
-    background: color-mix(in srgb, #efe3b8 72%, transparent);
-    border-inline: 1px dashed color-mix(in srgb, #8a6f3f 40%, transparent);
+    background: color-mix(in srgb, var(--note-tape) 72%, transparent);
+    border-inline: 1px dashed color-mix(in srgb, var(--note-tape-border) 40%, transparent);
     opacity: 0.9;
 }
 .tape-note::before { left: 0.6rem; transform: rotate(-8deg); }
@@ -366,17 +388,37 @@
     flex: none;
     transform: rotate(8deg);
     color: var(--note-ink);
+    overflow: visible;
+}
+/* The one place it earns: under the hero tape, where the note is the signpost
+   and the arrow is what it points at — the headline. */
+.tape-note .doodle-arrow {
+    display: block;
+    width: 2.4rem;
+    margin: var(--space-1) auto 0;
 }
 .doodle-arrow path {
     stroke: currentColor;
     stroke-width: 2.5;
     stroke-linecap: round;
+    stroke-linejoin: round;
     fill: none;
+    /* Shaft first, then the head: one drawn mark, 900ms end to end. */
+    animation: doodle-arrow-draw 700ms cubic-bezier(0.33, 0.1, 0.25, 1) both;
+}
+.doodle-arrow path + path {
+    animation-duration: 200ms;
+    animation-delay: 600ms;
+}
+@keyframes doodle-arrow-draw {
+    from { stroke-dasharray: 100; stroke-dashoffset: 100; }
+    to { stroke-dasharray: 100; stroke-dashoffset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .cover-poster { transition: none; }
     .prism-poster { transition: none; }
+    .doodle-arrow path { animation: none; }
 }
 
 /* ---------- Prism Hero (Editorial split with 3D procedural glass knot) ---------- */
