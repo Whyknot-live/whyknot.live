@@ -124,6 +124,34 @@ describe('clicks and heatmaps', () => {
     });
 });
 
+describe('addresses end in a slash now', () => {
+    const origin = 'https://www.whyknot.live';
+
+    it('still files each heatmap under the address listed in PostHog', () => {
+        assert.equal(heatmapUrl(`${origin}/`), `${origin}/`);
+        assert.equal(heatmapUrl(`${origin}/pricing/`), `${origin}/pricing`);
+        assert.equal(heatmapUrl(`${origin}/launches/?tab=1`), `${origin}/launches`);
+        assert.equal(heatmapUrl(`${origin}/launches/some-launch/`), null);
+    });
+
+    it('still knows the private pages', () => {
+        for (const path of ['/account/signin/', '/edit/', '/payment/success/', '/submit/', '/newsletter/confirm/', '/verify/', '/maker/claim/', '/contact/', '/feedback/', '/screener/report/scan_a1b2/', '/sponsor/', '/launch-status/']) {
+            assert.equal(isPrivatePage(path), true, path);
+        }
+        for (const path of ['/', '/pricing/', '/launches/', '/sites/', '/submitted-sites/']) assert.equal(isPrivatePage(path), false, path);
+    });
+
+    it('names a click target the same way the page view will, without a report code', () => {
+        const link = (href: string) => ({ tagName: 'A', getAttribute: () => href, closest: (s: string) => (s.startsWith('a[href]') ? link(href) : null) }) as unknown as Element;
+        for (const href of ['/pricing/', '/sites/arcade/']) {
+            assert.equal(clickProps(link(href), origin)?.click_to, pageProps(`${origin}${href}`, '', 'x').$pathname);
+        }
+        assert.equal(clickProps(link('/screener/report/scan_a1b2/'), origin)?.click_to, '/screener/report/');
+        assert.equal(pageProps(`${origin}/screener/report/scan_a1b2/`, '', 'x').$current_url, `${origin}/screener/report/`);
+        assert.equal(cleanText(`failed at ${origin}/screener/report/scan_a1b2/`), `failed at ${origin}/screener/report/`);
+    });
+});
+
 describe('startVisits', () => {
     const names = ['location', 'navigator', 'document', 'localStorage', 'fetch', 'addEventListener', 'Intl'] as const;
     const real = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);

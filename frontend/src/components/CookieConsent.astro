@@ -32,7 +32,7 @@ const { part = 'settings' } = Astro.props;
     </Modal>
 )}
 <script>
-    import { answerGoogle, GOOGLE_KEY, googleAllowed, resumeGoogle } from '../lib/google-analytics';
+    import { answerGoogle, followOtherTab, GOOGLE_KEY, googleAllowed, resumeGoogle } from '../lib/google-analytics';
     import { NOTICE_KEY, takeFirstNoticeShow } from '../lib/storage-notice';
     import { setVisitsOff, VISITS_OFF_KEY, visitsAreOff } from '../lib/visits';
 
@@ -55,6 +55,14 @@ const { part = 'settings' } = Astro.props;
         return saved;
     };
     if (googleToggle && googleOn) googleToggle.textContent = 'Stop Google Analytics';
+    // The notice and the dialog are two copies of this component; listen once.
+    if (googleToggle) {
+        addEventListener('storage', (event) => {
+            followOtherTab(event);
+            googleOn = googleAllowed(storage);
+            googleToggle.textContent = googleOn ? 'Stop Google Analytics' : 'Allow Google Analytics';
+        });
+    }
     document.querySelectorAll<HTMLButtonElement>('[data-google-answer]').forEach((button) => {
         button.addEventListener('click', () => {
             chooseGoogle(button.dataset.googleAnswer === 'yes');

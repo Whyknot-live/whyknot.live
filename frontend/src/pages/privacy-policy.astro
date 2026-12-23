@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 5, 2026";
+const lastUpdated = "December 24, 2026";
 const schema = {
   "@context": "https://schema.org",
   "@type": "PrivacyPolicy",
@@ -62,7 +62,8 @@ const schema = {
                 When a page is opened, our own server adds one to that page's daily total. It is a
                 property of the page, not of you: no IP address, no browser or device detail, no
                 cookie and no identifier, so two people reading the same page on the same day are
-                one number in it.
+                one number in it. Choosing "Do not count my visits" under Cookie settings stops
+                this count too.
               </p>
 
               <h3 id="visitor-numbers">What PostHog counts for us</h3>
@@ -71,15 +72,18 @@ const schema = {
                 people visit and when a page breaks. When you open a page, your browser sends it
                 the time, the page's address without anything after a question mark, the name of the
                 site that linked you here, the description your browser gives every site (its name,
-                version and system), and whether you are on a phone, tablet or computer. If the page breaks, it also sends the error, after
-                removing email addresses, long numbers and codes.
+                version and system), and whether you are on a phone, tablet or computer. If the page breaks, it also sends the error and where in our code it happened, after
+                removing email addresses, long numbers and codes. The code in a screener report's
+                address is never sent.
               </p>
               <p>
-                It can also send how long you stayed, how far down you scrolled, how fast the page
-                was, and up to two links or buttons you clicked: what kind, where on the page, and
-                where a link leads, never its words. On our home, pricing and launches pages it
+                It can also send how long you stayed, how far down you scrolled, the size of your
+                window, how fast the page was, and up to two links or buttons you clicked: what kind,
+                where on the page, and where a link leads, never its words or anything you type. On our home, pricing and launches pages it
                 sends the spots you clicked and the size of your window, so we can see which parts
-                get used. We do not do this on pages where you sign in, pay, or fill in a form.
+                get used. On the pages for signing in, paying, sponsoring, sending or claiming a
+                site, contact, feedback, the newsletter and the screener, we count only the visit and
+                any errors.
               </p>
               <p>
                 Like any site you connect to, PostHog receives your IP address. It turns that and
@@ -99,7 +103,10 @@ const schema = {
                 start with _ga, so Google can tell when the same browser comes back. Google receives
                 the pages you open and what you do on them, such as scrolling or following a link,
                 the site that linked you here, your browser and device type, and your IP address,
-                which it uses to work out a rough location. Its advertising features stay off.
+                which it uses to work out a rough location. Its advertising features stay off. We give
+                it page addresses without anything after a question mark and without the code in a
+                screener report's address. A page with a search in its address, such as your search
+                results, is not counted at all.
               </p>
               <p>
                 If you say no, or do not answer, Google Analytics does not load. You can change your
@@ -117,7 +124,9 @@ const schema = {
                 site's data removes it. If you add an email address for watch alerts, it is stored
                 on our server with that watch, emailed a confirmation link first, and used only to
                 send the alerts you chose; review alerts carry a one-click unsubscribe, and turning
-                a watch off deletes the row. The
+                a watch off deletes the row. If you sign in as a maker, your sign-in is kept in this
+                storage too and sent to our server to show it is you. A screener result is kept in the
+                browser until you close the tab. The
                 <a href="/cookie-policy/">cookie policy</a> is the same facts in a table.
               </p>
             </section>

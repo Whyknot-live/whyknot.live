@@ -16,6 +16,8 @@
  * If you add a field, change /privacy-policy in the same commit.
  */
 
+import { safePath } from './safe-path';
+
 const ENDPOINT = 'https://us.i.posthog.com/i/v0/e/';
 const MAX_ERRORS_PER_PAGE = 5;
 
@@ -34,7 +36,7 @@ const MAX_HEATMAP_POINTS = 50;
 const HEATMAP_PAGES = ['/', '/pricing', '/launches'];
 
 /** Pages where people type or see their own things: only the visit and errors count. */
-const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener)(\/|$)/;
+const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener|sponsor|launch-status)(\/|$)/;
 
 export const VISITS_OFF_KEY = 'whyknot_visits_off';
 
@@ -83,6 +85,7 @@ export function mayCount(signals: Signals, store: Pick<Store, 'getItem'> | null)
 export function cleanText(text: string): string {
     return text
         .slice(0, 2000)
+        .replace(/\/screener\/report\/[^\s"'?#):]+\/?/g, '/screener/report/')
         .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+/g, '[email]')
         .replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, '$1')
         .replace(/\b(?=\w*\d)[\w-]{20,}\b/g, '[code]')
@@ -110,8 +113,8 @@ export function pageProps(url: string, referrer: string, userAgent: string): Pro
         // PostHog needs this for the daily code and deletes it before storing the event.
         $raw_user_agent: userAgent.slice(0, 1000),
         $host: page.host,
-        $pathname: page.pathname,
-        $current_url: page.origin + page.pathname,
+        $pathname: safePath(page.pathname),
+        $current_url: page.origin + safePath(page.pathname),
         $referring_domain: from,
         $device_type: deviceType(userAgent),
     };
@@ -165,7 +168,7 @@ export function errorProps(error: unknown): Props {
             platform: 'custom',
             lang: 'javascript',
             function: name || '?',
-            filename: file,
+            filename: safePath(file),
             lineno: Number(line),
             colno: Number(column),
             in_app: true,
@@ -251,7 +254,8 @@ export function startVisits(key: string | undefined, extrasSetting?: string): vo
         addEventListener(
             'click',
             (event) => {
-                if (!(event.target instanceof Element)) return;
+                // While counting is off, nothing is even noted down.
+                if (!allowed() || !(event.target instanceof Element)) return;
                 if (mapUrl && points.length < MAX_HEATMAP_POINTS) {
                     points.push({
                         x: Math.round(event.clientX + scrollX),
@@ -281,7 +285,8 @@ export function startVisits(key: string | undefined, extrasSetting?: string): vo
         const room = document.documentElement.scrollHeight - innerHeight;
         sendExtra('$pageleave', {
             ...screen(),
-            $prev_pageview_pathname: trimSlash(path),
+            // Exactly as the page view named it, so PostHog can pair the two.
+            $prev_pageview_pathname: safePath(path),
             $prev_pageview_duration: Math.round((Date.now() - openedAt) / 1000),
             $prev_pageview_max_scroll: Math.round(deepest),
             $prev_pageview_max_scroll_percentage: room <= 1 ? 1 : Math.min(1, deepest / room),

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
-import { answerGoogle, GOOGLE_KEY, googleAllowed, resumeGoogle } from './google-analytics';
+import { answerGoogle, followOtherTab, GOOGLE_KEY, googleAllowed, resumeGoogle } from './google-analytics';
 
 const names = ['window', 'location', 'document'] as const;
 const real = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
@@ -85,6 +85,39 @@ describe('Google Analytics waits for a yes', () => {
         assert.ok(written.some((value) => value.startsWith('_ga=;')));
         assert.ok(written.some((value) => value.startsWith('_ga_6YR39XYML4=;')));
         assert.ok(!written.some((value) => /theme|_gallery/.test(value)));
+    });
+
+    it('stops when the no is said in another tab', () => {
+        const { store, page, written } = visit('yes');
+        resumeGoogle(store);
+        followOtherTab({ key: 'theme', newValue: 'dark' });
+        assert.equal(page['ga-disable-G-6YR39XYML4'], false);
+        followOtherTab({ key: GOOGLE_KEY, newValue: 'no' });
+        assert.equal(page['ga-disable-G-6YR39XYML4'], true);
+        assert.ok(written.some((value) => value.startsWith('_ga=;')));
+    });
+
+    it('stops when another tab resets or clears the choice', () => {
+        for (const event of [{ key: GOOGLE_KEY, newValue: null }, { key: null, newValue: null }]) {
+            const { store, page } = visit('yes');
+            resumeGoogle(store);
+            followOtherTab(event);
+            assert.equal(page['ga-disable-G-6YR39XYML4'], true);
+        }
+    });
+
+    it('is not loaded on an address that carries a search, and cuts a report code', () => {
+        for (const search of ['?q=private', '?s=a', '?search=a', '?query=a', '?keyword=a']) {
+            const { store, scripts } = visit('yes');
+            Object.assign(location, { search });
+            resumeGoogle(store);
+            assert.equal(scripts.length, 0, search);
+        }
+        const { store, queue } = visit('yes');
+        Object.assign(location, { search: '', pathname: '/screener/report/scan_a1b2/' });
+        resumeGoogle(store);
+        const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
+        assert.equal(config.page_location, 'https://www.whyknot.live/screener/report/');
     });
 
     it('does not run off our own site, and says when the answer could not be kept', () => {
