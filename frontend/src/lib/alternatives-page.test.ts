@@ -223,7 +223,6 @@ describe('derived labelling (pinned honest wording)', () => {
 describe('sitemap wiring for /alternatives/<slug>', () => {
     function input(overrides: Partial<SitemapInput> = {}): SitemapInput {
         return {
-            today: '2026-12-11',
             sites: library.map((s) => ({ slug: s.slug, origin: s.origin, reviewed: s.reviewed })),
             categories: [],
             stacks: [],

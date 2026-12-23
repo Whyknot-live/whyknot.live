@@ -87,7 +87,7 @@ export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
 export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {
     const { sites, categories, stacks, collections, topics, launches, makers, issues, alternatives, industries, intents, styles } = input
     const pages: SitemapEntry[] = STATIC_PAGES.map((page) => ({ ...page }))
-    const day = (value?: Date | string) => (value ? new Date(value).toISOString().slice(0, 10) : undefined)
+    const day = (value?: ScoredLaunchInput['publishedAt']) => (value ? new Date(value).toISOString().slice(0, 10) : undefined)
 
     for (const site of sites) {
         // An unreviewed scan is a noindex profile (pages/sites/[slug].astro), so inviting a search
