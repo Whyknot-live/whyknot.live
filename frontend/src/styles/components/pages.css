@@ -431,6 +431,10 @@
   gap: 3rem;
 }
 
+/* Without this a wide table widens the whole column and a phone cuts off the text; the table's
+   own wrapper scrolls instead. */
+.content-wrapper > .policy-content { min-width: 0; }
+
 @media (min-width: 1024px) {
   .content-wrapper {
     grid-template-columns: 300px 1fr;

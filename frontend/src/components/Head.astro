@@ -84,16 +84,50 @@ const isProduction = import.meta.env.PROD;
         'security_storage': 'granted'
       });
       
-      // Initialize GA4
-      gtag('js', new Date());
-      gtag('config', gaId, {
-        'anonymize_ip': true,
-        'send_page_view': true
-      });
-      
+      // Contact Google only after the visitor allows analytics; stop at once if they change their mind.
+      let requested = false;
+      // Google's script reads a search straight from the address bar, past the cleaned
+      // address below, so it is not loaded on an address that carries one.
+      const query = new URLSearchParams(location.search);
+      const isSearch = ['q', 's', 'search', 'query', 'keyword'].some(function(key) { return query.has(key); });
+      function followConsent(allowed) {
+        window['ga-disable-' + gaId] = !allowed;
+        if (allowed && !requested && !isSearch) {
+          requested = true;
+          gtag('consent', 'update', { 'analytics_storage': 'granted' });
+          gtag('js', new Date());
+          // Nothing after a question mark, and no report code: a screener report's
+          // address opens that report. The referrer is cut the same way, or the next
+          // page would pass the full address on.
+          function clean(at) {
+            return at.origin + at.pathname.replace(/^\/screener\/report\/.*/, '/screener/report');
+          }
+          const referrer = /^https?:/.test(document.referrer) ? clean(new URL(document.referrer)) : '';
+          gtag('config', gaId, {
+            'anonymize_ip': true,
+            'send_page_view': true,
+            'page_location': clean(location),
+            'page_referrer': referrer
+          });
+          const script = document.createElement('script');
+          script.async = true;
+          script.src = 'https://www.googletagmanager.com/gtag/js?id=' + gaId;
+          document.head.appendChild(script);
+        }
+        if (allowed) return;
+        document.cookie.split('; ').forEach(function(pair) {
+          const name = pair.split('=')[0];
+          if (!/^_ga(_|$)/.test(name)) return;
+          ['', '; domain=.whyknot.live', '; domain=.' + location.hostname].forEach(function(domain) {
+            document.cookie = name + '=; max-age=0; path=/' + domain;
+          });
+        });
+      }
+
       // Listen for consent updates from the cookie consent banner
       window.addEventListener('cookie-consent-update', function(e) {
         const consent = e.detail;
+        followConsent(consent.analytics === true);
         gtag('consent', 'update', {
           'analytics_storage': consent.analytics ? 'granted' : 'denied',
           'ad_storage': consent.marketing ? 'granted' : 'denied',
@@ -104,6 +138,16 @@ const isProduction = import.meta.env.PROD;
         });
       });
       
+      // A choice made in another tab applies here too, or this one would go on reporting after a no.
+      window.addEventListener('storage', function(e) {
+        if (e.key !== 'whyknot_cookie_consent' || !e.newValue) return;
+        try {
+          followConsent(JSON.parse(e.newValue).analytics === true);
+        } catch (err) {
+          // Ignore a value we did not write
+        }
+      });
+
       // Check for existing consent on page load
       (function() {
         try {
@@ -118,10 +162,6 @@ const isProduction = import.meta.env.PROD;
       })();
     </script>
 
-    <!-- Preconnect for Google Analytics -->
-    <link rel="preconnect" href="https://www.googletagmanager.com" />
-    <link rel="preconnect" href="https://www.google-analytics.com" />
-    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
   </>
 )}
 

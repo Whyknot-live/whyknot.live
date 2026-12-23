@@ -45,7 +45,7 @@ The repository is `https://github.com/Whyknot-live/whyknot.live` (it moved from
 
 ## Build traps
 
-Both of these have already broken a production build. Read them before adding a dependency.
+Each of these has already broken a production build. Read them before adding a dependency.
 
 1. **Render installs the public site with npm, not bun.** Bun ignores peer ranges; npm refuses
    them outright. `@astrojs/check` pinned a TypeScript 5 peer against the project's TypeScript 7
@@ -55,6 +55,9 @@ Both of these have already broken a production build. Read them before adding a 
 2. **A dependency belongs in the package that imports it.** `astro-pagefind` was added to a root
    `package.json` while `frontend/astro.config.mjs` imports it, and the frontend installs on its
    own — so the import could never resolve. It now lives in `frontend/package.json`.
+3. **Render's own Bun is too old for the public site.** On 23 Dec 2026 the site service built
+   with Bun 1.2.20 and failed. Setting `BUN_VERSION=1.4.4` in the site service's environment
+   fixed it. Keep that variable, and raise it when `frontend/package.json` asks for a newer Bun.
 
 Also: `astro check` cannot run on TypeScript 7 (Astro's own check needs the TypeScript programmatic
 API that TS 7 does not ship). Use `bun run typecheck` and `bun run lint`.
