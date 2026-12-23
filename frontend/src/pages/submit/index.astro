@@ -19,7 +19,7 @@ const STAGES = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Submit' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Makers"
             title="Submit a launch"
             aside="Three steps. Honest queue. A live launch page from day one."
@@ -44,4 +44,13 @@ const STAGES = [
             </div>
         </div>
     </div>
+    <style>
+        /* Stage rows (B3): index + name stay on one line at wide widths; the
+           detail paragraph wraps instead. Page-scoped, so the screener's
+           .scan-step markup is untouched. */
+        @media (min-width: 700px) {
+            .scan-step .step-index { white-space: nowrap; }
+            .scan-step h3 { white-space: nowrap; }
+        }
+    </style>
 </Layout>

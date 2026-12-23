@@ -12,11 +12,12 @@ http://www.whyknot.live/* https://www.whyknot.live/:splat 301!
 # (no status code) keeps the URL intact. Unknown/expired ids show an empty state.
 /screener/report/*    /screener/report/index    200
 
-# Published launches are prerendered statically at /launches/<slug>/. Newly
-# submitted launches are minted live at submit time, so unmatched /launches/*
-# paths rewrite to the single prerendered shell and hydrate client-side from
-# GET /api/submissions/:slug.
-/launches/*    /launches/live    200
+# A submission's slug is minted the moment it is queued (backend routes/submit.ts:241-252),
+# before any static build sees it, so /launches/<slug> for a listing that is not approved yet
+# has no built page. Serve the status shell for any slug the build did not produce; it reads
+# the slug from the URL and asks the API. Render serves an existing resource before any rule,
+# so every built launch page and every board stays untouched.
+/launches/*    /launch-status/index    200
 
 # 404 fallback - serve the custom 404 page for unknown routes
 /*    /404.html   404

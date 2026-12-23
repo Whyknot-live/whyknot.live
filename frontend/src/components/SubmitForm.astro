@@ -4,51 +4,21 @@
    2: details: name, tagline (≤60ch live counter), topics, maker handle,
       story (80–150 words recommended, optional).
    3: slot picker (SlotPicker, deferred until Step 3) + confirmation strip,
-      then POST /api/submit with chosen slotDate → live /launches/:slug URL.
+      then POST /api/submit with chosen slotDate → reserved /launches/:slug URL.
    No <style> blocks: global CSS in styles/components/forms.css. */
 import SlotPicker from './SlotPicker.astro';
 ---
 <form class="submit-form" id="submit-form" novalidate>
     <nav aria-label="Submission progress">
-        <ol class="submit-steps">
-            <li data-step-dot="1" aria-current="step">
-                <span class="submit-step-badge" aria-hidden="true">
-                    <span class="submit-step-num">1</span>
-                    <span class="submit-step-check">
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                            <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </span>
-                </span>
-                <span class="submit-step-label">Link</span>
-            </li>
-            <li data-step-dot="2">
-                <span class="submit-step-badge" aria-hidden="true">
-                    <span class="submit-step-num">2</span>
-                    <span class="submit-step-check">
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                            <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </span>
-                </span>
-                <span class="submit-step-label">Details</span>
-            </li>
-            <li data-step-dot="3">
-                <span class="submit-step-badge" aria-hidden="true">
-                    <span class="submit-step-num">3</span>
-                    <span class="submit-step-check">
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                            <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </span>
-                </span>
-                <span class="submit-step-label">Launch day</span>
-            </li>
+        <ol class="submit-steps form-steps">
+            <li data-step-dot="1" aria-current="step">1 · Link</li>
+            <li data-step-dot="2">2 · Details</li>
+            <li data-step-dot="3">3 · Launch day</li>
         </ol>
     </nav>
 
     <!-- Step 1: paste URL -->
-    <fieldset class="submit-panel" data-step-panel="1">
+    <fieldset class="form-step submit-panel" data-step-panel="1">
         <legend class="sr-only">Paste your URL</legend>
         <div class="submit-panel-card">
             <div class="submit-panel-header">
@@ -67,23 +37,21 @@ import SlotPicker from './SlotPicker.astro';
                     autocomplete="url"
                 />
             </div>
-            <div class="cluster">
-                <button type="button" class="btn btn-ghost" id="submit-preview-btn">Preview</button>
-            </div>
             <div class="card submit-preview-card" data-preview-box hidden>
                 <h3 data-preview-title></h3>
                 <p class="card-tagline" data-preview-description></p>
                 <p class="form-note" data-preview-stack></p>
             </div>
             <p class="submit-alert" data-form-error role="alert" hidden></p>
-            <div class="submit-panel-actions submit-panel-actions--end">
+            <div class="cluster">
+                <button type="button" class="btn btn-ghost" id="submit-preview-btn">Preview</button>
                 <button type="button" class="btn btn-primary" data-next-step>Continue</button>
             </div>
         </div>
     </fieldset>
 
     <!-- Step 2: details -->
-    <fieldset class="submit-panel" data-step-panel="2" hidden>
+    <fieldset class="form-step submit-panel" data-step-panel="2" hidden>
         <legend class="sr-only">Launch details</legend>
         <div class="submit-panel-card">
             <div class="submit-panel-header">
@@ -150,7 +118,7 @@ import SlotPicker from './SlotPicker.astro';
     </fieldset>
 
     <!-- Step 3: slot selection -->
-    <fieldset class="submit-panel" data-step-panel="3" hidden>
+    <fieldset class="form-step submit-panel" data-step-panel="3" hidden>
         <legend class="sr-only">Pick your launch day</legend>
         <div class="submit-panel-card">
             <div class="submit-panel-header">
@@ -159,7 +127,7 @@ import SlotPicker from './SlotPicker.astro';
             </div>
             <SlotPicker days={14} defer />
             <div class="submit-slot-summary" data-slot-summary>
-                Selected launch day: <code class="submit-slot-date-code" data-selected-slot-label>Loading…</code> (UTC) · Your queued launch page opens immediately at <code class="submit-slot-url" data-preview-slug>/launches/your-product</code>
+                Selected launch day: <code class="submit-slot-date-code" data-selected-slot-label>Loading…</code> (UTC) · Your reserved launch status page opens at <code class="submit-slot-url" data-preview-slug>/launches/your-product</code>
             </div>
             <p class="submit-slot-note">
                 Free slots are reserved on submit with no hidden queue jumps.
@@ -186,6 +154,7 @@ import SlotPicker from './SlotPicker.astro';
 <script>
     import { getApiBaseUrl } from '../lib/api-base';
     import { saveMakerSession } from '../lib/maker-session';
+    import { formatSlotDate } from '../lib/widgets/slot-picker';
 
     const form = document.getElementById('submit-form') as HTMLFormElement | null;
     const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-step-panel]'));
@@ -228,12 +197,15 @@ import SlotPicker from './SlotPicker.astro';
             if (dotNum === n) {
                 dot.setAttribute('aria-current', 'step');
                 dot.removeAttribute('data-step-state');
+                dot.removeAttribute('data-done');
             } else {
                 dot.removeAttribute('aria-current');
                 if (dotNum < n) {
                     dot.setAttribute('data-step-state', 'done');
+                    dot.setAttribute('data-done', 'true');
                 } else {
                     dot.removeAttribute('data-step-state');
+                    dot.removeAttribute('data-done');
                 }
             }
         }
@@ -291,15 +263,21 @@ import SlotPicker from './SlotPicker.astro';
         if (storyCount) storyCount.textContent = String(countWords(storyInput.value));
     });
 
-    slotPickerRoot?.addEventListener('wk-radio-change', (event) => {
-        const detail = (event as CustomEvent<{ value?: string; label?: string; source?: string }>).detail;
+    slotPickerRoot?.addEventListener('wk-slot-picker-loaded', (event) => {
+        const detail = (event as CustomEvent<{ value?: string; label?: string }>).detail;
         selectedSlotDate = detail?.value ?? '';
         if (selectedSlotLabel) {
             selectedSlotLabel.textContent = detail?.label || selectedSlotDate || 'None available';
         }
-        if (detail?.source === 'user') {
-            clearStepError(3);
+    });
+
+    slotPickerRoot?.addEventListener('wk-radio-change', (event) => {
+        const detail = (event as CustomEvent<{ value?: string }>).detail;
+        selectedSlotDate = detail?.value ?? '';
+        if (selectedSlotLabel) {
+            selectedSlotLabel.textContent = selectedSlotDate ? formatSlotDate(selectedSlotDate) : 'None available';
         }
+        clearStepError(3);
     });
 
     previewBtn?.addEventListener('click', async () => {
@@ -446,13 +424,16 @@ import SlotPicker from './SlotPicker.astro';
             for (const dot of dots) {
                 dot.removeAttribute('aria-current');
                 dot.setAttribute('data-step-state', 'done');
+                dot.setAttribute('data-done', 'true');
             }
             const box = document.querySelector<HTMLElement>('[data-success-box]');
             const text = document.querySelector<HTMLElement>('[data-success-text]');
             const link = document.querySelector<HTMLAnchorElement>('[data-success-link]');
             const editLink = document.querySelector<HTMLAnchorElement>('[data-edit-link]');
             const storageNote = document.querySelector<HTMLElement>('[data-storage-note]');
-            if (text) text.textContent = `Launch day: ${data.slotDate} (UTC). Your queued launch page is live at ${data.url}.`;
+            // The page exists from day one (a permanent URL), but it is a status page until
+            // the listing is approved and the site rebuilds - never call it live here.
+            if (text) text.textContent = `Launch day: ${data.slotDate} (UTC). Your page is reserved at ${data.url}; it opens then, and it is in review until approval.`;
             if (link) link.setAttribute('href', data.url);
             if (editLink) editLink.hidden = true;
             if (storageNote) storageNote.hidden = true;

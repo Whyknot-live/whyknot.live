@@ -150,6 +150,36 @@ describe('scrape helpers', () => {
         assert.ok(detectStackHints(html).includes('nextjs'))
     })
 
+    it('detects Astro from generator meta tag and astro-island element', () => {
+        assert.deepStrictEqual(
+            detectStackHints('<html><head><meta name="generator" content="Astro v4.0"></head></html>'),
+            ['astro']
+        )
+        assert.deepStrictEqual(
+            detectStackHints('<html><head><META NAME="GENERATOR" CONTENT="Astro v5.0"></head></html>'),
+            ['astro']
+        )
+        assert.deepStrictEqual(
+            detectStackHints('<html><body><astro-island uid="abc"></astro-island></body></html>'),
+            ['astro']
+        )
+    })
+
+    it('does not falsely detect Astro when generator and astro appear in separate tags', () => {
+        const html =
+            '<html><head><meta name="generator" content="Hugo"><meta name="description" content="astro"></head></html>'
+        assert.strictEqual(detectStackHints(html).includes('astro'), false)
+    })
+
+    it('scans repeated unclosed meta generator tokens in linear time', () => {
+        const malicious = '<meta generator'.repeat(1500)
+        const start = performance.now()
+        const hints = detectStackHints(malicious)
+        const elapsedMs = performance.now() - start
+        assert.deepStrictEqual(hints, [])
+        assert.ok(elapsedMs < 50, `Expected < 50ms, got ${elapsedMs.toFixed(2)}ms`)
+    })
+
     it('extracts title and meta description', () => {
         const html =
             '<html><head><title>  My Tool </title><meta name="description" content="Does things fast."></head></html>'
@@ -167,6 +197,10 @@ describe('SSRF guard', () => {
         assert.strictEqual(isBlockedHostname('localhost'), true)
         assert.strictEqual(isBlockedHostname('app.internal'), true)
         assert.strictEqual(isBlockedHostname('169.254.169.254'), true)
+        assert.strictEqual(isBlockedHostname('[::ffff:127.0.0.1]'), true)
+        assert.strictEqual(isBlockedHostname('[::ffff:7f00:1]'), true)
+        assert.strictEqual(isBlockedHostname('fe81::1'), true)
+        assert.strictEqual(isBlockedHostname('100.64.0.1'), true)
         assert.strictEqual(isBlockedHostname('example.com'), false)
     })
 
@@ -174,7 +208,16 @@ describe('SSRF guard', () => {
         assert.strictEqual(isPrivateIp('10.0.0.1'), true)
         assert.strictEqual(isPrivateIp('192.168.1.1'), true)
         assert.strictEqual(isPrivateIp('127.0.0.1'), true)
+        assert.strictEqual(isPrivateIp('100.64.0.1'), true)
+        assert.strictEqual(isPrivateIp('::ffff:7f00:1'), true)
+        assert.strictEqual(isPrivateIp('::ffff:a9fe:a9fe'), true)
+        assert.strictEqual(isPrivateIp('0:0:0:0:0:0:0:1'), true)
+        assert.strictEqual(isPrivateIp('fe81::1'), true)
+        assert.strictEqual(isPrivateIp('::127.0.0.1'), true)
+        assert.strictEqual(isPrivateIp('64:ff9b::7f00:1'), true)
         assert.strictEqual(isPrivateIp('8.8.8.8'), false)
         assert.strictEqual(isPrivateIp('1.1.1.1'), false)
+        assert.strictEqual(isPrivateIp('93.184.216.34'), false)
+        assert.strictEqual(isPrivateIp('2606:2800:220:1:248:1893:25c8:1946'), false)
     })
 })

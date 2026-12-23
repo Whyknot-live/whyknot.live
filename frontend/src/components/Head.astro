@@ -1,23 +1,32 @@
 ---
+import { serializeJsonLd } from "../lib/json-ld";
+import { resolveOgMeta } from "../lib/og-meta";
+
 export interface Props {
   title?: string;
   description?: string;
   keywords?: string;
   image?: string;
+  imageAlt?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   type?: "website" | "article" | "product";
   publishedTime?: string;
   modifiedTime?: string;
   author?: string;
   canonical?: string;
   noindex?: boolean;
-  schema?: Record<string, any>;
+  schema?: Record<string, unknown>;
 }
 
 const {
-  title = "WhyKnot? - Discover Amazing Websites & Tools",
-  description = "Discover the web's most innovative websites and tools. Join thousands discovering what's next in digital innovation.",
+  title = "WhyKnot - Discover websites worth finding",
+  description = "A curated directory of innovative websites, creative tools and web experiences.",
   keywords = "innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery",
-  image = "/images/og-image.png",
+  image,
+  imageAlt,
+  imageWidth,
+  imageHeight,
   type = "website",
   publishedTime,
   modifiedTime,
@@ -30,7 +39,14 @@ const {
 // Derive site from Astro.site when available to avoid hardcoding
 const site = Astro.site?.origin ?? "https://www.whyknot.live";
 const currentUrl = canonical || new URL(Astro.url.pathname, site).href;
-const imageUrl = new URL(image, site).href;
+const ogMeta = resolveOgMeta({
+  site,
+  title,
+  image,
+  imageAlt,
+  imageWidth,
+  imageHeight,
+});
 
 // Default structured data for Organization
 const defaultSchema = {
@@ -56,74 +72,11 @@ const defaultSchema = {
   },
 };
 
-const finalSchema = schema || defaultSchema;
+const finalSchema = schema ?? (noindex ? null : defaultSchema);
 
-// Google Analytics ID from environment
-const gaId = import.meta.env.PUBLIC_GOOGLE_ANALYTICS_ID || "G-6YR39XYML4";
-
-// Only load Google Analytics in production
-const isProduction = import.meta.env.PROD;
+// Analytics and advertising remain disabled until an explicit owner decision.
 ---
 
-{isProduction && (
-  <>
-    <!-- Google Analytics with Consent Mode v2 -->
-    <script is:inline define:vars={{ gaId }}>
-      // Initialize dataLayer and gtag function
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      
-      // Set default consent state (denied for GDPR compliance)
-      gtag('consent', 'default', {
-        'analytics_storage': 'denied',
-        'ad_storage': 'denied',
-        'ad_personalization': 'denied',
-        'ad_user_data': 'denied',
-        'functionality_storage': 'denied',
-        'personalization_storage': 'denied',
-        'security_storage': 'granted'
-      });
-      
-      // Initialize GA4
-      gtag('js', new Date());
-      gtag('config', gaId, {
-        'anonymize_ip': true,
-        'send_page_view': true
-      });
-      
-      // Listen for consent updates from the cookie consent banner
-      window.addEventListener('cookie-consent-update', function(e) {
-        const consent = e.detail;
-        gtag('consent', 'update', {
-          'analytics_storage': consent.analytics ? 'granted' : 'denied',
-          'ad_storage': consent.marketing ? 'granted' : 'denied',
-          'ad_personalization': consent.marketing ? 'granted' : 'denied',
-          'ad_user_data': consent.marketing ? 'granted' : 'denied',
-          'functionality_storage': consent.preferences ? 'granted' : 'denied',
-          'personalization_storage': consent.preferences ? 'granted' : 'denied'
-        });
-      });
-      
-      // Check for existing consent on page load
-      (function() {
-        try {
-          const savedConsent = localStorage.getItem('whyknot_cookie_consent');
-          if (savedConsent) {
-            const consent = JSON.parse(savedConsent);
-            window.dispatchEvent(new CustomEvent('cookie-consent-update', { detail: consent }));
-          }
-        } catch (e) {
-          // Ignore localStorage errors
-        }
-      })();
-    </script>
-
-    <!-- Preconnect for Google Analytics -->
-    <link rel="preconnect" href="https://www.googletagmanager.com" />
-    <link rel="preconnect" href="https://www.google-analytics.com" />
-    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
-  </>
-)}
 
 <!-- Essential Meta Tags -->
 <meta charset="utf-8" />
@@ -135,7 +88,7 @@ const isProduction = import.meta.env.PROD;
 <meta name="description" content={description} />
 <meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
-<link rel="canonical" href={currentUrl} />
+{!noindex && <link rel="canonical" href={currentUrl} />}
 {noindex && <meta name="robots" content="noindex, nofollow" />}
 
 <!-- Open Graph / Facebook -->
@@ -143,9 +96,10 @@ const isProduction = import.meta.env.PROD;
 <meta property="og:url" content={currentUrl} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:image" content={imageUrl} />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content={ogMeta.imageUrl} />
+<meta property="og:image:alt" content={ogMeta.imageAlt} />
+{ogMeta.imageWidth && <meta property="og:image:width" content={String(ogMeta.imageWidth)} />}
+{ogMeta.imageHeight && <meta property="og:image:height" content={String(ogMeta.imageHeight)} />}
 <meta property="og:site_name" content="WhyKnot" />
 <meta property="og:locale" content="en_US" />
 {
@@ -169,7 +123,8 @@ const isProduction = import.meta.env.PROD;
 <meta name="twitter:url" content={currentUrl} />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
-<meta name="twitter:image" content={imageUrl} />
+<meta name="twitter:image" content={ogMeta.imageUrl} />
+<meta name="twitter:image:alt" content={ogMeta.imageAlt} />
 <meta name="twitter:creator" content="@whyknot_live" />
 <meta name="twitter:site" content="@whyknot_live" />
 
@@ -186,11 +141,15 @@ const isProduction = import.meta.env.PROD;
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
 <!-- JSON-LD Structured Data -->
-<script
-  type="application/ld+json"
-  is:inline
-  set:html={JSON.stringify(finalSchema)}
-/>
+{
+  finalSchema && (
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={serializeJsonLd(finalSchema)}
+    />
+  )
+}
 
 <!-- Additional Meta for Search Engines -->
 <meta name="revisit-after" content="7 days" />

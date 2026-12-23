@@ -1,107 +1,304 @@
 ---
-/* AlertPrefs — Notification preference panel for users, makers, and profile watchers.
-   Clean accessible switches wired with token styling and local persistence. */
+/* AlertPrefs — the alert choices saved with one site watch.
+   Review alerts send email to a confirmed address (GOAL-10 slice A): the email field below is
+   double opt-in, so the card says confirmation is needed before anything is sent. The switches
+   are disabled until the site is watched, because an alert on a site nobody follows has nowhere
+   to live. */
 import Switch from './Switch.astro';
-
-interface AlertOption {
-    id: string;
-    title: string;
-    description: string;
-    defaultChecked?: boolean;
-}
+import { ALERT_OPTIONS } from '../lib/watches';
 
 interface Props {
+    /** The site profile slug this watch belongs to. */
+    slug: string;
+    /** The site's name, for the card's heading. */
+    name?: string;
     title?: string;
-    options?: AlertOption[];
 }
 
-const defaultOptions: AlertOption[] = [
-    {
-        id: 'pref_quality_regressions',
-        title: 'Quality Regressions',
-        description: 'Instant notification when performance or security score drops below 80.',
-        defaultChecked: true
-    },
-    {
-        id: 'pref_weekly_digest',
-        title: 'Weekly Curated Brief',
-        description: 'Sunday morning synthesis of verified product launches and library additions.',
-        defaultChecked: true
-    },
-    {
-        id: 'pref_maker_mentions',
-        title: 'Verification & Discussions',
-        description: 'Alerts when your domain verification renews or discussions mention your products.',
-        defaultChecked: false
-    }
-];
-
-const { title = 'Alert Configurations', options = defaultOptions } = Astro.props;
+const { slug, name, title = 'Alert choices' } = Astro.props;
+const heading = name ? `${title} for ${name}` : title;
 ---
 
-<div class="alert-prefs-card" data-alert-prefs>
+<div class="alert-prefs-card" data-alert-prefs data-slug={slug}>
     <div class="pref-head">
-        <h3>{title}</h3>
-        <p class="field-hint" style="margin-top: var(--space-1)">
-            Manage high-signal notifications. Zero marketing spam.
+        <h3>{heading}</h3>
+        <p class="field-hint pref-hint">
+            Saved with your watch on this device. Add an email to hear by email when a review on
+            this profile is approved; we send a confirmation first, and alerts only go to a
+            confirmed address.
         </p>
     </div>
 
-    <div class="stack" style="gap: var(--space-3)">
-        {options.map((opt) => (
+    <div class="pref-list">
+        {ALERT_OPTIONS.map((option) => (
             <div class="pref-row">
                 <div class="pref-info">
-                    <h4>{opt.title}</h4>
-                    <p>{opt.description}</p>
+                    <h4>{option.title}</h4>
+                    <p>{option.description}</p>
                 </div>
                 <Switch
-                    id={opt.id}
-                    ariaLabel={`Toggle ${opt.title}`}
-                    checked={opt.defaultChecked}
-                    dataPrefId={opt.id}
+                    id={`pref-${slug}-${option.key}`}
+                    ariaLabel={`${option.title} alerts`}
+                    checked={false}
+                    disabled={true}
+                    dataPrefId={option.key}
                 />
             </div>
         ))}
     </div>
+
+    <div class="pref-email">
+        <label class="pref-email-label" for={`alert-email-${slug}`}>Email for review alerts</label>
+        <input
+            id={`alert-email-${slug}`}
+            class="form-input"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            data-alert-email
+            disabled
+        />
+        <p class="field-hint" data-alert-email-state></p>
+    </div>
+
+    <p class="prefs-note" data-prefs-note role="status" aria-live="polite">
+        Turn on Watch to save an alert choice.
+    </p>
 </div>
 
+<style>
+    .pref-list {
+        display: grid;
+        gap: var(--space-3);
+    }
+    .pref-hint {
+        margin-top: var(--space-1);
+    }
+    .prefs-note {
+        margin: 0;
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+    }
+    .pref-email {
+        display: grid;
+        gap: var(--space-1);
+        margin-top: var(--space-3);
+    }
+    .pref-email-label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+    }
+</style>
+
 <script>
-    function initAlertPrefs() {
-        document.querySelectorAll('[data-alert-prefs]:not([data-prefs-wired])').forEach((card) => {
-            card.setAttribute('data-prefs-wired', 'true');
-            card.querySelectorAll('[data-switch][data-pref-id]').forEach((el) => {
-                const btn = el as HTMLButtonElement;
-                const prefId = btn.dataset.prefId;
-                if (!prefId) return;
+    import {
+        ALERT_OPTIONS,
+        DEFAULT_ALERTS,
+        ensureDeviceKey,
+        readWatch,
+        writeWatch,
+        type WatchAlerts,
+        type WatchState,
+    } from '../lib/watches';
+    import { resolveApiBaseUrl } from '../lib/api-base';
 
-                // Restore saved preference
-                try {
-                    const saved = localStorage.getItem(`whyknot_pref_${prefId}`);
-                    if (saved !== null) {
-                        btn.setAttribute('aria-checked', saved === 'true' ? 'true' : 'false');
-                    }
-                } catch {
-                    // storage disabled
-                }
+    const apiBase = resolveApiBaseUrl();
+
+    type Card = {
+        root: HTMLElement;
+        note: HTMLElement | null;
+        switches: HTMLButtonElement[];
+        emailInput: HTMLInputElement | null;
+        emailState: HTMLElement | null;
+    };
+
+    function switchesOf(root: HTMLElement): HTMLButtonElement[] {
+        return Array.from(root.querySelectorAll<HTMLButtonElement>('[data-switch][data-pref-id]'));
+    }
+
+    function readAlerts(switches: HTMLButtonElement[]): WatchAlerts {
+        const alerts: WatchAlerts = { ...DEFAULT_ALERTS };
+        for (const toggle of switches) {
+            const key = toggle.dataset.prefId as keyof WatchAlerts | undefined;
+            if (!key) continue;
+            alerts[key] = toggle.getAttribute('aria-checked') === 'true';
+        }
+        return alerts;
+    }
+
+    function paint(switches: HTMLButtonElement[], state: WatchState): void {
+        const byKey = new Map<string, boolean>();
+        for (const option of ALERT_OPTIONS) byKey.set(option.key, state.alerts[option.key]);
+        for (const toggle of switches) {
+            const key = toggle.dataset.prefId ?? '';
+            // Not watching paints OFF, even though the server's default alerts carry
+            // three choices on: an ON-looking switch beside "Turn on Watch" would lie.
+            toggle.setAttribute('aria-checked', state.watching && byKey.get(key) ? 'true' : 'false');
+            toggle.disabled = !state.watching;
+        }
+    }
+
+    function say(note: HTMLElement | null, message: string): void {
+        if (note) note.textContent = message;
+    }
+
+    function paintEmail(card: Card, state: WatchState, emailDirty: boolean): void {
+        if (card.emailInput) card.emailInput.disabled = !state.watching;
+        if (!card.emailState) return;
+        // The server returns confirmation state only, never the address, so the
+        // state line may describe the field only while the field holds the saved
+        // address: present, and not edited since that save. Over an empty or
+        // freshly edited field it would claim an address nobody can see.
+        const value = (card.emailInput?.value ?? '').trim();
+        card.emailState.textContent =
+            value === '' || emailDirty
+                ? ''
+                : state.alertEmailState === 'confirmed'
+                  ? 'Alert email confirmed — review-approved alerts will be sent there.'
+                  : state.alertEmailState === 'pending'
+                    ? 'Confirmation sent — check your inbox to confirm your alert email.'
+                    : '';
+    }
+
+    function emailMessageFor(state: WatchState): string {
+        // The email-state line above the note already carries the inbox instruction;
+        // the note itself only confirms the save, so the message never appears twice.
+        void state;
+        return 'Saved with your watch.';
+    }
+
+    async function init(root: HTMLElement): Promise<void> {
+        if (root.dataset.prefsWired === '1') return;
+        root.dataset.prefsWired = '1';
+
+        const slug = root.dataset.slug ?? '';
+        if (!slug) return;
+        const card: Card = {
+            root,
+            note: root.querySelector<HTMLElement>('[data-prefs-note]'),
+            switches: switchesOf(root),
+            emailInput: root.querySelector<HTMLInputElement>('[data-alert-email]'),
+            emailState: root.querySelector<HTMLElement>('[data-alert-email-state]'),
+        };
+        let emailDirty = false;
+        const emailValue = (): string | null => {
+            const value = card.emailInput?.value.trim() ?? '';
+            return value === '' ? null : value;
+        };
+        const deviceKey = ensureDeviceKey();
+        if (!deviceKey) {
+            say(card.note, 'This browser cannot save a watch, so alert choices cannot be kept here.');
+            return;
+        }
+
+        let last: WatchState = { count: 0, watching: false, alerts: { ...DEFAULT_ALERTS } };
+        const read = await readWatch({ apiBase, slug, deviceKey });
+        if (read.kind !== 'ok') {
+            say(
+                card.note,
+                read.kind === 'unavailable'
+                    ? 'Alert choices could not be loaded just now.'
+                    : 'Alert choices could not be loaded.'
+            );
+            return;
+        }
+        last = read.state;
+        paint(card.switches, last);
+        paintEmail(card, last, emailDirty);
+        say(
+            card.note,
+            last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
+        );
+
+        // The button and this card are two islands on one page, so the button's event bubbles to
+        // the document rather than through this card. The button announces every server answer,
+        // so the switches follow it without a second request.
+        document.addEventListener('wk-watch-state', (event) => {
+            if (!document.contains(root)) return;
+            const detail = (event as CustomEvent<{ slug: string; state: WatchState }>).detail;
+            if (!detail || detail.slug !== slug) return;
+            last = detail.state;
+            paint(card.switches, last);
+            paintEmail(card, last, emailDirty);
+            say(
+                card.note,
+                last.watching ? emailMessageFor(last) : 'Turn on Watch to save an alert choice.'
+            );
+        });
+
+        async function save(): Promise<void> {
+            if (!last.watching) {
+                paint(card.switches, last);
+                paintEmail(card, last, emailDirty);
+                say(card.note, 'Turn on Watch to save an alert choice.');
+                return;
+            }
+
+            const requested = readAlerts(card.switches);
+            for (const toggle of card.switches) toggle.disabled = true;
+            if (card.emailInput) card.emailInput.disabled = true;
+            say(card.note, 'Saving...');
+
+            const result = await writeWatch({
+                apiBase,
+                slug,
+                deviceKey,
+                watching: true,
+                alerts: requested,
+                ...(emailDirty ? { email: emailValue() } : {}),
             });
 
-            card.addEventListener('wk-switch-change', (event) => {
-                const custom = event as CustomEvent<{ id: string; checked: boolean }>;
-                const prefId = (custom.target as HTMLElement | null)?.dataset?.prefId;
-                if (!prefId) return;
-                try {
-                    localStorage.setItem(`whyknot_pref_${prefId}`, String(custom.detail.checked));
-                } catch {
-                    // storage disabled
-                }
-            });
+            if (result.kind !== 'ok') {
+                // Put the switches back where the server last had them, so a failed save never
+                // leaves the page claiming a choice that was not stored.
+                paint(card.switches, last);
+                paintEmail(card, last, emailDirty);
+                say(
+                    card.note,
+                    result.kind === 'unavailable'
+                        ? 'Alert choices could not be saved just now.'
+                        : result.kind === 'invalid'
+                            ? result.reason
+                            : 'Alert choices could not be saved.'
+                );
+                return;
+            }
+
+            last = result.state;
+            emailDirty = false;
+            paint(card.switches, last);
+            paintEmail(card, last, emailDirty);
+            say(card.note, emailMessageFor(last));
+        }
+
+        root.addEventListener('wk-switch-change', async (event) => {
+            const detail = (event as CustomEvent<{ id: string; checked: boolean }>).detail;
+            if (!detail) return;
+            await save();
+        });
+
+        card.emailInput?.addEventListener('input', () => {
+            emailDirty = true;
+            // The saved state no longer describes what is being typed: clear its
+            // line now rather than leaving stale copy over the new address.
+            paintEmail(card, last, emailDirty);
+        });
+        card.emailInput?.addEventListener('change', () => {
+            if (!emailDirty) return;
+            void save();
         });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initAlertPrefs);
-    } else {
-        initAlertPrefs();
+    function boot(): void {
+        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-alert-prefs]'))) {
+            void init(root);
+        }
     }
-    document.addEventListener('astro:page-load', initAlertPrefs);
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+    document.addEventListener('astro:page-load', boot);
 </script>

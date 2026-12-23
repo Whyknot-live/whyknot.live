@@ -1,0 +1,15 @@
+project=whyknotlive
+sha=baff7e8e8c60c9df047649b785fc3903829dd457
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/baff7e8e8c-20261212T143655Z.json (14 checks)
+visual=passed-at-land (see verdict; disclosed partials stand)
+visual_maker_onechip=lane/captures/maker-onechip/verdict.md (before/after pairs 1140 L/D + 390, pending->verified flip, no-JS + API-down frames; exactly one dated chip all paths reviewer-verified)
+pictures=~/work/to-mac/pictures/whyknot/makeronechip-light.png + makeronechip-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code 5aafb94 APPROVE (lane/research/maker-onechip-review-2026-12-12.md in books, judge thread; every exit traced, re-runs 40/0)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes). Tool exit 1 = report-only note on hand-merge b30911c message format; candidate answers passed, not a rollback.
+pushed=no
+bundle=~/work/to-mac/whyknotlive-baff7e8e8c60c9df047649b785fc3903829dd457.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — one-chip captures passed audit at land (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle+pictures exact paths, no push from VM3

@@ -1,15 +1,31 @@
 ---
 /* TechBadge — one detected stack item. Confidence is optional and always
-   shown when known (Wappalyzer-style pattern matching is heuristic). */
+   shown when known (Wappalyzer-style pattern matching is heuristic).
+
+   `href` makes it a link to the tech's stack page (row 13: the site page and the
+   stack page must point at each other). The href is built with stackHref() at the
+   call site, never typed, so the slug the page links cannot drift from the slug
+   sitesForStack() matches on. */
 export interface Props {
     name: string;
     confidence?: number | null;
+    href?: string | null;
 }
 
-const { name, confidence = null } = Astro.props;
+const { name, confidence = null, href = null } = Astro.props;
+const title = confidence !== null ? `${name} (${confidence}% pattern confidence)` : name;
 ---
 
-<span class="tech-badge" title={confidence !== null ? `${name} (${confidence}% pattern confidence)` : name}>
-    {name}
-    {confidence !== null && <span class="tech-conf">{confidence}%</span>}
-</span>
+{
+    href ? (
+        <a class="tech-badge" href={href} title={title}>
+            {name}
+            {confidence !== null && <span class="tech-conf">{confidence}%</span>}
+        </a>
+    ) : (
+        <span class="tech-badge" title={title}>
+            {name}
+            {confidence !== null && <span class="tech-conf">{confidence}%</span>}
+        </span>
+    )
+}

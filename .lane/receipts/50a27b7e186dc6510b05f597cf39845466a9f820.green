@@ -1,0 +1,14 @@
+project=whyknotlive
+sha=50a27b7e186dc6510b05f597cf39845466a9f820
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/50a27b7e18-20261213T003230Z.json (14 checks)
+visual=passed-at-land (login light+dark judge-opened solid token card no orbs/glass; error frame labelled harness paint)
+pictures=~/work/to-mac/pictures/whyknot/b5login-light.png + b5login-dark.png (PICTURES RULE pair, named in STATUS)
+reviews=code b244c18d698053d36ade1943af253d122524d13d APPROVE (lane/research/fix-b5-login-review-2026-12-13.md in books, judge thread; contrast recomputed 15.29:1/10.90:1 exact, login-only deletions grep-proved, reruns 17/0 + admin lint 42/0)
+landed_local=2026-12-13 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-50a27b7e186dc6510b05f597cf39845466a9f820.bundle
+SKILL USED: build-boxes - exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery - login captures passed audit at land (verdict lane/captures/fix-b5-login/verdict.md)
+SKILL USED: git-hygiene - landing tool only, receipt+bundle+pictures exact paths, no push from VM3
