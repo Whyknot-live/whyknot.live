@@ -6,7 +6,7 @@ const schema = {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Cookie Policy - WhyKnot",
-  "description": "WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table.",
+  "description": "WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table.",
   "url": "https://www.whyknot.live/cookie-policy/"
 };
 
@@ -19,11 +19,11 @@ const rows = [
   {
     name: "Analytics",
     what: "Third-party measurement of who visits and what they read",
-    status: "Not used. A page's views are added up on our own server as one number, with no cookie, no visitor key and nothing sent to anyone else.",
+    status: "PostHog counts visits and page errors with no cookie. If you agree, Google Analytics also counts your visit. It uses cookies whose names start with _ga, which last one year and are deleted if you change your answer to no.",
   },
   {
     name: "Preference storage",
-    what: "Your light or dark choice, the dismissed notice, and one random device key for a profile you watch",
+    what: "Your light or dark choice, the dismissed notice, your answer about Google Analytics, a choice not to be counted, and one random device key for a profile you watch",
     status: "Local storage, never sent — except that device key, which this browser sends so a watch is counted and its alert choices are remembered. It holds no name or address, and clearing this site's data removes it.",
   },
 ];
@@ -31,7 +31,7 @@ const rows = [
 
 <Layout
   title="Cookie Policy - WhyKnot"
-  description="WhyKnot sets no tracking cookies. The three things this site can keep in your browser, in one table."
+  description="WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table."
   keywords="cookie policy, local storage, tracking, privacy, WhyKnot"
   schema={schema}
 >
@@ -42,8 +42,8 @@ const rows = [
           <h1 class="page-title">Cookie Policy</h1>
           <p class="last-updated">Last updated: {lastUpdated}</p>
           <p class="intro-text">
-            This site sets no tracking cookies. There are three things a browser can hold for
-            WhyKnot, and they are all in the table below.
+            This site sets no cookies unless you agree to Google Analytics. Everything a browser
+            can hold for WhyKnot is in the table below.
           </p>
         </div>
       </div>
@@ -85,8 +85,8 @@ const rows = [
                 </table>
               </div>
               <p>
-                No cookie on this site identifies a person. There is nothing to opt in to or out of,
-                which is why no banner asks.
+                You can switch visit counting off, or change your answer about Google Analytics,
+                under Cookie settings at the foot of any page.
               </p>
             </section>
 
@@ -94,7 +94,8 @@ const rows = [
               <h2>Removing it</h2>
               <p>
                 Clearing this site's data in your browser removes the light or dark choice, the
-                dismissed notice and the device key in one step. Nothing on our side needs telling;
+                dismissed notice, both counting choices, any Google Analytics cookies and the device
+                key in one step. Nothing on our side needs telling;
                 a page's view total is a number with no one attached to it, so there is nothing to
                 undo there.
               </p>

@@ -1,0 +1,103 @@
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, it } from 'node:test';
+import { answerGoogle, GOOGLE_KEY, googleAllowed, resumeGoogle } from './google-analytics';
+
+const names = ['window', 'location', 'document'] as const;
+const real = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+function visit(saved?: string, hostname = 'www.whyknot.live') {
+    const data = new Map(saved === undefined ? [] : [[GOOGLE_KEY, saved]]);
+    const store = {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => void data.set(key, value),
+    };
+    const scripts: { src?: string }[] = [];
+    const written: string[] = [];
+    const page: Record<string, unknown> = {};
+    const values = {
+        window: page,
+        location: { hostname, origin: `https://${hostname}`, pathname: '/newsletter/confirm', search: '?token=secret' },
+        document: {
+            referrer: 'https://news.example/item?user=jo',
+            createElement: () => ({}),
+            head: { append: (script: object) => void scripts.push(script) },
+            get cookie() {
+                return '_ga=1; _ga_6YR39XYML4=2; theme=dark; _gallery=3';
+            },
+            set cookie(value: string) {
+                written.push(value);
+            },
+        },
+    };
+    for (const [name, value] of Object.entries(values)) {
+        Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    }
+    const queue = () => ((page.dataLayer ?? []) as IArguments[]).map((entry) => Array.from(entry) as unknown[]);
+    return { store, scripts, written, page, queue };
+}
+
+describe('Google Analytics waits for a yes', () => {
+    afterEach(() => {
+        for (const [name, descriptor] of real) {
+            if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+            else Reflect.deleteProperty(globalThis, name);
+        }
+    });
+
+    it('loads nothing without an answer, after a no, or with storage refused', () => {
+        for (const saved of [undefined, 'no', '{"analytics":true}']) {
+            const { store, scripts, queue } = visit(saved);
+            resumeGoogle(store);
+            assert.equal(scripts.length, 0, String(saved));
+            assert.deepEqual(queue(), []);
+        }
+        const { scripts } = visit();
+        resumeGoogle(null);
+        assert.equal(scripts.length, 0);
+    });
+
+    it('loads once after a yes, keeps the yes, and never grants ad signals', () => {
+        const { store, scripts, queue } = visit();
+        assert.equal(answerGoogle(store, true), true);
+        answerGoogle(store, true);
+        assert.equal(googleAllowed(store), true);
+        assert.equal(scripts.length, 1);
+        assert.deepEqual(queue()[0], [
+            'consent',
+            'default',
+            { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' },
+        ]);
+        assert.ok(!JSON.stringify(queue()).replace('"analytics_storage":"granted"', '').includes('"ad_storage":"granted"'));
+        const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
+        assert.equal(config.page_location, 'https://www.whyknot.live/newsletter/confirm');
+        assert.equal(config.page_referrer, 'https://news.example');
+        assert.equal(config.allow_google_signals, false);
+    });
+
+    it('stops at once on a later no, remembers it, and deletes only its own cookies', () => {
+        const { store, page, written, queue } = visit('yes');
+        resumeGoogle(store);
+        answerGoogle(store, false);
+        assert.equal(store.getItem(GOOGLE_KEY), 'no');
+        assert.equal(page['ga-disable-G-6YR39XYML4'], true);
+        assert.deepEqual(queue().at(-1), ['consent', 'update', { analytics_storage: 'denied' }]);
+        assert.ok(written.some((value) => value.startsWith('_ga=;')));
+        assert.ok(written.some((value) => value.startsWith('_ga_6YR39XYML4=;')));
+        assert.ok(!written.some((value) => /theme|_gallery/.test(value)));
+    });
+
+    it('does not run off our own site, and says when the answer could not be kept', () => {
+        const { store, scripts } = visit('yes', 'localhost');
+        resumeGoogle(store);
+        assert.equal(scripts.length, 0);
+        visit();
+        assert.equal(answerGoogle(null, false), false);
+    });
+
+    it('is the only file that names the Google script', () => {
+        for (const file of ['../components/Head.astro', '../layouts/Layout.astro', '../components/CookieConsent.astro']) {
+            assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), 'utf8'), /googletagmanager|gtag/);
+        }
+    });
+});

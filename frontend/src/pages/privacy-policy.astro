@@ -62,12 +62,49 @@ const schema = {
                 When a page is opened, our own server adds one to that page's daily total. It is a
                 property of the page, not of you: no IP address, no browser or device detail, no
                 cookie and no identifier, so two people reading the same page on the same day are
-                one number in it. There is no analytics script on this site, no advertising pixel
-                and no consent banner, because there is nothing optional to accept.
+                one number in it.
+              </p>
+
+              <h3 id="visitor-numbers">What PostHog counts for us</h3>
+              <p>
+                PostHog is a visitor-counting service. We use its servers in the US to see how many
+                people visit and when a page breaks. When you open a page, your browser sends it
+                the time, the page's address without anything after a question mark, the name of the
+                site that linked you here, the description your browser gives every site (its name,
+                version and system), and whether you are on a phone, tablet or computer. If the page breaks, it also sends the error, after
+                removing email addresses, long numbers and codes.
               </p>
               <p>
-                Two preferences stay in this browser's local storage and are never sent: the light
-                or dark you picked, and the fact that you dismissed the storage notice. Opening a
+                Like any site you connect to, PostHog receives your IP address. It turns that and
+                your browser's description into a code that changes every day, then deletes both. So we can
+                count you once today, but we cannot recognise you tomorrow or tell who you are. It
+                sets no cookie, stores nothing in your browser and never records your screen.
+              </p>
+              <p>
+                Nothing goes to PostHog if your device is set to a European time zone, if your
+                browser sends Do Not Track or Global Privacy Control, or if you choose
+                "Do not count my visits" under Cookie settings at the foot of any page.
+              </p>
+
+              <h3 id="google-analytics">Google Analytics, only if you agree</h3>
+              <p>
+                If you agree, your browser also loads Google Analytics. It sets cookies whose names
+                start with _ga, so Google can tell when the same browser comes back. Google receives
+                the pages you open and what you do on them, such as scrolling or following a link,
+                the site that linked you here, your browser and device type, and your IP address,
+                which it uses to work out a rough location. Its advertising features stay off.
+              </p>
+              <p>
+                If you say no, or do not answer, Google Analytics does not load. You can change your
+                answer at any time under Cookie settings at the foot of any page. Saying no there
+                stops it and deletes its cookies.
+              </p>
+
+              <h3>What stays in your browser</h3>
+              <p>
+                Four choices stay in this browser's local storage and are never sent: the light
+                or dark you picked, the fact that you have seen the storage notice, your answer
+                about Google Analytics, and whether you asked not to be counted. Opening a
                 site profile mints one random device key so a watch can be counted and the alert
                 choices saved with it; the key itself holds no name or address, and clearing this
                 site's data removes it. If you add an email address for watch alerts, it is stored
@@ -95,15 +132,17 @@ const schema = {
             <section id="information-sharing" class="policy-section">
               <h2>Who else sees it</h2>
               <p>
-                Two services, both doing a job you can see:
+                Three services, and a fourth only if you agree:
               </p>
               <ul>
                 <li><strong>Our web host</strong> serves these pages and keeps its own request logs under its own policy.</li>
                 <li><strong>Our email provider</strong> delivers the loop and the replies to what you send us.</li>
+                <li><strong>PostHog</strong> counts visits and page errors, as described <a href="#visitor-numbers">above</a>.</li>
+                <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>
               </ul>
               <p>
-                Beyond those two, nobody. We do not sell, rent or trade your information, we run no
-                third-party analytics and no advertising network, and we hand nothing over unless a
+                Beyond those, nobody. We do not sell, rent or trade your information, we run no
+                advertising network, and we hand nothing over unless a
                 lawful request names it specifically.
               </p>
             </section>
@@ -114,6 +153,8 @@ const schema = {
                 <li><strong>Loop address:</strong> until you unsubscribe, then removed.</li>
                 <li><strong>Messages and submissions:</strong> up to three years, so a correction or a repeat request still has its history.</li>
                 <li><strong>Page-view counts:</strong> numbers with nothing personal in them, kept as long as the page exists.</li>
+                <li><strong>PostHog visits and errors:</strong> one year.</li>
+                <li><strong>Google Analytics, if you agreed:</strong> its cookies last one year, and Google keeps visit details for up to 14 months after your last visit.</li>
               </ul>
               <p>
                 When any of it is no longer needed, it is deleted rather than archived.

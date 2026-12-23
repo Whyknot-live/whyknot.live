@@ -593,8 +593,11 @@ describe('C3: there is no third-party display-ad slot to separate', () => {
         assert.ok(files.length > 50, `walked the source trees (found ${files.length} files)`)
         // The screener inspects other sites' HTML and returns a finding; it never loads their
         // ad unit, so its pattern list is not a placement and is named out of the scan.
+        // google-analytics.ts loads Google's counting script after a yes, with every ad signal denied
+        // (google-analytics.test.ts holds that), so it is not a placement either.
         const offenders = files
             .filter((file) => !file.pathname.endsWith('/backend/src/utils/screener.ts'))
+            .filter((file) => !file.pathname.endsWith('/frontend/src/lib/google-analytics.ts'))
             .filter((file) => AD_UNIT.test(withoutComments(readFileSync(file, 'utf8'))))
         assert.deepStrictEqual(offenders.map((file) => file.pathname), [])
     })

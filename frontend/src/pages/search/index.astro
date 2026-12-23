@@ -153,7 +153,7 @@ const description = 'Search the WhyKnot library of exceptional websites, collect
             // lowercase "content" (measured: "content Makers Submit a…").
             // Real sentences open with a capital; a lowercase lead is a cut.
             /^content\s+/,
-            /^cookie and storage settings\.\s*no analytics or advertising tracking is enabled\.?\s*/i,
+            /^cookie and storage settings\.\s*(?:no analytics or advertising tracking is enabled|no cookies and no advertising)\.?\s*/i,
             // Screenshot-placeholder tails (SCR-37 R3, measured in the
             // captures-b frames): the no-capture tile text is "No
             // screenshot captured yet" (ScreenshotViewer.astro); a window

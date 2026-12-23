@@ -8,19 +8,22 @@ const { part = 'settings' } = Astro.props;
         <div class="cookie-consent-container">
             <div>
                 <h2 id="cookie-notice-title" class="cookie-consent-title">A quieter connection.</h2>
-                <p>No analytics or advertising tracking is enabled. Theme and notice choices stay in this browser.</p>
+                <p>We count visits and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
             </div>
             <div class="cluster">
-                <button type="button" class="btn btn-ghost btn-sm" data-modal-open="cookie-settings">Storage settings</button>
-                <button type="button" class="btn btn-sm" data-cookie-dismiss>Dismiss notice</button>
+                <button type="button" class="btn btn-outline btn-sm" data-modal-open="cookie-settings">Settings</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-google-answer="no">No thanks</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-google-answer="yes">I agree</button>
             </div>
         </div>
     </section>
 ) : (
     <Modal id="cookie-settings" title="Cookie and storage settings">
-        <p>No analytics or advertising tracking is enabled. There are no optional tracking categories to accept.</p>
-        <p>The theme choice and this notice's dismissal are saved locally in this browser. Resetting them returns the theme to the system preference and shows the notice again.</p>
+        <p>We count visits and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
+        <p>Your choices are saved in this browser. Resetting them returns the theme to the system preference, asks about Google Analytics again and counts visits again.</p>
         <div class="cluster">
+            <button type="button" class="btn btn-outline" data-google-toggle>Allow Google Analytics</button>
+            <button type="button" class="btn btn-outline" data-visits-toggle>Do not count my visits</button>
             <button type="button" class="btn btn-outline" data-cookie-reset>Reset local choices</button>
             <button type="button" class="btn btn-outline" data-modal-close>Close settings</button>
         </div>
@@ -29,7 +32,9 @@ const { part = 'settings' } = Astro.props;
     </Modal>
 )}
 <script>
+    import { answerGoogle, GOOGLE_KEY, googleAllowed, resumeGoogle } from '../lib/google-analytics';
     import { NOTICE_KEY, takeFirstNoticeShow } from '../lib/storage-notice';
+    import { setVisitsOff, VISITS_OFF_KEY, visitsAreOff } from '../lib/visits';
 
     const notice = document.getElementById('cookie-consent-banner');
     const status = document.getElementById('cookie-settings-status');
@@ -39,19 +44,53 @@ const { part = 'settings' } = Astro.props;
     let storage: Storage | null = null;
     try { storage = localStorage; } catch { /* storage disabled */ }
     if (notice) notice.hidden = !takeFirstNoticeShow(storage);
-    document.querySelector('[data-cookie-dismiss]')?.addEventListener('click', () => {
+    resumeGoogle(storage);
+    const googleToggle = document.querySelector<HTMLButtonElement>('[data-google-toggle]');
+    let googleOn = googleAllowed(storage);
+    const chooseGoogle = (allow: boolean) => {
+        const saved = answerGoogle(storage, allow);
+        googleOn = allow;
+        if (googleToggle) googleToggle.textContent = allow ? 'Stop Google Analytics' : 'Allow Google Analytics';
         if (notice) notice.hidden = true;
-        const main = document.getElementById('main-content');
-        main?.focus({ preventScroll: true });
-        try { localStorage.setItem(noticeKey, 'true'); } catch {
-            if (status) status.textContent = 'Browser storage is unavailable. This choice applies to this page only.';
-        }
+        return saved;
+    };
+    if (googleToggle && googleOn) googleToggle.textContent = 'Stop Google Analytics';
+    document.querySelectorAll<HTMLButtonElement>('[data-google-answer]').forEach((button) => {
+        button.addEventListener('click', () => {
+            chooseGoogle(button.dataset.googleAnswer === 'yes');
+            document.getElementById('main-content')?.focus({ preventScroll: true });
+        });
+    });
+    googleToggle?.addEventListener('click', () => {
+        const saved = chooseGoogle(!googleOn);
+        if (!status) return;
+        if (!saved) status.textContent = 'Browser storage is unavailable. This choice applies to this page only.';
+        else status.textContent = googleOn ? 'Google Analytics is on in this browser.' : 'Google Analytics is off in this browser, and its cookies are deleted.';
+    });
+    const visitsToggle = document.querySelector<HTMLButtonElement>('[data-visits-toggle]');
+    const nameVisitsToggle = () => {
+        if (visitsToggle) visitsToggle.textContent = visitsAreOff(storage) ? 'Count my visits again' : 'Do not count my visits';
+    };
+    nameVisitsToggle();
+    visitsToggle?.addEventListener('click', () => {
+        const off = !visitsAreOff(storage);
+        const saved = setVisitsOff(storage, off);
+        // "Do not count my visits" means by anyone.
+        if (off) chooseGoogle(false);
+        nameVisitsToggle();
+        if (!status) return;
+        if (!saved) status.textContent = 'Browser storage is unavailable, so this choice could not be kept.';
+        else status.textContent = off ? 'Your visits are no longer counted in this browser.' : 'Your visits are counted again.';
     });
     document.querySelector('[data-cookie-reset]')?.addEventListener('click', () => {
         try {
             localStorage.removeItem(noticeKey);
             localStorage.removeItem('theme');
             localStorage.removeItem('whyknot_cookie_consent');
+            localStorage.removeItem(VISITS_OFF_KEY);
+            chooseGoogle(false);
+            localStorage.removeItem(GOOGLE_KEY);
+            nameVisitsToggle();
             if (notice) notice.hidden = false;
             const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', theme);
