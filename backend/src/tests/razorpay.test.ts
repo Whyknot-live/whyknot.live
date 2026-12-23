@@ -99,7 +99,7 @@ describe('razorpay runtime helpers', () => {
             process.env.RAZORPAY_KEY_ID = 'rzp_test_public_id'
             process.env.RAZORPAY_KEY_SECRET = 'rzp_super_secret_do_not_leak'
             process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_super_secret_do_not_leak'
-            process.env.RAZORPAY_CURRENCY = 'USD'
+            process.env.RAZORPAY_CURRENCY = 'inr'
             process.env.RAZORPAY_PLAN_PRO_ID = 'plan_pro_123'
             process.env.RAZORPAY_PLAN_TEAM_ID = 'plan_team_456'
 
@@ -107,9 +107,9 @@ describe('razorpay runtime helpers', () => {
             assert.deepEqual(config, {
                 configured: true,
                 keyId: 'rzp_test_public_id',
-                currency: 'USD',
+                currency: 'INR',
                 plans: {
-                    verified: { amountPaise: PLANS.verified.amountPaise, currency: 'USD' },
+                    verified: { amountPaise: PLANS.verified.amountPaise, currency: 'INR' },
                     pro: { planIdConfigured: true },
                     team: { planIdConfigured: true }
                 }
