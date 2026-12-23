@@ -4,24 +4,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
 <AdminLayout title="Dashboard">
   <div class="admin-container">
-    <!-- Floating Particles Background -->
-    <div class="floating-particles" aria-hidden="true">
-      <div class="particle particle-1"></div>
-      <div class="particle particle-2"></div>
-      <div class="particle particle-3"></div>
-      <div class="particle particle-4"></div>
-      <div class="particle particle-5"></div>
-      <div class="particle particle-6"></div>
-    </div>
     
-    <!-- Logout Button -->
-    <button id="logoutBtn" class="logout-btn">
-      Logout
-    </button>
-
     <!-- Header -->
     <div class="admin-header">
-      <h1><span class="gradient-text">Admin</span> Dashboard</h1>
+      <h1>Admin Dashboard</h1>
       <p>WhyKnot Waitlist Management</p>
     </div>
 
@@ -125,9 +111,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (!isAuth) {
         window.location.href = '/';
       }
+      return undefined;
     });
 
     const POLL_INTERVAL_MS = 30000;
+
+    interface WaitlistUser {
+      email: string;
+      interests?: string[];
+      createdAt: string;
+    }
     let currentPage = 1;
     const limit = 50;
     let totalPages = 1;
@@ -349,12 +342,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             return;
           }
 
-          data.data.forEach((user: any, index: number) => {
+          data.data.forEach((user: WaitlistUser, index: number) => {
             const row = document.createElement('tr');
             const position = (currentPage - 1) * limit + index + 1;
             
             // Position cell
             const posCell = document.createElement('td');
+            posCell.className = 'cell-num';
             posCell.textContent = position.toString();
             
             // Email cell
@@ -381,6 +375,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             
             // Date cell
             const dateCell = document.createElement('td');
+            dateCell.className = 'cell-num';
             dateCell.textContent = formatDate(user.createdAt);
             
             row.appendChild(posCell);

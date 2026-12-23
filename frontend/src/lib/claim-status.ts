@@ -40,13 +40,25 @@ export function claimToBadge(status: string | null): string {
     return 'unverified';
 }
 
-export function claimLabel(status: string | null): string {
-    if (status === 'approved') return 'Maker-owned: claim approved.';
+export function claimLabel(status: string | null, dateText?: string, dom?: string): string {
+    if (status === 'approved') {
+        return dom && dateText
+            ? `Domain ${dom} · approved ${dateText}`
+            : dom
+              ? `Domain ${dom} · approved`
+              : 'Maker-owned: claim approved.';
+    }
     if (status === 'rejected') return 'Claim not approved.';
     if (status === 'verified') return 'Token verified: in manual review (within 48 hours).';
     if (status === 'pending') return 'Claim pending: place the token, then verify.';
     if (status === 'failed') return 'Token not resolving: re-check after placing it.';
     return 'Unclaimed: editor-maintained.';
+}
+
+export function fmtDate(value: unknown): string | undefined {
+    if (!value) return undefined;
+    const d = new Date(String(value));
+    return Number.isNaN(d.valueOf()) ? undefined : d.toISOString().slice(0, 10);
 }
 
 export function isLocalhostOrigin(origin: string): boolean {
@@ -116,6 +128,11 @@ export interface ClaimStatusEnvironment {
 
 export interface ClaimStatusManager {
     initClaimStatus(apiBase: string | null): Promise<void>;
+    mountPolling(
+        el: ClaimStatusNodeLike,
+        pollMs: number,
+        runPoll: (isStopped: () => boolean) => Promise<string | null>,
+    ): Promise<void>;
     disposeAll(): void;
     getActiveCount(): number;
     registerLifecycleListeners(onInit: () => void): () => void;
@@ -165,23 +182,16 @@ export function createClaimStatusManager(
         }
     }
 
-    async function mountNode(el: ClaimStatusNodeLike, apiBase: string | null): Promise<void> {
-        if (el.hasAttribute('data-claim-done')) return;
-        el.setAttribute('data-claim-done', 'true');
-
-        const handle = (el.getAttribute('data-claim-status') ?? '').trim();
-        const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
-        const badgeSlot = el.querySelector('[data-claim-badge]');
-        const label = el.querySelector('[data-claim-label]');
-
-        if (!apiBase || !handle) {
-            renderNode(badgeSlot, label, null);
-            return;
-        }
-
+    async function mountPolling(
+        el: ClaimStatusNodeLike,
+        pollMs: number,
+        runPoll: (isStopped: () => boolean) => Promise<string | null>,
+    ): Promise<void> {
         let timerId: number | undefined;
         let inFlight = false;
         let stopped = false;
+
+        const isStopped = () => stopped;
 
         const clearTimer = () => {
             if (timerId !== undefined) {
@@ -225,21 +235,9 @@ export function createClaimStatusManager(
             clearTimer();
 
             try {
-                const response = await env.fetch(
-                    `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
-                );
-                const data: ClaimStatusPayload = await response.json().catch(() => ({}));
-                const status = response.ok ? (data.claim?.status ?? null) : null;
-
-                if (!stopped) {
-                    renderNode(badgeSlot, label, status);
-                    if (isTerminalClaimStatus(status)) {
-                        dispose(false);
-                    }
-                }
-            } catch {
-                if (!stopped) {
-                    renderNode(badgeSlot, label, null);
+                const status = await runPoll(isStopped);
+                if (!stopped && isTerminalClaimStatus(status)) {
+                    dispose(false);
                 }
             } finally {
                 inFlight = false;
@@ -265,6 +263,41 @@ export function createClaimStatusManager(
         if (env.document.visibilityState === 'visible') {
             await poll();
         }
+    }
+
+    async function mountNode(el: ClaimStatusNodeLike, apiBase: string | null): Promise<void> {
+        if (el.hasAttribute('data-claim-done')) return;
+        el.setAttribute('data-claim-done', 'true');
+
+        const handle = (el.getAttribute('data-claim-status') ?? '').trim();
+        const pollMs = Number(el.getAttribute('data-poll-ms') ?? '15000') || 15000;
+        const badgeSlot = el.querySelector('[data-claim-badge]');
+        const label = el.querySelector('[data-claim-label]');
+
+        if (!apiBase || !handle) {
+            renderNode(badgeSlot, label, null);
+            return;
+        }
+
+        await mountPolling(el, pollMs, async (isStopped) => {
+            try {
+                const response = await env.fetch(
+                    `${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`,
+                );
+                const data: ClaimStatusPayload = await response.json().catch(() => ({}));
+                const status = response.ok ? (data.claim?.status ?? null) : null;
+
+                if (!isStopped()) {
+                    renderNode(badgeSlot, label, status);
+                }
+                return status;
+            } catch {
+                if (!isStopped()) {
+                    renderNode(badgeSlot, label, null);
+                }
+                return null;
+            }
+        });
     }
 
     async function initClaimStatus(apiBase: string | null): Promise<void> {
@@ -302,6 +335,7 @@ export function createClaimStatusManager(
 
     return {
         initClaimStatus,
+        mountPolling,
         disposeAll,
         getActiveCount,
         registerLifecycleListeners,
