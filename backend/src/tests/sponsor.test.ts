@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
+import { Hono } from 'hono'
+import { sign } from 'hono/jwt'
+import { rateLimitMiddleware } from '../middleware/security'
 import sponsorRouter, {
     ELIGIBILITY_NOTE,
     RANK_INPUT_FIELDS,
@@ -9,9 +12,14 @@ import sponsorRouter, {
     SLOT_PENDING_HOLD_MINUTES,
     SLOT_PENDING_HOLD_MS,
     SLOT_WINDOW_DAYS,
+    SPONSORED_SLOTS,
+    SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL,
+    SPONSOR_MAX_ACTIVE_HOLDS_PER_IP,
+    SPONSOR_ORDER_RATE_LIMIT_MAX,
     buildSlotEvent,
     campaignTitleFromUrl,
     computeSponsorMetrics,
+    createSponsorRouter,
     formatSlotDate,
     getActiveBoostCampaign,
     getSlotDateRange,
@@ -22,10 +30,13 @@ import sponsorRouter, {
     markSponsorOrderPaid,
     orderSchema,
     parseSlotEvent,
+    type SlotHoldDoc,
     type SlotOrderDoc,
-    type SlotOrderStore
+    type SlotOrderStore,
+    type SponsorDb
 } from '../routes/sponsor'
 import { launchEventVelocity } from '../utils/launch-events'
+import { signMakerSession } from '../utils/maker-session'
 
 describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
     it('prices launch-boost at Rs 2,500', () => {
@@ -414,44 +425,29 @@ describe('sponsor URL scheme enforcement (http/https only)', () => {
     })
 
     it('rejects non-HTTP URIs at POST /sponsor/order with HTTP 400 invalid_request', async () => {
-        const envKeys = [
-            'MONGODB_URI',
-            'MONGODB_DB',
-            'ADMIN_PASSWORD_HASH',
-            'ADMIN_JWT_SECRET',
-            'RAZORPAY_KEY_ID',
-            'RAZORPAY_KEY_SECRET'
-        ] as const
-        const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]))
-        process.env.MONGODB_URI = 'mongodb://localhost:27017'
-        process.env.MONGODB_DB = 'whyknot_test'
-        process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
-        process.env.ADMIN_JWT_SECRET = 'x'.repeat(32)
-        process.env.RAZORPAY_KEY_ID = 'rzp_test_12345'
-        process.env.RAZORPAY_KEY_SECRET = 'rzp_secret_12345'
+        const secret = 'sponsor-scheme-test-secret-at-least-32-chars'
+        const token = await signMakerSession({ slug: 'quiet-mail', makerHandle: 'ada' }, secret)
+        const router = createSponsorRouter({
+            secret: () => secret,
+            paymentsConfigured: () => true,
+            rateLimitKeyPrefix: 'sponsor-order-url-scheme'
+        })
 
-        try {
-            for (const unsafeUrl of [
-                'data:text/plain,SCHEME_MARKER',
-                'javascript:alert(1)',
-                '  DATA:text/plain,SCHEME_MARKER'
-            ]) {
-                const res = await sponsorRouter.request('/sponsor/order', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...validBase, url: unsafeUrl })
-                })
-                assert.strictEqual(res.status, 400, `expected 400 for ${unsafeUrl}`)
-                assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
-            }
-        } finally {
-            for (const k of envKeys) {
-                if (saved[k] === undefined) {
-                    delete process.env[k]
-                } else {
-                    process.env[k] = saved[k]
-                }
-            }
+        for (const unsafeUrl of [
+            'data:text/plain,SCHEME_MARKER',
+            'javascript:alert(1)',
+            '  DATA:text/plain,SCHEME_MARKER'
+        ]) {
+            const res = await router.request('/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ ...validBase, url: unsafeUrl })
+            })
+            assert.strictEqual(res.status, 400, `expected 400 for ${unsafeUrl}`)
+            assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
         }
     })
 
@@ -712,5 +708,982 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
         const dropAt = src.indexOf('dropIndex(')
         assert.ok(guardAt > -1, 'the legacy drop must be guarded')
         assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
+    })
+
+    it('creates unique and TTL indexes on slot_holds for atomic checkout holds', () => {
+        assert.ok(src.includes("collection('slot_holds')"), 'slot_holds collection indexes must be initialized')
+        assert.ok(src.includes('slot_holds_slot_date_unique'), 'slot_holds must have a unique { slot, date } index')
+        assert.ok(src.includes('slot_holds_expires_at_ttl'), 'slot_holds must have a TTL index on expiresAt')
+    })
+})
+
+// ---------- sponsor order throttling and atomic holds ----------
+
+describe('POST /api/sponsor/order throttling and atomic holds', () => {
+    const TEST_NOW = new Date('2026-10-08T12:00:00.000Z')
+    const TEST_SECRET = 'throttle-test-maker-secret-at-least-32-chars'
+    const TEST_BCRYPT_HASH = '$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO123456789012'
+
+    type SubmissionRow = {
+        slug: string
+        makerHandle: string
+        url: string
+        urlNormalized: string
+        status: string
+    }
+
+    function withTestEnv<T>(fn: () => Promise<T>): Promise<T> {
+        const keys = [
+            'MONGODB_URI',
+            'MONGODB_DB',
+            'ADMIN_JWT_SECRET',
+            'ADMIN_PASSWORD_HASH',
+            'RAZORPAY_KEY_ID',
+            'RAZORPAY_KEY_SECRET',
+            'TRUST_PROXY_FORWARDED',
+            'REDIS_URL',
+            'USE_REDIS_RATE_LIMIT'
+        ] as const
+        const saved = new Map<string, string | undefined>()
+        for (const key of keys) {
+            saved.set(key, process.env[key])
+        }
+        process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test'
+        process.env.MONGODB_DB = 'whyknot_test'
+        process.env.ADMIN_JWT_SECRET = '0123456789abcdef0123456789abcdef'
+        process.env.ADMIN_PASSWORD_HASH = TEST_BCRYPT_HASH
+        process.env.RAZORPAY_KEY_ID = 'rzp_test_key'
+        process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret'
+        process.env.TRUST_PROXY_FORWARDED = '1'
+        delete process.env.REDIS_URL
+        delete process.env.USE_REDIS_RATE_LIMIT
+
+        return fn().finally(() => {
+            for (const key of keys) {
+                const prev = saved.get(key)
+                if (prev === undefined) {
+                    delete process.env[key]
+                } else {
+                    process.env[key] = prev
+                }
+            }
+        })
+    }
+
+    function createFakeSponsorDb(initial?: {
+        orders?: SlotOrderDoc[]
+        holds?: SlotHoldDoc[]
+        submissions?: SubmissionRow[]
+    }) {
+        const orders: SlotOrderDoc[] = [...(initial?.orders ?? [])]
+        const submissions: SubmissionRow[] = [...(initial?.submissions ?? [])]
+        const holds = new Map<string, SlotHoldDoc>()
+        for (const h of initial?.holds ?? []) {
+            holds.set(`${h.slot}|${h.date}`, { ...h })
+        }
+
+        const submissionsCollection = {
+            async findOne(filter: Record<string, unknown>) {
+                return (
+                    submissions.find((doc) => {
+                        if (filter.slug !== undefined && doc.slug !== filter.slug) return false
+                        if (filter.urlNormalized !== undefined && doc.urlNormalized !== filter.urlNormalized) return false
+                        return true
+                    }) ?? null
+                )
+            },
+            async insertOne(doc: Record<string, unknown>) {
+                submissions.push(doc as unknown as SubmissionRow)
+                return { insertedId: doc.slug }
+            }
+        }
+
+        const slotOrdersCollection = {
+            async findOne(filter: Record<string, unknown>) {
+                return (
+                    orders.find((doc) => {
+                        if (filter.slot !== undefined && doc.slot !== filter.slot) return false
+                        if (filter.date !== undefined && doc.date !== filter.date) return false
+                        if (filter.status !== undefined && doc.status !== filter.status) return false
+                        if (filter.orderId !== undefined && doc.orderId !== filter.orderId) return false
+                        if (filter.createdAt && typeof filter.createdAt === 'object' && '$gte' in filter.createdAt) {
+                            const gte = (filter.createdAt as { $gte: Date }).$gte
+                            if (doc.createdAt.getTime() < gte.getTime()) return false
+                        }
+                        return true
+                    }) ?? null
+                )
+            },
+            find(filter: Record<string, unknown>) {
+                const inDates =
+                    filter.date && typeof filter.date === 'object' && '$in' in filter.date
+                        ? new Set((filter.date as { $in: string[] }).$in)
+                        : null
+                const orClauses = Array.isArray(filter.$or) ? (filter.$or as Array<Record<string, unknown>>) : null
+                const matched = orders.filter((doc) => {
+                    if (inDates && !inDates.has(doc.date)) return false
+                    if (orClauses) {
+                        return orClauses.some((clause) => {
+                            if (clause.status !== undefined && doc.status !== clause.status) return false
+                            if (clause.createdAt && typeof clause.createdAt === 'object' && '$gte' in clause.createdAt) {
+                                const gte = (clause.createdAt as { $gte: Date }).$gte
+                                if (doc.createdAt.getTime() < gte.getTime()) return false
+                            }
+                            return true
+                        })
+                    }
+                    return true
+                })
+                return {
+                    project: () => ({
+                        toArray: async () => matched.map((m) => ({ slot: m.slot, date: m.date }))
+                    })
+                }
+            },
+            async insertOne(doc: SlotOrderDoc) {
+                if (orders.some((o) => o.orderId === doc.orderId)) {
+                    throw Object.assign(new Error('E11000 duplicate key error on orderId'), { code: 11000 })
+                }
+                if (doc.status === 'paid' && orders.some((o) => o.slot === doc.slot && o.date === doc.date && o.status === 'paid')) {
+                    throw Object.assign(new Error('E11000 duplicate key error on slot_orders_slot_date_paid'), { code: 11000 })
+                }
+                orders.push({ ...doc })
+                return { insertedId: doc.orderId }
+            }
+        }
+
+        const slotHoldsCollection = {
+            async findOne() {
+                return null
+            },
+            async insertOne() {
+                return { insertedId: 'hold' }
+            },
+            async countDocuments(filter: Record<string, unknown>) {
+                let count = 0
+                for (const doc of holds.values()) {
+                    if (filter.clientIp !== undefined && doc.clientIp !== filter.clientIp) continue
+                    if (filter.email !== undefined && doc.email !== filter.email) continue
+                    if (filter.expiresAt && typeof filter.expiresAt === 'object' && '$gt' in filter.expiresAt) {
+                        const gt = (filter.expiresAt as { $gt: Date }).$gt
+                        if (doc.expiresAt.getTime() <= gt.getTime()) continue
+                    }
+                    count += 1
+                }
+                return count
+            },
+            find(filter: Record<string, unknown>) {
+                const inDates =
+                    filter.date && typeof filter.date === 'object' && '$in' in filter.date
+                        ? new Set((filter.date as { $in: string[] }).$in)
+                        : null
+                const gt =
+                    filter.expiresAt && typeof filter.expiresAt === 'object' && '$gt' in filter.expiresAt
+                        ? (filter.expiresAt as { $gt: Date }).$gt
+                        : null
+                const matched: SlotHoldDoc[] = []
+                for (const doc of holds.values()) {
+                    if (inDates && !inDates.has(doc.date)) continue
+                    if (gt && doc.expiresAt.getTime() <= gt.getTime()) continue
+                    matched.push(doc)
+                }
+                return {
+                    project: () => ({
+                        toArray: async () => matched.map((m) => ({ slot: m.slot, date: m.date }))
+                    })
+                }
+            },
+            // Mirrors MongoDB's atomic findOneAndUpdate(..., { upsert: true }) with a unique { slot, date } index.
+            async findOneAndUpdate(
+                filter: { slot: string; date: string; expiresAt: { $lte: Date } },
+                update: { $set: SlotHoldDoc; $unset?: Record<string, string> },
+                options: { upsert?: boolean; returnDocument?: 'after' }
+            ) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (existing) {
+                    if (existing.expiresAt.getTime() <= filter.expiresAt.$lte.getTime()) {
+                        const next: SlotHoldDoc = { ...update.$set }
+                        if (update.$unset && 'orderId' in update.$unset) {
+                            delete next.orderId
+                        }
+                        holds.set(key, next)
+                        return next
+                    }
+                    if (options.upsert) {
+                        throw Object.assign(new Error('E11000 duplicate key error on slot_holds_slot_date_unique'), {
+                            code: 11000
+                        })
+                    }
+                    return null
+                }
+                if (!options.upsert) return null
+                const created: SlotHoldDoc = { ...update.$set }
+                holds.set(key, created)
+                return created
+            },
+            async updateOne(
+                filter: { slot: string; date: string; holdToken: string },
+                update: { $set: Partial<SlotHoldDoc> }
+            ) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (!existing || existing.holdToken !== filter.holdToken) {
+                    return { matchedCount: 0 }
+                }
+                holds.set(key, { ...existing, ...update.$set })
+                return { matchedCount: 1 }
+            },
+            async deleteOne(filter: { slot: string; date: string; holdToken: string }) {
+                const key = `${filter.slot}|${filter.date}`
+                const existing = holds.get(key)
+                if (!existing || existing.holdToken !== filter.holdToken) {
+                    return { deletedCount: 0 }
+                }
+                holds.delete(key)
+                return { deletedCount: 1 }
+            }
+        }
+
+        const db = {
+            collection(name: string) {
+                if (name === 'submissions') return submissionsCollection
+                if (name === 'slot_orders') return slotOrdersCollection
+                if (name === 'slot_holds') return slotHoldsCollection
+                throw new Error(`Unexpected collection: ${name}`)
+            }
+        } as unknown as SponsorDb
+
+        return { db, orders, holds }
+    }
+
+    function createMountedTestApp(options?: {
+        initial?: { orders?: SlotOrderDoc[]; holds?: SlotHoldDoc[]; submissions?: SubmissionRow[] }
+        razorpayDelayMs?: number
+        razorpayError?: Error
+        now?: () => Date
+    }) {
+        const { db, orders, holds } = createFakeSponsorDb(options?.initial)
+        let rzpCalls = 0
+        let mongoConnectCalls = 0
+
+        const app = new Hono()
+        app.use('/api/*', rateLimitMiddleware())
+        app.route(
+            '/api',
+            createSponsorRouter({
+                db: async () => {
+                    mongoConnectCalls += 1
+                    return db
+                },
+                secret: () => TEST_SECRET,
+                paymentsConfigured: () => true,
+                createRazorpayOrder: async (payload) => {
+                    rzpCalls += 1
+                    if (options?.razorpayDelayMs) {
+                        await new Promise((resolve) => setTimeout(resolve, options.razorpayDelayMs))
+                    }
+                    if (options?.razorpayError) {
+                        throw options.razorpayError
+                    }
+                    return {
+                        id: `order_mock_${rzpCalls}`,
+                        amount: payload.amount,
+                        currency: payload.currency
+                    }
+                },
+                keyId: () => 'rzp_test_key',
+                currency: () => 'INR',
+                now: options?.now ?? (() => TEST_NOW)
+            })
+        )
+
+        return {
+            app,
+            orders,
+            holds,
+            getRazorpayCalls: () => rzpCalls,
+            getMongoConnectCalls: () => mongoConnectCalls
+        }
+    }
+
+    const tokenFor = (slug: string, makerHandle: string) => signMakerSession({ slug, makerHandle }, TEST_SECRET)
+
+    it('resolves parallel race for the same (slot, date) with one 200 and one 409 slot_pending', async () => {
+        await withTestEnv(async () => {
+            const { app, orders, holds, getRazorpayCalls } = createMountedTestApp({
+                razorpayDelayMs: 25,
+                initial: {
+                    submissions: [
+                        { slug: 'launch-a', makerHandle: 'maker-a', url: 'https://example.test/a', urlNormalized: 'https://example.test/a', status: 'approved' },
+                        { slug: 'launch-b', makerHandle: 'maker-b', url: 'https://example.test/b', urlNormalized: 'https://example.test/b', status: 'approved' }
+                    ]
+                }
+            })
+            const date = getSlotDateRange(TEST_NOW)[1]
+            const [tokenA, tokenB] = await Promise.all([
+                tokenFor('launch-a', 'maker-a'),
+                tokenFor('launch-b', 'maker-b')
+            ])
+
+            const [r1, r2] = await Promise.all([
+                app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Forwarded-For': '198.51.100.10',
+                        Authorization: `Bearer ${tokenA}`
+                    },
+                    body: JSON.stringify({
+                        email: 'race-a@example.test',
+                        slot: 'launch-boost',
+                        date,
+                        url: 'https://example.test/a'
+                    })
+                }),
+                app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Forwarded-For': '198.51.100.11',
+                        Authorization: `Bearer ${tokenB}`
+                    },
+                    body: JSON.stringify({
+                        email: 'race-b@example.test',
+                        slot: 'launch-boost',
+                        date,
+                        url: 'https://example.test/b'
+                    })
+                })
+            ])
+
+            const statuses = [r1.status, r2.status].sort((a, b) => a - b)
+            assert.deepStrictEqual(statuses, [200, 409])
+            const loser = r1.status === 409 ? r1 : r2
+            assert.deepStrictEqual(await loser.json(), { error: 'slot_pending' })
+            assert.strictEqual(getRazorpayCalls(), 1, 'Razorpay must only be called once for the winning hold')
+            assert.strictEqual(orders.length, 1)
+            assert.strictEqual(holds.get(`launch-boost|${date}`)?.orderId, orders[0].orderId)
+        })
+    })
+
+    it('prevents a single IP from exhausting the 60-slot calendar', async () => {
+        await withTestEnv(async () => {
+            const { app, getRazorpayCalls } = createMountedTestApp({
+                initial: {
+                    submissions: [
+                        { slug: 'launch-sweep', makerHandle: 'maker-sweep', url: 'https://example.test/sweep', urlNormalized: 'https://example.test/sweep', status: 'approved' }
+                    ]
+                }
+            })
+            const dates = getSlotDateRange(TEST_NOW)
+            const ip = '198.51.100.20'
+            const token = await tokenFor('launch-sweep', 'maker-sweep')
+
+            let okCount = 0
+            let throttledCount = 0
+            for (const slot of SPONSORED_SLOTS) {
+                for (let i = 0; i < dates.length; i += 1) {
+                    const res = await app.request('/api/sponsor/order', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Forwarded-For': ip,
+                            Authorization: `Bearer ${token}`
+                        },
+                        body: JSON.stringify({
+                            email: `sweep-${slot}-${i}@example.test`,
+                            slot,
+                            date: dates[i],
+                            url: 'https://example.test/sweep'
+                        })
+                    })
+                    if (res.status === 200) okCount += 1
+                    if (res.status === 429) throttledCount += 1
+                }
+            }
+
+            assert.strictEqual(okCount, SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+            assert.strictEqual(throttledCount, dates.length * SPONSORED_SLOTS.length - SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+            assert.strictEqual(getRazorpayCalls(), SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+
+            const availRes = await app.request('/api/sponsor/availability', {
+                headers: { 'X-Forwarded-For': '198.51.100.21' }
+            })
+            assert.strictEqual(availRes.status, 200)
+            const avail = (await availRes.json()) as {
+                days: Array<{ date: string; slots: Record<string, { available: boolean }> }>
+            }
+            const availableSlots = avail.days.reduce(
+                (sum, d) =>
+                    sum +
+                    (d.slots['launch-boost'].available ? 1 : 0) +
+                    (d.slots.newsletter.available ? 1 : 0),
+                0
+            )
+            assert.strictEqual(availableSlots, 60 - SPONSOR_MAX_ACTIVE_HOLDS_PER_IP)
+        })
+    })
+
+    it('caps active holds per normalized email across distinct IPs', async () => {
+        await withTestEnv(async () => {
+            const { app, getRazorpayCalls } = createMountedTestApp({
+                initial: {
+                    submissions: [
+                        { slug: 'launch-email', makerHandle: 'maker-email', url: 'https://example.test/email', urlNormalized: 'https://example.test/email', status: 'approved' }
+                    ]
+                }
+            })
+            const dates = getSlotDateRange(TEST_NOW)
+            const token = await tokenFor('launch-email', 'maker-email')
+
+            for (let i = 0; i < SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL; i += 1) {
+                const res = await app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Forwarded-For': `198.51.100.${30 + i}`,
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        email: i % 2 === 0 ? 'Buyer@Example.Test' : 'buyer@example.test',
+                        slot: 'launch-boost',
+                        date: dates[i],
+                        url: 'https://example.test/email'
+                    })
+                })
+                assert.strictEqual(res.status, 200)
+            }
+
+            const blocked = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Forwarded-For': '198.51.100.39',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    email: 'BUYER@EXAMPLE.TEST',
+                    slot: 'launch-boost',
+                    date: dates[SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL],
+                    url: 'https://example.test/email'
+                })
+            })
+            assert.strictEqual(blocked.status, 429)
+            assert.deepStrictEqual(await blocked.json(), { error: 'too_many_pending_holds' })
+            assert.strictEqual(getRazorpayCalls(), SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL)
+        })
+    })
+
+    it('enforces the per-route rate limit before touching MongoDB or Razorpay', async () => {
+        await withTestEnv(async () => {
+            const { app, getMongoConnectCalls, getRazorpayCalls } = createMountedTestApp({
+                initial: {
+                    submissions: [
+                        { slug: 'launch-rl', makerHandle: 'maker-rl', url: 'https://example.test/valid', urlNormalized: 'https://example.test/valid', status: 'approved' }
+                    ]
+                }
+            })
+            const ip = '198.51.100.40'
+            const token = await tokenFor('launch-rl', 'maker-rl')
+
+            for (let i = 0; i < SPONSOR_ORDER_RATE_LIMIT_MAX; i += 1) {
+                const res = await app.request('/api/sponsor/order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Forwarded-For': ip,
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ email: 'not-an-email' })
+                })
+                assert.strictEqual(res.status, 400)
+            }
+
+            const limited = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Forwarded-For': ip,
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    email: 'valid@example.test',
+                    slot: 'launch-boost',
+                    date: getSlotDateRange(TEST_NOW)[0],
+                    url: 'https://example.test/valid'
+                })
+            })
+            assert.strictEqual(limited.status, 429)
+            const body = (await limited.json()) as { error: string }
+            assert.strictEqual(body.error, 'rate_limited')
+            assert.strictEqual(getMongoConnectCalls(), 0)
+            assert.strictEqual(getRazorpayCalls(), 0)
+        })
+    })
+
+    it('releases the atomic hold immediately when Razorpay order creation fails', async () => {
+        await withTestEnv(async () => {
+            const date = getSlotDateRange(TEST_NOW)[2]
+            const { app, holds } = createMountedTestApp({
+                razorpayError: new Error('Razorpay upstream timeout'),
+                initial: {
+                    submissions: [
+                        { slug: 'launch-fail', makerHandle: 'maker-fail', url: 'https://example.test/fail', urlNormalized: 'https://example.test/fail', status: 'approved' }
+                    ]
+                }
+            })
+            const token = await tokenFor('launch-fail', 'maker-fail')
+
+            const failed = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Forwarded-For': '198.51.100.50',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    email: 'fail@example.test',
+                    slot: 'launch-boost',
+                    date,
+                    url: 'https://example.test/fail'
+                })
+            })
+            assert.strictEqual(failed.status, 500)
+            assert.strictEqual(holds.size, 0, 'failed Razorpay call must release the reserved hold')
+
+            const availRes = await app.request('/api/sponsor/availability', {
+                headers: { 'X-Forwarded-For': '198.51.100.51' }
+            })
+            const avail = (await availRes.json()) as {
+                days: Array<{ date: string; slots: Record<string, { available: boolean }> }>
+            }
+            const day = avail.days.find((d) => d.date === date)
+            assert.strictEqual(day?.slots['launch-boost'].available, true)
+        })
+    })
+
+    it('reclaims an expired hold atomically and rejects already paid slots', async () => {
+        await withTestEnv(async () => {
+            const dates = getSlotDateRange(TEST_NOW)
+            const expiredDate = dates[3]
+            const paidDate = dates[4]
+            const { app, holds, getRazorpayCalls } = createMountedTestApp({
+                initial: {
+                    submissions: [
+                        { slug: 'launch-new', makerHandle: 'maker-new', url: 'https://example.test/new', urlNormalized: 'https://example.test/new', status: 'approved' },
+                        { slug: 'launch-late', makerHandle: 'maker-late', url: 'https://example.test/late', urlNormalized: 'https://example.test/late', status: 'approved' }
+                    ],
+                    holds: [
+                        {
+                            slot: 'launch-boost',
+                            date: expiredDate,
+                            email: 'old@example.test',
+                            clientIp: '198.51.100.99',
+                            holdToken: 'expired-token',
+                            createdAt: new Date(TEST_NOW.getTime() - SLOT_PENDING_HOLD_MS - 60_000),
+                            expiresAt: new Date(TEST_NOW.getTime() - 60_000)
+                        }
+                    ],
+                    orders: [
+                        {
+                            orderId: 'order_paid_1',
+                            email: 'paid@example.test',
+                            slot: 'launch-boost',
+                            date: paidDate,
+                            url: 'https://example.test/paid',
+                            amount: SLOT_AMOUNTS_PAISE['launch-boost'],
+                            currency: 'INR',
+                            status: 'paid',
+                            createdAt: new Date(TEST_NOW.getTime() - 3600_000),
+                            paidAt: new Date(TEST_NOW.getTime() - 3500_000)
+                        }
+                    ]
+                }
+            })
+            const [tokenNew, tokenLate] = await Promise.all([
+                tokenFor('launch-new', 'maker-new'),
+                tokenFor('launch-late', 'maker-late')
+            ])
+
+            const reclaimed = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Forwarded-For': '198.51.100.60',
+                    Authorization: `Bearer ${tokenNew}`
+                },
+                body: JSON.stringify({
+                    email: 'new@example.test',
+                    slot: 'launch-boost',
+                    date: expiredDate,
+                    url: 'https://example.test/new'
+                })
+            })
+            assert.strictEqual(reclaimed.status, 200)
+            assert.strictEqual(holds.get(`launch-boost|${expiredDate}`)?.email, 'new@example.test')
+
+            const paidRes = await app.request('/api/sponsor/order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Forwarded-For': '198.51.100.61',
+                    Authorization: `Bearer ${tokenLate}`
+                },
+                body: JSON.stringify({
+                    email: 'late@example.test',
+                    slot: 'launch-boost',
+                    date: paidDate,
+                    url: 'https://example.test/late'
+                })
+            })
+            assert.strictEqual(paidRes.status, 409)
+            assert.deepStrictEqual(await paidRes.json(), { error: 'slot_taken' })
+            assert.strictEqual(getRazorpayCalls(), 1)
+        })
+    })
+})
+
+// ---------- Sponsor spot claims are auth-first (ruling #9, 12 Dec 2026) ----------
+// Pinned semantics (from existing fields/patterns, no invented identity):
+// POST /sponsor/order requires a maker session (verifyMakerSession, as in
+// routes/comments.ts) checked BEFORE any DB work. The sponsor owner is the
+// submission the order URL resolves to (whyknot /launches/<slug> form by slug,
+// otherwise by urlNormalized — the submit store's key), and the house
+// owner-match from submit PATCH applies: session.slug === submission.slug AND
+// session.makerHandle === submission.makerHandle (exact), else 403. The stored
+// order's makerHandle/slug come from the SESSION, never the payload.
+// Scope-out, named: listed+screened eligibility (isEligibleForSponsorship) is
+// the separate GOAL-06 TASKS row — this slice resolves ownership regardless of
+// submission status and deliberately does not gate on it (pin below).
+
+describe('POST /sponsor/order requires the launch owner maker session', () => {
+    const SECRET = 'spot-auth-test-secret-at-least-32-chars'
+    type Row = Record<string, unknown>
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const inWindow = (addDays: number) => new Date(Date.now() + addDays * DAY_MS).toISOString().slice(0, 10)
+
+    let spotRouterSeq = 0
+
+    function spotFake(submissions: Row[], orders: Row[]) {
+        const reads: string[] = []
+        const holds = new Map<string, Row>()
+        const matches = (row: Row, filter: Row) =>
+            Object.entries(filter).every(([key, value]) => row[key] === value)
+        return {
+            reads,
+            db: {
+                collection: (name: string) => {
+                    if (name === 'slot_holds') {
+                        return {
+                            findOne: async () => null,
+                            insertOne: async (doc: Row) => ({ insertedId: doc.holdToken }),
+                            countDocuments: async () => 0,
+                            findOneAndUpdate: async (filter: Row, update: Row) => {
+                                const set = update.$set as Row
+                                holds.set(`${String(filter.slot)}|${String(filter.date)}`, { ...set })
+                                return set
+                            },
+                            updateOne: async () => ({ matchedCount: 1 }),
+                            deleteOne: async (filter: Row) => {
+                                holds.delete(`${String(filter.slot)}|${String(filter.date)}`)
+                                return { deletedCount: 1 }
+                            },
+                        }
+                    }
+                    const rows = name === 'submissions' ? submissions : name === 'slot_orders' ? orders : []
+                    return {
+                        findOne: async (filter: Row) => {
+                            reads.push(name)
+                            return rows.find((row) => matches(row, filter)) ?? null
+                        },
+                        insertOne: async (doc: Row) => {
+                            rows.push(doc)
+                            return { insertedId: doc.orderId }
+                        },
+                    }
+                },
+            },
+        }
+    }
+
+    const submission = (over: Row = {}): Row => ({
+        slug: 'quiet-mail',
+        makerHandle: 'ada',
+        url: 'https://quietmail.example',
+        urlNormalized: 'https://quietmail.example',
+        status: 'approved',
+        ...over,
+    })
+
+    function spotRouter(submissions: Row[], orders: Row[]) {
+        const fake = spotFake(submissions, orders)
+        const router = createSponsorRouter({
+            db: async () => fake.db,
+            secret: () => SECRET,
+            paymentsConfigured: () => true,
+            createRazorpayOrder: async () => ({ id: 'order_test_1', amount: 250000, currency: 'INR' }),
+            keyId: () => 'rzp_test_key',
+            currency: () => 'INR',
+            rateLimitKeyPrefix: `sponsor-order-spot-${++spotRouterSeq}`,
+        })
+        return { router, reads: fake.reads }
+    }
+
+    const payload = (over: Row = {}): Row => ({
+        email: 'ada@example.com',
+        slot: 'launch-boost',
+        date: inWindow(3),
+        url: 'https://quietmail.example',
+        ...over,
+    })
+
+    async function postOrder(router: ReturnType<typeof createSponsorRouter>, body: Row, token?: string) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        if (token) headers.Authorization = `Bearer ${token}`
+        return router.request('/sponsor/order', { method: 'POST', headers, body: JSON.stringify(body) })
+    }
+
+    const tokenFor = (slug: string, makerHandle: string, secret = SECRET) =>
+        signMakerSession({ slug, makerHandle }, secret)
+
+    it('rejects an anonymous claim with 401 before any store read or order row (no-touch control)', async () => {
+        const orders: Row[] = []
+        const { router, reads } = spotRouter([submission()], orders)
+        const res = await postOrder(router, payload())
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(await res.json(), { error: 'unauthorized' })
+        assert.deepStrictEqual(reads, [], 'auth runs before any database work')
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('rejects forged and expired maker tokens with 401, still touching nothing', async () => {
+        const orders: Row[] = []
+        const { router, reads } = spotRouter([submission()], orders)
+        const forged = await tokenFor('quiet-mail', 'ada', 'a-different-secret-at-least-32-chars!')
+        assert.strictEqual((await postOrder(router, payload(), forged)).status, 401)
+        const expired = await sign(
+            { aud: 'whyknot-maker', slug: 'quiet-mail', makerHandle: 'ada', exp: Math.floor(Date.now() / 1000) - 60 },
+            SECRET,
+        )
+        assert.strictEqual((await postOrder(router, payload(), expired)).status, 401)
+        assert.deepStrictEqual(reads, [])
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('refuses a session for a different launch (403) and writes no order', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(router, payload(), await tokenFor('other-launch', 'ada'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'forbidden' })
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('refuses a session with the right slug but a different handle (403) and writes no order', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'bob'))
+        assert.strictEqual(res.status, 403)
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('refuses when no submission matches the order URL (403, no existence leak, no order)', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(
+            router,
+            payload({ url: 'https://unknown.example/' }),
+            await tokenFor('quiet-mail', 'ada'),
+        )
+        assert.strictEqual(res.status, 403)
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('lets the matching owner session proceed and stores the SESSION identity on the order', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as Row
+        assert.strictEqual(body.orderId, 'order_test_1')
+        assert.strictEqual(orders.length, 1)
+        assert.strictEqual(orders[0].makerHandle, 'ada', 'makerHandle comes from the verified session')
+        assert.strictEqual(orders[0].slug, 'quiet-mail')
+        assert.strictEqual(orders[0].status, 'created')
+    })
+
+    it('resolves the whyknot launch-URL form by slug to the same owner match', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(
+            router,
+            payload({ url: 'https://www.whyknot.live/launches/quiet-mail' }),
+            await tokenFor('quiet-mail', 'ada'),
+        )
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(orders.length, 1)
+    })
+
+    it('negative control: payload-supplied identity fields cannot override the session', async () => {
+        const orders: Row[] = []
+        const { router } = spotRouter([submission()], orders)
+        const res = await postOrder(
+            router,
+            payload({ makerHandle: 'victim', slug: 'victim-launch' }),
+            await tokenFor('quiet-mail', 'ada'),
+        )
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(orders[0].makerHandle, 'ada', 'stored handle is the session handle, never the payload’s')
+        assert.strictEqual(orders[0].slug, 'quiet-mail')
+    })
+
+    // Deliberate pin change (GOAL-06 eligibility unit): the queued-owner scope-out
+    // pin above this describe is replaced — eligibility is now enforced (below).
+})
+
+// ---------- Sponsored eligibility enforced on the order path (GOAL-06) ----------
+// Ordering pins: session (401) → payments-configured (503) → owner match (403
+// forbidden) → eligibility (403 not_eligible) → create. Eligibility derives from
+// the resolved submission: listed = catalog-public status, screened = the same
+// approval act (the store records no second screening field). A refusal happens
+// before any Razorpay order call or slot_orders write.
+describe('POST /sponsor/order enforces listed+screened eligibility', () => {
+    const SECRET = 'spot-auth-test-secret-at-least-32-chars'
+    type Row = Record<string, unknown>
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const inWindow = (addDays: number) => new Date(Date.now() + addDays * DAY_MS).toISOString().slice(0, 10)
+
+    let eligRouterSeq = 0
+
+    function eligRouter(submissions: Row[], orders: Row[], paymentsConfigured = true) {
+        const reads: string[] = []
+        let created = 0
+        const holds = new Map<string, Row>()
+        const matches = (row: Row, filter: Row) =>
+            Object.entries(filter).every(([key, value]) => row[key] === value)
+        const db = {
+            collection: (name: string) => {
+                if (name === 'slot_holds') {
+                    return {
+                        findOne: async () => null,
+                        insertOne: async (doc: Row) => ({ insertedId: doc.holdToken }),
+                        countDocuments: async () => 0,
+                        findOneAndUpdate: async (filter: Row, update: Row) => {
+                            const set = update.$set as Row
+                            holds.set(`${String(filter.slot)}|${String(filter.date)}`, { ...set })
+                            return set
+                        },
+                        updateOne: async () => ({ matchedCount: 1 }),
+                        deleteOne: async (filter: Row) => {
+                            holds.delete(`${String(filter.slot)}|${String(filter.date)}`)
+                            return { deletedCount: 1 }
+                        },
+                    }
+                }
+                const rows = name === 'submissions' ? submissions : name === 'slot_orders' ? orders : []
+                return {
+                    findOne: async (filter: Row) => {
+                        reads.push(name)
+                        return rows.find((row) => matches(row, filter)) ?? null
+                    },
+                    insertOne: async (doc: Row) => {
+                        rows.push(doc)
+                        return { insertedId: doc.orderId }
+                    },
+                }
+            },
+        }
+        const router = createSponsorRouter({
+            db: async () => db,
+            secret: () => SECRET,
+            paymentsConfigured: () => paymentsConfigured,
+            createRazorpayOrder: async () => {
+                created += 1
+                return { id: 'order_test_1', amount: 250000, currency: 'INR' }
+            },
+            keyId: () => 'rzp_test_key',
+            currency: () => 'INR',
+            rateLimitKeyPrefix: `sponsor-order-elig-${++eligRouterSeq}`,
+        })
+        return { router, reads, createdCount: () => created }
+    }
+
+    const submission = (over: Row = {}): Row => ({
+        slug: 'quiet-mail',
+        makerHandle: 'ada',
+        url: 'https://quietmail.example',
+        urlNormalized: 'https://quietmail.example',
+        status: 'approved',
+        ...over,
+    })
+    const payload = (over: Row = {}): Row => ({
+        email: 'ada@example.com',
+        slot: 'launch-boost',
+        date: inWindow(3),
+        url: 'https://quietmail.example',
+        ...over,
+    })
+    const tokenFor = (slug: string, makerHandle: string) => signMakerSession({ slug, makerHandle }, SECRET)
+    async function postOrder(router: ReturnType<typeof createSponsorRouter>, body: Row, token?: string) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        if (token) headers.Authorization = `Bearer ${token}`
+        return router.request('/sponsor/order', { method: 'POST', headers, body: JSON.stringify(body) })
+    }
+
+    it('a queued (unlisted) submission owned by the session is refused before any order write', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission({ status: 'queued' })], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'not_eligible' })
+        assert.strictEqual(orders.length, 0, 'no slot_orders row written')
+        assert.strictEqual(createdCount(), 0, 'no Razorpay order created')
+    })
+
+    it('a rejected submission is refused the same way', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission({ status: 'rejected' })], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'not_eligible' })
+        assert.strictEqual(orders.length, 0)
+        assert.strictEqual(createdCount(), 0)
+    })
+
+    it('ordering: a non-owner of an ineligible submission still gets forbidden, never not_eligible', async () => {
+        const orders: Row[] = []
+        const { router } = eligRouter([submission({ status: 'queued' })], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'bob'))
+        assert.strictEqual(res.status, 403)
+        assert.deepStrictEqual(await res.json(), { error: 'forbidden' })
+        assert.strictEqual(orders.length, 0)
+    })
+
+    it('ordering: payments-unconfigured 503 stays first — eligibility never leaks before it, and nothing is read', async () => {
+        const orders: Row[] = []
+        const { router, reads, createdCount } = eligRouter([submission({ status: 'queued' })], orders, false)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 503)
+        assert.deepStrictEqual(await res.json(), { error: 'payments_not_configured' })
+        assert.deepStrictEqual(reads, [], 'no database work before the 503')
+        assert.strictEqual(createdCount(), 0)
+    })
+
+    it('ordering: anonymous still gets 401 before eligibility or payments', async () => {
+        const orders: Row[] = []
+        const { router, reads } = eligRouter([submission({ status: 'queued' })], orders, false)
+        const res = await postOrder(router, payload())
+        assert.strictEqual(res.status, 401)
+        assert.deepStrictEqual(reads, [])
+    })
+
+    it('negative control: an approved (listed+screened) owner proceeds exactly as before', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission()], orders)
+        const res = await postOrder(router, payload(), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(orders.length, 1)
+        assert.strictEqual(createdCount(), 1)
     })
 })

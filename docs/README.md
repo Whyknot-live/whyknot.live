@@ -154,7 +154,7 @@ Documentation is just as important as code! Here's how to help:
 - "Utilize the button to facilitate submission"
 
 **Be Specific:**
-- "Run `npm install` in the backend directory"
+- "Run `bun install` in the backend directory"
 - "Install dependencies"
 
 **Show Examples:**

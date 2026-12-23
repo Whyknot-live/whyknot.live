@@ -4,6 +4,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import { getFlatSites } from '../../lib/content';
 
 const title = 'New websites | WhyKnot';
@@ -14,9 +15,20 @@ const sites = (await getFlatSites()).sort((a, b) => b.publishedAt.valueOf() - a.
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'New' }]} />
-        <SectionHeader eyebrow="Feed" title="New" description={description} />
-        <div class="card-grid" data-cols="3">
-            {sites.map((site) => <SiteCard site={site} />)}
-        </div>
+        <SectionHeader level={1} eyebrow="Feed" title="New" description={description} />
+        {sites.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {sites.map((site) => <SiteCard site={site} />)}
+            </div>
+        ) : (
+            <EmptyState standard
+                title="No new sites yet"
+                body="New entries appear here after an audit and an editorial pass."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                note="first in, first audited."
+                punSeed="new-empty"
+            />
+        )}
     </div>
 </Layout>
