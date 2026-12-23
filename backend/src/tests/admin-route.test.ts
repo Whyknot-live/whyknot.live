@@ -430,8 +430,11 @@ describe('GET /admin/waitlist', () => {
                 csvRes.headers.get('content-disposition'),
                 'attachment; filename="waitlist-2026-12-15.csv"'
             )
-            const csv = await csvRes.text()
-            assert.ok(csv.startsWith('\uFEFF"Position","Email","Interests","Joined"'))
+            // The mark is checked in the bytes: text() drops it, as the Fetch standard says.
+            const bytes = new Uint8Array(await csvRes.arrayBuffer())
+            assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf])
+            const csv = new TextDecoder().decode(bytes)
+            assert.ok(csv.startsWith('"Position","Email","Interests","Joined"'))
             assert.ok(csv.includes('"quoted""user@example.com"'))
             assert.ok(csv.includes('"launches; deals"'))
         })
