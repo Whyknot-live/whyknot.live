@@ -1,9 +1,11 @@
 ---
 import Modal from './Modal.astro';
+import { countingOn } from '../lib/counting';
+const counting = countingOn(import.meta.env);
 interface Props { part?: 'notice' | 'settings'; }
 const { part = 'settings' } = Astro.props;
 ---
-{part === 'notice' ? (
+{part === 'notice' ? counting && (
     <section id="cookie-consent-banner" class="cookie-consent" aria-labelledby="cookie-notice-title" data-pagefind-ignore>
         <div class="cookie-consent-container">
             <div>
@@ -19,10 +21,14 @@ const { part = 'settings' } = Astro.props;
     </section>
 ) : (
     <Modal id="cookie-settings" title="Cookie and storage settings">
-        <p>We count visits, clicks and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
-        <p>Your choices are saved in this browser. Resetting them returns the theme to the system preference, asks about Google Analytics again and counts visits again.</p>
+        {counting ? (
+            <p>We count visits, clicks and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
+        ) : (
+            <p>Visit counting is not switched on. Our own server only adds one to a page's daily total, and you can switch that off.</p>
+        )}
+        <p>Your choices are saved in this browser. Resetting them returns the theme to the system preference{counting && ', asks about Google Analytics again'} and counts visits again.</p>
         <div class="cluster">
-            <button type="button" class="btn btn-outline" data-google-toggle>Allow Google Analytics</button>
+            {counting && <button type="button" class="btn btn-outline" data-google-toggle>Allow Google Analytics</button>}
             <button type="button" class="btn btn-outline" data-visits-toggle>Do not count my visits</button>
             <button type="button" class="btn btn-outline" data-cookie-reset>Reset local choices</button>
             <button type="button" class="btn btn-outline" data-modal-close>Close settings</button>
@@ -33,6 +39,7 @@ const { part = 'settings' } = Astro.props;
 )}
 <script>
     import { answerGoogle, followOtherTab, GOOGLE_KEY, googleAllowed, resumeGoogle } from '../lib/google-analytics';
+    import { countingOn } from '../lib/counting';
     import { NOTICE_KEY, takeFirstNoticeShow } from '../lib/storage-notice';
     import { setVisitsOff, VISITS_OFF_KEY, visitsAreOff } from '../lib/visits';
 
@@ -44,7 +51,8 @@ const { part = 'settings' } = Astro.props;
     let storage: Storage | null = null;
     try { storage = localStorage; } catch { /* storage disabled */ }
     if (notice) notice.hidden = !takeFirstNoticeShow(storage);
-    resumeGoogle(storage);
+    // With counting off, an old yes loads nothing and its cookies are cleared.
+    resumeGoogle(countingOn(import.meta.env) ? storage : null);
     const googleToggle = document.querySelector<HTMLButtonElement>('[data-google-toggle]');
     let googleOn = googleAllowed(storage);
     const chooseGoogle = (allow: boolean) => {

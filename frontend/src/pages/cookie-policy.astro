@@ -1,12 +1,18 @@
 ---
+import { countingOn } from '../lib/counting';
 import Layout from '../layouts/Layout.astro';
 
 const lastUpdated = "December 24, 2026";
+const counting = countingOn(import.meta.env);
+const summary = counting
+  ? 'WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table.'
+  : 'WhyKnot sets no cookies. The things this site can keep in your browser, in one table.';
+
 const schema = {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Cookie Policy - WhyKnot",
-  "description": "WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table.",
+  "description": summary,
   "url": "https://www.whyknot.live/cookie-policy/"
 };
 
@@ -19,7 +25,9 @@ const rows = [
   {
     name: "Analytics",
     what: "Third-party measurement of who visits and what they read",
-    status: "PostHog counts visits, clicks, page speed and page errors with no cookie. If you agree, Google Analytics also counts your visit. It uses cookies whose names start with _ga, which last one year and are deleted if you change your answer to no.",
+    status: counting
+      ? "PostHog counts visits, clicks, page speed and page errors with no cookie. If you agree, Google Analytics also counts your visit. It uses cookies whose names start with _ga, which last one year and are deleted if you change your answer to no."
+      : "Visit counting is not switched on. PostHog and Google Analytics receive nothing.",
   },
   {
     name: "Preference storage",
@@ -31,7 +39,7 @@ const rows = [
 
 <Layout
   title="Cookie Policy - WhyKnot"
-  description="WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table."
+  description={summary}
   keywords="cookie policy, local storage, tracking, privacy, WhyKnot"
   schema={schema}
 >
@@ -42,7 +50,7 @@ const rows = [
           <h1 class="page-title">Cookie Policy</h1>
           <p class="last-updated">Last updated: {lastUpdated}</p>
           <p class="intro-text">
-            This site sets no cookies unless you agree to Google Analytics. Everything a browser
+            {counting ? 'This site sets no cookies unless you agree to Google Analytics.' : 'This site sets no cookies.'} Everything a browser
             can hold for WhyKnot is in the table below.
           </p>
         </div>
@@ -85,7 +93,7 @@ const rows = [
                 </table>
               </div>
               <p>
-                You can switch visit counting off, or change your answer about Google Analytics,
+                You can switch visit counting off{counting && ', or change your answer about Google Analytics,'}
                 under Cookie settings at the foot of any page.
               </p>
             </section>

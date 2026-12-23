@@ -1,5 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { countingOn } from '../lib/counting';
+
+const counting = countingOn(import.meta.env);
 
 const lastUpdated = "December 24, 2026";
 const schema = {
@@ -67,6 +70,8 @@ const schema = {
                 this count too.
               </p>
 
+              {counting ? (
+                <Fragment>
               <h3 id="visitor-numbers">What PostHog counts for us</h3>
               <p>
                 PostHog is a visitor-counting service. We use its servers in the US to see how many
@@ -114,6 +119,16 @@ const schema = {
                 answer at any time under Cookie settings at the foot of any page. Saying no there
                 stops it and deletes its cookies.
               </p>
+                </Fragment>
+              ) : (
+                <Fragment>
+                  <h3 id="visitor-numbers">Visit counting is not switched on</h3>
+                  <p>
+                    PostHog and Google Analytics are not switched on. Neither receives anything from
+                    this site, and no cookie is set for counting.
+                  </p>
+                </Fragment>
+              )}
 
               <h3>What stays in your browser</h3>
               <p>
@@ -150,13 +165,13 @@ const schema = {
             <section id="information-sharing" class="policy-section">
               <h2>Who else sees it</h2>
               <p>
-                Three services, and a fourth only if you agree:
+                {counting ? 'These services, and Google Analytics only if you agree:' : 'These services:'}
               </p>
               <ul>
                 <li><strong>Our web host</strong> serves these pages and keeps its own request logs under its own policy.</li>
                 <li><strong>Our email provider</strong> delivers the loop and the replies to what you send us.</li>
-                <li><strong>PostHog</strong> counts visits, clicks and page errors, as described <a href="#visitor-numbers">above</a>.</li>
-                <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>
+                {counting && <li><strong>PostHog</strong> counts visits, clicks and page errors, as described <a href="#visitor-numbers">above</a>.</li>}
+                {counting && <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>}
               </ul>
               <p>
                 Beyond those, nobody. We do not sell, rent or trade your information, we run no
@@ -171,8 +186,8 @@ const schema = {
                 <li><strong>Loop address:</strong> until you unsubscribe, then removed.</li>
                 <li><strong>Messages and submissions:</strong> up to three years, so a correction or a repeat request still has its history.</li>
                 <li><strong>Page-view counts:</strong> numbers with nothing personal in them, kept as long as the page exists.</li>
-                <li><strong>PostHog visits and errors:</strong> one year.</li>
-                <li><strong>Google Analytics, if you agreed:</strong> its cookies last one year, and Google keeps visit details for up to 14 months after your last visit.</li>
+                {counting && <li><strong>PostHog visits and errors:</strong> one year.</li>}
+                {counting && <li><strong>Google Analytics, if you agreed:</strong> its cookies last one year, and Google keeps visit details for up to 14 months after your last visit.</li>}
               </ul>
               <p>
                 When any of it is no longer needed, it is deleted rather than archived.
