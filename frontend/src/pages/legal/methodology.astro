@@ -86,7 +86,7 @@ const description =
             <p>
                 Verification proves <strong>domain ownership</strong> and nothing more. Owners verify
                 with a DNS TXT record (strongest), an HTML file upload, or a meta tag. Tokens
-                must stay in place and are rechecked; lapses move a profile to stale or expired.
+                should stay in place; a profile whose token no longer resolves can be marked stale or expired.
             </p>
             <div class="cluster">
                 <VerifyBadge state="verified" />
@@ -137,7 +137,7 @@ const description =
                         <tr>
                             <th scope="row">Maker with a verified domain</th>
                             <td class="num">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
-                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag, rechecked.</td>
+                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag.</td>
                             <td>Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
                         </tr>
                         <tr>
@@ -167,25 +167,23 @@ const description =
             <section aria-labelledby="sponsored-metrics" style="margin-top: var(--space-6)">
                 <h3 id="sponsored-metrics">Sponsored metrics</h3>
                 <p>
-                    Every paid slot is labeled <span class="sponsored-tag">Sponsored</span> (label coverage 100%).
-                    Ranking inputs contain zero sponsored fields, so sponsorship cannot move a score, rank, or badge.
-                    Live per-slot impressions, CTR, occupancy, and revenue are reported in sponsor metrics.
-                    Eligibility: listed + screened launches only. <a href="/sponsor/">Rate card</a>
+                    No sponsored slot is on sale today. When one is, it will be labeled
+                    <span class="sponsored-tag">Sponsored</span> and will have no field in the ranking inputs.
                 </p>
             </section>
         </section>
 
         <section aria-labelledby="method-relaunch" style="margin-top: var(--space-8)">
-            <h2 id="method-relaunch">Relaunches: paid, major-version only</h2>
-            <p>Relaunch is paid and allowed only for a <strong>major version</strong> (1.x → 2.0), <strong>once per major version</strong>. The badge carries the relaunch count, the original launch stays in the archive, and velocity resets. History is never rewritten.</p>
+            <h2 id="method-relaunch">Relaunches</h2>
+            <p>There are no relaunches yet. A launch stays in the archive as it was published.</p>
         </section>
 
         <section aria-labelledby="method-screenshots" style="margin-top: var(--space-8)">
             <h2 id="method-screenshots">Screenshots and takedowns</h2>
             <p>
                 Previews are shown for identification and commentary. Owners who prefer no preview
-                can claim their profile and request removal via the
-                <a href="/contact/">contact form</a>. All legitimate requests are honored promptly.
+                can ask for removal by writing to
+                <a href="mailto:hello@whyknot.live">hello@whyknot.live</a>.
             </p>
         </section>
     </div>

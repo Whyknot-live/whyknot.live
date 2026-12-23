@@ -11,7 +11,7 @@
  */
 export function subscribeSuccessMessage(emailSent: boolean): string {
     return emailSent
-        ? 'Check your inbox to confirm. See you Sunday.'
+        ? 'Check your inbox to confirm.'
         : 'You are on the list. The confirmation email did not send, so the subscription is not active yet.';
 }
 

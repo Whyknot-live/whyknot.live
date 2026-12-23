@@ -14,7 +14,7 @@ import { isLapsedVerification } from '../../lib/claim-merge';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
-    'Browse a curated library of exceptional websites, tools, and digital experiences: ranked by editorial score, performance, and verification.';
+    'Browse the WhyKnot library of websites, tools, and digital experiences.';
 const schema = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -36,7 +36,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
         <SectionHeader level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"
-            aside="Scored on real performance and read by an editor."
+            aside="Filter by category, sort by score."
             href="/search/"
             linkLabel="Search"
         />
