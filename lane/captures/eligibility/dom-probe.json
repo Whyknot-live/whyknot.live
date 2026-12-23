@@ -1,0 +1,17 @@
+{
+  "frames": [
+    {
+      "screen": "01-not-eligible-error-1140-light.png",
+      "state": "stub 403 not_eligible -> plain-language copy",
+      "before": {
+        "submitDisabled": false,
+        "dateValue": "2026-12-12"
+      },
+      "errorText": "Listed + screened launches only. If your launch is still in the review queue, submit it first. Slots open once screening passes.",
+      "errorHidden": false,
+      "rawCodeVisible": false,
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}

@@ -17,7 +17,7 @@ import {
 import {
     buildClaimsMedianReviewTimePipeline,
     extractMedianReviewTimeMs
-} from '../routes/admin'
+} from '../routes/admin-claims'
 
 // Helper simulating the exact MongoDB aggregation pipelines in-memory so unit
 // tests run deterministically without requiring a live MongoDB server.
@@ -259,7 +259,7 @@ describe('regression guards: no unbounded .find().toArray() in metrics routes an
     })
 
     it('GET /admin/claims?stats=1 uses aggregate() and never calls .find( for decided claims', () => {
-        const src = readFileSync(new URL('../routes/admin.ts', import.meta.url), 'utf8')
+        const src = readFileSync(new URL('../routes/admin-claims.ts', import.meta.url), 'utf8')
         const statsStart = src.indexOf("if (c.req.query('stats') === '1')")
         assert.ok(statsStart > -1, 'stats=1 branch must exist in /admin/claims')
         const afterStats = src.slice(statsStart)

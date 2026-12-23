@@ -18,7 +18,7 @@ import {
 import {
     buildClaimsMedianReviewTimePipeline,
     extractMedianReviewTimeMs
-} from '../routes/admin'
+} from '../routes/admin-claims'
 
 const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017'
 const BENCHMARK_DB = process.env.BENCHMARK_DB ?? 'whyknot_metrics_benchmark'
