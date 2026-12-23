@@ -21,6 +21,9 @@ const BANNED = [
     /rechecked continuously|we keep checking automatically/i,
     /all legitimate requests are honou?red promptly/i,
     /label coverage 100%/i,
+    /curated sites are in review/i,
+    /audited, scored|entry is audited/i,
+    /buys an ad slot/i,
     /Maya Chen|Rowan Bell|Samir Shah|northstar-studio|arcade-atlas/,
 ]
 

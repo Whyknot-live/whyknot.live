@@ -83,7 +83,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
             <EmptyState
                 title={sites.length === 0 ? 'Nothing listed yet' : 'No sites in this category yet'}
                 body={sites.length === 0
-                    ? 'The first curated sites are in review. Every entry is audited before it appears.'
+                    ? 'No sites are listed so far. A person reads every entry before it appears.'
                     : 'Curation is ongoing. Try another category or check back soon.'}
                 actionHref={sites.length === 0 ? '/submit/' : '/collections/'}
                 actionLabel={sites.length === 0 ? 'Submit a site' : 'Browse collections'}
