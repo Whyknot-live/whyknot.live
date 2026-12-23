@@ -517,6 +517,19 @@
 .cookie-page .cookie-table tbody tr:last-child th,
 .cookie-page .cookie-table tbody tr:last-child td { border-bottom: 0; }
 .cookie-page .cookie-table th[scope='row'] { color: var(--color-text); white-space: nowrap; }
+/* On a phone each row is its own block, so no column is cut off. */
+@media (max-width: 640px) {
+  .cookie-page .cookie-table,
+  .cookie-page .cookie-table tbody,
+  .cookie-page .cookie-table tr,
+  .cookie-page .cookie-table th,
+  .cookie-page .cookie-table td { display: block; }
+  .cookie-page .cookie-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cookie-page .cookie-table th,
+  .cookie-page .cookie-table td { border-bottom: 0; }
+  .cookie-page .cookie-table tr + tr { border-top: 1px solid var(--color-outline-variant); }
+  .cookie-page .cookie-table td::before { content: attr(data-label); display: block; font-weight: 600; color: var(--color-text); }
+}
 /* Policy text keeps a reading measure; the grid column is wider than a line should be. */
 .privacy-page .policy-content { max-width: 46rem; }
 .cookie-note {
