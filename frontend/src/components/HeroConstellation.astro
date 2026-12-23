@@ -5,11 +5,15 @@
    wireframe torus-knot (the WhyKnot mark) turning at the heart of it.
    Poster-first: a CSS dot-grid stands in under reduced motion, data-saver,
    or no WebGL. Decorative: headline stays in the DOM. */
+import { isCurrentlyVerified, type ClaimVerifyState } from '../lib/claim-merge';
+
 export interface MapSite {
     slug: string;
     name: string;
     score: number;
     verified: boolean;
+    /** Effective badge state when the caller carries one; derived from the boolean otherwise. */
+    verifyState?: ClaimVerifyState;
 }
 
 export interface Props {
@@ -18,16 +22,40 @@ export interface Props {
 
 const { sites = [] } = Astro.props;
 const nodes = sites.slice(0, 48);
-const verifiedCount = nodes.filter((s) => s.verified).length;
+// An expired/stale/failed claim still carries verified=true; only a currently
+// verified node earns the teal treatment and the HUD count.
+const verifiedCount = nodes.filter((s) => isCurrentlyVerified(s)).length;
 const payload = JSON.stringify(
-    nodes.map((s) => [s.slug, Math.round(s.score), s.verified ? 1 : 0])
+    nodes.map((s) => [s.slug, Math.round(s.score), isCurrentlyVerified(s) ? 1 : 0])
 );
 ---
 
 <div class="cover-bg constellation-bg" data-constellation data-sites={payload} aria-hidden="true">
-    <div class="cover-poster constellation-poster" aria-hidden="true"></div>
+    <div class="cover-poster constellation-poster" aria-hidden="true">
+        <!-- Poster paint (SCR-01): the hand-tied knot stands in when WebGL
+             never mounts (reduced motion, data-saver, no WebGL), so the hero
+             is never a dead dot-grid. Hidden only once the live canvas paints
+             (.constellation-bg[data-constellation="live"] .constellation-poster). -->
+        <svg class="constellation-poster-art" viewBox="0 0 200 200" focusable="false">
+            <path
+                class="knot-thread knot-thread--shadow"
+                d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                pathLength="100"
+                fill="none"
+            />
+            <path
+                class="knot-thread"
+                d="M60 140 C 40 110 50 70 85 60 C 120 50 150 70 148 100 C 146 128 118 138 104 128 C 92 120 96 104 110 104 C 130 104 150 120 158 142"
+                pathLength="100"
+                fill="none"
+            />
+            <circle class="knot-end" cx="158" cy="142" r="5" />
+        </svg>
+    </div>
     <!-- canvas mounted here lazily -->
-    <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
+    {nodes.length > 0 && (
+        <span class="constellation-hud" aria-hidden="true">live map · {nodes.length} sites · {verifiedCount} verified</span>
+    )}
 </div>
 <button
     type="button"
