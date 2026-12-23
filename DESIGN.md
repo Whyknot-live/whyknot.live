@@ -68,13 +68,15 @@ Type (families here, sizes in section 4): --font-display "Bebas Neue", --font-sa
 Spacing (--space-*): 0-5 2px, 1 4, 1-5 6, 2 8, 2-5 10, 3 12, 3-5 14, 4 16, 5 20, 6 24, 8 32, 10 40, 12 48, 16 64, 20 80, 24 96.
 Layout: --page-max-width 72rem.
 
-Radii: xs 2px, sm 4px, md 6px, lg 12px, xl 16px, full 999px. --btn-radius = full; --input-radius 6px; --chip-radius 6px.
+Radii: xs 2px, sm 4px, md 6px, row 8px, lg 12px, xl 16px, full 999px. --btn-radius = full; --input-radius 6px; --chip-radius 6px; --radius-row 8px.
 
 Borders: hairline 1px using --color-border / --color-outline-variant / --input-border. Focus: --input-focus-ring (1px accent-400 ring).
 
 Shadows (light | dark): sm 0 1px 2px -1px @.15 | @.55; md 0 4px 12px -2px @.18 | 0 4px 14px -2px @.55; lg 0 8px 28px -4px @.28 | 0 10px 34px -6px @.70.
 
-Motion: --transition-fast 120ms and --transition-base 200ms, both cubic-bezier(.4, 0, .2, 1).
+Motion: --transition-fast 120ms and --transition-base 200ms, both cubic-bezier(.4, 0, .2, 1);
+plus --ease-out-soft cubic-bezier(0.2, 0.8, 0.2, 1) and --ease-bounce cubic-bezier(0.3, 1.6, 0.5, 1)
+for page/vote entrances and settles (REVERSE-ENGINEER §10 step 2, 11 Dec 2026).
 
 Control sizing: input height sm 2rem / 2.375rem / lg 2.75rem, font 0.875rem (sm 0.8125rem); chip height 1.5 / 1.75 / 2.125rem,
 font 0.78rem; button font .95rem, weight 600, padding .65rem 1rem.
@@ -148,8 +150,9 @@ Rules:
 
 ## 8. Motion
 
-- Tokens: 120ms (fast) and 200ms (base) with the standard ease. Prefer transform and opacity.
-- prefers-reduced-motion is respected (16 rules in styles/). Animated islands must show a static poster under reduced motion,
+- Tokens: 120ms (fast) and 200ms (base) with the standard ease; --ease-out-soft and --ease-bounce
+  for page/vote motion. Prefer transform and opacity.
+- prefers-reduced-motion is respected (19 `prefers-reduced-motion: reduce` @media blocks in styles/). Animated islands must show a static poster under reduced motion,
   data-saver (navigator.connection.saveData) and no WebGL. Pattern: HeroKnot.astro:100-126.
 - Three.js is lazy: dynamic import on view (IntersectionObserver), never on initial load. No continuous repaint when off-screen or hidden.
 - Welcome: the WebGL knot, section-to-section Three.js easter eggs, hand-written React-Bits-style islands (react/), scroll reveals.
@@ -179,16 +182,27 @@ Puns live only in easter eggs (knot puns, console eggs), never in interface copy
 
 ## 11. Enforcement
 
-- frontend/scripts/check-tokens.mjs (run by `bun run lint` with oxlint): fails if any .css under src/styles other than tokens.css
-  redefines --font-sans, --font-mono, --color-accent, --color-bg, --color-text or --page-max-width inside a :root block. It does not
-  check fonts loaded, dark-pair completeness or gradients; hex, glass and font-family are covered by the warn-only checks below.
-- Admin tokens: admin/src/styles/tokens.css is meant to be a copy of the frontend file. It has drifted (older values for
-  --font-sans, --radius-md/lg, gradient titles, link hover, no form/chip/knot tokens). admin/scripts/sync-tokens.mjs (added
-  2026-09-29) reports the drift in warn mode from `bun run lint` in admin, and `--write` overwrites the admin copy. Nothing was
-  overwritten; the owner decides whether the differences are intentional.
+- Shared token linter (`scripts/design-tokens/`): zero-dependency Bun module invoked by both `frontend/scripts/check-tokens.mjs` and
+  `admin/scripts/check-tokens.mjs` during `bun run lint`. Scans every `.css` file and every `.astro` file (`<style>` blocks and
+  Google Fonts `<link>` tags) under `src/`.
+- Strict zero-tolerance rules (never baselined for `:root` brand tokens; 0 allowed on new files):
+  - `guarded-root-tokens`: fails if any file other than `tokens.css` redefines `--font-sans`, `--font-mono`, `--color-accent`,
+    `--color-bg`, `--color-text`, or `--page-max-width` inside a `:root` block.
+  - `raw-hex-color`: raw `#hex` colors outside `tokens.css`.
+  - `disallowed-backdrop-filter`: `backdrop-filter` outside `navigation.css`, `cookie-consent.css`, and `dialog.css`.
+  - `disallowed-font-family`: `font-family` values outside Bebas Neue / Outfit / Caveat / the system mono stack.
+  - `disallowed-google-fonts`: Google Fonts `<link>` families in `.astro` files outside Bebas Neue / Outfit / Caveat.
+- Ratcheted rules (enforced via per-file, per-rule ceilings in `frontend/scripts/token-baseline.json` and
+  `admin/scripts/token-baseline.json`; new files start at 0):
+  - `raw-color-function`: raw `rgb()`/`rgba()`/`hsl()`/`hsla()` colors outside `tokens.css`.
+  - `literal-font-size`: literal `font-size` values outside `var(--text-*)` or control tokens (`--input-font-size*`, `--chip-font-size*`, `--btn-font-size*`).
+  - `off-grid-spacing`: off-4px `px`/`rem` values on `margin*`, `padding*`, and `gap` properties.
+  - `raw-border-radius`: raw `border-radius` values outside `var(--radius-*)`, control radius tokens, and structural keywords (`0`, `50%`, `999px`, `9999px`).
+- Ratchet workflow (`--update-baseline`): `bun run lint` fails if any file exceeds its baseline ceiling, if a new file introduces any
+  violation, or if a file drops below its stored ceiling. After removing legacy violations, run
+  `bun scripts/check-tokens.mjs --update-baseline` in the affected package (`frontend/` or `admin/`) to lower the committed ceiling permanently.
+- Admin tokens parity: `admin/src/styles/tokens.css` is an exact copy of `frontend/src/styles/tokens.css`. `admin/scripts/sync-tokens.mjs --check`
+  runs in `admin` `bun run lint` and `bun run build` and fails on drift; `--write` overwrites the admin copy from the frontend source.
 - Verify any UI change: run `bun run typecheck` and `bun run lint` (not `astro check`, which breaks on the path with spaces);
   view in light and dark; exercise every state; test at 375, 768, 1024, 1440; test reduced-motion and no-WebGL for animated pieces;
   confirm the component appears in /design-system; state which "Hit every surface" items applied.
-- check-tokens.mjs also runs three WARN-mode checks (added 2026-09-29, print only, never fail): raw hex outside tokens.css,
-  `backdrop-filter` outside navigation.css / cookie-consent.css / dialog.css, and font-family values outside Bebas Neue / Outfit /
-  Caveat / system mono. Set WARN_ONLY to false in the script to make them fail once the counts reach zero.

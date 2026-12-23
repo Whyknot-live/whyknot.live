@@ -1,82 +1,53 @@
 ---
-/* WatchButton — Watch / Track toggle button for sites, launches, or topics.
-   Features optimistic client-side toggle, localStorage persistence, and count sync. */
+/* WatchButton — save a site profile to this browser, and show how many devices watch it.
+   There is no count prop: the only honest number is the server's count of distinct device keys, so
+   the island asks for it after load (`lib/watches.ts`) and every toggle is written to the server.
+   The previous version added one to a number the page was built with, which GOAL.md forbids. */
 interface Props {
-    targetId: string;
-    targetName?: string;
-    initialCount?: number;
-    initialWatching?: boolean;
-    label?: string;
+    /** The site profile slug: the subject of the watch. */
+    slug: string;
+    /** The site's name, for the button's screen-reader label. */
+    name?: string;
 }
 
-const { targetId, targetName, initialCount = 0, initialWatching = false, label = 'Watch' } = Astro.props;
+const { slug, name } = Astro.props;
 ---
 
-<button
-    type="button"
-    class={`watch-btn ${initialWatching ? 'is-watching' : ''}`}
-    data-watch-btn
-    data-target-id={targetId}
-    data-watch-initial-count={initialCount}
-    aria-pressed={initialWatching ? 'true' : 'false'}
->
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-        <circle cx="12" cy="12" r="3"/>
-    </svg>
-    <span class="watch-label">{label}</span>
-    <span class="watch-count" data-watch-count>{initialCount}</span>{targetName && <span class="sr-only"> for {targetName}</span>}
-</button>
+<div class="watch-wrap" data-watch-wrap data-slug={slug}>
+    <button
+        type="button"
+        class="watch-btn"
+        data-watch-btn
+        aria-pressed="false"
+    >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="watch-icon" aria-hidden="true">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span class="watch-label">Watch</span>
+        <span class="watch-count" data-watch-count hidden></span>{name && <span class="sr-only"> for {name}</span>}
+    </button>
+    <p class="watch-note" data-watch-note role="status" aria-live="polite"></p>
+</div>
+
+<style>
+    .watch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+    }
+    .watch-note {
+        margin: 0;
+        font-size: var(--text-xs);
+        color: var(--color-text-muted);
+    }
+    .watch-note:empty {
+        display: none;
+    }
+</style>
 
 <script>
-    function initWatchButtons() {
-        document.querySelectorAll('[data-watch-btn]:not([data-watch-wired])').forEach((el) => {
-            el.setAttribute('data-watch-wired', 'true');
-            const btn = el as HTMLButtonElement;
-            const targetId = btn.dataset.targetId;
-            if (!targetId) return;
-
-            const storageKey = `whyknot_watch_${targetId}`;
-            const countEl = btn.querySelector('[data-watch-count]');
-            let count = parseInt(btn.dataset.watchInitialCount || '0', 10);
-
-            // Restore from localStorage if present
-            try {
-                if (localStorage.getItem(storageKey) === 'true') {
-                    btn.classList.add('is-watching');
-                    btn.setAttribute('aria-pressed', 'true');
-                }
-            } catch {
-                // storage disabled
-            }
-
-            btn.addEventListener('click', () => {
-                const wasWatching = btn.classList.contains('is-watching');
-                const isNowWatching = !wasWatching;
-
-                btn.classList.toggle('is-watching', isNowWatching);
-                btn.setAttribute('aria-pressed', isNowWatching ? 'true' : 'false');
-
-                count = Math.max(0, count + (isNowWatching ? 1 : -1));
-                if (countEl) countEl.textContent = String(count);
-
-                try {
-                    if (isNowWatching) {
-                        localStorage.setItem(storageKey, 'true');
-                    } else {
-                        localStorage.removeItem(storageKey);
-                    }
-                } catch {
-                    // storage disabled
-                }
-            });
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initWatchButtons);
-    } else {
-        initWatchButtons();
-    }
-    document.addEventListener('astro:page-load', initWatchButtons);
+    import { bootWatchButtons } from '../lib/widgets/watch-button';
+    bootWatchButtons();
 </script>

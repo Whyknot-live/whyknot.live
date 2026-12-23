@@ -19,15 +19,27 @@ const withCounts = topics.map((topic) => ({
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Topics' }]} />
-        <SectionHeader eyebrow="Browse" title="Topics" description={description} />
+        <SectionHeader level={1} eyebrow="Browse" title="Topics" description={description} />
         <div class="card-grid" data-cols="2">
             {withCounts.map((topic) => (
                 <article class="card collection-card">
-                    <span class="collection-count">{topic.live} site{topic.live === 1 ? '' : 's'}</span>
+                    <span class="collection-count"><span class="collection-num">{topic.live}</span><span>site{topic.live === 1 ? '' : 's'}</span></span>
                     <h3><a class="collection-card-link" href={`/topics/${topic.slug}`}>{topic.name}</a></h3>
                     <p class="card-tagline">{topic.description}</p>
+                    <span aria-hidden="true">→</span>
                 </article>
             ))}
         </div>
     </div>
 </Layout>
+
+<style>
+    /* Number and word travel as one flex unit with a real gap (AUDIT-1213 M2):
+       a bare text-node space read as fused under the uppercase label. Page-scoped
+       so CollectionCard's shared .collection-count stays a plain text node. */
+    .collection-count {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.5em;
+    }
+</style>
