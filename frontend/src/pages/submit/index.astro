@@ -1,26 +1,19 @@
 ---
-/* /submit — how launching works: the ten stages, what reviewers check, and
-   what makers can expect at each state. Submissions open with accounts;
-   until then this page is the honest contract, not a fake form. */
+/* /submit: the form and what happens to a submission. Nothing goes on a
+   public page until a person adds it. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import SubmitForm from '../../components/SubmitForm.astro';
 
 const title = 'Submit a launch | WhyKnot';
-const description = 'How launching on WhyKnot works: the ten stages from account to public board, and what reviewers check.';
+const description = 'Send your site to WhyKnot: what we ask for and what happens next.';
 
 const STAGES = [
-    { name: 'Account', detail: 'Makers sign up and create a public profile: the identity behind every launch.' },
-    { name: 'Product information', detail: 'Name, tagline (60 characters), description, maker comment, topics, and gallery assets.' },
-    { name: 'URL', detail: 'The public site. Normalized and validated before anything else runs.' },
-    { name: 'Preflight verification', detail: 'Automated preflight checks: reachable, valid SSL, and measurable performance. Failures get reasons, not silence.' },
-    { name: 'Ownership verification', detail: 'DNS, file, or meta-tag proof that the maker controls the domain.' },
-    { name: 'Assets', detail: 'Screenshots, gallery, and copy that meet the presentation bar.' },
-    { name: 'Launch details', detail: 'Date reservation, first comment draft, and launch-day checklist.' },
-    { name: 'Review', detail: 'Makers confirm every field and preview the public page before submitting.' },
-    { name: 'Submit', detail: 'The launch enters the editorial queue with a visible position.' },
-    { name: 'Editorial status', detail: 'Queued, in review, changes requested, approved, or rejected: always visible, always with reasons.' },
+    { name: 'Link', detail: 'Paste the public address of your site.' },
+    { name: 'Details', detail: 'Name, tagline (60 characters), topics, your handle and, if you like, your story.' },
+    { name: 'Day', detail: 'Ask for a launch day. It is a request, not a booking of a public page.' },
+    { name: 'Review', detail: 'It joins a queue that a person reads. Nothing is published before that.' },
 ];
 ---
 
@@ -30,7 +23,7 @@ const STAGES = [
         <SectionHeader
             eyebrow="Makers"
             title="Submit a launch"
-            aside="Ten stages, zero black boxes. A permanent URL from day one."
+            aside="Free to send. A person reviews it before it is listed."
         />
         <SubmitForm />
         <h2 style="margin-top: var(--space-10)">How review works</h2>
@@ -45,7 +38,7 @@ const STAGES = [
         </div>
         <div class="card spot-card" data-tone="accent" style="margin-top: var(--space-8)" data-reveal>
             <h3>Reviewers check four things</h3>
-            <p class="card-tagline">Useful, credible, novel, engaging: the same pillars behind featuring. Backing velocity and discussion quality decide the board; spam and vote rings get filtered, not featured.</p>
+            <p class="card-tagline">Is it useful, credible, novel and engaging?</p>
             <div class="cluster" style="margin-top: var(--space-3)">
                 <a class="btn" href="/#waitlist">Join the loop</a>
                 <a class="btn btn-ghost" href="/legal/methodology">Ranking rules</a>

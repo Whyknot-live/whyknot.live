@@ -2,6 +2,7 @@
 /* /sites — the full catalogue, newest first. The index that /sites was missing:
    the route existed only as sites/[slug].astro, so the directory itself 404ed
    even on a correct deploy. */
+import EmptyState from '../../components/EmptyState.astro';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
@@ -10,7 +11,7 @@ import { getFlatSites } from '../../lib/content';
 
 const title = 'Sites | WhyKnot';
 const description =
-    'Every site in the WhyKnot library, newest first: innovative websites and tools worth your time.';
+    'Every site in the WhyKnot library, newest first.';
 
 const sites = await getFlatSites();
 const ordered = [...sites].sort(
@@ -26,10 +27,20 @@ const ordered = [...sites].sort(
             title="Sites"
             description={description}
         />
-        <div class="card-grid" data-cols="3">
-            {ordered.map((site) => (
-                <SiteCard site={site} />
-            ))}
-        </div>
+        {ordered.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {ordered.map((site) => (
+                    <SiteCard site={site} />
+                ))}
+            </div>
+        ) : (
+            <EmptyState
+                title="Nothing listed yet"
+                body="If you have built a site, send it in for review."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                punSeed="sites-empty"
+            />
+        )}
     </div>
 </Layout>

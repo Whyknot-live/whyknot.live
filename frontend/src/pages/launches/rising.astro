@@ -7,7 +7,7 @@ import LaunchCard from '../../components/LaunchCard.astro';
 import { getFlatLaunches, launchVelocity } from '../../lib/content';
 
 const title = 'Rising launches | WhyKnot';
-const description = 'Launches gaining the fastest community backing, ranked by velocity.';
+const description = 'Listed launches with the most activity per day live.';
 
 const launches = await getFlatLaunches();
 const now = launches.reduce((max, launch) => Math.max(max, launch.publishedAt.valueOf()), 0);

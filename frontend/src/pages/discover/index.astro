@@ -12,7 +12,7 @@ import { getCollection } from 'astro:content';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
-    'Browse a curated library of exceptional websites, tools, and digital experiences: ranked by editorial score, performance, and verification.';
+    'Browse the WhyKnot library of websites, tools, and digital experiences.';
 const schema = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -33,7 +33,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
         <SectionHeader
             eyebrow="Discovery library"
             title="Discover exceptional websites"
-            aside="Hand-picked, scored on real performance, and verified."
+            aside="Filter by category, sort by score."
             href="/search"
             linkLabel="Search"
         />
@@ -77,10 +77,10 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
         </div>
         <div data-empty hidden>
             <EmptyState
-                title="No sites in this category yet"
-                body="Curation is ongoing. Try another category or check back soon."
-                actionHref="/collections"
-                actionLabel="Browse collections"
+                title="Nothing listed here yet"
+                body="No sites are listed here so far."
+                actionHref="/submit"
+                actionLabel="Submit a site"
                 note="knot a dead end: try another thread."
                 punSeed="discover-empty"
             />

@@ -34,7 +34,7 @@ interface ArchiveIssue {
 
 const issues = ((newsletterData as { issues: ArchiveIssue[] }).issues ?? []).slice().sort((a, b) => b.number - a.number);
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
-const description = 'Every Sunday: 5 fastest-rising, 3 editor deals, 1 underdog. Browse the archive and get the next issue.';
+const description = 'The WhyKnot roundup archive. No issues are published yet.';
 const canonical = 'https://www.whyknot.live/newsletter';
 ---
 
@@ -44,14 +44,14 @@ const canonical = 'https://www.whyknot.live/newsletter';
         <SectionHeader
             eyebrow="Newsletter · 5-3-1"
             title="The Sunday roundup"
-            description="5 fastest-rising · 3 editor deals · 1 underdog. Written from our data, every Sunday."
+            description="The plan: 5 fastest-rising, 3 editor deals, 1 underdog."
         />
 
         {issues.length === 0 ? (
             <>
                 <EmptyState
                     title="No issues yet"
-                    body="The first Sunday roundup is still being assembled. Get it the moment it ships."
+                    body="No issue is published yet. Leave your email to get the first one."
                     note="Initial dispatch initiates the archive."
                     punSeed="newsletter-empty"
                 />

@@ -1,5 +1,6 @@
 ---
 /* /collections — curated sets with a point of view. */
+import EmptyState from '../../components/EmptyState.astro';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
@@ -7,7 +8,7 @@ import CollectionCard from '../../components/CollectionCard.astro';
 import { getFlatCollections } from '../../lib/content';
 
 const title = 'Curated collections | WhyKnot';
-const description = 'Hand-built collections of exceptional websites: fast by default, quietly excellent, agent-ready.';
+const description = 'Sets of websites gathered around one idea.';
 const collections = await getFlatCollections();
 ---
 
@@ -15,15 +16,25 @@ const collections = await getFlatCollections();
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Collections' }]} />
         <SectionHeader eyebrow="Curated" title="Collections" description={description} />
-        <div class="card-grid" data-cols="3">
-            {collections.map((collection) => (
-                <CollectionCard
-                    slug={collection.slug}
-                    name={collection.name}
-                    description={collection.description}
-                    count={collection.siteSlugs.length || collection.count}
-                />
-            ))}
-        </div>
+        {collections.length > 0 ? (
+            <div class="card-grid" data-cols="3">
+                {collections.map((collection) => (
+                    <CollectionCard
+                        slug={collection.slug}
+                        name={collection.name}
+                        description={collection.description}
+                        count={collection.siteSlugs.length || collection.count}
+                    />
+                ))}
+            </div>
+        ) : (
+            <EmptyState
+                title="No collections yet"
+                body="Collections come once there are sites to put in them."
+                actionHref="/submit"
+                actionLabel="Submit a site"
+                punSeed="collections-empty"
+            />
+        )}
     </div>
 </Layout>

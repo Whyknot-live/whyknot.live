@@ -85,7 +85,7 @@ if (launch) {
 }
 
 const usingExample = cards.length === 0
-if (usingExample) {
+if (usingExample && exampleSite) {
     cards.push({
         id: 'score',
         title: 'Score badge',
@@ -143,7 +143,7 @@ const contextName = site?.name ?? launch?.name ?? ''
             </div>
         )}
 
-        {usingExample && (
+        {usingExample && exampleSite && (
             <p class="badge-example-note">
                 Showing an <strong>example</strong> so you can see every variant. Add
                 <code>?slug=your-site-slug</code> (from your site profile) or

@@ -13,12 +13,12 @@ export interface Props {
 const { variant = 'footer', query = '', heading, description } = Astro.props;
 const isSearchZero = variant === 'search-zero';
 const source = isSearchZero ? 'search-zero' : 'footer';
-const title = heading ?? (isSearchZero ? 'No matches. Get the Sunday roundup instead' : 'The 5-3-1 Sunday roundup');
+const title = heading ?? (isSearchZero ? 'No matches. Get the roundup instead' : 'The 5-3-1 roundup');
 const body =
     description ??
     (isSearchZero
-        ? '5 fastest-rising · 3 editor deals · 1 underdog. Every Sunday, from our data.'
-        : '5 rising · 3 deals · 1 underdog. Weekly, no spam.');
+        ? 'No issue is out yet. Leave your email to get the first one.'
+        : 'No issue is out yet. Leave your email to get the first one.');
 const emailId = `newsletter-email-${variant}`;
 ---
 
@@ -51,7 +51,7 @@ const emailId = `newsletter-email-${variant}`;
                 />
                 <button class="newsletter-button" type="submit" data-nl-submit>Subscribe</button>
             </form>
-            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">Check your inbox to confirm. See you Sunday.</p>
+            <p class="form-success" hidden data-nl-success role="status" style="margin-top: 1rem">Check your inbox to confirm.</p>
             <p class="form-error" hidden data-nl-error role="alert" style="margin-top: 1rem">Something went wrong. Please try again.</p>
         </section>
     ) : (

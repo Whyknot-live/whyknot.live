@@ -5,12 +5,11 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import LaunchCard from '../../components/LaunchCard.astro';
-import BoostSlot from '../../components/BoostSlot.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
 
 const title = "Today's launches | WhyKnot";
-const description = 'What makers launched today: new tools and sites, backed by the community, screened by WhyKnot.';
+const description = 'What makers launched today: new tools and sites, listed after review.';
 
 // Scheduled entries never appear on the day boards (they belong on /launches/upcoming).
 const launches = liveOnly(await getFlatLaunches());
@@ -37,10 +36,6 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
             <a class="btn" href="/submit">Submit a launch</a>
         </div>
-        <!-- Paid inventory: Sponsored-labeled, outside the ranked grid, zero rank input (C3). -->
-        <div class="mb-4">
-            <BoostSlot />
-        </div>
         {board.length > 0 ? (
             <div class="card-grid" data-cols="2">
                 {board.map((launch) => <LaunchCard launch={launch} />)}
@@ -48,7 +43,7 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
         ) : (
             <EmptyState
                 title="No launches today yet"
-                body="The board resets daily. Makers can queue a launch for editorial review."
+                body="The board resets daily. Makers can send a launch in for review."
                 actionHref="/submit"
                 actionLabel="How launching works"
                 note="the runway is clear: your move, makers."
@@ -56,8 +51,7 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
-            Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
+            Only launches that passed review are listed. Money never changes the order. <a href="/legal/methodology">How ranking works</a>
         </p>
     </div>
 </Layout>

@@ -4,7 +4,7 @@
    2: details: name, tagline (≤60ch live counter), topics, maker handle,
       story (80–150 words recommended, optional).
    3: slot picker (SlotPicker) + paid-skip upsell note linking /pricing,
-      then POST /api/submit → permanent /launches/:slug URL.
+      then POST /api/submit → the review queue.
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
    fallback in dev, hard error otherwise. No <style> blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
@@ -106,20 +106,10 @@ import SlotPicker from './SlotPicker.astro';
         </div>
     </fieldset>
 
-    <!-- Step 3: slot + paid skip -->
+    <!-- Step 3: slot -->
     <fieldset data-step-panel="3" hidden>
         <legend>Pick your launch day</legend>
         <SlotPicker days={14} />
-        <div class="card spot-card" data-tone="accent">
-            <h3>In a hurry?</h3>
-            <p class="card-tagline">
-                Skip the free queue and launch on the day you choose. Rejected launches are
-                auto-refunded: stated up front, no fine print.
-            </p>
-            <div class="cluster">
-                <a class="btn btn-ghost" href="/pricing">See skip-the-queue pricing</a>
-            </div>
-        </div>
         <p class="form-note" data-form-error hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
@@ -132,9 +122,8 @@ import SlotPicker from './SlotPicker.astro';
         <h3>You're in the queue</h3>
         <p class="card-tagline" data-success-text></p>
         <div class="cluster">
-            <a class="btn btn-primary" data-success-link href="/launches">View your launch page</a>
+            <a class="btn btn-primary" data-success-link href="/launches">See the launches</a>
             <a class="btn btn-ghost" data-edit-link href="/edit" hidden>Edit your listing</a>
-            <a class="btn btn-ghost" href="/pricing">Skip the queue instead</a>
         </div>
     </div>
 </form>
@@ -331,16 +320,14 @@ import SlotPicker from './SlotPicker.astro';
             if (!res.ok) {
                 if (res.status === 429) throw new Error('Too many requests. Please try again later.');
                 if (data.error === 'already_submitted') throw new Error('This URL is already in the queue.');
-                if (data.error === 'no_slots') throw new Error('No free launch days left. Try skip-the-queue below.');
+                if (data.error === 'no_slots') throw new Error('No free launch days left. Please try again later.');
                 throw new Error('Submit failed. Please check your details and retry.');
             }
             for (const panel of panels) panel.hidden = true;
             const box = document.querySelector('[data-success-box]');
             const text = document.querySelector('[data-success-text]');
-            const link = document.querySelector('[data-success-link]');
-            const editLink = document.querySelector('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
-            if (link) link.setAttribute('href', data.url);
+                        const editLink = document.querySelector('[data-edit-link]');
+            if (text) text.textContent = `Requested launch day: ${data.slotDate}. A person reviews it before anything is published.`;
             // The edit token is the maker's own key for this listing. Keep it in
             // this browser so the maker can correct the listing before review.
             if (data.editToken && data.slug) {

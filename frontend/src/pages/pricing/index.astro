@@ -1,75 +1,22 @@
 ---
-/* /pricing — plans and the money rules. Razorpay-first, INR-only at launch (C1).
-   Paid tiers checkout via backend-created orders; frontend never sees secrets.
-   The trust rule is stated twice because it matters twice. */
+/* /pricing: nothing is on sale. The paid plans come back only when their
+   features exist and a buyer can cancel. The server refuses new orders too
+   (backend/src/utils/checkout.ts). */
 import Layout from '../../layouts/Layout.astro';
 import AccordionItem from '../../components/AccordionItem.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import CheckoutButton from '../../components/CheckoutButton.astro';
 
 const title = 'Pricing | WhyKnot';
-const description = 'Free discovery forever. Paid tiers for makers who want verification, analytics, distribution, and API access.';
+const description = 'WhyKnot is free to use. No paid plans are on sale.';
 
-const TIERS = [
-    {
-        name: 'Explorer',
-        price: 'Free',
-        period: 'forever',
-        blurb: 'The full library, the full evidence.',
-        features: ['Unlimited discovery & search', 'Full site profiles & reports', 'Curated collections & topics'],
-        cta: 'Start discovering',
-        href: '/discover',
-        featured: false,
-    },
-    {
-        name: 'Verified',
-        price: '₹999',
-        period: 'one-time',
-        blurb: 'Prove ownership, own your profile.',
-        features: ['Domain verification badge', 'Claimed profile + corrections', 'Launch eligibility', 'Audit receipts history'],
-        cta: 'Get Verified',
-        plan: 'verified',
-        featured: true,
-    },
-    {
-        name: 'Pro',
-        price: '₹1,499',
-        period: 'per month',
-        blurb: 'Measure everything you launch.',
-        features: ['Everything in Verified', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
-        cta: 'Start Pro',
-        plan: 'pro',
-        featured: false,
-    },
-    {
-        name: 'Team',
-        price: '₹3,999',
-        period: 'per month',
-        blurb: 'Ship the whole portfolio together.',
-        features: ['Everything in Pro', '5 seats, unlimited products', 'API access + webhooks', 'Priority review queue'],
-        cta: 'Start Team',
-        plan: 'team',
-        featured: false,
-    },
-];
-
-const ENTITLEMENTS = [
-    ['Discovery, profiles, public reports', 'Yes', 'Yes', 'Yes', 'Yes'],
-    ['Claimed profile', 'No', 'Yes', 'Yes', 'Yes'],
-    ['Launch eligibility', 'No', 'Yes', 'Yes', 'Yes'],
-    ['Maker analytics', 'No', 'Basics', 'Full', 'Full + team'],
-    ['Audit reports / month', 'Included', 'Included', 'Included', 'Unlimited'],
-    ['API + webhooks', 'No', 'No', 'Add-on', 'Yes'],
-    ['Seats', '1', '1', '1', '5'],
-];
+const FREE = ['Browse and search the library', 'Submit a site or launch', 'Claim your site with a domain check'];
 
 const FAQS = [
-    ['Does paying improve my score?', 'No. Scores come from independent editorial curation. Paid placement is labeled Sponsored and cannot touch scores, ranks, or badges. The ranking inputs have no field for it.'],
-    ['What does Verified actually prove?', 'Domain ownership at a point in time, rechecked continuously. Not revenue, not quality, not endorsement.'],
-    ['Can I cancel?', 'Monthly plans cancel anytime; one-time verification never expires while the token resolves.'],
-    ['Can I relaunch?', 'Yes: paid, major-version only (1.x → 2.0), once per major version. The original stays archived and the badge shows the relaunch count.'],
-    ['What happens to my data?', 'Exports ship with every paid tier. Leaving takes your content with you.'],
+    ['Can I pay for anything today?', 'No. No plan or sponsored slot is on sale, and this site takes no new payments.'],
+    ['I paid earlier. What now?', 'Write to hello@whyknot.live with your payment ID.'],
+    ['Will paying ever improve a score?', 'No. Money buys no score, rank or badge.'],
 ];
 ---
 
@@ -79,51 +26,30 @@ const FAQS = [
         <SectionHeader
             eyebrow="Pricing"
             title="Free to explore. Fair to build on."
-            aside="Free discovery forever. Paid tiers for makers."
+            aside="Nothing is on sale today."
         />
         <div class="card-grid" data-cols="2">
-            {TIERS.map((tier) => (
-                <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>
-                    <div class="card-meta-row">
-                        <h3 style="margin: 0">{tier.name}</h3>
-                        {tier.featured && <span class="badge badge-pick">Most chosen</span>}
-                    </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
-                    <p class="card-tagline">{tier.blurb}</p>
-                    <ul>
-                        {tier.features.map((feature) => <li>{feature}</li>)}
-                    </ul>
-                    <div class="card-foot">
-                        {'plan' in tier && tier.plan ? (
-                            <CheckoutButton plan={tier.plan} label={tier.cta} />
-                        ) : (
-                            <a class="btn" href={tier.href}>{tier.cta}</a>
-                        )}
-                    </div>
-                </article>
-            ))}
+            <article class="card spot-card">
+                <div class="card-meta-row">
+                    <h3 style="margin: 0">Explorer</h3>
+                </div>
+                <p><strong style="font-size: var(--text-2xl)">Free</strong></p>
+                <ul>
+                    {FREE.map((feature) => <li>{feature}</li>)}
+                </ul>
+                <div class="card-foot">
+                    <a class="btn" href="/discover">Start discovering</a>
+                </div>
+            </article>
+            <EmptyState
+                title="No paid plans yet"
+                body="Paid plans are not open. There is nothing to buy and nothing to cancel."
+                actionHref="/#waitlist"
+                actionLabel="Join the loop"
+                note="good things take a few more knots."
+                punSeed="pricing-closed"
+            />
         </div>
-
-        <h2 style="margin-top: var(--space-10)">Compare everything</h2>
-        <div class="table-scroll">
-            <table class="data-table">
-                <thead>
-                    <tr><th scope="col">Capability</th><th scope="col">Explorer</th><th scope="col">Verified</th><th scope="col">Pro</th><th scope="col">Team</th></tr>
-                </thead>
-                <tbody>
-                    {ENTITLEMENTS.map((row) => (
-                        <tr>
-                            <th scope="row">{row[0]}</th>
-                            <td>{row[1]}</td>
-                            <td>{row[2]}</td>
-                            <td>{row[3]}</td>
-                            <td>{row[4]}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
-        <p class="card-tagline">* Unlimited within fair-use screening quotas. API metering is per-call with monthly statements.</p>
 
         <h2 style="margin-top: var(--space-8)">Questions</h2>
         {FAQS.map((faq, index) => (
@@ -133,7 +59,7 @@ const FAQS = [
         ))}
 
         <p class="method-note" style="margin-top: var(--space-8)">
-            Money never buys a score, a rank, or a badge. Paid placement is always labeled Sponsored.
+            Money never buys a score, a rank, or a badge.
             <a href="/legal/methodology">The money rules</a>
         </p>
     </div>

@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { connectMongo, getDb } from '../utils/mongo'
+import { isCheckoutOpen } from '../utils/checkout'
 import { validateEnv } from '../utils/env'
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
@@ -289,6 +290,9 @@ const orderSchema = z.object({
 })
 
 router.post('/sponsor/order', async (c) => {
+    if (!isCheckoutOpen()) {
+        return c.json({ error: 'checkout_closed' }, 503)
+    }
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
