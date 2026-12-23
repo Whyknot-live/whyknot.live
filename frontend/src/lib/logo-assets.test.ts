@@ -68,6 +68,7 @@ describe('logo and favicon asset optimization', () => {
             join(FRONTEND_DIR, 'src/components/Logo.astro'),
             join(FRONTEND_DIR, 'src/components/Head.astro'),
             join(ADMIN_DIR, 'src/layouts/AdminLayout.astro'),
+            join(ADMIN_DIR, 'src/pages/index.astro'),
         ]
         for (const filePath of templates) {
             const content = readFileSync(filePath, 'utf8')

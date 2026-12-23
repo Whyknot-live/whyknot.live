@@ -23,7 +23,7 @@ const title = `${collection.name} | WhyKnot Collection`;
 <Layout title={title} description={collection.description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Collections', href: '/collections' }, { label: collection.name }]} />
-        <SectionHeader eyebrow="Collection" title={collection.name} description={collection.description} />
+        <SectionHeader level={1} eyebrow="Collection" title={collection.name} description={collection.description} />
         <div class="card-meta-row" style="margin-bottom: var(--space-5)">
             <SourceLine source="editor" />
             <span>{items.length} site{items.length === 1 ? '' : 's'}</span>
@@ -38,7 +38,7 @@ const title = `${collection.name} | WhyKnot Collection`;
                 body="Editors are still reviewing candidates. Check back soon."
                 actionHref="/discover"
                 actionLabel="Browse everything"
-                note="every collection starts as a loose pile of string."
+                note="Candidates appear here once editorial screening finishes."
                 punSeed="collection-empty"
             />
         )}

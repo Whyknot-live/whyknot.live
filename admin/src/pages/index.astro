@@ -1,25 +1,45 @@
 ---
+import { getImage } from 'astro:assets';
 import AdminLayout from '../layouts/AdminLayout.astro';
+import logoTransparent from '../assets/logo-y-knot-transparent.png';
+
+const loginLogo1x = await getImage({
+  src: logoTransparent,
+  width: 48,
+  height: 48,
+  format: 'webp',
+});
+const loginLogo2x = await getImage({
+  src: logoTransparent,
+  width: 96,
+  height: 96,
+  format: 'webp',
+});
+const loginLogo3x = await getImage({
+  src: logoTransparent,
+  width: 144,
+  height: 144,
+  format: 'webp',
+});
 ---
 
 <AdminLayout title="Login">
   <div class="login-container">
-    <!-- Floating Orbs Background -->
-    <div class="floating-orbs" aria-hidden="true">
-      <div class="orb orb-1"></div>
-      <div class="orb orb-2"></div>
-      <div class="orb orb-3"></div>
-    </div>
-
     <div class="login-card">
       <!-- Logo/Brand -->
       <div class="login-logo">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
-        </svg>
+        <img
+          src={loginLogo1x.src}
+          srcset={`${loginLogo1x.src} 1x, ${loginLogo2x.src} 2x, ${loginLogo3x.src} 3x`}
+          width="48"
+          height="48"
+          alt="WhyKnot"
+          loading="eager"
+          decoding="async"
+        />
       </div>
-      
-      <h1><span class="gradient-text">Admin</span> Login</h1>
+
+      <h1>Admin Login</h1>
       <p>Enter your admin password to access the dashboard</p>
 
       <div id="error" class="error-message" style="display: none;"></div>
@@ -64,6 +84,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (isAuth) {
         window.location.href = '/dashboard';
       }
+      return undefined;
     });
 
     function showError(message: string) {

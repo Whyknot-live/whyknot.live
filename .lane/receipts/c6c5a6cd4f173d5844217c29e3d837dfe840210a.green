@@ -1,0 +1,13 @@
+project=whyknotlive
+sha=c6c5a6cd4f173d5844217c29e3d837dfe840210a
+target=dj/features
+lane_branch=agent/whyknot-vm1-20261211
+grade=met landable=true exit=0 box=devin-6ab387c5 receipt=/home/ubuntu/.agents/receipts/whyknotlive/c6c5a6cd4f-20261212T072133Z.json (14 checks)
+visual=captures-only landing: lane/captures/sponsor-states/verdict.md (J-17/J-18 hover/focus/390-dark/open/empty/error frames, 0 pageerrors; defects J-19/J-20 filed in TASKS, not fixed here)
+reviews=captures-only unit; builder receipt lane/research/sponsor-states-captures-2026-12-12.md in books (no code sha to review; diff verified artefacts-only by lane)
+landed_local=2026-12-12 via landing tool (Jay Rule1 standing grant; VM3 never pushes)
+pushed=no
+bundle=~/work/to-mac/whyknotlive-c6c5a6cd4f173d5844217c29e3d837dfe840210a.bundle
+SKILL USED: build-boxes — exact candidate graded on pinned VM box devin-6ab387c5
+SKILL USED: visual-proof-delivery — state captures landed as the visual evidence itself (verdict above)
+SKILL USED: git-hygiene — landing tool only, receipt+bundle exact refs, no push from VM3
