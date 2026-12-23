@@ -133,14 +133,14 @@ cd whyknot.live
 
 ```bash
 cd backend
-npm install
+bun install
 ```
 
 3. **Install Frontend Dependencies**
 
 ```bash
 cd../frontend
-npm install
+bun install
 ```
 
 ### Environment Variables
@@ -196,14 +196,14 @@ PUBLIC_SITE_NAME=WhyKnot Live
 **Terminal 1 - Backend:**
 ```bash
 cd backend
-npm run dev
+bun run dev
 ```
 Backend will run on `http://localhost:3001`
 
 **Terminal 2 - Frontend:**
 ```bash
 cd frontend
-npm run dev
+bun run dev
 ```
 Frontend will run on `http://localhost:4321`
 
@@ -338,27 +338,27 @@ The backend is built with [Hono](https://hono.dev/), a lightweight and ultra-fas
 **Development Server:**
 ```bash
 cd backend
-npm run dev
+bun run dev
 ```
 
 **Build for Production:**
 ```bash
-npm run build
+bun run build
 ```
 
 **Run Production Build:**
 ```bash
-npm start
+bun start
 ```
 
 **Run Tests:**
 ```bash
-npm test
+bun test
 ```
 
 **Type Checking:**
 ```bash
-npm run typecheck
+bun run typecheck
 ```
 
 #### Key Files
@@ -374,27 +374,27 @@ The frontend uses [Astro](https://astro.build/) for optimal performance with SSR
 **Development Server:**
 ```bash
 cd frontend
-npm run dev
+bun run dev
 ```
 
 **Build for Production:**
 ```bash
-npm run build
+bun run build
 ```
 
 **Preview Production Build:**
 ```bash
-npm run preview
+bun run preview
 ```
 
 **Type Checking:**
 ```bash
-npm run typecheck
+bun run typecheck
 ```
 
 **Linting:**
 ```bash
-npm run lint
+bun run lint
 ```
 
 #### Styling Guidelines
@@ -464,7 +464,7 @@ This project is production-ready with:
 
 1. **Check your setup**:
 ```bash
-npm run check-deploy
+bun run check-deploy
 ```
 
 2. **Follow the deployment guide**:

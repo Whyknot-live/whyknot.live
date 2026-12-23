@@ -68,84 +68,9 @@ export function countWords(text: string): number {
     return text.trim().split(/\s+/).filter(Boolean).length
 }
 
-// --- SSRF guard (C2: own checks only, never fetch blindly) ---
-
-/** Hostnames we refuse to resolve/fetch: loopback, metadata, internal zones. */
-export function isBlockedHostname(hostname: string): boolean {
-    const host = hostname.toLowerCase().replace(/\.$/, '')
-    if (host === 'localhost' || host === '::1' || host === '[::1]') {
-        return true
-    }
-    if (
-        host.endsWith('.localhost') ||
-        host.endsWith('.local') ||
-        host.endsWith('.internal') ||
-        host.endsWith('.invalid') ||
-        host.endsWith('.test')
-    ) {
-        return true
-    }
-    if (/^127\./.test(host) || host === '0.0.0.0' || host === '2130706433') {
-        return true
-    }
-    // Cloud metadata endpoints (AWS / GCP)
-    if (host === '169.254.169.254' || host.startsWith('169.254.') || host === 'metadata.google.internal') {
-        return true
-    }
-    return false
-}
-
-/** True for loopback / private / link-local / reserved IPs (v4 + common v6). */
-export function isPrivateIp(ip: string): boolean {
-    const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
-    if (v4) {
-        const parts = v4.slice(1).map(Number)
-        if (parts.some((n) => n < 0 || n > 255)) {
-            return true
-        }
-        const [a, b] = parts as [number, number, number, number]
-        if (a === 10 || a === 127 || a === 0) {
-            return true
-        }
-        if (a === 172 && b >= 16 && b <= 31) {
-            return true
-        }
-        if (a === 192 && b === 168) {
-            return true
-        }
-        if (a === 169 && b === 254) {
-            return true
-        }
-        if (a === 100 && b >= 64 && b <= 127) {
-            return true
-        }
-        if (a === 192 && (b === 0 || b === 18 || b === 19)) {
-            return true
-        }
-        if (a === 198 && (b === 18 || b === 19 || b === 51 || b === 52)) {
-            return true
-        }
-        if (a === 203 && b === 0) {
-            return true
-        }
-        if (a >= 224) {
-            return true
-        }
-        return false
-    }
-    const lower = ip.toLowerCase().replace(/^\[|\]$/g, '')
-    if (lower === '::1' || lower === '::' || lower === '::ffff:127.0.0.1') {
-        return true
-    }
-    if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80:')) {
-        return true
-    }
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-    if (mapped?.[1]) {
-        return isPrivateIp(mapped[1])
-    }
-    return false
-}
+// --- SSRF guard (shared canonical IP parser + DNS pinning in ./ssrf) ---
+import { isBlockedHostname, isPrivateIp, isPrivateIpv4, isPrivateIpv6 } from './ssrf'
+export { isBlockedHostname, isPrivateIp, isPrivateIpv4, isPrivateIpv6 }
 
 // --- Scrape parsing (title / meta description / stack hints) ---
 
@@ -275,7 +200,6 @@ export function extractOgImage(html: string, pageUrl: string): string | null {
 }
 
 const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
-    { hint: 'astro', pattern: /<meta[^>]+generator[^>]*astro|astro-island/i },
     { hint: 'nextjs', pattern: /_next\/static|__next/i },
     { hint: 'nuxt', pattern: /_nuxt\/|__nuxt/i },
     { hint: 'gatsby', pattern: /gatsby/i },
@@ -291,9 +215,37 @@ const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [
     { hint: 'ghost', pattern: /ghost\.(css|js)|"ghost":/i }
 ]
 
-/** Best-effort stack hints from raw HTML (regex only, own code per C2). */
+/** Linear-time Astro detector to avoid regex backtracking on repeated `<meta` tags. */
+function hasAstroHint(html: string): boolean {
+    if (/astro-island/i.test(html)) {
+        return true
+    }
+    const lower = html.toLowerCase()
+    let pos = 0
+    while (pos < lower.length) {
+        const start = lower.indexOf('<meta', pos)
+        if (start === -1) {
+            return false
+        }
+        const end = lower.indexOf('>', start + 5)
+        if (end === -1) {
+            return false
+        }
+        const tag = lower.slice(start + 5, end)
+        if (tag.includes('generator') && tag.includes('astro')) {
+            return true
+        }
+        pos = end + 1
+    }
+    return false
+}
+
+/** Best-effort stack hints from raw HTML (own code per C2). */
 export function detectStackHints(html: string): string[] {
     const hints: string[] = []
+    if (hasAstroHint(html)) {
+        hints.push('astro')
+    }
     for (const { hint, pattern } of STACK_HINT_PATTERNS) {
         if (pattern.test(html)) {
             hints.push(hint)

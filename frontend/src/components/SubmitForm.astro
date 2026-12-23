@@ -6,27 +6,17 @@
       story (80–150 words recommended, optional).
    3: slot picker (SlotPicker) + paid-skip upsell note linking /pricing,
       then POST /api/submit → permanent /launches/:slug URL.
-   All styling lives in styles/components/submit.css (tokens.css only). */
+   API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
+   fallback in dev, hard error otherwise. All styling lives in
+   styles/components/submit.css (tokens.css only). No style blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
-import Icon from './Icon.astro';
 ---
 <div class="submit-workspace" id="submit-workspace">
     <div class="submit-form-col">
-        <ol class="submit-steps" aria-label="Submission steps">
-            <li class="submit-step" data-step-dot="1">
-                <span class="submit-step-check" aria-hidden="true"><Icon name="check" size="xs" /></span>
-                <span>1. Link</span>
-            </li>
-            <li class="submit-step-sep" aria-hidden="true">/</li>
-            <li class="submit-step" data-step-dot="2">
-                <span class="submit-step-check" aria-hidden="true"><Icon name="check" size="xs" /></span>
-                <span>2. Details</span>
-            </li>
-            <li class="submit-step-sep" aria-hidden="true">/</li>
-            <li class="submit-step" data-step-dot="3">
-                <span class="submit-step-check" aria-hidden="true"><Icon name="check" size="xs" /></span>
-                <span>3. Slot</span>
-            </li>
+        <ol class="submit-steps form-steps" aria-label="Submission steps">
+            <li class="submit-step" data-step-dot="1">1 · Link</li>
+            <li class="submit-step" data-step-dot="2">2 · Details</li>
+            <li class="submit-step" data-step-dot="3">3 · Slot</li>
         </ol>
 
         <div class="submit-draft-bar" data-draft-bar hidden>
@@ -39,7 +29,7 @@ import Icon from './Icon.astro';
 
         <form class="submit-form" id="submit-form" novalidate>
             <!-- Step 1: paste URL -->
-            <fieldset class="submit-panel" data-step-panel="1">
+            <fieldset class="submit-panel form-step" data-step-panel="1">
                 <div class="submit-panel-head">
                     <legend class="submit-panel-legend">Paste your URL</legend>
                 </div>
@@ -57,6 +47,7 @@ import Icon from './Icon.astro';
                 </div>
                 <div class="cluster">
                     <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
+                    <button type="button" class="btn" data-next-step>Continue</button>
                 </div>
                 <div class="submit-scrape-summary" data-preview-box hidden>
                     <h3 data-preview-title></h3>
@@ -64,13 +55,10 @@ import Icon from './Icon.astro';
                     <p class="form-note form-note-mono" data-preview-stack></p>
                 </div>
                 <p class="form-note" data-form-error hidden></p>
-                <div class="submit-actions submit-actions--end">
-                    <button type="button" class="btn" data-next-step>Continue</button>
-                </div>
             </fieldset>
 
             <!-- Step 2: details -->
-            <fieldset class="submit-panel" data-step-panel="2" hidden>
+            <fieldset class="submit-panel form-step" data-step-panel="2" hidden>
                 <div class="submit-panel-head">
                     <legend class="submit-panel-legend">Launch details</legend>
                 </div>
@@ -144,7 +132,7 @@ import Icon from './Icon.astro';
             </fieldset>
 
             <!-- Step 3: slot + paid skip -->
-            <fieldset class="submit-panel" data-step-panel="3" hidden>
+            <fieldset class="submit-panel form-step" data-step-panel="3" hidden>
                 <div class="submit-panel-head">
                     <legend class="submit-panel-legend">Pick your launch day</legend>
                 </div>
@@ -643,8 +631,12 @@ import Icon from './Icon.astro';
             const text = document.querySelector<HTMLElement>('[data-success-text]');
             const link = document.querySelector<HTMLAnchorElement>('[data-success-link]');
             const editLink = document.querySelector<HTMLAnchorElement>('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
+            // The page exists from day one (a permanent URL), but it is a status page until
+            // the listing is approved and the site rebuilds - never call it live here.
+            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is reserved at ${data.url}; it opens then, and it is in review until approval.`;
             if (link && typeof data.url === 'string') link.setAttribute('href', data.url);
+            // The edit token is the maker's own key for this listing. Keep it in
+            // this browser so the maker can correct the listing before review.
             if (data.editToken && data.slug) {
                 saveMakerSession(data.slug, data.editToken);
                 if (editLink) {
