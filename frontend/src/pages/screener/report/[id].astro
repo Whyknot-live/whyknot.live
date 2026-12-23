@@ -21,7 +21,7 @@ export async function getStaticPaths() {
 
 <Layout title={title} description={description}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Report' }]} />
+        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener/' }, { label: 'Report' }]} />
 
         <section class="report-shell" id="report-root" aria-labelledby="report-title">
             <div class="report-loading" id="report-loading">
@@ -35,8 +35,8 @@ export async function getStaticPaths() {
                     There is no saved scan with this link. Run the audit again to see fresh results.
                 </p>
                 <div class="cluster" style="justify-content: center">
-                    <a href="/screener" class="btn btn-primary">Run a new scan</a>
-                    <a href="/discover" class="btn btn-ghost">Browse the library instead</a>
+                    <a href="/screener/" class="btn btn-primary">Run a new scan</a>
+                    <a href="/discover/" class="btn btn-ghost">Browse the library instead</a>
                 </div>
             </div>
 
@@ -45,7 +45,7 @@ export async function getStaticPaths() {
                 <p class="report-empty-desc">
                     We could not reach the saved reports just now. Try this link again in a little while, or run the audit again to see fresh results.
                 </p>
-                <a href="/screener" class="btn btn-primary">Run a new scan</a>
+                <a href="/screener/" class="btn btn-primary">Run a new scan</a>
             </div>
 
             <div class="report-body" id="report-body" hidden>
@@ -122,8 +122,8 @@ export async function getStaticPaths() {
                 </section>
 
                 <div class="report-cta">
-                    <a href="/screener" class="btn btn-secondary">Scan another site</a>
-                    <a href="/submit" class="btn btn-primary">Submit a launch</a>
+                    <a href="/screener/" class="btn btn-secondary">Scan another site</a>
+                    <a href="/submit/" class="btn btn-primary">Submit a launch</a>
                 </div>
             </div>
         </section>

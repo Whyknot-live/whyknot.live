@@ -25,7 +25,7 @@ const heading = hasHeader ? title : 'Sponsor this board';
 const body = hasHeader
     ? blurb
     : 'The boost slot above the board: one paid placement a day, labeled Sponsored, never ranked.';
-const linkHref = disabled ? null : hasHeader ? href ?? null : '/sponsor';
+const linkHref = disabled ? null : hasHeader ? href ?? null : '/sponsor/';
 const showHeader = Boolean(heading ?? body);
 ---
 <aside class="card launch-card spot-card boost-slot" data-ad-slot="launch-boost" data-boost-render={hasHeader ? 'props' : 'open'} aria-label="Sponsored placement (does not affect rank)">

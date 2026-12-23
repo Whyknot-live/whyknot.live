@@ -20,9 +20,9 @@ const items = collection.siteSlugs.map((slug) => bySlug.get(slug)).filter((site)
 const title = `${collection.name} | WhyKnot Collection`;
 ---
 
-<Layout title={title} description={collection.description} constrainContent>
+<Layout title={title} description={collection.description} noindex={items.length === 0} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Collections', href: '/collections' }, { label: collection.name }]} />
+        <Breadcrumbs trail={[{ label: 'Collections', href: '/collections/' }, { label: collection.name }]} />
         <SectionHeader level={1} eyebrow="Collection" title={collection.name} description={collection.description} />
         <div class="card-meta-row" style="margin-bottom: var(--space-5)">
             <SourceLine source="editor" />
@@ -36,7 +36,7 @@ const title = `${collection.name} | WhyKnot Collection`;
             <EmptyState
                 title="This collection is being assembled"
                 body="Editors are still reviewing candidates. Check back soon."
-                actionHref="/discover"
+                actionHref="/discover/"
                 actionLabel="Browse everything"
                 note="Candidates appear here once editorial screening finishes."
                 punSeed="collection-empty"

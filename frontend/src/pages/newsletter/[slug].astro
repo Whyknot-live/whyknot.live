@@ -16,13 +16,13 @@ export async function getStaticPaths() {
 
 const { issue } = Astro.props as { issue: ArchiveIssue };
 const allIssues = await getNewsletterIssues();
-const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}`;
+const selfUrl = `https://www.whyknot.live/newsletter/${issue.slug}/`;
 const title = `${issue.subject} | Issue #${issue.number} · WhyKnot 5-3-1`;
 const description = issue.intro ?? `5 fastest-rising, 3 editor deals, 1 underdog. Issue #${issue.number} from ${issue.date}.`;
 const sponsor = issue.sponsor ?? {
     name: 'Your product in front of makers',
     tagline: 'The 5-3-1 roundup reaches builders every Sunday. Claim this slot.',
-    url: 'https://www.whyknot.live/pricing',
+    url: 'https://www.whyknot.live/pricing/',
     sponsored: false,
 };
 const others = allIssues.filter((entry) => entry.slug !== issue.slug).slice(0, 2);
@@ -48,7 +48,7 @@ const schema = {
             '@type': 'BreadcrumbList',
             itemListElement: [
                 { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whyknot.live' },
-                { '@type': 'ListItem', position: 2, name: 'Newsletter', item: 'https://www.whyknot.live/newsletter' },
+                { '@type': 'ListItem', position: 2, name: 'Newsletter', item: 'https://www.whyknot.live/newsletter/' },
                 { '@type': 'ListItem', position: 3, name: `Issue #${issue.number}`, item: selfUrl },
             ],
         },
@@ -67,19 +67,19 @@ const schema = {
     constrainContent
 >
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: `Issue #${issue.number}` }]} />
+        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter/' }, { label: `Issue #${issue.number}` }]} />
         <article>
             <div class="card-meta-row">
                 <span class="eyebrow">Issue #{issue.number}</span>
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <TimeStamp date={new Date(issue.date)} />
-                <a class="btn btn-ghost" href="/newsletter">Archive</a>
+                <a class="btn btn-ghost" href="/newsletter/">Archive</a>
             </div>
             <h1 style="margin: var(--space-3) 0 0">{issue.subject}</h1>
             {issue.intro && <p class="profile-tagline">{issue.intro}</p>}
             <p class="method-note">
                 5 fastest-rising · 3 editor deals · 1 underdog. Money never buys a score:
-                <a href="/legal/methodology">how ranking works</a>.
+                <a href="/legal/methodology/">how ranking works</a>.
             </p>
 
             <section aria-labelledby="issue-rising" style="margin-top: var(--space-8)">
@@ -110,7 +110,7 @@ const schema = {
                     <p class="card-tagline">{sponsor.tagline}</p>
                     <div class="cluster" style="margin-top: var(--space-3)">
                         <a class="btn" href={sponsor.url}>Learn more</a>
-                        <a class="btn btn-ghost" href="/pricing">Sponsor a slot</a>
+                        <a class="btn btn-ghost" href="/pricing/">Sponsor a slot</a>
                     </div>
                 </div>
             </section>
@@ -161,7 +161,7 @@ const schema = {
                     <h2 id="issue-more">More issues</h2>
                     <div class="card-grid" data-cols="2">
                         {others.map((entry) => (
-                            <a class="card" href={`/newsletter/${entry.slug}`}>
+                            <a class="card" href={`/newsletter/${entry.slug}/`}>
                                 <div class="card-meta-row">
                                     <span class="eyebrow">Issue #{entry.number}</span>
                                     <span class="meta-sep" aria-hidden="true">·</span>

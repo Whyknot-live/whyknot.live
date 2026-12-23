@@ -23,11 +23,11 @@ const schema = {
     '@type': 'CollectionPage',
     name: `${value} | WhyKnot`,
     description,
-    url: `https://www.whyknot.live/${def.base}/${slug}`,
+    url: `https://www.whyknot.live/${def.base}/${slug}/`,
 };
 ---
 
-<Layout title={title} description={description} schema={schema} constrainContent>
+<Layout title={title} description={description} schema={schema} noindex={sites.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: def.parentLabel, href: def.parentHref }, { label: def.crumb(value) }]} />
         <TaxonomyGrid

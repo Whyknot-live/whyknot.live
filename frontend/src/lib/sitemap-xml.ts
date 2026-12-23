@@ -11,8 +11,7 @@ export function buildSitemapXml(pages: readonly SitemapEntry[], origin: string):
 ${pages
     .map(
         (page) => ` <url>
-  <loc>${escapeXml(`${origin}${page.url}`)}</loc>
-  <lastmod>${escapeXml(page.lastmod)}</lastmod>
+  <loc>${escapeXml(`${origin}${page.url}`)}</loc>${page.lastmod ? `\n  <lastmod>${escapeXml(page.lastmod)}</lastmod>` : ''}
   <changefreq>${escapeXml(page.changefreq)}</changefreq>
   <priority>${escapeXml(page.priority)}</priority>
   </url>`,

@@ -8,12 +8,12 @@ import SectionHeader from '../../components/SectionHeader.astro';
 
 const title = 'Confirm your subscription | WhyKnot';
 const description = 'Confirm your WhyKnot newsletter subscription.';
-const canonical = 'https://www.whyknot.live/newsletter/confirm';
+const canonical = 'https://www.whyknot.live/newsletter/confirm/';
 ---
 
 <Layout title={title} description={description} canonical={canonical} constrainContent>
     <div class="container section stage-center">
-        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter' }, { label: 'Confirm' }]} />
+        <Breadcrumbs trail={[{ label: 'Newsletter', href: '/newsletter/' }, { label: 'Confirm' }]} />
         <SectionHeader level={1}
             eyebrow="Newsletter · 5-3-1"
             title="Confirm your subscription"
@@ -23,7 +23,7 @@ const canonical = 'https://www.whyknot.live/newsletter/confirm';
         <div class="confirm-panel" data-confirm data-state="confirming" role="status" aria-live="polite">
             <h2 class="confirm-title" data-confirm-title>Confirming your subscription</h2>
             <p class="confirm-body" data-confirm-body>Checking this link with the newsletter service.</p>
-            <a class="btn" data-confirm-action href="/newsletter" hidden>Read the archive</a>
+            <a class="btn" data-confirm-action href="/newsletter/" hidden>Read the archive</a>
         </div>
 
         <noscript>

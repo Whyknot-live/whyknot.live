@@ -15,7 +15,7 @@ const steps = [
 
 <Layout title={title} description={description}>
     <div class="screener-wrap">
-        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener' }, { label: 'Scan' }]} />
+        <Breadcrumbs trail={[{ label: 'Home', href: '/' }, { label: 'Screener', href: '/screener/' }, { label: 'Scan' }]} />
 
         <section class="scan-shell stage-center" aria-labelledby="scan-title">
             <h1 id="scan-title" class="scan-title">Auditing your site</h1>
@@ -39,7 +39,7 @@ const steps = [
             <div class="scan-error" id="scan-error" role="alert" hidden>
                 <p class="scan-error-title">The scan could not complete.</p>
                 <p class="scan-error-msg" id="scan-error-msg"></p>
-                <a href="/screener" class="btn btn-secondary scan-error-back">Try another link</a>
+                <a href="/screener/" class="btn btn-secondary scan-error-back">Try another link</a>
             </div>
         </section>
     </div>
@@ -100,7 +100,7 @@ const steps = [
     async function run() {
         targetUrl = normalizeInput(targetUrl);
         if (!targetUrl) {
-            window.location.href = '/screener';
+            window.location.href = '/screener/';
             return;
         }
         if (targetEl) targetEl.textContent = targetUrl;

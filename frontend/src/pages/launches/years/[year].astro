@@ -55,7 +55,7 @@ const description =
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: year }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: year }]} />
         <SectionHeader level={1} eyebrow={`Launch board · ${year} · ${rangeText}`} title={`${year} launches`} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
@@ -66,15 +66,15 @@ const description =
                         ))}
                     </ol>
                     <p class="method-note" style="margin-top: var(--space-5)">
-                        Every launch from {year}, ranked by backing velocity. <a href="/legal/methodology">How ranking works</a> ·
-                        Weekly winners are archived at <a href="/launches/winners">/launches/winners</a>.
+                        Every launch from {year}, ranked by backing velocity. <a href="/legal/methodology/">How ranking works</a> ·
+                        Weekly winners are archived at <a href="/launches/winners/">/launches/winners</a>.
                     </p>
                 </>
             ) : (
                 <EmptyState
                     title="Nothing scheduled yet"
                     body={`No launches are scheduled for ${year} yet. If you are planning a launch, that year is open.`}
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="Submit a launch"
                     punSeed="year-future"
                 />
@@ -82,8 +82,8 @@ const description =
         </div>
         {(prev || next) && (
             <nav class="card-meta-row" aria-label="Year archive" style="margin-top: var(--space-5)">
-                {prev && <a href={`/launches/years/${prev}`} aria-label={`Previous year ${prev}`}>← {prev}</a>}
-                {next && <a href={`/launches/years/${next}`} aria-label={`Next year ${next}`}>{next} →</a>}
+                {prev && <a href={`/launches/years/${prev}/`} aria-label={`Previous year ${prev}`}>← {prev}</a>}
+                {next && <a href={`/launches/years/${next}/`} aria-label={`Next year ${next}`}>{next} →</a>}
             </nav>
         )}
     </div>

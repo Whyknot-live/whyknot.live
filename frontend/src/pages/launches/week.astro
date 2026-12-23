@@ -55,9 +55,9 @@ const railPlaces = rail?.places ?? [];
 const upcomingWeek = nextWeekKey();
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={board.length === 0 && !fallback} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'This week' }]} />
         <SectionHeader level={1} eyebrow={eyebrow} title="This week" />
         <LaunchBoardTabs current="week" counts={counts} />
         <BoardStatFrame />
@@ -87,7 +87,7 @@ const upcomingWeek = nextWeekKey();
                 <EmptyState
                     title="Quiet week"
                     body="No launches this week yet. Check today's board or submit your own."
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="How launching works"
                     note="quiet weeks make loud launches."
                     punSeed="week-empty"
@@ -103,11 +103,11 @@ const upcomingWeek = nextWeekKey();
         </div>
         {latestArchivedWeek && (
             <p class="method-note" style="margin-top: var(--space-5)">
-                <a href={`/launches/week/${latestArchivedWeek}`}>Archived week {latestArchivedWeek} →</a>
+                <a href={`/launches/week/${latestArchivedWeek}/`}>Archived week {latestArchivedWeek} →</a>
             </p>
         )}
         <p class="method-note" style="margin-top: var(--space-5)">
-            <a href={`/launches/week/${upcomingWeek}`}>Next week {upcomingWeek} →</a>
+            <a href={`/launches/week/${upcomingWeek}/`}>Next week {upcomingWeek} →</a>
         </p>
     </div>
 </Layout>

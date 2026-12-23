@@ -8,7 +8,7 @@ const description = 'Correct your listing before it reaches review. Only the bro
 
 <Layout title={title} description={description} noindex constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Edit listing' }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'Edit listing' }]} />
         <div class="card">
             <h1>Edit your listing</h1>
             <p class="card-tagline" data-edit-intro>
@@ -18,8 +18,8 @@ const description = 'Correct your listing before it reaches review. Only the bro
             <p class="form-note" data-edit-status hidden></p>
 
             <div class="cluster" data-edit-actions hidden>
-                <a class="btn btn-ghost" href="/contact">Contact us</a>
-                <a class="btn btn-ghost" href="/submit">Submit a launch</a>
+                <a class="btn btn-ghost" href="/contact/">Contact us</a>
+                <a class="btn btn-ghost" href="/submit/">Submit a launch</a>
             </div>
 
             <form data-edit-form hidden>

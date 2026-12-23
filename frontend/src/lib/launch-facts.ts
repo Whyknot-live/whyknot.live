@@ -67,8 +67,8 @@ export function launchFacts(
     }
 
     if (site) {
-        rows.push({ label: 'Category', value: site.category, href: `/sites/${site.slug}` });
-        rows.push({ label: 'WhyKnot score', value: `${site.score}/100`, href: `/sites/${site.slug}` });
+        rows.push({ label: 'Category', value: site.category, href: `/sites/${site.slug}/` });
+        rows.push({ label: 'WhyKnot score', value: `${site.score}/100`, href: `/sites/${site.slug}/` });
     }
 
     return rows;

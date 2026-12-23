@@ -12,7 +12,7 @@ describe('embedProfileUrl', () => {
     it('bakes UTM params into the profile link', () => {
         assert.strictEqual(
             embedProfileUrl('sites', 'arcade-atlas'),
-            'https://www.whyknot.live/sites/arcade-atlas?utm_source=embed&utm_medium=badge&utm_campaign=whyknot-badges',
+            'https://www.whyknot.live/sites/arcade-atlas/?utm_source=embed&utm_medium=badge&utm_campaign=whyknot-badges',
         )
     })
 })

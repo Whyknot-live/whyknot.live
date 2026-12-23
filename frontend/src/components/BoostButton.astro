@@ -60,7 +60,7 @@ const { boosts, slug, boosted = false } = Astro.props;
     function askToSignIn(button: HTMLElement, lead: string): void {
         say(button, `${lead} `);
         const link = document.createElement('a');
-        link.href = '/account/signin';
+        link.href = '/account/signin/';
         link.textContent = 'Sign in';
         noteFor(button)?.append(link);
     }

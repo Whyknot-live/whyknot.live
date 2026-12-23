@@ -28,9 +28,9 @@ const counts = boardCounts(launches);
 const fallback = board.length === 0 ? monthFallback(launches) : null;
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={board.length === 0 && !fallback} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This month' }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'This month' }]} />
         <SectionHeader level={1} eyebrow="Launch board" title="This month" description={description} />
         <LaunchBoardTabs current="month" counts={counts} />
         <div style="margin-top: var(--space-5)">
@@ -51,7 +51,7 @@ const fallback = board.length === 0 ? monthFallback(launches) : null;
                 <EmptyState
                     title="Quiet month"
                     body="No launches in the last thirty days. Check today's board or submit your own."
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="How launching works"
                     note="quiet months make loud launches."
                     punSeed="month-empty"
@@ -60,7 +60,7 @@ const fallback = board.length === 0 ? monthFallback(launches) : null;
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
             The rolling 30-day board: everything from the last thirty days, newest first.
-            Weekly winners are archived separately. <a href="/launches/winners">Past winners</a>
+            Weekly winners are archived separately. <a href="/launches/winners/">Past winners</a>
         </p>
     </div>
 </Layout>

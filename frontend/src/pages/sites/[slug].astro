@@ -80,7 +80,7 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
     <div class="container section">
         <Breadcrumbs
             trail={[
-                { label: 'Discover', href: '/discover' },
+                { label: 'Discover', href: '/discover/' },
                 { label: site.category, href: categoryHref(site.category) },
                 { label: site.name },
             ]}
@@ -120,7 +120,7 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
                     {site.scannedAt
                         ? `Every score on this page comes from our own audit of the live page, last run ${formatDate(site.scannedAt)}: performance, accessibility, best practice and SEO, with the overall a weighted blend of the four.`
                         : 'This entry sits in the library but has not been audited yet, so the scores shown are an editorial estimate, not a measurement.'}
-                    <a href="/legal/methodology">How ranking works</a>
+                    <a href="/legal/methodology/">How ranking works</a>
                 </p>
             </section>
 
@@ -260,7 +260,7 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
                 <h2 id="profile-embed">Share your score</h2>
                 <p>Copy a zero-JS badge that links back here. Score and rank only — never for sale.</p>
                 <div class="cluster">
-                    <a class="btn" href={`/badges?slug=${site.slug}`}>Get embed badges</a>
+                    <a class="btn" href={`/badges/?slug=${site.slug}`}>Get embed badges</a>
                 </div>
             </section>
         </article>

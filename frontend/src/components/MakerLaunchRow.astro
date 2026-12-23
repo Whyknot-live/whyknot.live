@@ -49,7 +49,7 @@ const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
     </div>
     <div class="maker-launch-main">
         <div class="maker-launch-top">
-            <h3><a href={`/launches/${launch.slug}`}>{launch.name}</a></h3>
+            <h3><a href={`/launches/${launch.slug}/`}>{launch.name}</a></h3>
             {scheduled ? (
                 <span class="badge badge-info">Scheduled</span>
             ) : archived ? (
@@ -74,7 +74,7 @@ const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
         )}
     </div>
     <div class="maker-launch-stats">
-        <a class="launch-comments" href={`/launches/${launch.slug}#comments`}>
+        <a class="launch-comments" href={`/launches/${launch.slug}/#comments`}>
             {launch.comments} comment{launch.comments === 1 ? '' : 's'}
         </a>
         <BoostButton boosts={launch.votes} slug={launch.slug} />

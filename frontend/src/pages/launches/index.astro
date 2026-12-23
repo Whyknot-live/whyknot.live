@@ -40,7 +40,7 @@ const railWeek = rail?.week ?? '';
 const railPlaces = rail?.places ?? [];
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={board.length === 0 && !fallback} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
         <SectionHeader level={1}
@@ -53,7 +53,7 @@ const railPlaces = rail?.places ?? [];
         <div class="board-layout">
           <div class="board-main">
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
-            <a class="btn" href="/submit">Submit a launch</a>
+            <a class="btn" href="/submit/">Submit a launch</a>
         </div>
         <!-- Paid inventory: Sponsored-labeled, outside the ranked list, zero rank input (C3). -->
         <div class="mb-4">
@@ -74,7 +74,7 @@ const railPlaces = rail?.places ?? [];
             <EmptyState
                 title="No launches today yet"
                 body="The board resets daily. Makers can queue a launch for editorial review."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="How launching works"
                 punSeed="launches-empty"
             />
@@ -89,7 +89,7 @@ const railPlaces = rail?.places ?? [];
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
             Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
-            Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology">How ranking works</a>
+            Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology/">How ranking works</a>
         </p>
     </div>
 </Layout>
