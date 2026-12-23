@@ -153,12 +153,12 @@ git push origin v1.0.0
 ### Installation Jobs
 
 #### `backend-install`
-- Installs backend dependencies using `npm ci`
+- Installs backend dependencies using `bun install --frozen-lockfile`
 - Caches dependencies for faster subsequent runs
 - Persists `node_modules` to workspace
 
 #### `frontend-install`
-- Installs frontend dependencies using `npm ci`
+- Installs frontend dependencies using `bun install --frozen-lockfile`
 - Caches dependencies for faster subsequent runs
 - Persists `node_modules` to workspace
 
@@ -167,41 +167,41 @@ git push origin v1.0.0
 #### `backend-lint`
 - Runs ESLint on backend TypeScript code
 - Checks code style and quality
-- Command: `npm run lint`
+- Command: `bun run lint`
 
 #### `backend-typecheck`
 - Performs TypeScript type checking
 - Ensures type safety without emitting files
-- Command: `npm run typecheck`
+- Command: `bun run typecheck`
 
 #### `backend-test`
 - Runs unit tests using Node.js test runner
 - Validates business logic and utilities
-- Command: `npm test`
+- Command: `bun test`
 
 #### `backend-build`
 - Compiles TypeScript to JavaScript
 - Outputs to `dist/` directory
 - Persists build artifacts to workspace
-- Command: `npm run build`
+- Command: `bun run build`
 
 ### Frontend Jobs
 
 #### `frontend-lint`
 - Runs ESLint on frontend code (.astro,.ts,.js files)
 - Checks Astro component and TypeScript code quality
-- Command: `npm run lint`
+- Command: `bun run lint`
 
 #### `frontend-typecheck`
 - Runs Astro's type checking
 - Validates Astro components and TypeScript
-- Command: `npm run check`
+- Command: `bun run check`
 
 #### `frontend-build`
 - Builds production-ready static site
 - Outputs to `dist/` directory
 - Includes SSR capabilities with Node.js adapter
-- Command: `npm run build`
+- Command: `bun run build`
 
 ### Release Jobs
 
@@ -366,13 +366,13 @@ Before pushing, install the new ESLint dependencies:
 **Backend**:
 ```bash
 cd backend
-npm install
+bun install
 ```
 
 **Frontend**:
 ```bash
 cd frontend
-npm install
+bun install
 ```
 
 ## Local Development Commands
@@ -383,25 +383,25 @@ npm install
 cd backend
 
 # Install dependencies
-npm install
+bun install
 
 # Run linting
-npm run lint
+bun run lint
 
 # Fix linting issues automatically
-npm run lint:fix
+bun run lint:fix
 
 # Type check
-npm run typecheck
+bun run typecheck
 
 # Run tests
-npm test
+bun test
 
 # Build
-npm run build
+bun run build
 
 # Development server
-npm run dev
+bun run dev
 ```
 
 ### Frontend
@@ -410,22 +410,22 @@ npm run dev
 cd frontend
 
 # Install dependencies
-npm install
+bun install
 
 # Run linting
-npm run lint
+bun run lint
 
 # Fix linting issues automatically
-npm run lint:fix
+bun run lint:fix
 
 # Astro type check
-npm run check
+bun run check
 
 # Build
-npm run build
+bun run build
 
 # Development server
-npm run dev
+bun run dev
 ```
 
 ## Development Workflow with CircleCI
@@ -443,16 +443,16 @@ npm run dev
  ```bash
  # Backend
  cd backend
- npm run lint
- npm run typecheck
- npm test
- npm run build
+ bun run lint
+ bun run typecheck
+ bun test
+ bun run build
 
  # Frontend
  cd frontend
- npm run lint
- npm run check
- npm run build
+ bun run lint
+ bun run check
+ bun run build
  ```
 
 3. **Push and open PR** to `develop`:
@@ -596,7 +596,7 @@ To clear cache manually:
 Build artifacts are persisted between jobs using CircleCI workspaces:
 
 - `backend/node_modules` → Used by all backend jobs
-- `backend/dist` → Build output for deployment
+- `backend/whyknot-backend` → Build output for deployment
 - `frontend/node_modules` → Used by all frontend jobs
 - `frontend/dist` → Build output for deployment
 
@@ -606,10 +606,10 @@ Build artifacts are persisted between jobs using CircleCI workspaces:
 
 ```bash
 # Run locally to see errors
-npm run lint
+bun run lint
 
 # Auto-fix issues
-npm run lint:fix
+bun run lint:fix
 
 # If auto-fix doesn't work, manually fix reported issues
 ```
@@ -619,11 +619,11 @@ npm run lint:fix
 ```bash
 # Backend
 cd backend
-npm run typecheck
+bun run typecheck
 
 # Frontend
 cd frontend
-npm run check
+bun run check
 
 # Fix TypeScript errors shown in output
 ```
@@ -632,7 +632,7 @@ npm run check
 
 ```bash
 cd backend
-npm test
+bun test
 
 # Debug specific test
 node --import tsx --test src/tests/schema.test.ts
@@ -655,7 +655,7 @@ If you suspect cache problems:
 If you see this error, ensure:
 1. ESLint dependencies are installed
 2. `.eslintrc.cjs` files exist in both `backend/` and `frontend/`
-3. Run `npm install` in both directories
+3. Run `bun install` in both directories
 
 ## Extending the Configuration
 
@@ -752,7 +752,7 @@ jobs:
 
 ## CI/CD Best Practices
 
-1. **Run locally first**: Always test `npm run lint`, `typecheck`, `test`, and `build` locally
+1. **Run locally first**: Always test `bun run lint`, `typecheck`, `test`, and `build` locally
 2. **Small commits**: Easier to identify what broke CI
 3. **Keep workflows fast**: Currently ~5-10 minutes total
 4. **Use branch protection**: Prevent merging broken code

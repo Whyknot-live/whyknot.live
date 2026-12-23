@@ -1,44 +1,92 @@
 ---
-/* /launches/week — the last seven days of launches, newest first. */
+/* /launches/week — this calendar week (Monday–Sunday, UTC), newest first. */
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import LaunchCard from '../../components/LaunchCard.astro';
+import LaunchBoardTabs from '../../components/LaunchBoardTabs.astro';
+import BoardStatFrame from '../../components/BoardStatFrame.astro';
+import LaunchRow from '../../components/LaunchRow.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getFlatLaunches, launchDayBounds, liveOnly } from '../../lib/content';
+import { formatDate, formatDayRange, getFlatLaunches, weekKey } from '../../lib/content';
+import { boardCounts, boardRows, launchedWeeks, nextWeekKey, nextWeekStart, railWinner, weekBounds, weekFallback } from '../../lib/launch-boards';
+import BoardRail from '../../components/BoardRail.astro';
 
 const title = "This week's launches | WhyKnot";
-const description = 'Every launch from the last seven days, newest first.';
+const description = 'Every launch from this calendar week (Monday to Sunday), newest first.';
 
-// Scheduled entries never appear on the day/week boards (see /launches/upcoming).
-const launches = liveOnly(await getFlatLaunches());
-const { weekAgo } = launchDayBounds(launches);
-const board = launches
-    .filter((launch) => launch.publishedAt.valueOf() >= weekAgo.valueOf())
-    .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
+// The board's rows and count come from one module (launch-boards), so the count
+// beside the tab equals the rows below it. Scheduled entries are filtered there;
+// the newest-first sort stays here, where the date-order guard reads it.
+const launches = await getFlatLaunches();
+const board = boardRows('week', launches).sort(
+    (a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf()
+);
+const counts = boardCounts(launches);
+// Quiet week only: the newest live launch, shown under a dated line so the
+// board's "this calendar week" promise stays true while the catalogue's only
+// content stays reachable (ruling #6a, mirroring F13 month).
+const fallback = board.length === 0 ? weekFallback(launches) : null;
+// The countdown's close, rendered into the pill at build (next Monday 00:00 UTC):
+// the client ticks down to this target and stops at zero.
+const closeTarget = new Date(nextWeekStart(Date.now())).toISOString();
+const { today, weekAgo } = weekBounds();
+
+// The header carries the two facts a weekly board is judged on: which ISO week
+// this is, and the exact days it covers. The sentence that used to repeat them
+// underneath ("Every launch in the week of ...") is gone (Jay, 5 Dec 2026).
+const week = weekKey(today);
+const range = formatDayRange(weekAgo, today);
+// The calendar bounds are real even on an empty board, but the date-derived
+// segment still prints only when the board itself has rows (5aa7a11 suppression
+// kept); a fallback or empty week prints the plain eyebrow.
+const eyebrow =
+    board.length > 0 ? `Launch board \u00b7 ${week} \u00b7 ${range}` : 'Launch board';
+// The archive link points at the newest ARCHIVED week: when this week's own
+// launches make it the latest launched week, linking "Archived week {week}"
+// to the current week's archive page is a self-link (SCR-25).
+const latestArchivedWeek = launchedWeeks(launches).filter((w) => w !== week).at(-1);
+// Right rail (decider #10 option B): last COMPLETED week's winner + runners-up,
+// derived in launch-boards like every other board filter.
+const rail = railWinner(launches, week);
+const railWinnerLaunch = rail?.winner;
+const railWeek = rail?.week ?? '';
+const railPlaces = rail?.places ?? [];
+// The far-future page always generates (research §3.2), so the link is unconditional.
+const upcomingWeek = nextWeekKey();
 ---
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
-        <SectionHeader eyebrow="Launch board" title="This week" description={description} />
-        <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches">Today</a>
-            <a class="tab" href="/launches/week" aria-current="page">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
-        </div>
+        <SectionHeader level={1} eyebrow={eyebrow} title="This week" />
+        <LaunchBoardTabs current="week" counts={counts} />
+        <BoardStatFrame />
+        <div class="board-layout">
+          <div class="board-main">
+        {board.length > 0 && (
+            <p class="week-window-pill">
+                <span>Closes Monday</span>
+                <span class="week-countdown-value" style="font-variant-numeric: tabular-nums" data-week-countdown data-target={closeTarget}>\u2014</span>
+            </p>
+        )}
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
-                <div class="card-grid" data-cols="2">
-                    {board.map((launch) => <LaunchCard launch={launch} />)}
-                </div>
+                <ol class="launch-rows">
+                    {board.map((launch, index) => (
+                        <LaunchRow launch={launch} position={index + 1} />
+                    ))}
+                </ol>
+            ) : fallback ? (
+                <>
+                    <p class="method-note">Nothing this week yet. Showing the most recent launch, from {formatDate(fallback.publishedAt)}.</p>
+                    <ol class="launch-rows">
+                        <LaunchRow launch={fallback} />
+                    </ol>
+                </>
             ) : (
                 <EmptyState
                     title="Quiet week"
-                    body="No launches in the last seven days. Check today's board or submit your own."
+                    body="No launches this week yet. Check today's board or submit your own."
                     actionHref="/submit"
                     actionLabel="How launching works"
                     note="quiet weeks make loud launches."
@@ -46,5 +94,46 @@ const board = launches
                 />
             )}
         </div>
+          </div>
+          <BoardRail
+            winner={railWinnerLaunch ? { name: railWinnerLaunch.name, slug: railWinnerLaunch.slug, tagline: railWinnerLaunch.tagline } : null}
+            winnerWeek={railWeek ?? ''}
+            places={railPlaces.map((l) => ({ name: l.name, slug: l.slug }))}
+          />
+        </div>
+        {latestArchivedWeek && (
+            <p class="method-note" style="margin-top: var(--space-5)">
+                <a href={`/launches/week/${latestArchivedWeek}`}>Archived week {latestArchivedWeek} →</a>
+            </p>
+        )}
+        <p class="method-note" style="margin-top: var(--space-5)">
+            <a href={`/launches/week/${upcomingWeek}`}>Next week {upcomingWeek} →</a>
+        </p>
     </div>
 </Layout>
+
+<script>
+    // Live countdown to the week's real close (the pill's data-target, rendered at
+    // build): a 1s text swap in tabular figures, cleared at zero. No animation.
+    const countdownEl = document.querySelector<HTMLElement>('[data-week-countdown]');
+    if (countdownEl) {
+        const target = Date.parse(countdownEl.getAttribute('data-target') ?? '');
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const tick = () => {
+            const ms = target - Date.now();
+            if (!Number.isFinite(ms) || ms <= 0) {
+                countdownEl.textContent = '\u2014';
+                clearInterval(timer);
+                return;
+            }
+            const totalSeconds = Math.floor(ms / 1000);
+            const days = Math.floor(totalSeconds / 86400);
+            const hours = Math.floor((totalSeconds % 86400) / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            countdownEl.textContent = `${days}d ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+        };
+        const timer = setInterval(tick, 1000);
+        tick();
+    }
+</script>

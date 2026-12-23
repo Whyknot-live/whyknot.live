@@ -16,7 +16,7 @@ commands:
           keys:
             - backend-deps-v1-{{ checksum "backend/bun.lock" }}
             - backend-deps-v1-
-  
+
   restore-frontend-cache:
     description: "Restore frontend node_modules cache"
     steps:
@@ -24,6 +24,14 @@ commands:
           keys:
             - frontend-deps-v1-{{ checksum "frontend/bun.lock" }}
             - frontend-deps-v1-
+
+  restore-admin-cache:
+    description: "Restore admin node_modules cache"
+    steps:
+      - restore_cache:
+          keys:
+            - admin-deps-v1-{{ checksum "admin/bun.lock" }}
+            - admin-deps-v1-
 
 # Define jobs
 jobs:
@@ -81,7 +89,7 @@ jobs:
           name: Run backend tests
           command: |
             cd backend
-            bun test
+            bun run test
 
   backend-build:
     executor: bun-executor
@@ -94,10 +102,14 @@ jobs:
           command: |
             cd backend
             bun run build
+            if [ ! -f whyknot-backend ] || [ ! -x whyknot-backend ]; then
+              echo "Error: expected executable binary backend/whyknot-backend was not created" >&2
+              exit 1
+            fi
       - persist_to_workspace:
           root: .
           paths:
-            - backend/dist
+            - backend/whyknot-backend
 
   # Frontend jobs
   frontend-install:
@@ -143,6 +155,18 @@ jobs:
             cd frontend
             bun run typecheck
 
+  frontend-test:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Run frontend tests
+          command: |
+            cd frontend
+            bun run test
+
   frontend-build:
     executor: bun-executor
     steps:
@@ -159,6 +183,94 @@ jobs:
           paths:
             - frontend/dist
 
+  # Admin jobs
+  admin-install:
+    executor: bun-executor
+    steps:
+      - checkout
+      - restore-admin-cache
+      - run:
+          name: Install admin dependencies
+          command: |
+            cd admin
+            bun install --frozen-lockfile
+      - save_cache:
+          key: admin-deps-v1-{{ checksum "admin/bun.lock" }}
+          paths:
+            - admin/node_modules
+      - persist_to_workspace:
+          root: .
+          paths:
+            - admin/node_modules
+
+  admin-lint:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Lint admin code (oxlint)
+          command: |
+            cd admin
+            bun run lint
+
+  admin-typecheck:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: TypeScript 7 type check (admin)
+          command: |
+            cd admin
+            bun run typecheck
+
+  admin-test:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Run admin tests
+          command: |
+            cd admin
+            bun run test
+
+  admin-build:
+    executor: bun-executor
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Build admin
+          command: |
+            cd admin
+            bun run build
+      - persist_to_workspace:
+          root: .
+          paths:
+            - admin/dist
+
+  # Mail worker verification job
+  mail-worker-verify:
+    executor: bun-executor
+    steps:
+      - checkout
+      - run:
+          name: Lint mail-worker
+          command: |
+            cd mail-worker
+            bun run lint
+      - run:
+          name: Run mail-worker tests
+          command: |
+            cd mail-worker
+            bun run test
+
   # Security scanning job
   security-scan:
     executor: bun-executor
@@ -171,12 +283,18 @@ jobs:
           command: |
             echo "Running security audit..."
             status=0
-            for pkg in backend frontend admin; do
-              echo "Auditing ${pkg}..."
-              if ! bun audit --cwd "${pkg}" --audit-level=high; then
-                status=1
-              fi
-            done
+            echo "Auditing backend..."
+            if ! bun audit --cwd backend --audit-level=high; then
+              status=1
+            fi
+            echo "Auditing frontend..."
+            if ! bun audit --cwd frontend --audit-level=high; then
+              status=1
+            fi
+            echo "Auditing admin..."
+            if ! bun audit --cwd admin --audit-level=high; then
+              status=1
+            fi
             if [ "${status}" -ne 0 ]; then
               echo "✗ Security audit failed"
               exit "${status}"
@@ -238,7 +356,7 @@ jobs:
 
 # Define workflows
 workflows:
-  # Workflow 1: Development (feature/*, fix/*, develop branches)
+  # Workflow 1: Development (dj/features, feature/*, fix/*, develop branches)
   development:
     jobs:
       # Install dependencies (parallel)
@@ -246,14 +364,34 @@ workflows:
           filters:
             branches:
               only:
+                - dj/features
                 - develop
                 - /feature\/.*/
                 - /fix\/.*/
-      
+
       - frontend-install:
           filters:
             branches:
               only:
+                - dj/features
+                - develop
+                - /feature\/.*/
+                - /fix\/.*/
+
+      - admin-install:
+          filters:
+            branches:
+              only:
+                - dj/features
+                - develop
+                - /feature\/.*/
+                - /fix\/.*/
+
+      - mail-worker-verify:
+          filters:
+            branches:
+              only:
+                - dj/features
                 - develop
                 - /feature\/.*/
                 - /fix\/.*/
@@ -262,11 +400,11 @@ workflows:
       - backend-lint:
           requires:
             - backend-install
-      
+
       - backend-typecheck:
           requires:
             - backend-install
-      
+
       - backend-test:
           requires:
             - backend-install
@@ -274,10 +412,26 @@ workflows:
       - frontend-lint:
           requires:
             - frontend-install
-      
+
       - frontend-typecheck:
           requires:
             - frontend-install
+
+      - frontend-test:
+          requires:
+            - frontend-install
+
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
+      - admin-test:
+          requires:
+            - admin-install
 
       # Build (requires all checks pass)
       - backend-build:
@@ -285,20 +439,30 @@ workflows:
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
+
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+            - admin-test
 
       # Security scan (requires build)
       - security-scan:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
           filters:
             branches:
               only:
+                - dj/features
                 - develop
                 - /feature\/.*/
                 - /fix\/.*/
@@ -311,8 +475,18 @@ workflows:
           filters:
             branches:
               only: staging
-      
+
       - frontend-install:
+          filters:
+            branches:
+              only: staging
+
+      - admin-install:
+          filters:
+            branches:
+              only: staging
+
+      - mail-worker-verify:
           filters:
             branches:
               only: staging
@@ -321,11 +495,11 @@ workflows:
       - backend-lint:
           requires:
             - backend-install
-      
+
       - backend-typecheck:
           requires:
             - backend-install
-      
+
       - backend-test:
           requires:
             - backend-install
@@ -333,10 +507,26 @@ workflows:
       - frontend-lint:
           requires:
             - frontend-install
-      
+
       - frontend-typecheck:
           requires:
             - frontend-install
+
+      - frontend-test:
+          requires:
+            - frontend-install
+
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
+      - admin-test:
+          requires:
+            - admin-install
 
       # Build (requires all checks pass)
       - backend-build:
@@ -344,17 +534,26 @@ workflows:
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
+
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+            - admin-test
 
       # Security scan (requires build)
       - security-scan:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
           filters:
             branches:
               only: staging
@@ -364,6 +563,8 @@ workflows:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
             - security-scan
           filters:
             branches:
@@ -377,8 +578,18 @@ workflows:
           filters:
             branches:
               only: main
-      
+
       - frontend-install:
+          filters:
+            branches:
+              only: main
+
+      - admin-install:
+          filters:
+            branches:
+              only: main
+
+      - mail-worker-verify:
           filters:
             branches:
               only: main
@@ -387,11 +598,11 @@ workflows:
       - backend-lint:
           requires:
             - backend-install
-      
+
       - backend-typecheck:
           requires:
             - backend-install
-      
+
       - backend-test:
           requires:
             - backend-install
@@ -399,10 +610,26 @@ workflows:
       - frontend-lint:
           requires:
             - frontend-install
-      
+
       - frontend-typecheck:
           requires:
             - frontend-install
+
+      - frontend-test:
+          requires:
+            - frontend-install
+
+      - admin-lint:
+          requires:
+            - admin-install
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+
+      - admin-test:
+          requires:
+            - admin-install
 
       # Build (requires all checks pass)
       - backend-build:
@@ -410,17 +637,26 @@ workflows:
             - backend-lint
             - backend-typecheck
             - backend-test
-      
+
       - frontend-build:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
+
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+            - admin-test
 
       # Security scan (requires build)
       - security-scan:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
           filters:
             branches:
               only: main
@@ -459,8 +695,22 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - frontend-install:
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-install:
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - mail-worker-verify:
           filters:
             tags:
               only: /^v.*/
@@ -475,7 +725,7 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - backend-typecheck:
           requires:
             - backend-install
@@ -484,7 +734,7 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - backend-test:
           requires:
             - backend-install
@@ -502,10 +752,46 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - frontend-typecheck:
           requires:
             - frontend-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - frontend-test:
+          requires:
+            - frontend-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-lint:
+          requires:
+            - admin-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-typecheck:
+          requires:
+            - admin-install
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-test:
+          requires:
+            - admin-install
           filters:
             tags:
               only: /^v.*/
@@ -522,11 +808,23 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
-      
+
       - frontend-build:
           requires:
             - frontend-lint
             - frontend-typecheck
+            - frontend-test
+          filters:
+            tags:
+              only: /^v.*/
+            branches:
+              ignore: /.*/
+
+      - admin-build:
+          requires:
+            - admin-lint
+            - admin-typecheck
+            - admin-test
           filters:
             tags:
               only: /^v.*/
@@ -537,6 +835,8 @@ workflows:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
           filters:
             tags:
               only: /^v.*/
@@ -547,10 +847,11 @@ workflows:
           requires:
             - backend-build
             - frontend-build
+            - admin-build
+            - mail-worker-verify
             - security-scan
           filters:
             tags:
               only: /^v.*/
             branches:
               ignore: /.*/
-

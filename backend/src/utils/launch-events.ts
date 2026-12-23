@@ -6,6 +6,8 @@
  * Keep both files in sync. No Astro, no DOM, no I/O.
  */
 
+import { VOTE_WEIGHTS } from './votes';
+
 export type DateLike = Date | string | number;
 
 export interface UpcomingInput {
@@ -18,6 +20,8 @@ export interface ScoredLaunchInput {
     publishedAt: DateLike;
     votes: number;
     comments: number;
+    votesBySource?: Partial<Record<keyof typeof VOTE_WEIGHTS, number>> | null;
+    status?: string | null;
 }
 
 export interface ReplyableComment {
@@ -49,6 +53,16 @@ export function toTime(value: DateLike): number {
 export function isUpcoming(launch: UpcomingInput, now: DateLike): boolean {
     const scheduled = launch.scheduledAt ?? launch.publishedAt;
     return toTime(scheduled) > toTime(now);
+}
+
+/** True when a launch has not opened yet (status 'scheduled'). */
+export function isScheduled(launch: { status?: string | null }): boolean {
+    return launch.status === 'scheduled';
+}
+
+/** Live-only view of a launch list: scheduled entries dropped, order kept. */
+export function liveOnly<T extends { status?: string | null }>(launches: T[]): T[] {
+    return launches.filter((launch) => !isScheduled(launch));
 }
 
 /** True when publishedAt is within the trailing 30-day rolling window
@@ -88,26 +102,36 @@ export function weekKey(date: DateLike): string {
     return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Backing velocity: votes plus triple-weighted discussion, per day live.
- *  Mirrors `launchVelocity` in frontend lib/content.ts without Astro. */
+/** Backing velocity: weighted votes plus triple-weighted discussion, per day live.
+ *  The numbers are `utils/votes.ts`'s, which is the one place the backend publishes them, so an
+ *  admin winner and the public board cannot disagree. */
 export function launchEventVelocity(
-    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments'>,
+    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments' | 'votesBySource'>,
     now: DateLike,
 ): number {
     const days = Math.max(1, (toTime(now) - toTime(launch.publishedAt)) / DAY_MS);
-    return (launch.votes + launch.comments * 3) / days;
+    const bySource = launch.votesBySource;
+    // No tally means the stored count was never split, so it is taken at full weight - the same
+    // fallback the frontend makes, so an empty breakdown does not zero a launch's history.
+    const votes = bySource
+        ? (bySource.verified ?? 0) * VOTE_WEIGHTS.verified + (bySource.unverified ?? 0) * VOTE_WEIGHTS.unverified
+        : launch.votes;
+    return (votes + launch.comments * 3) / days;
 }
 
-/** Top-1 launch per ISO week by backing velocity. When `now` is omitted the
- *  newest publishedAt anchors the clock so results are deterministic in SSG
- *  and tests regardless of wall-clock time. Ties break by votes, then slug. */
+/** Top-1 LIVE launch per ISO week by backing velocity. When `now` is
+ *  omitted the newest LIVE publishedAt anchors the clock so results are
+ *  deterministic in SSG and tests regardless of wall-clock time. Ties break
+ *  by votes, then slug. Scheduled rows neither win nor anchor — the same
+ *  live-only semantics as the frontend original. */
 export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
+    const live = liveOnly(launches);
     const anchor: number =
         now !== undefined
             ? toTime(now)
-            : launches.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
+            : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
     const groups = new Map<string, T[]>();
-    for (const launch of launches) {
+    for (const launch of live) {
         const key = weekKey(launch.publishedAt);
         const group = groups.get(key);
         if (group) group.push(launch);

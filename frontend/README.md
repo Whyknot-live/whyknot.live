@@ -12,8 +12,7 @@ Base Astro project.
 Install dependencies then start dev server:
 
 ```bash
-npm install
-npm run dev
+bun add bun run dev
 ```
 
 Create pages in `src/pages`. Add layouts in `src/layouts` (create dir). Content Collections: see Astro docs.
