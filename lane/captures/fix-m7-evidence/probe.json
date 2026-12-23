@@ -1,0 +1,176 @@
+{
+  "SCR-40-light": {
+    "theme": "light",
+    "domain": "example.com",
+    "url": "https://example.com",
+    "overall": "68",
+    "bars": 4,
+    "findings": 5,
+    "headers": 6,
+    "receiptDesc": "A screenshot-ready card drawn from this scan, in your browser. This report link does not expire \u2014 share the link, or download the card and post the PNG.",
+    "bodyHidden": false,
+    "pageerrors": []
+  },
+  "SCR-40-dark": {
+    "theme": "dark",
+    "domain": "example.com",
+    "url": "https://example.com",
+    "overall": "68",
+    "bars": 4,
+    "findings": 5,
+    "headers": 6,
+    "receiptDesc": "A screenshot-ready card drawn from this scan, in your browser. This report link does not expire \u2014 share the link, or download the card and post the PNG.",
+    "bodyHidden": false,
+    "pageerrors": []
+  },
+  "SCR-45-healthy-light": {
+    "statusText": "API responded at 2:09:30 AM. Other services were not checked.",
+    "buttonDisabledAfter": false,
+    "pageerrors": []
+  },
+  "SCR-51-paste-light": {
+    "statusText": "5 pass, 2 warn, 1 fail. Read in this tab; nothing left it.",
+    "counts": [
+      "5 pass",
+      "2 warn",
+      "1 fail"
+    ],
+    "pills": [
+      {
+        "code": "TITLE",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "DESCRIPTION",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "CANONICAL",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "ROBOTS",
+        "pill": "Fail",
+        "state": "fail"
+      },
+      {
+        "code": "OG_IMAGE",
+        "pill": "Warn",
+        "state": "warn"
+      },
+      {
+        "code": "OG_TITLE",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "DESCRIBEDBY",
+        "pill": "Warn",
+        "state": "warn"
+      },
+      {
+        "code": "MARKDOWN_ALTERNATE",
+        "pill": "Pass",
+        "state": "pass"
+      }
+    ],
+    "passPills": 5,
+    "warnPills": 2,
+    "failPills": 1,
+    "pageerrors": []
+  },
+  "SCR-51-paste-dark": {
+    "statusText": "5 pass, 2 warn, 1 fail. Read in this tab; nothing left it.",
+    "counts": [
+      "5 pass",
+      "2 warn",
+      "1 fail"
+    ],
+    "pills": [
+      {
+        "code": "TITLE",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "DESCRIPTION",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "CANONICAL",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "ROBOTS",
+        "pill": "Fail",
+        "state": "fail"
+      },
+      {
+        "code": "OG_IMAGE",
+        "pill": "Warn",
+        "state": "warn"
+      },
+      {
+        "code": "OG_TITLE",
+        "pill": "Pass",
+        "state": "pass"
+      },
+      {
+        "code": "DESCRIBEDBY",
+        "pill": "Warn",
+        "state": "warn"
+      },
+      {
+        "code": "MARKDOWN_ALTERNATE",
+        "pill": "Pass",
+        "state": "pass"
+      }
+    ],
+    "passPills": 5,
+    "warnPills": 2,
+    "failPills": 1,
+    "pageerrors": []
+  },
+  "SCR-51-cors-light": {
+    "statusText": "Your browser was not allowed to read that site. It sends no cross-origin permission (no Access-Control-Allow-Origin), so this page cannot see its files. Paste the page source instead \u2014 paste mode always works, and the markup never leaves this tab.",
+    "statusState": "error",
+    "modeAfter": false,
+    "pageerrors": []
+  },
+  "SCR-52-title-cleared-light": {
+    "downloadDisabledBeforeClear": false,
+    "downloadDisabledAfterClear": true,
+    "titleValue": "",
+    "pageerrors": []
+  },
+  "SCR-52-download-light": {
+    "suggestedFilename": "whyknot-og-card.png",
+    "downloadedBytes": 53579,
+    "pngMagic": "89504e470d0a1a0a",
+    "statusText": "PNG downloaded. 52 KB, drawn in this tab.",
+    "pageerrors": []
+  },
+  "SCR-62-skeleton-light": {
+    "text": "Knot skeleton \u2014 loading panels\n\nUsed only while a real client fetch is in flight (board stat frame, launch-status shell). Decorative: the host status text announces; boxes are aria-hidden.",
+    "knotSkeletonCount": 22,
+    "pageerrors": []
+  },
+  "SCR-62-states-light": {
+    "emptyStateText": "No saved sites yet\n\nSave sites you love and they will wait for you here.\n\nthis aside is handwritten: the humane touch.\n\nDiscover sites",
+    "sectionTextStart": "PRIMITIVES\n\nStates\n\nLoading, empty, and error treatments shared by every surface, including Discovery and verification flows.\n\nNo saved sites yet\n\nSave sites you love and they will wait for you here.\n\nthis aside is handwritten: the humane touch.\n\nDiscover sites\nVerification timed out\n\nThe site took "
+  },
+  "SCR-62-loading-button-light": {
+    "text": "Loading Button"
+  },
+  "SCR-45-unreachable-light": {
+    "statusText": "The API could not be reached from this browser. This may be a service or connection issue.",
+    "note": "Mongo container stopped while backend process stayed up: real /health hung >10s (Bun.serve idle timeout, curl HTTP 000 exit 52) so the page 10s abort painted the unreachable copy (status.astro:35). The unhealthy copy (:33) needs a fast non-healthy /health response and was NOT RUN -- see receipt.",
+    "pageerrors": []
+  },
+  "SCR-45-unhealthy-light": "NOT RUN: with Mongo stopped, /health did not answer within the page 10s abort (Bun idleTimeout 10s, driver serverSelection 60s), so the degraded/unhealthy branch (status.astro:33) is shadowed by the unreachable branch (:35). No stub fulfilled."
+}

@@ -145,6 +145,7 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
               })
               .then(() => {
                 window.location.href = "/";
+                return undefined;
               });
           }
         };
@@ -159,6 +160,10 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
       <a href="/dashboard">Dashboard</a>
       <a href="/claims">Claims</a>
       <a href="/submissions">Submissions</a>
+      <a href="/reviews">Reviews</a>
+      <a href="/comments">Comments</a>
+      <a href="/mail">Mail</a>
+      <button id="logoutBtn" class="logout-btn" type="button">Logout</button>
     </nav>
 
     <script is:inline>
