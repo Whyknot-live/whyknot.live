@@ -1,0 +1,119 @@
+{
+  "frames": [
+    {
+      "screen": "pricing-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "rupeeCount": 0,
+      "hasFree": true,
+      "hasPeriods": [
+        "per month",
+        "one-time"
+      ],
+      "hasNames": [
+        "Claim your site",
+        "Pro",
+        "Team",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": null,
+      "pageerrors": []
+    },
+    {
+      "screen": "pricing-1140-dark.png",
+      "status": 200,
+      "theme": "dark",
+      "rupeeCount": 0,
+      "hasFree": true,
+      "hasPeriods": [
+        "per month",
+        "one-time"
+      ],
+      "hasNames": [
+        "Claim your site",
+        "Pro",
+        "Team",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": null,
+      "pageerrors": []
+    },
+    {
+      "screen": "pricing-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "rupeeCount": 0,
+      "hasFree": true,
+      "hasPeriods": [
+        "per month",
+        "one-time"
+      ],
+      "hasNames": [
+        "Claim your site",
+        "Pro",
+        "Team",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": null,
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-1140-light.png",
+      "status": 200,
+      "theme": "light",
+      "rupeeCount": 0,
+      "hasFree": false,
+      "hasPeriods": [
+        "per day",
+        "per issue"
+      ],
+      "hasNames": [
+        "Boost",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": "Boost",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-1140-dark.png",
+      "status": 200,
+      "theme": "dark",
+      "rupeeCount": 0,
+      "hasFree": false,
+      "hasPeriods": [
+        "per day",
+        "per issue"
+      ],
+      "hasNames": [
+        "Boost",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": "Boost",
+      "pageerrors": []
+    },
+    {
+      "screen": "sponsor-390-light.png",
+      "status": 200,
+      "theme": "light",
+      "rupeeCount": 0,
+      "hasFree": false,
+      "hasPeriods": [
+        "per day",
+        "per issue"
+      ],
+      "hasNames": [
+        "Boost",
+        "Newsletter"
+      ],
+      "closedCopy": true,
+      "slotLabel": "Boost",
+      "pageerrors": []
+    }
+  ],
+  "errors": []
+}

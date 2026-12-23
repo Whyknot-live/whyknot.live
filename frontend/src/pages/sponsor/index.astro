@@ -9,10 +9,16 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
+import { isCheckoutOpen } from '../../lib/checkout';
+import { sponsorSlotAvailabilityLabel } from '../../lib/sponsor-availability';
+
+/* One switch with /pricing (`lib/checkout.ts`, Jay's pick 5 Dec 2026: build now, live at deploy).
+   Closed, the form is a disabled preview that says so; open, it books. */
+const checkoutOpen = isCheckoutOpen(import.meta.env);
 
 const title = 'Sponsor: Buy attention, never rank | WhyKnot';
 const description =
-    'Sponsored slots on WhyKnot: launch boost, newsletter, pinned week. Labeled Sponsored, outside the ranked grid, for listed + screened launches only.';
+    'Sponsored slots on WhyKnot: launch boost, newsletter, pinned week. Labeled Sponsored. Paid placement above the board, never ranked: it cannot change scores, ranks or badges. For listed + screened launches only.';
 
 const TIERS = [
     {
@@ -20,7 +26,7 @@ const TIERS = [
         price: '₹2,500',
         period: 'per day',
         slot: 'launch-boost',
-        blurb: 'Your launch, pinned in a labeled slot above the board, outside the ranked grid.',
+        blurb: 'Your launch, pinned in a labeled slot above the board. Paid placement — never ranked: it cannot change scores, ranks or badges.',
         features: ['1 day, 1 slot/day capacity', 'Labeled Sponsored + Why? link', 'Impressions + CTR in metrics'],
         cta: 'Book Boost',
     },
@@ -49,10 +55,10 @@ const TIERS = [
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sponsor' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Sponsored slots"
             title="Buy attention. Never rank."
-            description="Paid placement is always labeled, always outside the ranked grid, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
+            description="Paid placement. Above the board, never ranked: it cannot change scores, ranks or badges. Always labeled, and only for listed + screened launches. Scores, ranks, and badges have no sponsored field."
         />
 
         <div class="cluster" style="margin-bottom: var(--space-5)">
@@ -67,30 +73,42 @@ const TIERS = [
                         <h3 style="margin: 0">{tier.name}</h3>
                         <SponsoredTag />
                     </div>
-                    <p><strong style="font-size: var(--text-2xl)">{tier.price}</strong> <span class="card-tagline">{tier.period}</span></p>
+                    {/* Hide-amounts interim (Jay, 12 Dec): no amounts while checkout is unconfigured. */}
+                    <p>{checkoutOpen && <strong class="price-amount">{tier.price}</strong>} <span class="card-tagline">{tier.period}</span></p>
                     <p class="card-tagline">{tier.blurb}</p>
                     <ul>
                         {tier.features.map((feature) => <li>{feature}</li>)}
                     </ul>
+                    <p class="card-tagline" data-sponsor-availability-for={tier.slot} aria-live="polite">
+                        {tier.slot === 'pinned-week'
+                            ? 'By enquiry only — not in the booking calendar, so no days are shown.'
+                            : sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}
+                    </p>
                     <div class="card-foot">
                         {'href' in tier && tier.href ? (
                             <a class="btn" href={tier.href}>{tier.cta}</a>
                         ) : (
-                            <a class="btn" href={`#book-${tier.slot}`}>{tier.cta}</a>
+                            <a class="btn btn-outline" href="#book">View booking status</a>
                         )}
                     </div>
                 </article>
             ))}
         </div>
 
-        <h2 id="book" style="margin-top: var(--space-10)">Book a slot</h2>
+        <h2 id="book" class="sponsor-booking-title">Booking status</h2>
+        {!checkoutOpen && (
+            <p class="method-note" id="sponsor-checkout-status">Checkout opens at launch. Sponsored plans remain visible for reference. Booking is not available yet.</p>
+        )}
+        <p><a class="btn btn-outline" href="/newsletter#subscribe">Follow launch updates</a></p>
         <p class="card-tagline">
             Eligibility: <strong>listed + screened only</strong> (never brand-new or unscreened).
             Sponsorship cannot change a score, a rank, or a badge.
             <a href="/legal/methodology#sponsored-metrics">How we prove it</a>
         </p>
 
-        <form id="sponsor-form" class="card spot-card" style="margin-top: var(--space-4); display: grid; gap: var(--space-3);">
+        <form id="sponsor-form" class="card spot-card sponsor-booking" data-checkout-available={String(checkoutOpen)} aria-describedby={checkoutOpen ? undefined : 'sponsor-checkout-status'}>
+            <fieldset disabled={!checkoutOpen} class="sponsor-booking-fields">
+            <legend>{checkoutOpen ? 'Book a slot' : 'Booking preview. Not available yet.'}</legend>
             <div>
                 <label for="sponsor-email"><strong>Receipt email</strong></label>
                 <input id="sponsor-email" name="email" type="email" required autocomplete="email" placeholder="maker@example.com" class="form-input" />
@@ -99,7 +117,7 @@ const TIERS = [
                 <label for="sponsor-url"><strong>Launch URL</strong></label>
                 <input id="sponsor-url" name="url" type="url" required placeholder="https://your-launch.whyknot.live/launches/yours" class="form-input" />
             </div>
-            <div style="display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr;">
+            <div class="sponsor-slot-row">
                 <div>
                     <label for="sponsor-slot-btn"><strong>Slot</strong></label>
                     <Select
@@ -109,8 +127,8 @@ const TIERS = [
                         showLabel={false}
                         value="launch-boost"
                         options={[
-                            { value: 'launch-boost', label: 'Boost (₹2,500/day)' },
-                            { value: 'newsletter', label: 'Newsletter (₹15,000/issue)' },
+                            { value: 'launch-boost', label: checkoutOpen ? 'Boost (₹2,500/day)' : 'Boost' },
+                            { value: 'newsletter', label: checkoutOpen ? 'Newsletter (₹15,000/issue)' : 'Newsletter' },
                         ]}
                     />
                 </div>
@@ -122,15 +140,16 @@ const TIERS = [
                         label="Date"
                         showLabel={false}
                         value=""
-                        options={[{ value: '', label: 'Loading availability…' }]}
+                        options={[{ value: '', label: 'Booking not open yet' }]}
                     />
                 </div>
             </div>
-            <p class="card-tagline" id="sponsor-availability-note">Next 30 days, 1 slot/day per type. Taken dates are marked paid.</p>
+            <p class="card-tagline" id="sponsor-availability-note">{checkoutOpen ? 'Next 30 days, 1 slot/day per type. Taken dates are marked paid.' : 'Booking opens at launch. Dates are not shown yet.'}</p>
             <div>
-                <button class="btn" id="sponsor-submit" type="submit">Continue to Razorpay</button>
+                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
             </div>
             <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
+            </fieldset>
         </form>
 
         <h2 style="margin-top: var(--space-8)">The money rules</h2>
@@ -152,6 +171,9 @@ const TIERS = [
 </Layout>
 
 <script>
+    import { sponsorSlotAvailabilityLabel, summariseSponsorAvailability, type SponsorSlotId } from '../../lib/sponsor-availability';
+    import { readAnyMakerSession } from '../../lib/maker-session';
+
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
     const form = document.getElementById('sponsor-form');
@@ -159,6 +181,8 @@ const TIERS = [
     const dateSel = document.getElementById('sponsor-date');
     const submitBtn = document.getElementById('sponsor-submit');
     const errEl = document.getElementById('sponsor-error');
+    const availabilityNote = document.getElementById('sponsor-availability-note');
+    const checkoutAvailable = form?.getAttribute('data-checkout-available') === 'true';
 
     function resolveApiBase() {
         const fromEnv = (import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
@@ -200,6 +224,22 @@ const TIERS = [
         return getSelectValue(dateSel, '');
     }
 
+    // Submit affordance stays honest (J-20 + review round 2): enabled only
+    // with an ENABLED date chosen — no-dates, availability-error AND
+    // all-dates-taken states keep it disabled (a taken option's value is
+    // still date-shaped, so format alone is not enough), with the reason
+    // copy already painted by refreshAvailability.
+    function syncSubmitDisabled() {
+        if (!submitBtn) return;
+        let hasDate = /^\d{4}-\d{2}-\d{2}$/.test(getDateValue());
+        if (hasDate && dateSel) {
+            const chosenOption = dateSel.querySelector(`[data-select-option][data-value="${getDateValue()}"][aria-selected="true"]`);
+            if (chosenOption?.getAttribute('aria-disabled') === 'true') hasDate = false;
+            if (dateSel.selectedOptions?.[0]?.disabled) hasDate = false;
+        }
+        submitBtn.disabled = !hasDate;
+    }
+
     function chooseDateOption(root, value, label) {
         root.setAttribute('data-value', value);
         root.querySelectorAll('[data-select-option]').forEach((other) => {
@@ -221,6 +261,7 @@ const TIERS = [
                 opt.disabled = !!item.disabled;
                 dateSel.appendChild(opt);
             }
+            syncSubmitDisabled();
             return;
         }
         list.textContent = '';
@@ -243,38 +284,71 @@ const TIERS = [
         });
         const firstAvailable = items.find((item) => !item.disabled) ?? items[0];
         if (firstAvailable) chooseDateOption(dateSel, firstAvailable.value, firstAvailable.label);
+        syncSubmitDisabled();
+    }
+
+    // Paint each bookable card's availability line from the same payload the
+    // date picker reads. Pinned week has no backend slot and keeps its
+    // server-rendered enquiry line. Unknown payloads downgrade to the
+    // not-shown label — never an open claim (lib/sponsor-availability.ts).
+    function paintSlotAvailability(payload: unknown) {
+        document.querySelectorAll<HTMLElement>('[data-sponsor-availability-for]').forEach((el) => {
+            const slot = el.getAttribute('data-sponsor-availability-for');
+            if (slot !== 'launch-boost' && slot !== 'newsletter') return;
+            el.textContent = sponsorSlotAvailabilityLabel({
+                checkoutOpen: true,
+                summary: summariseSponsorAvailability(payload, slot as SponsorSlotId),
+            });
+        });
     }
 
     async function refreshAvailability(slotOverride) {
+        if (!checkoutAvailable) return;
         try {
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/availability`);
             if (!res.ok) throw new Error('availability_failed');
             const data = await res.json();
+            paintSlotAvailability(data);
             const slot = slotOverride ?? getSlotValue();
             if (!dateSel) return;
             const items = (data.days ?? []).map((day) => {
                 const info = day.slots?.[slot];
-                const available = !!info?.available;
+                const available = info?.available === true;
                 return { value: day.date, label: available ? day.date : `${day.date} (taken)`, disabled: !available };
             });
             if (items.length === 0) {
-                setDateOptions([{ value: '', label: 'No dates available', disabled: false }]);
+                setDateOptions([{ value: '', label: 'No dates available', disabled: true }]);
             } else {
                 setDateOptions(items);
             }
         } catch {
-            setDateOptions([{ value: '', label: 'Availability unavailable. Pick any date (YYYY-MM-DD)', disabled: false }]);
+            paintSlotAvailability(null);
+            if (availabilityNote) availabilityNote.textContent = 'Availability unavailable. Dates are not shown yet.';
+            setDateOptions([{ value: '', label: 'Availability unavailable', disabled: true }]);
         }
     }
 
     slotSel?.addEventListener('wk-select-change', (e) => {
         refreshAvailability(e?.detail?.value);
     });
-    refreshAvailability();
+
+    // ?spot= preselect (ruling #9): the slot is preselected from the URL only
+    // when this browser holds a maker session — anonymous attribution is
+    // never preselected into a claim. The backend additionally requires the
+    // session to own the sponsored launch before any order is created.
+    const spotParam = new URLSearchParams(window.location.search).get('spot');
+    let preselectedSpot = null;
+    if ((spotParam === 'launch-boost' || spotParam === 'newsletter') && readAnyMakerSession()) {
+        preselectedSpot = spotParam;
+        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? 'Newsletter (₹15,000/issue)' : 'Newsletter') : (checkoutAvailable ? 'Boost (₹2,500/day)' : 'Boost'));
+    }
+    syncSubmitDisabled();
+    refreshAvailability(preselectedSpot ?? undefined);
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!checkoutAvailable) return;
         if (errEl) errEl.hidden = true;
         const btn = submitBtn;
         const orig = btn?.textContent ?? '';
@@ -294,10 +368,17 @@ const TIERS = [
             if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
                 throw new Error('Pick an available date first.');
             }
+            const makerSession = readAnyMakerSession();
+            if (!makerSession) {
+                throw new Error('Booking needs your maker session for this launch. Submit or edit your launch in this browser first, then come back.');
+            }
             const apiBase = resolveApiBase();
             const res = await fetch(`${apiBase}/api/sponsor/order`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${makerSession.token}`,
+                },
                 body: JSON.stringify({ email, slot, date, url })
             });
             const data = await res.json();
@@ -306,6 +387,9 @@ const TIERS = [
                 if (data.error === 'slot_pending') throw new Error('That date is being booked right now. Try again in a few minutes.');
                 if (data.error === 'invalid_date') throw new Error('That date is outside the 30-day window.');
                 if (data.error === 'payments_not_configured') throw new Error('Checkout opens soon. Join the loop and we will notify you.');
+                if (data.error === 'unauthorized') throw new Error('Your maker session has ended. Submit or edit your launch in this browser, then come back.');
+                if (data.error === 'forbidden') throw new Error('That launch belongs to a different maker session. Open it with the session that submitted it.');
+                if (data.error === 'not_eligible') throw new Error('Listed + screened launches only. If your launch is still in the review queue, submit it first. Slots open once screening passes.');
                 throw new Error(data.error ?? 'Order failed');
             }
             await loadRazorpay();
@@ -321,13 +405,13 @@ const TIERS = [
                 handler: () => {
                     window.location.href = '/payment/success?plan=sponsor';
                 },
-                modal: { ondismiss: () => { if (btn) { btn.disabled = false; btn.textContent = orig; } } }
+                modal: { ondismiss: () => { if (btn) { syncSubmitDisabled(); btn.textContent = orig; } } }
             });
             rzp.open();
         } catch (err) {
             showError(err instanceof Error ? err.message : 'Checkout failed');
             if (btn) {
-                btn.disabled = false;
+                syncSubmitDisabled();
                 btn.textContent = orig;
             }
         }

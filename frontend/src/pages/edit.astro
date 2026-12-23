@@ -147,7 +147,6 @@ const description = 'Update your queued listing using your browser key or portab
     const unlockInput = document.getElementById('edit-key-input') as HTMLInputElement | null;
     const unlockBtn = document.querySelector('[data-unlock-submit]') as HTMLButtonElement | null;
     const unlockError = document.querySelector('[data-unlock-error]') as HTMLElement | null;
-
     const apiBase = getApiBaseUrl();
     const slug = new URLSearchParams(window.location.search).get('slug')?.trim() ?? '';
     const recoveryHref = slug

@@ -6,18 +6,18 @@
    3: slot picker (SlotPicker) + paid-skip upsell note linking /pricing,
       then POST /api/submit → permanent /launches/:slug URL.
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
-   fallback in dev, hard error otherwise. No <style> blocks: global CSS. */
+   fallback in dev, hard error otherwise. No style blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
 ---
 <form class="submit-form" id="submit-form" novalidate>
-    <ol class="submit-steps">
-        <li data-step-dot="1">Link</li>
-        <li data-step-dot="2">Details</li>
-        <li data-step-dot="3">Slot</li>
+    <ol class="submit-steps form-steps">
+        <li data-step-dot="1">1 · Link</li>
+        <li data-step-dot="2">2 · Details</li>
+        <li data-step-dot="3">3 · Slot</li>
     </ol>
 
     <!-- Step 1: paste URL -->
-    <fieldset data-step-panel="1">
+    <fieldset class="form-step" data-step-panel="1">
         <legend>Paste your URL</legend>
         <div class="form-group">
             <label for="submit-url">Live product URL</label>
@@ -33,6 +33,7 @@ import SlotPicker from './SlotPicker.astro';
         </div>
         <div class="cluster">
             <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
+            <button type="button" class="btn" data-next-step>Continue</button>
         </div>
         <div class="card" data-preview-box hidden>
             <h3 data-preview-title></h3>
@@ -40,13 +41,10 @@ import SlotPicker from './SlotPicker.astro';
             <p class="form-note" data-preview-stack></p>
         </div>
         <p class="form-note" data-form-error hidden></p>
-        <div class="cluster">
-            <button type="button" class="btn" data-next-step>Continue</button>
-        </div>
     </fieldset>
 
     <!-- Step 2: details -->
-    <fieldset data-step-panel="2" hidden>
+    <fieldset class="form-step" data-step-panel="2" hidden>
         <legend>Launch details</legend>
         <div class="form-group">
             <label for="submit-name">Product name</label>
@@ -107,7 +105,7 @@ import SlotPicker from './SlotPicker.astro';
     </fieldset>
 
     <!-- Step 3: slot + paid skip -->
-    <fieldset data-step-panel="3" hidden>
+    <fieldset class="form-step" data-step-panel="3" hidden>
         <legend>Pick your launch day</legend>
         <SlotPicker days={14} />
         <div class="card spot-card" data-tone="accent">
@@ -369,7 +367,9 @@ import SlotPicker from './SlotPicker.astro';
             const text = document.querySelector('[data-success-text]');
             const link = document.querySelector('[data-success-link]');
             const editLink = document.querySelector('[data-edit-link]');
-            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is live at ${data.url} from day one.`;
+            // The page exists from day one (a permanent URL), but it is a status page until
+            // the listing is approved and the site rebuilds - never call it live here.
+            if (text) text.textContent = `Launch day: ${data.slotDate}. Your page is reserved at ${data.url}; it opens then, and it is in review until approval.`;
             if (link) link.setAttribute('href', data.url);
             // The edit token is the maker's own key for this listing. Keep it in
             // this browser so the maker can correct the listing before review,

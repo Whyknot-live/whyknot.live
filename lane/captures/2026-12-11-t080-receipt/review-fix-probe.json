@@ -1,0 +1,67 @@
+{
+  "unit": "T-080 review fix (M1+M2 majors, m1-m4, m6; m5 books) - copy branches + states",
+  "commit": "419e08dde3eee198b7aa229918f35d9700ec2a61",
+  "harness": "python3 playwright (chromium headless) against local python http.server (127.0.0.1:4417) serving the built frontend/dist; fixture audit seeded via sessionStorage keys whyknot_audit_index + whyknot_audit_index_persisted ('1' persisted branch / '0' not-persisted branch) - the exact keys frontend/src/pages/screener/scan.astro writes; dark frames = playwright color_scheme=dark + clicking the card-theme Dark toggle. The unavailable frame stubs GET /api/screener/report/* to the backend 503 report_unavailable body via route interception (no backend/Mongo in this lane). Fixed nav pill crosses the dark card mid-stitch (full-page harness artifact, pre-existing). Nothing persisted server-side.",
+  "probes": {
+    "persisted-light": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report link does not expire \u2014 share the link, or download the card and post the PNG.",
+      "bodyHidden": false,
+      "emptyHidden": true,
+      "unavailHidden": true,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "91",
+      "pageerrors": []
+    },
+    "persisted-dark": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report link does not expire \u2014 share the link, or download the card and post the PNG.",
+      "bodyHidden": false,
+      "emptyHidden": true,
+      "unavailHidden": true,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "91",
+      "pageerrors": []
+    },
+    "notpersisted-light": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish \u2014 download the card or copy these results to keep them.",
+      "bodyHidden": false,
+      "emptyHidden": true,
+      "unavailHidden": true,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "91",
+      "pageerrors": []
+    },
+    "notpersisted-dark": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish \u2014 download the card or copy these results to keep them.",
+      "bodyHidden": false,
+      "emptyHidden": true,
+      "unavailHidden": true,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "91",
+      "pageerrors": []
+    },
+    "wrong-shape-cache": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report link\n                        does not expire \u2014 share the link, or download the card and post the PNG.",
+      "bodyHidden": true,
+      "emptyHidden": false,
+      "unavailHidden": true,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "",
+      "pageerrors": []
+    },
+    "unavailable-503": {
+      "descText": "A screenshot-ready card drawn from this scan, in your browser. This report link\n                        does not expire \u2014 share the link, or download the card and post the PNG.",
+      "bodyHidden": true,
+      "emptyHidden": true,
+      "unavailHidden": false,
+      "canvasW": 1200,
+      "canvasH": 630,
+      "overallShown": "",
+      "pageerrors": []
+    }
+  }
+}
