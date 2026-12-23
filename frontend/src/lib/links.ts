@@ -7,5 +7,5 @@ import { slugify } from './slug';
  * instead ("Design & type" → `/categories/design & type`) links to a page the build never made.
  */
 export function categoryHref(value: string): string {
-    return `/categories/${slugify(value)}`;
+    return `/categories/${slugify(value)}/`;
 }

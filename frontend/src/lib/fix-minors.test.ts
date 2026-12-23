@@ -105,8 +105,8 @@ const revealsEditRecoveryActions = (src: string): boolean => {
     const clean = stripAstroComments(src)
     return (
         /data-edit-actions/.test(clean) &&
-        /href="\/contact">Contact us</.test(clean) &&
-        /href="\/submit">Submit a launch</.test(clean) &&
+        /href="\/contact\/">Contact us</.test(clean) &&
+        /href="\/submit\/">Submit a launch</.test(clean) &&
         /editActions\)\.hidden = false|editActions\.hidden = false/.test(clean)
     )
 }
@@ -238,7 +238,7 @@ describe('SCR-36: edit dead end offers Contact us + Submit a launch', () => {
 
     it('negative control: omitting editActions.hidden = false fails the edit recovery guard', () => {
         assert.strictEqual(
-            revealsEditRecoveryActions('<div data-edit-actions><a href="/contact">Contact us</a><a href="/submit">Submit a launch</a></div>'),
+            revealsEditRecoveryActions('<div data-edit-actions><a href="/contact/">Contact us</a><a href="/submit/">Submit a launch</a></div>'),
             false,
         )
     })

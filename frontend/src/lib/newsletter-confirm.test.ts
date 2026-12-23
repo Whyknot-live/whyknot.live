@@ -32,7 +32,7 @@ describe('describeConfirmResponse', () => {
     it('reads a first confirmation from the API, never from the page', () => {
         const outcome = describeConfirmResponse(200, { ok: true })
         assert.strictEqual(outcome.state, 'confirmed')
-        assert.strictEqual(outcome.copy.actionHref, '/newsletter')
+        assert.strictEqual(outcome.copy.actionHref, '/newsletter/')
     })
 
     it('reads a repeat visit as already confirmed', () => {

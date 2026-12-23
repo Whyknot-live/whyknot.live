@@ -325,7 +325,7 @@ describe('SCR-33 launch detail extras', () => {
     it('Copy snippet and Get embed badges share one gapped cluster', () => {
         assert.match(
             detail,
-            /<div class="cluster"[^>]*>\s*<button type="button" class="btn badge-copy" data-launch-copy>Copy snippet<\/button>\s*<a class="btn" href=\{`\/badges\?launch=\$\{launch\.slug\}`\}>Get embed badges<\/a>\s*<\/div>/,
+            /<div class="cluster"[^>]*>\s*<button type="button" class="btn badge-copy" data-launch-copy>Copy snippet<\/button>\s*<a class="btn" href=\{`\/badges\/\?launch=\$\{launch\.slug\}`\}>Get embed badges<\/a>\s*<\/div>/,
             'the two actions touch with no gap as separate blocks',
         )
     })

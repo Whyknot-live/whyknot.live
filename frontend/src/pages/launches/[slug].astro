@@ -65,7 +65,7 @@ const facts = launchFacts(launch, site, formatDate, {
     weekRank: week.rank,
     weekTotal: week.total,
     makerName: launch.maker,
-    makerHref: maker ? `/maker/${maker.slug}` : undefined,
+    makerHref: maker ? `/maker/${maker.slug}/` : undefined,
 });
 // The week rank is a decayed backing-velocity order (launch-events), while the
 // week board numeral is newest-first position — label the measure so the two

@@ -14,10 +14,10 @@ describe('buildLlmsTxt', () => {
             reportSlugs: new Set(['linear']),
         });
 
-        assert.ok(body.includes('- [Linear](https://www.whyknot.live/sites/linear): Issue tracking. (score 94)'));
-        assert.ok(body.includes('- [Scanned Site](https://www.whyknot.live/sites/scanned.example): Auto-scanned row. (score 78)'));
-        assert.ok(body.includes('- [Craft](https://www.whyknot.live/collections/craft): Hand-built web tools.'));
-        assert.ok(body.includes('- [Devtools](https://www.whyknot.live/topics/devtools): Developer utilities.'));
+        assert.ok(body.includes('- [Linear](https://www.whyknot.live/sites/linear/): Issue tracking. (score 94)'));
+        assert.ok(body.includes('- [Scanned Site](https://www.whyknot.live/sites/scanned.example/): Auto-scanned row. (score 78)'));
+        assert.ok(body.includes('- [Craft](https://www.whyknot.live/collections/craft/): Hand-built web tools.'));
+        assert.ok(body.includes('- [Devtools](https://www.whyknot.live/topics/devtools/): Developer utilities.'));
         assert.ok(body.includes('- [Linear report](https://www.whyknot.live/sites/linear/report.md)'));
         assert.ok(
             !body.includes('/sites/scanned.example/report.md'),

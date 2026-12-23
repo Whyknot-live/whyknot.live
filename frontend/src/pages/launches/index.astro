@@ -40,7 +40,7 @@ const railWeek = rail?.week ?? '';
 const railPlaces = rail?.places ?? [];
 ---
 
-<Layout title={title} description={description} noindex={board.length === 0 && !fallback} constrainContent>
+<Layout title={title} description={description} noindex={!fallback && board.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
         <SectionHeader level={1}

@@ -69,7 +69,7 @@ describe('FACET_CONFIGS', () => {
         assert.equal(FACET_CONFIGS.categories.base, 'categories');
         assert.equal(FACET_CONFIGS.categories.eyebrow, 'Category');
         assert.equal(FACET_CONFIGS.categories.parentLabel, 'Discover');
-        assert.equal(FACET_CONFIGS.categories.parentHref, '/discover');
+        assert.equal(FACET_CONFIGS.categories.parentHref, '/discover/');
         assert.equal(FACET_CONFIGS.categories.heading('Design'), 'Design websites');
         assert.equal(FACET_CONFIGS.categories.pageTitle('Design'), 'Design websites worth exploring | WhyKnot');
         assert.equal(
@@ -115,7 +115,7 @@ describe('FACET_CONFIGS', () => {
         assert.equal(FACET_CONFIGS.stack.emptyTitle('Astro'), 'Nothing here yet');
 
         assert.equal(FACET_CONFIGS.topics.parentLabel, 'Topics');
-        assert.equal(FACET_CONFIGS.topics.parentHref, '/topics');
+        assert.equal(FACET_CONFIGS.topics.parentHref, '/topics/');
         assert.equal(FACET_CONFIGS.topics.heading('Maps'), 'Maps');
         assert.equal(FACET_CONFIGS.topics.pageTitle('Maps'), 'Maps | WhyKnot');
         assert.equal(FACET_CONFIGS.topics.description('Maps'), '');

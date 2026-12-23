@@ -171,7 +171,7 @@ describe('SCR-40 screener report: breadcrumb clearance and unbroken domain', () 
     it('gives the empty state a companion route beside the one button', () => {
         const emptyAt = report.indexOf('id="report-empty"')
         const region = report.slice(emptyAt, report.indexOf('id="report-unavailable"'))
-        assert.match(region, /href="\/discover"|href="\/trending"|href="\/"/, 'empty state offers a companion way onward')
+        assert.match(region, /href="\/discover\/"|href="\/trending\/"|href="\/"/, 'empty state offers a companion way onward')
     })
 })
 

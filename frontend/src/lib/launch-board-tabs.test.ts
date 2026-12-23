@@ -49,12 +49,12 @@ const hasScopedTabCountStyles = (source: string): boolean => {
 
 /** The boards, in the order the bar shows them: key, label and destination. */
 const CANONICAL: Array<{ key: string; label: string; href: string }> = [
-    { key: 'today', label: 'Today', href: '/launches' },
-    { key: 'week', label: 'This week', href: '/launches/week' },
-    { key: 'month', label: 'Month', href: '/launches/month' },
-    { key: 'rising', label: 'Rising', href: '/launches/rising' },
-    { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming' },
-    { key: 'winners', label: 'Winners', href: '/launches/winners' },
+    { key: 'today', label: 'Today', href: '/launches/' },
+    { key: 'week', label: 'This week', href: '/launches/week/' },
+    { key: 'month', label: 'Month', href: '/launches/month/' },
+    { key: 'rising', label: 'Rising', href: '/launches/rising/' },
+    { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming/' },
+    { key: 'winners', label: 'Winners', href: '/launches/winners/' },
 ]
 
 /** Every board page, and the key it must mark as the current tab. */
@@ -373,8 +373,8 @@ describe('the launch-board tab bar', () => {
 
     it('sends a month reader to Upcoming and Winners (review F9)', () => {
         const destinations = renderedTabs('month').map(([, href]) => href)
-        assert.ok(destinations.includes('/launches/upcoming'), 'month reaches Upcoming')
-        assert.ok(destinations.includes('/launches/winners'), 'month reaches Winners')
+        assert.ok(destinations.includes('/launches/upcoming/'), 'month reaches Upcoming')
+        assert.ok(destinations.includes('/launches/winners/'), 'month reaches Winners')
     })
 
     it('leaves no board page with a handwritten copy of the bar', () => {
@@ -422,8 +422,8 @@ describe('the tab guards bite', () => {
 
     it('catches a handwritten bar whatever its tag or attribute order', () => {
         for (const copy of [
-            '<nav class="tabs" aria-label="Launch boards"><a class="tab" href="/launches">Today</a></nav>',
-            '<div role="navigation" aria-label="Launch boards"><a class="tab" href="/launches">Today</a></div>',
+            '<nav class="tabs" aria-label="Launch boards"><a class="tab" href="/launches/">Today</a></nav>',
+            '<div role="navigation" aria-label="Launch boards"><a class="tab" href="/launches/">Today</a></div>',
         ]) {
             assert.throws(() => assertNoHandwrittenBar([['fixture.astro', copy]]), /renders its own tab bar/)
         }

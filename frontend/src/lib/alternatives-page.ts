@@ -42,7 +42,7 @@ export function isIndexableSite(site: DerivedAlternativeSite): boolean {
 
 /** The one function for the URL, so page, sitemap and links cannot drift. */
 export function alternativesHref(slug: string): string {
-    return `/alternatives/${slug}`
+    return `/alternatives/${slug}/`
 }
 
 export function alternativesPageTitle(name: string): string {

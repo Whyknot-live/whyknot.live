@@ -177,8 +177,8 @@ describe('the year archive page source', () => {
         const clean = stripAstroComments(source)
         return (
             /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/.test(clean) &&
-            /href=\{`\/launches\/years\/\$\{prev\}`\}/.test(clean) &&
-            /href=\{`\/launches\/years\/\$\{next\}`\}/.test(clean) &&
+            /href=\{`\/launches\/years\/\$\{prev\}\/`\}/.test(clean) &&
+            /href=\{`\/launches\/years\/\$\{next\}\/`\}/.test(clean) &&
             /aria-label=\{`Previous year \$\{prev\}`\}/.test(clean) &&
             /aria-label=\{`Next year \$\{next\}`\}/.test(clean) &&
             !/<LaunchBoardTabs/.test(clean) &&

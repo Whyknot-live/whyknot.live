@@ -1953,8 +1953,6 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 }
 /* The tall stage belongs to the hero: a small knot (empty states) is only as tall as its mark. */
 .hero-knot:not([data-size="hero"]) { min-height: 0; }
-/* A hidden card stays hidden: the submit form's "You're in the queue" box must not show before anything is sent. */
-.card[hidden] { display: none; }
 .hero-knot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero-knot .knot-fallback {
     position: absolute;

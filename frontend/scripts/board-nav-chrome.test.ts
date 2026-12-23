@@ -13,9 +13,9 @@ const NAV_URL = new URL('../src/components/Navigation.astro', import.meta.url)
 const PAGES_URL = new URL('../src/pages/', import.meta.url)
 
 const CHROME_TARGETS = [
-    { label: 'Search', href: '/search', page: 'search/index.astro' },
-    { label: 'This week', href: '/launches/week', page: 'launches/week.astro' },
-    { label: 'Winners', href: '/launches/winners', page: 'launches/winners/index.astro' },
+    { label: 'Search', href: '/search/', page: 'search/index.astro' },
+    { label: 'This week', href: '/launches/week/', page: 'launches/week.astro' },
+    { label: 'Winners', href: '/launches/winners/', page: 'launches/winners/index.astro' },
 ] as const
 
 function escapeRegExp(value: string): string {
@@ -67,7 +67,7 @@ describe('launch-board navigation chrome', () => {
     })
 
     it('negative control: the pre-fix navigation source fails the target check', () => {
-        const preFix = `<nav><a href="/discover">Discover</a><a href="/launches">Launches</a><a href="/pricing">Pricing</a></nav>`
+        const preFix = `<nav><a href="/discover/">Discover</a><a href="/launches/">Launches</a><a href="/pricing/">Pricing</a></nav>`
         assert.deepStrictEqual(chromeTargets(preFix), [])
     })
 })
