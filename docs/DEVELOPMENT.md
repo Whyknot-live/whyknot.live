@@ -29,19 +29,17 @@ cd whyknot.live
 # Setup backend
 ```bash
 cd backend
-npm install
-cp.env.example.env
+bun add cp.env.example.env
 # Edit.env with the appropriate configuration
-npm run dev
+bun run dev
 ```
 
 # In a new terminal, setup frontend
 ```bash
 cd frontend
-npm install
-cp.env.example.env
+bun add cp.env.example.env
 # Edit.env with the appropriate configuration
-npm run dev
+bun run dev
 ```
 ```
 
@@ -57,7 +55,7 @@ Ensure these are installed:
 # Check Node.js version (18+ required)
 node --version
 
-# Check npm version
+# Check bun pm version
 npm --version
 
 # Check MongoDB (if running locally)
@@ -184,10 +182,10 @@ git checkout -b feature/my-feature
 #...
 
 # Run tests
-npm test
+bun test
 
 # Type check
-npm run typecheck
+bun run typecheck
 
 # Commit changes
 git add.
@@ -213,8 +211,8 @@ Ctrl+b % # Split vertically
 Ctrl+b " # Split horizontally
 
 # Run services in each pane
-cd backend && npm run dev
-cd frontend && npm run dev
+cd backend && bun run dev
+cd frontend && bun run dev
 ```
 
 **Option B: VS Code Tasks**
@@ -227,13 +225,13 @@ cd frontend && npm run dev
  {
  "label": "Start Backend",
  "type": "shell",
- "command": "cd backend && npm run dev",
+ "command": "cd backend && bun run dev",
  "isBackground": true
  },
  {
  "label": "Start Frontend",
  "type": "shell",
- "command": "cd frontend && npm run dev",
+ "command": "cd frontend && bun run dev",
  "isBackground": true
  },
  {
@@ -381,16 +379,16 @@ throw new ValidationError('email', 'Invalid email format');
 ```bash
 # Backend tests
 cd backend
-npm test
+bun test
 
 # Watch mode
-npm test -- --watch
+bun test -- --watch
 
 # Coverage
-npm test -- --coverage
+bun test -- --coverage
 
 # Type checking
-npm run typecheck
+bun run typecheck
 ```
 
 ### Writing Tests
@@ -630,7 +628,7 @@ export async function migrateWaitlist() {
 
 2. Run migration:
 ```bash
-npm run migrate
+bun run migrate
 ```
 
 ---
@@ -665,10 +663,10 @@ sudo systemctl start mongod # Linux
 ```bash
 # Clear cache and reinstall
 rm -rf node_modules package-lock.json
-npm install
+bun install
 
 # Rebuild
-npm run build
+bun run build
 ```
 
 ### Hot Reload Not Working
@@ -676,7 +674,7 @@ npm run build
 ```bash
 # Restart dev server
 # Kill process (Ctrl+C) and restart
-npm run dev
+bun run dev
 ```
 
 ---

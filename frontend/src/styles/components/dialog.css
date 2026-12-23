@@ -16,10 +16,6 @@
     transition: visibility 0s 180ms;
 }
 
-.wk-modal-root[hidden] {
-    display: none;
-}
-
 .wk-modal-root.open {
     visibility: visible;
     transition-delay: 0s;
@@ -133,7 +129,7 @@
 .leaderboard-main mark {
     background: var(--chip-selected-bg);
     color: var(--chip-selected-fg);
-    padding: 0 0.15rem;
+    padding: 0 var(--space-1);
     border-radius: var(--radius-xs);
 }
 
@@ -147,10 +143,6 @@
     border-top: 1px solid var(--color-border);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
-}
-
-.search-modal-foot[hidden] {
-    display: none;
 }
 
 .search-modal-all {

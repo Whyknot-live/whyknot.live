@@ -24,6 +24,7 @@ export interface DiscoverSiteMeta {
     type: string;
     stack: readonly string[];
     verified: boolean;
+    lapsed?: boolean;
     score: number;
     performance: number;
     publishedAt: number;
@@ -106,6 +107,8 @@ export function compareDiscoverItems(
     b: DiscoverSiteMeta,
     sort: DiscoverSortKey,
 ): number {
+    const lapsedDiff = Number(Boolean(a.lapsed)) - Number(Boolean(b.lapsed));
+    if (lapsedDiff !== 0) return lapsedDiff;
     if (sort === 'performance') {
         const diff = b.performance - a.performance;
         return diff !== 0 ? diff : b.score - a.score;

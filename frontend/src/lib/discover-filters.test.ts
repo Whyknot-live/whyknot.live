@@ -136,4 +136,22 @@ describe('discover-filters matching & sorting', () => {
         const byNewest = [...SITES].sort((a, b) => compareDiscoverItems(a, b, 'newest')).map((s) => s.slug);
         assert.deepEqual(byNewest, ['arcade-atlas', 'northstar-studio', 'open-almanac']);
     });
+
+    it('keeps lapsed verification sites behind current rows in every sort', () => {
+        const withLapsed: (DiscoverSiteMeta & { slug: string })[] = [
+            {
+                ...SITES[0],
+                slug: 'lapsed-high-score',
+                score: 99,
+                performance: 100,
+                publishedAt: Date.parse('2026-12-01'),
+                lapsed: true,
+            },
+            ...SITES,
+        ];
+        for (const sort of ['score', 'performance', 'newest'] as const) {
+            const ordered = [...withLapsed].sort((a, b) => compareDiscoverItems(a, b, sort)).map((s) => s.slug);
+            assert.equal(ordered[ordered.length - 1], 'lapsed-high-score', `lapsed row must be last in ${sort} sort`);
+        }
+    });
 });

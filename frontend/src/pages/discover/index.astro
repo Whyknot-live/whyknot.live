@@ -11,7 +11,9 @@ import Select from '../../components/Select.astro';
 import Switch from '../../components/Switch.astro';
 import FilterDrawer from '../../components/FilterDrawer.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getCollection } from 'astro:content';
+import { loadDiscoverBoard, DISCOVER_CARD_LIMIT } from '../../lib/discover';
+import { getFlatSites } from '../../lib/content';
+import { isLapsedVerification } from '../../lib/claim-merge';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
@@ -24,10 +26,10 @@ const schema = {
     url: 'https://www.whyknot.live/discover',
 };
 
-const sites = (await getCollection('sites'))
-    .map((entry) => ({ slug: entry.id, ...entry.data }))
-    .sort((a, b) => b.score - a.score);
-
+// The merged library, not the checked-in collection: a scanned site lives in the store and
+// must reach the board, the same way it reaches its profile page.
+const sites = await loadDiscoverBoard(getFlatSites);
+const cappedAt = sites.length >= DISCOVER_CARD_LIMIT ? DISCOVER_CARD_LIMIT : null;
 const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
 const types = [...new Set(sites.map((site) => site.type))].sort((a, b) => a.localeCompare(b));
 
@@ -60,10 +62,12 @@ const typeOptions = [
         data-types={JSON.stringify(types)}
     >
         <Breadcrumbs trail={[{ label: 'Discover' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"
-            aside="Hand-picked, scored on real performance, and verified."
+            aside="Scored on real performance and read by an editor."
+            href="/search"
+            linkLabel="Search"
         />
 
         <section class="discover-filter-bar" aria-label="Filter and sort websites">
@@ -255,6 +259,7 @@ const typeOptions = [
                     data-stack={JSON.stringify(site.stack)}
                     data-verified={String(Boolean(site.verified))}
                     data-score={site.score}
+                    data-lapsed={isLapsedVerification(site) ? '1' : '0'}
                     data-performance={site.performance}
                     data-published={site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)}
                 >
@@ -262,26 +267,34 @@ const typeOptions = [
                 </div>
             ))}
         </div>
-
-        <div data-empty hidden>
+        <div data-empty hidden={sites.length > 0}>
             <EmptyState
-                title="No sites match these filters"
-                body="Adjust your category, stack, type, or verification filter to see more curated websites."
-                actionHref="/collections"
-                actionLabel="Browse collections"
-                note="knot a dead end: try another thread."
+                title={sites.length === 0 ? 'Nothing listed yet' : 'No sites match these filters'}
+                body={sites.length === 0
+                    ? 'The first curated sites are in review. Every entry is audited before it appears.'
+                    : 'Adjust your category, stack, type, or verification filter to see more curated websites.'}
+                actionHref={sites.length === 0 ? '/submit' : '/collections'}
+                actionLabel={sites.length === 0 ? 'Submit a site' : 'Browse collections'}
+                note="Try another filter or check back as reviews publish."
                 punSeed="discover-empty"
             />
-            <div class="discover-empty-reset">
-                <button type="button" class="btn btn-secondary" data-clear-all>
-                    Clear all filters
-                </button>
-            </div>
+            {sites.length > 0 && (
+                <div class="discover-empty-reset">
+                    <button type="button" class="btn btn-secondary" data-clear-all>
+                        Clear all filters
+                    </button>
+                </div>
+            )}
         </div>
 
         <p class="method-note" style="margin-top: var(--space-8)">
-            Scores blend editorial judgment with automated screening. <a href="/legal/methodology">How ranking works</a>
+            Scores blend editorial judgment with automated screening. Sites whose verification has lapsed (expired, stale or failed badge) follow current rows in every sort. <a href="/legal/methodology">How ranking works</a>
         </p>
+        {cappedAt !== null && (
+            <p class="method-note">
+                Showing the top {cappedAt} sites (current verification first, then by score). <a href="/sites">See every site in the library</a>.
+            </p>
+        )}
     </div>
 </Layout>
 
@@ -351,6 +364,7 @@ const typeOptions = [
                     type: el.getAttribute('data-type') ?? '',
                     stack: parseJsonList(el.getAttribute('data-stack')),
                     verified: el.getAttribute('data-verified') === 'true',
+                    lapsed: el.getAttribute('data-lapsed') === '1',
                     score: Number(el.getAttribute('data-score') ?? '0'),
                     performance: Number(el.getAttribute('data-performance') ?? '0'),
                     publishedAt: Date.parse(el.getAttribute('data-published') ?? '') || 0,
