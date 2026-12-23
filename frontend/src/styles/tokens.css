@@ -4457,12 +4457,6 @@ select {
     margin: 0 auto;
 }
 
-.hiring-avatar {
-    background: var(--color-surface-container);
-    color: var(--color-on-surface-variant);
-    border: 2px dashed var(--color-outline-variant);
-}
-
 .member-info h3 {
     font-size: var(--text-title-sm);
     font-weight: 600;
@@ -4699,6 +4693,12 @@ select {
     gap: 2rem;
     max-width: 800px;
     margin: 0 auto;
+}
+
+/* One person: keep the card a card, not a banner. */
+.team-grid:has(> :only-child) {
+    max-width: 24rem;
+    margin-inline: auto;
 }
 
 .values-grid {
