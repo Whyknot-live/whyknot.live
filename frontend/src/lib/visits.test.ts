@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, describe, it } from 'node:test';
-import { cleanText, errorProps, mayCount, pageProps, setVisitsOff, startVisits, visitsAreOff } from './visits';
+import { cleanText, clickProps, errorProps, extrasOneIn, heatmapUrl, isPrivatePage, mayCount, pageProps, setVisitsOff, startVisits, visitsAreOff } from './visits';
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
 
@@ -45,6 +45,7 @@ describe('what is sent', () => {
             PHONE,
         );
         assert.deepEqual(props, {
+            site: 'whyknot',
             $cookieless_mode: true,
             $process_person_profile: false,
             $raw_user_agent: PHONE,
@@ -84,6 +85,45 @@ describe('what is sent', () => {
     });
 });
 
+describe('clicks and heatmaps', () => {
+    const element = (tag: string, attributes: Record<string, string>, area?: string) => {
+        const self = {
+            tagName: tag.toUpperCase(),
+            getAttribute: (name: string) => attributes[name] ?? null,
+            closest: (selector: string): unknown => {
+                if (selector.startsWith('a[href]')) return self;
+                return area ? { tagName: area.toUpperCase() } : null;
+            },
+        };
+        return self as unknown as Element;
+    };
+
+    it('says where a link leads, never its words, address codes or email', () => {
+        const origin = 'https://www.whyknot.live';
+        assert.deepEqual(clickProps(element('a', { href: '/sites/acme?token=secret', title: 'Jo' }, 'nav'), origin), {
+            click_on: 'a',
+            click_area: 'nav',
+            click_to: '/sites/acme',
+        });
+        assert.equal(clickProps(element('a', { href: 'https://acme.example/jo/private' }), origin)?.click_to, 'acme.example');
+        assert.equal(clickProps(element('a', { href: 'mailto:jo@acme.example' }), origin)?.click_to, 'mailto:');
+        assert.deepEqual(clickProps(element('button', {}), origin), { click_on: 'button', click_area: 'page' });
+    });
+
+    it('files heatmaps under three exact addresses only', () => {
+        assert.equal(heatmapUrl('https://www.whyknot.live/?a=1#b'), 'https://www.whyknot.live/');
+        assert.equal(heatmapUrl('https://www.whyknot.live/pricing/'), 'https://www.whyknot.live/pricing');
+        assert.equal(heatmapUrl('https://www.whyknot.live/sites/acme'), null);
+    });
+
+    it('leaves out pages where people sign in, pay or fill in a form', () => {
+        for (const path of ['/account/signin', '/payment/success', '/submit', '/newsletter/confirm', '/edit', '/contact/']) {
+            assert.equal(isPrivatePage(path), true, path);
+        }
+        for (const path of ['/', '/sites/acme', '/editors-picks', '/makers']) assert.equal(isPrivatePage(path), false, path);
+    });
+});
+
 describe('startVisits', () => {
     const names = ['location', 'navigator', 'document', 'localStorage', 'fetch', 'addEventListener', 'Intl'] as const;
     const real = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
@@ -94,11 +134,11 @@ describe('startVisits', () => {
         }
     });
 
-    function visit(host: string, timeZone: string) {
+    function visit(host: string, timeZone: string, path = '/sites') {
         const calls: { url: string; options: RequestInit; body: Record<string, unknown> }[] = [];
         const listeners: Record<string, (event: object) => void> = {};
         const values = {
-            location: { hostname: host, href: `https://${host}/sites` },
+            location: { hostname: host, href: `https://${host}${path}`, pathname: path, origin: `https://${host}` },
             navigator: { userAgent: PHONE },
             document: { referrer: '' },
             localStorage: memory(),
@@ -115,7 +155,7 @@ describe('startVisits', () => {
         return { calls, listeners, store: values.localStorage };
     }
 
-    it('sends one cookieless page view to the EU, without credentials', () => {
+    it('sends one cookieless page view to the US, without credentials', () => {
         const { calls } = visit('www.whyknot.live', 'Asia/Kolkata');
         startVisits('key');
         assert.equal(calls.length, 1);
@@ -136,6 +176,62 @@ describe('startVisits', () => {
         }
     });
 
+    it('reads the share: every page load by default, and few when the setting is wrong', () => {
+        assert.deepEqual([undefined, '', '1', '5', '30'].map(extrasOneIn), [1, 1, 1, 5, 30]);
+        assert.deepEqual(['0', '-5', '0.2', 'all', '1e9'].map(extrasOneIn), [30, 30, 30, 30, 30]);
+    });
+
+    it('sends at most three extras a page load, only for the chosen share, and none on a sign-in page', () => {
+        const random = Math.random;
+        const extra = {
+            Element: class {
+                tagName = 'BUTTON';
+                getAttribute() {
+                    return null;
+                }
+                closest(selector: string) {
+                    return selector.startsWith('a[href]') ? this : null;
+                }
+            },
+            innerHeight: 700,
+            innerWidth: 1000,
+            scrollX: 0,
+            scrollY: 350,
+        };
+        const before = Object.keys(extra).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+        try {
+            for (const [path, setting, dice, expected] of [
+                ['/pricing', '1', 0.99, ['$pageview', 'click', 'click', '$$heatmap', '$pageleave']],
+                ['/pricing', '5', 0.19, ['$pageview', 'click', 'click', '$$heatmap', '$pageleave']],
+                ['/pricing', '5', 0.21, ['$pageview', '$$heatmap']],
+                ['/account/signin', '1', 0, ['$pageview']],
+            ] as const) {
+                const { calls, listeners } = visit('www.whyknot.live', 'Asia/Kolkata', path);
+                for (const [name, value] of Object.entries(extra)) {
+                    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+                }
+                Object.assign(document, { documentElement: { scrollHeight: 1400 } });
+                Math.random = () => dice;
+                startVisits('key', setting);
+                for (let i = 0; i < 9; i++) listeners.click?.({ target: new extra.Element(), clientX: 10, clientY: 20 });
+                listeners.pagehide({});
+                listeners.pagehide({});
+                assert.deepEqual(calls.map((call) => call.body.event).filter((name) => name !== '$web_vitals' || path === '/account/signin'), expected);
+                const extras = calls.filter((call) => !['$pageview', '$$heatmap'].includes(String(call.body.event)));
+                assert.ok(extras.length <= 3, `${extras.length} extras`);
+                for (const call of extras) {
+                    assert.equal((call.body.properties as Record<string, unknown>).extras_one_in, Number(setting));
+                }
+            }
+        } finally {
+            Math.random = random;
+            for (const [name, descriptor] of before) {
+                if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+                else Reflect.deleteProperty(globalThis, name);
+            }
+        }
+    });
+
     it('reports at most five crashes a page, skips extensions, and stops when switched off', () => {
         const { calls, listeners, store } = visit('www.whyknot.live', 'Asia/Kolkata');
         startVisits('key');
@@ -149,7 +245,8 @@ describe('startVisits', () => {
         listeners.error({ error: new Error('after the switch') });
         assert.equal(calls.length, 2);
         setVisitsOff(store, false);
-        for (let i = 0; i < 9; i++) listeners.error({ error: new Error('again') });
+        for (let i = 0; i < 9; i++) listeners.error({ error: new Error(`again ${i}`) });
+        listeners.error({ error: new Error('again 0') });
         assert.equal(calls.filter((call) => call.body.event === '$exception').length, 4);
     });
 });

@@ -8,7 +8,7 @@ const { part = 'settings' } = Astro.props;
         <div class="cookie-consent-container">
             <div>
                 <h2 id="cookie-notice-title" class="cookie-consent-title">A quieter connection.</h2>
-                <p>We count visits and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
+                <p>We count visits, clicks and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
             </div>
             <div class="cluster">
                 <button type="button" class="btn btn-outline btn-sm" data-modal-open="cookie-settings">Settings</button>
@@ -19,7 +19,7 @@ const { part = 'settings' } = Astro.props;
     </section>
 ) : (
     <Modal id="cookie-settings" title="Cookie and storage settings">
-        <p>We count visits and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
+        <p>We count visits, clicks and page errors without knowing who you are. No cookies and no advertising. You can switch that off. If you agree, Google Analytics also counts your visit, and it uses cookies.</p>
         <p>Your choices are saved in this browser. Resetting them returns the theme to the system preference, asks about Google Analytics again and counts visits again.</p>
         <div class="cluster">
             <button type="button" class="btn btn-outline" data-google-toggle>Allow Google Analytics</button>

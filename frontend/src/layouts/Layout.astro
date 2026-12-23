@@ -599,7 +599,7 @@ const currentYear = new Date().getFullYear();
   import { startVisits } from '../lib/visits';
 
   // Anonymous visitor numbers and crash reports; silent without a key (see lib/visits.ts).
-  startVisits(import.meta.env.PUBLIC_POSTHOG_KEY);
+  startVisits(import.meta.env.PUBLIC_POSTHOG_KEY, import.meta.env.PUBLIC_POSTHOG_EXTRAS_ONE_IN);
 
   // One first-party page count per view: our own aggregate number, no cookie, no
   // identifier and no third party (see lib/page-counter.ts).
