@@ -13,7 +13,7 @@ export const KNOT_PUNS = [
     "Curiosity untangles what certainty leaves locked.",
     "Built by humans who still remember when the web was fun.",
     "Zero sponsored score boosts. Knot on our watch.",
-    "Tied by hand, inspected by machine, verified by humans."
+    "Tied by hand, inspected by machine."
 ] as const;
 
 export type KnotPun = (typeof KNOT_PUNS)[number];
