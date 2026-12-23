@@ -8,7 +8,9 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import SiteCard from '../../components/SiteCard.astro';
 import Select from '../../components/Select.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import { getCollection } from 'astro:content';
+import { loadDiscoverBoard, DISCOVER_CARD_LIMIT } from '../../lib/discover';
+import { getFlatSites } from '../../lib/content';
+import { isLapsedVerification } from '../../lib/claim-merge';
 
 const title = 'Discover exceptional websites | WhyKnot';
 const description =
@@ -21,19 +23,20 @@ const schema = {
     url: 'https://www.whyknot.live/discover',
 };
 
-const sites = (await getCollection('sites'))
-    .map((entry) => ({ slug: entry.id, ...entry.data }))
-    .sort((a, b) => b.score - a.score);
+// The merged library, not the checked-in collection: a scanned site lives in the store and
+// must reach the board, the same way it reaches its profile page.
+const sites = await loadDiscoverBoard(getFlatSites);
+const cappedAt = sites.length >= DISCOVER_CARD_LIMIT ? DISCOVER_CARD_LIMIT : null;
 const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
 ---
 
 <Layout title={title} description={description} schema={schema} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Discover' }]} />
-        <SectionHeader
+        <SectionHeader level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"
-            aside="Hand-picked, scored on real performance, and verified."
+            aside="Scored on real performance and read by an editor."
             href="/search"
             linkLabel="Search"
         />
@@ -68,6 +71,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     data-site-card
                     data-category={site.category}
                     data-score={site.score}
+                    data-lapsed={isLapsedVerification(site) ? '1' : '0'}
                     data-performance={site.performance}
                     data-published={site.publishedAt instanceof Date ? site.publishedAt.toISOString() : String(site.publishedAt)}
                 >
@@ -75,19 +79,26 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 </div>
             ))}
         </div>
-        <div data-empty hidden>
+        <div data-empty hidden={sites.length > 0}>
             <EmptyState
-                title="No sites in this category yet"
-                body="Curation is ongoing. Try another category or check back soon."
-                actionHref="/collections"
-                actionLabel="Browse collections"
-                note="knot a dead end: try another thread."
+                title={sites.length === 0 ? 'Nothing listed yet' : 'No sites in this category yet'}
+                body={sites.length === 0
+                    ? 'The first curated sites are in review. Every entry is audited before it appears.'
+                    : 'Curation is ongoing. Try another category or check back soon.'}
+                actionHref={sites.length === 0 ? '/submit' : '/collections'}
+                actionLabel={sites.length === 0 ? 'Submit a site' : 'Browse collections'}
+                note="Try another category or check back as reviews publish."
                 punSeed="discover-empty"
             />
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Scores blend editorial judgment with automated screening. <a href="/legal/methodology">How ranking works</a>
+            Scores blend editorial judgment with automated screening. Sites whose verification has lapsed (expired, stale or failed badge) follow current rows in every sort. <a href="/legal/methodology">How ranking works</a>
         </p>
+        {cappedAt !== null && (
+            <p class="method-note">
+                Showing the top {cappedAt} sites (current verification first, then by score). <a href="/sites">See every site in the library</a>.
+            </p>
+        )}
     </div>
 </Layout>
 
@@ -116,6 +127,10 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 return show;
             });
             visible.sort((a, b) => {
+                // Lapsed verification (expired/stale/failed badge) stays behind
+                // current rows in every sort, matching the server-rendered order.
+                const lapsed = Number(a.getAttribute('data-lapsed') === '1') - Number(b.getAttribute('data-lapsed') === '1');
+                if (lapsed !== 0) return lapsed;
                 if (sortKey === 'performance') return Number(b.getAttribute('data-performance')) - Number(a.getAttribute('data-performance'));
                 if (sortKey === 'newest')
                     return new Date(b.getAttribute('data-published') ?? '').valueOf() - new Date(a.getAttribute('data-published') ?? '').valueOf();

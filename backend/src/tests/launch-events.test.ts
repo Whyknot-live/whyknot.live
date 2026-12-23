@@ -56,6 +56,14 @@ describe('launch-events weeklyWinners', () => {
     assert.strictEqual(winners.size, 1)
     assert.strictEqual(winners.get('2021-W01')?.slug, 'beta')
   })
+
+  it('ignores scheduled rows entirely (live-only grouping and anchor)', () => {
+    const schedSameWeek = { slug: 'sched', publishedAt: '2021-01-05T12:00:00Z', votes: 999, comments: 0, status: 'scheduled' }
+    const schedFuture = { slug: 'future', publishedAt: '2021-01-18T12:00:00Z', votes: 999, comments: 0, status: 'scheduled' }
+    const winners = weeklyWinners([a, b, c, schedSameWeek, schedFuture])
+    assert.strictEqual(winners.get('2021-W01')?.slug, 'beta', 'a scheduled row never wins its week')
+    assert.strictEqual(winners.has('2021-W03'), false, 'a scheduled-only week creates no winner week')
+  })
 })
 
 describe('launch-events unansweredCount', () => {
@@ -85,5 +93,27 @@ describe('launch-events isUpcoming / isIn30dWindow', () => {
     assert.strictEqual(isIn30dWindow('2026-08-10T00:00:00Z', now), true)
     assert.strictEqual(isIn30dWindow('2026-08-09T00:00:00Z', now), false)
     assert.strictEqual(isIn30dWindow('2026-09-10T00:00:00Z', now), false)
+  })
+})
+
+describe('launch-events velocity uses the published weights', () => {
+  const day = '2021-01-04T12:00:00Z'
+
+  // The failure this replaces: winners were picked on raw counts, so a week could be won by
+  // unverified votes while /legal/methodology promised a verified vote is worth four times one.
+  it('picks the verified week-winner when raw totals are equal', () => {
+    const proven = { slug: 'proven', publishedAt: day, votes: 20, comments: 0, votesBySource: { verified: 20 } }
+    const loose = { slug: 'loose', publishedAt: day, votes: 20, comments: 0, votesBySource: { unverified: 20 } }
+    const winners = weeklyWinners([loose, proven], '2021-01-20T00:00:00Z')
+    assert.strictEqual(winners.get('2021-W01')?.slug, 'proven')
+  })
+
+  // Negative control: a store row that predates the tally still ranks on its stored count at full
+  // weight, so an empty breakdown does not zero a week.
+  it('falls back to the stored count when the row has no tally', () => {
+    const plain = { slug: 'plain', publishedAt: day, votes: 30, comments: 0 }
+    const small = { slug: 'small', publishedAt: day, votes: 10, comments: 0, votesBySource: { unverified: 10 } }
+    const winners = weeklyWinners([small, plain], '2021-01-20T00:00:00Z')
+    assert.strictEqual(winners.get('2021-W01')?.slug, 'plain')
   })
 })

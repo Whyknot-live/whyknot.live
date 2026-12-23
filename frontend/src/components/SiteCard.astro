@@ -1,9 +1,10 @@
 ---
 /* SiteCard — discovery grid unit. Screenshot-led, score-backed, trust-labeled.
-   Links to /sites/[slug] (Phase 2 route). */
+   Links to /sites/[slug] (Phase 2 route).
+   One rhythm, top to bottom: what it is (kicker) → its name → one line about it
+   → the two numbers that decide a click. Nothing brackets the name twice. */
 import ScoreRing from './ScoreRing.astro';
-import VerifyBadge from './VerifyBadge.astro';
-import TechBadge from './TechBadge.astro';
+import VerifyBadge, { type VerifyState } from './VerifyBadge.astro';
 
 export interface SiteCardData {
     slug: string;
@@ -16,8 +17,13 @@ export interface SiteCardData {
     score: number;
     performance: number;
     verified: boolean;
+    verifiedAt?: Date;
+    /** GOAL-14 recheck state; absent rows derive verified/unverified from the boolean. */
+    verifyState?: VerifyState;
     stack: string[];
     publishedAt: Date;
+    /** The scanned page's og:image (FlatSite.screenshot); null when the scan published none. */
+    screenshot?: string | null;
 }
 
 export interface Props {
@@ -26,31 +32,39 @@ export interface Props {
 
 const { site } = Astro.props;
 const mono = site.name.trim().charAt(0).toUpperCase() || 'W';
+// The placeholder names the domain it stands in for, so it never invents a screen.
+const domain = (() => {
+    try {
+        return new URL(site.url).hostname.replace(/^www\./, '');
+    } catch {
+        return site.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    }
+})();
 const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().slice(0, 10) : String(site.publishedAt);
+const verifiedDateStr = site.verifiedAt ? (site.verifiedAt instanceof Date ? site.verifiedAt.toISOString().slice(0, 10) : String(site.verifiedAt).slice(0, 10)) : undefined;
 ---
 
 <article class="card site-card spot-card">
     <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
-        <div class="site-shot" data-accent={site.accent} role="img" aria-label={`Preview placeholder for ${site.name}`}>
-            <span class="shot-mono" aria-hidden="true">{mono}</span>
-        </div>
-        <div class="card-meta-row">
-            <span>{site.type}</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span>{site.category}</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <VerifyBadge state={site.verified ? 'verified' : 'unverified'} />
-        </div>
-        <h3>{site.name}</h3>
-        <p class="card-tagline">{site.tagline}</p>
-        {site.stack.length > 0 && (
-            <div class="card-meta-row" aria-label={`Built with ${site.stack.join(', ')}`}>
-                {site.stack.slice(0, 3).map((tech) => <TechBadge name={tech} />)}
+        {site.screenshot ? (
+            <div class="site-shot has-shot" data-accent={site.accent} role="img" aria-label={`Screenshot of ${site.name} (${domain})`}>
+                <img src={site.screenshot} alt="" loading="lazy" decoding="async" />
+            </div>
+        ) : (
+            <div class="site-shot is-placeholder" data-accent={site.accent} role="img" aria-label={`No screenshot yet: ${site.name} (${domain})`}>
+                <span class="shot-mono" aria-hidden="true">{mono}</span>
+                <span class="shot-domain" aria-hidden="true">{domain}</span>
             </div>
         )}
+        <p class="card-kicker">{site.type} · {site.category}</p>
+        <h3>{site.name}</h3>
+        <p class="card-tagline">{site.tagline}</p>
         <div class="card-foot">
-            <ScoreRing score={site.score} label="WhyKnot score" size="sm" />
-            <span class="perf-note">Perf <strong>{site.performance}</strong> · {date}</span>
+            <ScoreRing score={site.score} size="sm" />
+            <span class="card-foot-stats">
+                <span class="perf-note">Perf <strong>{site.performance}</strong> · <time datetime={date}>{date}</time></span>
+                <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? verifiedDateStr : undefined} />
+            </span>
         </div>
     </a>
 </article>
