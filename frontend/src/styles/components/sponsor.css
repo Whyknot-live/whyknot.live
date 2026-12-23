@@ -199,7 +199,7 @@
 }
 
 .sponsor-calendar-day-state {
-  font-size: 0.6875rem;
+  font-size: var(--text-xs);
   line-height: 1.15;
   color: var(--color-text-muted);
 }
@@ -212,12 +212,6 @@
 .sponsor-calendar-day.is-held .sponsor-calendar-day-state {
   color: var(--color-warning);
   font-weight: 600;
-}
-
-.sponsor-calendar-grid[hidden],
-.sponsor-calendar-offline[hidden],
-.sponsor-error-msg[hidden] {
-  display: none;
 }
 
 .sponsor-calendar-offline {

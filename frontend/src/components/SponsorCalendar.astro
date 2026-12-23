@@ -400,6 +400,16 @@ const demoPayload = demoDays ? JSON.stringify(demoDays) : '';
                 void loadAvailability(!cachedDays);
             });
 
+            if (root.closest('[data-checkout-available="false"]')) {
+                grid.textContent = '';
+                const closedP = document.createElement('p');
+                closedP.className = 'sponsor-calendar-loading';
+                closedP.textContent = 'Booking opens at launch. Dates are not shown yet.';
+                grid.appendChild(closedP);
+                if (statusEl) statusEl.textContent = 'Booking opens at launch. Dates are not shown yet.';
+                return;
+            }
+
             void loadAvailability(true);
         });
     }
