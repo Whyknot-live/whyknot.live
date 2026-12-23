@@ -168,3 +168,9 @@ the "no advertising" half unchanged).
 - Scope: page-view and live-user counting uses first-party instrumentation only; nothing is sold
   or handed to third parties before launch. Analytics feature parity stays parked until built.
 - Date: 2026-11-14. Status: decided; counting implementation not started.
+
+## Launching is free, with no votes or badge asked for
+
+- Nobody has to vote for other launches or show our badge to launch. A person reviews each launch,
+  and the badge is a free choice.
+- Date: 2026-12-24. Status: decided. No page, form, email or server check ever asked for either.

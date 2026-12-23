@@ -22,8 +22,8 @@ numbers), 2026-10-25 decision (no analytics or advertising before launch).
       availability counters ("1 open this week") (productsboost.com/pricing, /sponsor).
 - [x] Trust surfaces: full refund policy with a merchant of record (Creem), 14-day EU/UK withdrawal
       handling, outage make-up week (productsboost.com/refunds).
-- [x] Growth mechanics: free unlock requires "upvote 3 launches or add our badge"; badge on homepage
-      keeps the product link dofollow (productsboost.com/pricing, /p/toolghar).
+- [x] Growth mechanics: a badge on the homepage keeps the product link dofollow
+      (productsboost.com/pricing, /p/toolghar).
 - [ ] Their motion internals (class/CSS level) — extractor strips styles; screenshots are a metered
       browser run, deferred to the build pass (owner's call on the wallet).
 
@@ -61,7 +61,6 @@ numbers), 2026-10-25 decision (no analytics or advertising before launch).
 ## Open questions (owner)
 - Analytics: visitor counters need an analytics decision (2026-10-25: none before launch), or use
   first-party event counts only.
-- Badge-unlock ("upvote 3 or embed our badge" to unlock launch spots): adopt, soften, or drop.
 - Dofollow on embed badges (their core SEO perk): keep link nofollow (default), or owner accepts the
   Google paid-link exposure and grants dofollow.
 - Free-spot scarcity (15 spots/week in the reference) versus free submission with screening.
