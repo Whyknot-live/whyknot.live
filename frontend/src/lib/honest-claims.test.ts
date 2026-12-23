@@ -5,8 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // Claims the live site dropped on 23 Dec 2026 because nothing behind them was
-// true. They must not come back with a merge. design-system.astro is a
-// component sheet, not a claim.
+// true. They must not come back with a merge.
 const src = join(dirname(fileURLToPath(import.meta.url)), '..')
 const BANNED = [
     /verified by (actual )?humans/i,
@@ -30,7 +29,7 @@ const files = (dir: string): string[] =>
         e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
     )
 const shipped = files('.').filter(
-    (f) => /\.(astro|ts|json|md)$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith('design-system.astro'),
+    (f) => /\.(astro|ts|json|md)$/.test(f) && !/\.test\.ts$/.test(f),
 )
 
 describe('claims the site may not make', () => {
