@@ -2,7 +2,9 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
     MAKER_SESSION_KEY_PREFIX,
+    clearMakerSession,
     makerSessionKey,
+    readAnyMakerSession,
     readMakerSession,
     saveMakerSession,
     type SessionStorage,
@@ -71,5 +73,98 @@ describe('maker session storage', () => {
     it('does nothing when there is no storage at all', () => {
         assert.doesNotThrow(() => saveMakerSession('acme', 'token-1', null))
         assert.strictEqual(readMakerSession('acme', null), null)
+    })
+})
+
+/** The reader the boost control uses: any session this browser holds, whichever listing minted it. */
+function keyedStorage(): SessionStorage {
+    const map = new Map<string, string>()
+    return {
+        get length() {
+            return map.size
+        },
+        key: (index: number) => Array.from(map.keys())[index] ?? null,
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+            map.set(key, value)
+        },
+        removeItem: (key: string) => {
+            map.delete(key)
+        },
+    }
+}
+
+describe('any maker session', () => {
+    it('finds a token minted for a different listing', () => {
+        const storage = keyedStorage()
+        saveMakerSession('acme', 'token-acme', storage)
+        assert.deepStrictEqual(readAnyMakerSession(storage, 'someone-else'), {
+            slug: 'acme',
+            token: 'token-acme',
+        })
+    })
+
+    it('prefers the listing being read when it has its own session', () => {
+        const storage = keyedStorage()
+        saveMakerSession('acme', 'token-acme', storage)
+        saveMakerSession('this-one', 'token-here', storage)
+        assert.deepStrictEqual(readAnyMakerSession(storage, 'this-one'), {
+            slug: 'this-one',
+            token: 'token-here',
+        })
+    })
+
+    it('ignores keys that are not maker sessions', () => {
+        const storage = keyedStorage()
+        storage.setItem!('theme', 'dark')
+        assert.strictEqual(readAnyMakerSession(storage, 'acme'), null)
+    })
+
+    it('returns null on an empty store and with no storage at all', () => {
+        assert.strictEqual(readAnyMakerSession(keyedStorage(), 'acme'), null)
+        assert.strictEqual(readAnyMakerSession(null, 'acme'), null)
+    })
+
+    it('survives a storage that throws while listing keys', () => {
+        const broken: SessionStorage = {
+            get length(): number {
+                throw new Error('blocked')
+            },
+            key: () => {
+                throw new Error('blocked')
+            },
+            getItem: () => null,
+            setItem: () => undefined,
+        }
+        assert.strictEqual(readAnyMakerSession(broken, 'acme'), null)
+    })
+
+    it('survives a storage with no key() or length, which cannot be listed', () => {
+        const map = new Map<string, string>()
+        saveMakerSession('acme', 'token-acme', {
+            getItem: (key) => map.get(key) ?? null,
+            setItem: (key, value) => void map.set(key, value),
+        })
+        const partial: SessionStorage = {
+            getItem: (key) => map.get(key) ?? null,
+            setItem: (key, value) => void map.set(key, value),
+        }
+        assert.strictEqual(readAnyMakerSession(partial, 'someone-else'), null)
+    })
+})
+
+describe('clearing a maker session', () => {
+    it('removes only its own listing', () => {
+        const storage = keyedStorage()
+        saveMakerSession('acme', 'token-acme', storage)
+        saveMakerSession('other', 'token-other', storage)
+        clearMakerSession('acme', storage)
+        assert.strictEqual(readMakerSession('acme', storage), null)
+        assert.strictEqual(readMakerSession('other', storage), 'token-other')
+    })
+
+    it('does nothing when the storage cannot remove', () => {
+        assert.doesNotThrow(() => clearMakerSession('acme', { getItem: () => null, setItem: () => undefined }))
+        assert.doesNotThrow(() => clearMakerSession('acme', null))
     })
 })
