@@ -19,7 +19,7 @@ const ordered = [...sites].sort(
 );
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={sites.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Sites' }]} />
         <SectionHeader
@@ -37,7 +37,7 @@ const ordered = [...sites].sort(
             <EmptyState
                 title="Nothing listed yet"
                 body="If you have built a site, send it in for review."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="Submit a site"
                 punSeed="sites-empty"
             />

@@ -253,8 +253,8 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                                     razorpay_signature: resp.razorpay_signature
                                 })
                             });
-                            if (v.ok) window.location.href = '/payment/success?plan=verified';
-                            else window.location.href = '/payment/failure?reason=verify';
+                            if (v.ok) window.location.href = '/payment/success/?plan=verified';
+                            else window.location.href = '/payment/failure/?reason=verify';
                         },
                         modal: {
                             ondismiss: () => {
@@ -288,7 +288,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                         prefill: { email: targetEmail },
                         theme: { color: '#20c5b5' },
                         handler: () => {
-                            window.location.href = `/payment/success?plan=${plan}`;
+                            window.location.href = `/payment/success/?plan=${plan}`;
                         },
                         modal: {
                             ondismiss: () => {

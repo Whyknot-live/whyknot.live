@@ -16,14 +16,14 @@ const withCounts = topics.map((topic) => ({
 }));
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={withCounts.every((topic) => topic.live === 0)} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Topics' }]} />
         <SectionHeader eyebrow="Browse" title="Topics" description={description} />
         <div class="card-grid" data-cols="2">
             {withCounts.map((topic) => (
                 <article class="card">
-                    <a class="collection-card-link" href={`/topics/${topic.slug}`}>
+                    <a class="collection-card-link" href={`/topics/${topic.slug}/`}>
                         <span class="collection-count">{topic.live} site{topic.live === 1 ? '' : 's'}</span>
                         <h3>{topic.name}</h3>
                         <p class="card-tagline">{topic.description}</p>

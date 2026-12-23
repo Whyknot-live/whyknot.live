@@ -19,7 +19,7 @@ const { handle, name, bio, products = 0, launches = 0, verification = 'unverifie
     <div class="maker-top">
         <Avatar name={name} />
         <div>
-            <h3><a href={`/maker/${handle}`}>{name}</a></h3>
+            <h3><a href={`/maker/${handle}/`}>{name}</a></h3>
             <div class="card-meta-row">
                 <span>@{handle}</span>
                 <VerifyBadge state={verification} />

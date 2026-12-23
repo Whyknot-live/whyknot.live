@@ -13,7 +13,7 @@ const description = "Websites scoring 90 or above: the WhyKnot editors' highest 
 const sites = (await getFlatSites()).filter((site) => site.score >= 90);
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={sites.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: "Editor's picks" }]} />
         <SectionHeader
@@ -33,7 +33,7 @@ const sites = (await getFlatSites()).filter((site) => site.score >= 90);
             <EmptyState
                 title="No picks yet"
                 body="The bar is 90 and above. Picks appear as editors review."
-                actionHref="/discover"
+                actionHref="/discover/"
                 actionLabel="Browse everything"
                 note="the bar is high and the string is patient."
                 punSeed="picks-empty"

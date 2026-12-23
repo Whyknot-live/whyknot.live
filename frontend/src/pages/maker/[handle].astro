@@ -29,7 +29,7 @@ const linkEntries = Object.entries(maker.links);
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: maker.name }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: maker.name }]} />
         <div class="maker-top">
             <Avatar name={maker.name} size="lg" />
             <div>
@@ -38,7 +38,7 @@ const linkEntries = Object.entries(maker.links);
                     <span>@{maker.slug}</span>
                     <VerifyBadge state={maker.verified ? 'verified' : 'unverified'} />
                     {(maker as unknown as { editorMaintained?: boolean }).editorMaintained !== false && (
-                        <span class="card-tagline">Editor-maintained · <a href={`/maker/claim?handle=${maker.slug}`}>Claim this profile</a></span>
+                        <span class="card-tagline">Editor-maintained · <a href={`/maker/claim/?handle=${maker.slug}`}>Claim this profile</a></span>
                     )}
                     {maker.location && <span>{maker.location}</span>}
                     <span>Joined <TimeStamp date={maker.joinedAt} /></span>

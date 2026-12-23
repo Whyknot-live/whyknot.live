@@ -12,7 +12,7 @@ const description = 'Sets of websites gathered around one idea.';
 const collections = await getFlatCollections();
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={collections.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Collections' }]} />
         <SectionHeader eyebrow="Curated" title="Collections" description={description} />
@@ -31,7 +31,7 @@ const collections = await getFlatCollections();
             <EmptyState
                 title="No collections yet"
                 body="Collections come once there are sites to put in them."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="Submit a site"
                 punSeed="collections-empty"
             />

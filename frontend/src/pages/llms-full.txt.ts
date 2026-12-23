@@ -4,7 +4,7 @@ export async function GET() {
     const sites = await getFlatSites();
     const sections = sites.map((site) => {
         const facts = [
-            `# ${site.name} (https://www.whyknot.live/sites/${site.slug})`,
+            `# ${site.name} (https://www.whyknot.live/sites/${site.slug}/)`,
             '',
             `> ${site.tagline}`,
             '',

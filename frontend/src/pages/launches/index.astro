@@ -17,7 +17,7 @@ const { today } = launchDayBounds(launches);
 const board = launches.filter((launch) => launch.publishedAt.toISOString().slice(0, 10) === today);
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={board.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
         <SectionHeader
@@ -26,15 +26,15 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
             description={description}
         />
         <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches" aria-current="page">Today</a>
-            <a class="tab" href="/launches/week">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
+            <a class="tab" href="/launches/" aria-current="page">Today</a>
+            <a class="tab" href="/launches/week/">This week</a>
+            <a class="tab" href="/launches/month/">Month</a>
+            <a class="tab" href="/launches/rising/">Rising</a>
+            <a class="tab" href="/launches/upcoming/">Upcoming</a>
+            <a class="tab" href="/launches/winners/">Winners</a>
         </div>
         <div class="cluster" style="margin: var(--space-4) 0 var(--space-5)">
-            <a class="btn" href="/submit">Submit a launch</a>
+            <a class="btn" href="/submit/">Submit a launch</a>
         </div>
         {board.length > 0 ? (
             <div class="card-grid" data-cols="2">
@@ -44,14 +44,14 @@ const board = launches.filter((launch) => launch.publishedAt.toISOString().slice
             <EmptyState
                 title="No launches today yet"
                 body="The board resets daily. Makers can send a launch in for review."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="How launching works"
                 note="the runway is clear: your move, makers."
                 punSeed="launches-empty"
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Only launches that passed review are listed. Money never changes the order. <a href="/legal/methodology">How ranking works</a>
+            Only launches that passed review are listed. Money never changes the order. <a href="/legal/methodology/">How ranking works</a>
         </p>
     </div>
 </Layout>

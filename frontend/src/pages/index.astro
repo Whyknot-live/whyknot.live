@@ -31,7 +31,7 @@ const schema = {
     url: "https://www.whyknot.live",
     potentialAction: {
         "@type": "SearchAction",
-        target: "https://www.whyknot.live/search?q={query}",
+        target: "https://www.whyknot.live/search/?q={query}",
         "query-input": "required name=query",
     },
 };
@@ -70,7 +70,7 @@ const hasLibrary = sites.length > 0;
                 A library of exceptional websites, scored and labeled by source.
                 We are just opening, so the shelves are still empty.
             </p>
-            <form class="scan-bar" action="/search" method="get" role="search" data-reveal style="--reveal-delay: 220ms">
+            <form class="scan-bar" action="/search/" method="get" role="search" data-reveal style="--reveal-delay: 220ms">
                 <svg class="scan-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -84,9 +84,9 @@ const hasLibrary = sites.length > 0;
                 <span class="quick-chips-label">Quick explore:</span>
                 <div class="quick-chips-list">
                     {topics.slice(0, 5).map((topic) => (
-                        <a class="chip" href={`/topics/${topic.slug}`}>{topic.name}</a>
+                        <a class="chip" href={`/topics/${topic.slug}/`}>{topic.name}</a>
                     ))}
-                    <a class="chip chip-all" href="/discover">All topics <Icon name="arrow-right" size="sm" /></a>
+                    <a class="chip chip-all" href="/discover/">All topics <Icon name="arrow-right" size="sm" /></a>
                 </div>
             </div>
         </div>
@@ -128,7 +128,7 @@ const hasLibrary = sites.length > 0;
             heading="The library"
             title="Nothing listed yet"
             body="No sites are listed so far. If you have built one, send it in for review."
-            actionHref="/submit"
+            actionHref="/submit/"
             actionLabel="Submit a site"
             note="the first entry sets the bar."
             punSeed="library-empty"
@@ -145,13 +145,13 @@ const hasLibrary = sites.length > 0;
                         eyebrow="Curated"
                         title="The top shelf"
                         aside="Picked by editors who still remember when the web was fun."
-                        href="/editors-picks"
+                        href="/editors-picks/"
                         linkLabel="All picks"
                     />
                 </div>
                 <div class="feature-grid">
                     <article class="card spot-card feature-card" data-reveal>
-                        <a class="site-card-link" href={`/sites/${feature.slug}`} aria-label={`${feature.name}: ${feature.tagline}`}>
+                        <a class="site-card-link" href={`/sites/${feature.slug}/`} aria-label={`${feature.name}: ${feature.tagline}`}>
                             <div class="site-shot" data-accent={feature.accent} role="img" aria-label={`Preview placeholder for ${feature.name}`}>
                                 <span class="shot-mono" aria-hidden="true">{featureMono}</span>
                             </div>
@@ -169,12 +169,12 @@ const hasLibrary = sites.length > 0;
                     </article>
                     <div class="leaderboard" data-reveal style="--reveal-delay: 120ms">
                         {pickRest.slice(0, 3).map((site) => (
-                            <a class="leaderboard-row" href={`/sites/${site.slug}`}>
+                            <a class="leaderboard-row" href={`/sites/${site.slug}/`}>
                                 <ScoreRing score={site.score} size="sm" />
                                 <span class="leaderboard-main"><strong>{site.name}</strong><span>{site.tagline}</span></span>
                             </a>
                         ))}
-                        <a class="leaderboard-row" href="/editors-picks">
+                        <a class="leaderboard-row" href="/editors-picks/">
                             <span class="leaderboard-main"><strong>All editor's picks <Icon name="arrow-right" size="sm" /></strong><span>Every 90+ site in one place</span></span>
                         </a>
                     </div>
@@ -193,13 +193,13 @@ const hasLibrary = sites.length > 0;
                     eyebrow="Feed"
                     title="Trending right now"
                     aside="No sponsored boost buttons. Your VC check can't buy taste."
-                    href="/trending"
+                    href="/trending/"
                     linkLabel="Full ranking"
                 />
             </div>
             <div class="rail" data-reveal style="--reveal-delay: 100ms">
                 {rail.map((site) => <SiteCard site={site} />)}
-                <a class="rail-end" href="/trending">Full ranking <Icon name="arrow-right" size="sm" /></a>
+                <a class="rail-end" href="/trending/">Full ranking <Icon name="arrow-right" size="sm" /></a>
             </div>
         </div>
     </section>
@@ -226,7 +226,7 @@ const hasLibrary = sites.length > 0;
                     eyebrow="Launches"
                     title="Craft over hype"
                     aside="Launches from independent makers, listed after review."
-                    href="/launches"
+                    href="/launches/"
                     linkLabel="All launches"
                 />
             </div>
@@ -238,15 +238,15 @@ const hasLibrary = sites.length > 0;
                         ))}
                     </div>
                     <div class="cluster" style="justify-content: center; margin-top: var(--space-6)">
-                        <a class="btn btn-primary" href="/launches" data-magnet="0.12">Explore All Launches <Icon name="arrow-right" size="sm" /></a>
-                        <a class="btn btn-secondary" href="/submit" data-magnet="0.12">Submit Your Launch</a>
+                        <a class="btn btn-primary" href="/launches/" data-magnet="0.12">Explore All Launches <Icon name="arrow-right" size="sm" /></a>
+                        <a class="btn btn-secondary" href="/submit/" data-magnet="0.12">Submit Your Launch</a>
                     </div>
                 </>
             ) : (
                 <EmptyState
                     title="No launches yet"
                     body="Nobody has launched here so far. Send yours in for review."
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="Submit a launch"
                     note="the board opens with the first launch."
                     punSeed="launches-empty-home"
@@ -265,7 +265,7 @@ const hasLibrary = sites.length > 0;
                     eyebrow="Curated"
                     title="Collections with an opinion"
                     aside="Organized threads. Because algorithms have terrible taste."
-                    href="/collections"
+                    href="/collections/"
                     linkLabel="All collections"
                 />
             </div>
@@ -295,7 +295,7 @@ const hasLibrary = sites.length > 0;
                     eyebrow="Honest Rules"
                     title="Trust you don't have to take on faith"
                     aside="We don't sell scores, and we say where each fact came from."
-                    href="/legal/methodology"
+                    href="/legal/methodology/"
                     linkLabel="Methodology"
                 />
             </div>
@@ -332,8 +332,8 @@ const hasLibrary = sites.length > 0;
                     aside="Tired of paywalled upvote cartels? Launch clean."
                 />
                 <div class="cluster">
-                    <a class="btn btn-primary" href="/submit" data-magnet="0.12">Submit a Launch <Icon name="arrow-right" size="sm" /></a>
-                    <a class="btn btn-ghost" href="/discover">See the bar</a>
+                    <a class="btn btn-primary" href="/submit/" data-magnet="0.12">Submit a Launch <Icon name="arrow-right" size="sm" /></a>
+                    <a class="btn btn-ghost" href="/discover/">See the bar</a>
                 </div>
             </div>
         </div>

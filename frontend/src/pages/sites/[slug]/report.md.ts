@@ -35,7 +35,7 @@ export async function GET({ params }: { params: { slug: string } }) {
         ...(site.businessModel ? [line('Business model', site.businessModel)] : []),
         ...(site.stack.length > 0 ? [line('Technology (detected, heuristic)', site.stack.join(', '))] : []),
         line('Added', published),
-        line('Profile', `https://www.whyknot.live/sites/${site.slug}`),
+        line('Profile', `https://www.whyknot.live/sites/${site.slug}/`),
         '',
         '_Automated fields are heuristic detections with stated confidence. See the profile for provenance._',
         '',

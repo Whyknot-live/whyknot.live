@@ -122,8 +122,8 @@ import SlotPicker from './SlotPicker.astro';
         <h3>You're in the queue</h3>
         <p class="card-tagline" data-success-text></p>
         <div class="cluster">
-            <a class="btn btn-primary" data-success-link href="/launches">See the launches</a>
-            <a class="btn btn-ghost" data-edit-link href="/edit" hidden>Edit your listing</a>
+            <a class="btn btn-primary" data-success-link href="/launches/">See the launches</a>
+            <a class="btn btn-ghost" data-edit-link href="/edit/" hidden>Edit your listing</a>
         </div>
     </div>
 </form>
@@ -333,7 +333,7 @@ import SlotPicker from './SlotPicker.astro';
             if (data.editToken && data.slug) {
                 saveMakerSession(data.slug, data.editToken);
                 if (editLink) {
-                    editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
+                    editLink.setAttribute('href', `/edit/?slug=${encodeURIComponent(data.slug)}`);
                     editLink.removeAttribute('hidden');
                 }
             }

@@ -30,7 +30,7 @@ const date = site.publishedAt instanceof Date ? site.publishedAt.toISOString().s
 ---
 
 <article class="card site-card spot-card">
-    <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
+    <a class="site-card-link" href={`/sites/${site.slug}/`} aria-label={`${site.name}: ${site.tagline}`}>
         <div class="site-shot" data-accent={site.accent} role="img" aria-label={`Preview placeholder for ${site.name}`}>
             <span class="shot-mono" aria-hidden="true">{mono}</span>
         </div>

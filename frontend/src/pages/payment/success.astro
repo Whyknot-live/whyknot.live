@@ -6,18 +6,18 @@ import SectionHeader from '../../components/SectionHeader.astro';
 ---
 <Layout title="Payment successful | WhyKnot" description="What to do after a WhyKnot payment.">
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing' }, { label: 'Success' }]} />
+        <Breadcrumbs trail={[{ label: 'Pricing', href: '/pricing/' }, { label: 'Success' }]} />
         <SectionHeader
             eyebrow="Payment successful"
             title="You're in."
             description="Thank you. For a receipt or anything about this payment, write to hello@whyknot.live with your payment ID."
         />
         <div class="card-grid" data-cols="2">
-            <a class="card spot-card" href="/submit">
+            <a class="card spot-card" href="/submit/">
                 <h3>Submit a launch</h3>
                 <p class="card-tagline">Pick a slot, add your maker story.</p>
             </a>
-            <a class="card spot-card" href="/maker/claim">
+            <a class="card spot-card" href="/maker/claim/">
                 <h3>Claim your profile</h3>
                 <p class="card-tagline">DNS, file, or meta verification.</p>
             </a>

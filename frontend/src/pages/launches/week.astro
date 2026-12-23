@@ -18,17 +18,17 @@ const board = launches
     .sort((a, b) => b.publishedAt.valueOf() - a.publishedAt.valueOf());
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={board.length === 0} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week' }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'This week' }]} />
         <SectionHeader eyebrow="Launch board" title="This week" description={description} />
         <div class="tabs" role="navigation" aria-label="Launch boards">
-            <a class="tab" href="/launches">Today</a>
-            <a class="tab" href="/launches/week" aria-current="page">This week</a>
-            <a class="tab" href="/launches/month">Month</a>
-            <a class="tab" href="/launches/rising">Rising</a>
-            <a class="tab" href="/launches/upcoming">Upcoming</a>
-            <a class="tab" href="/launches/winners">Winners</a>
+            <a class="tab" href="/launches/">Today</a>
+            <a class="tab" href="/launches/week/" aria-current="page">This week</a>
+            <a class="tab" href="/launches/month/">Month</a>
+            <a class="tab" href="/launches/rising/">Rising</a>
+            <a class="tab" href="/launches/upcoming/">Upcoming</a>
+            <a class="tab" href="/launches/winners/">Winners</a>
         </div>
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
@@ -39,7 +39,7 @@ const board = launches
                 <EmptyState
                     title="Quiet week"
                     body="No launches in the last seven days. Check today's board or submit your own."
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="How launching works"
                     note="quiet weeks make loud launches."
                     punSeed="week-empty"

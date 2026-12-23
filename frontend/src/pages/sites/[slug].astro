@@ -28,7 +28,7 @@ export async function getStaticPaths() {
 }
 
 const { site } = Astro.props;
-const selfUrl = `https://www.whyknot.live/sites/${site.slug}`;
+const selfUrl = `https://www.whyknot.live/sites/${site.slug}/`;
 const title = `${site.name}: ${site.tagline} | WhyKnot`;
 const description = `${site.name}: ${site.tagline} Scored ${site.score}/100 by WhyKnot editors with performance ${site.performance}/100.`;
 const published = formatDate(site.publishedAt);
@@ -58,7 +58,7 @@ const schema = {
             '@type': 'BreadcrumbList',
             itemListElement: [
                 { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whyknot.live' },
-                { '@type': 'ListItem', position: 2, name: 'Discover', item: 'https://www.whyknot.live/discover' },
+                { '@type': 'ListItem', position: 2, name: 'Discover', item: 'https://www.whyknot.live/discover/' },
                 { '@type': 'ListItem', position: 3, name: site.name, item: selfUrl },
             ],
         },
@@ -74,8 +74,8 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
     <div class="container section">
         <Breadcrumbs
             trail={[
-                { label: 'Discover', href: '/discover' },
-                { label: site.category, href: `/categories/${site.category.toLowerCase()}` },
+                { label: 'Discover', href: '/discover/' },
+                { label: site.category, href: `/categories/${site.category.toLowerCase()}/` },
                 { label: site.name },
             ]}
         />
@@ -113,7 +113,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                     {site.scannedAt
                         ? ` Last audited ${formatDate(site.scannedAt)}.`
                         : ' Performance metrics evaluated upon library entry.'}
-                    <a href="/legal/methodology">How ranking works</a>
+                    <a href="/legal/methodology/">How ranking works</a>
                 </p>
             </section>
 
@@ -225,7 +225,7 @@ const related = collectionsForSite(await getFlatCollections(), site.slug);
                 <h2 id="profile-embed">Share your score</h2>
                 <p>Copy a zero-JS badge that links back here. Score and rank only — never for sale.</p>
                 <div class="cluster">
-                    <a class="btn" href={`/badges?slug=${site.slug}`}>Get embed badges</a>
+                    <a class="btn" href={`/badges/?slug=${site.slug}`}>Get embed badges</a>
                 </div>
             </section>
         </article>

@@ -16,7 +16,6 @@ export interface Props {
 const {
   title = "WhyKnot? - Discover Amazing Websites & Tools",
   description = "Discover the web's most innovative websites and tools. Find what's worth a click.",
-  keywords = "innovative websites, web tools, design inspiration, productivity tools, digital innovation, web discovery",
   image = "/images/og-image.png",
   type = "website",
   publishedTime,
@@ -173,7 +172,6 @@ const isProduction = import.meta.env.PROD;
 <!-- SEO Meta Tags -->
 <title>{title}</title>
 <meta name="description" content={description} />
-<meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
 <link rel="canonical" href={currentUrl} />
 {noindex && <meta name="robots" content="noindex, nofollow" />}
@@ -214,8 +212,8 @@ const isProduction = import.meta.env.PROD;
 <meta name="twitter:site" content="@whyknot_live" />
 
 <!-- Favicon and Icons -->
-<link rel="icon" href="/images/logo-y-knot-transparent.png" type="image/png" />
-<link rel="apple-touch-icon" href="/images/logo-y-knot-transparent.png" />
+<link rel="icon" href="/images/favicon-48.png" type="image/png" sizes="48x48" />
+<link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
 <meta name="theme-color" content="#20c5b5" />
 <meta name="msapplication-TileColor" content="#20c5b5" />
 
@@ -231,14 +229,6 @@ const isProduction = import.meta.env.PROD;
   is:inline
   set:html={JSON.stringify(finalSchema)}
 />
-
-<!-- Additional Meta for Search Engines -->
-<meta name="revisit-after" content="7 days" />
-<meta name="rating" content="general" />
-<meta name="distribution" content="web" />
-<meta name="language" content="EN" />
-<meta name="geo.region" content="US" />
-<meta name="geo.placename" content="United States" />
 
 <!-- Privacy and Security -->
 <meta http-equiv="X-Content-Type-Options" content="nosniff" />

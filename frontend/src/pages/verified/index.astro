@@ -13,7 +13,7 @@ const description = 'Every website with proven domain ownership. Verified means 
 const sites = (await getFlatSites()).filter((site) => site.verified);
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={sites.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Verified' }]} />
         <SectionHeader
@@ -29,14 +29,14 @@ const sites = (await getFlatSites()).filter((site) => site.verified);
             <EmptyState
                 title="No verified profiles yet"
                 body="Verification opens with maker accounts. This directory fills as owners prove control."
-                actionHref="/verify"
+                actionHref="/verify/"
                 actionLabel="How verification works"
                 note="trust takes time; we tie it tight."
                 punSeed="verified-empty"
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Domain verification is not revenue verification. <a href="/legal/methodology">How verification works</a>
+            Domain verification is not revenue verification. <a href="/legal/methodology/">How verification works</a>
         </p>
     </div>
 </Layout>

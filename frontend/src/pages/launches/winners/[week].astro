@@ -39,15 +39,15 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
     <div class="container section">
         <Breadcrumbs
             trail={[
-                { label: 'Launches', href: '/launches' },
-                { label: 'Winners', href: '/launches/winners' },
+                { label: 'Launches', href: '/launches/' },
+                { label: 'Winners', href: '/launches/winners/' },
                 { label: week },
             ]}
         />
         <SectionHeader eyebrow={`Week ${week}`} title={winner.name} description={description} />
         <p class="card-meta-row">
             <span class="badge badge-pick">Winner · {week}</span>
-            <a class="card-tagline" href="/launches/winners">All winners →</a>
+            <a class="card-tagline" href="/launches/winners/">All winners →</a>
         </p>
         <div class="card-grid" data-cols="2" style="margin-top: var(--space-5)">
             <LaunchCard launch={winner} />
@@ -62,7 +62,7 @@ const description = `${winner.name} won the week of ${week} with ${winner.votes}
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
             Winner picked by backing velocity (backings plus triple-weighted discussion, per day live)
-            across every launch in ISO week {week}. <a href="/legal/methodology">How ranking works</a>
+            across every launch in ISO week {week}. <a href="/legal/methodology/">How ranking works</a>
         </p>
     </div>
 </Layout>

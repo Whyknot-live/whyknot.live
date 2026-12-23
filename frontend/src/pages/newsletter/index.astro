@@ -35,10 +35,10 @@ interface ArchiveIssue {
 const issues = ((newsletterData as { issues: ArchiveIssue[] }).issues ?? []).slice().sort((a, b) => b.number - a.number);
 const title = 'Newsletter 5-3-1: Sunday Roundup Archive | WhyKnot';
 const description = 'The WhyKnot roundup archive. No issues are published yet.';
-const canonical = 'https://www.whyknot.live/newsletter';
+const canonical = 'https://www.whyknot.live/newsletter/';
 ---
 
-<Layout title={title} description={description} canonical={canonical} constrainContent>
+<Layout title={title} description={description} canonical={canonical} noindex={issues.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Newsletter' }]} />
         <SectionHeader
@@ -63,7 +63,7 @@ const canonical = 'https://www.whyknot.live/newsletter';
             <>
                 <div class="card-grid" data-cols="2">
                     {issues.map((issue) => (
-                        <a class="card spot-card" href={`/newsletter/${issue.slug}`}>
+                        <a class="card spot-card" href={`/newsletter/${issue.slug}/`}>
                             <div class="card-meta-row">
                                 <span class="eyebrow">Issue #{issue.number}</span>
                                 <span class="meta-sep" aria-hidden="true">·</span>
