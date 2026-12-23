@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context, type Env, type Next } from 'hono'
 import { z } from 'zod'
 import { sign, verify } from 'hono/jwt'
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie'
@@ -11,19 +11,20 @@ import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
 
-const router = new Hono()
+type Row = Record<string, unknown>
 
 const loginSchema = z.object({
   password: z.string().min(1),
 })
 
 const CSV_EXPORT_LIMIT = 5000
+const CSV_FORMULA_PREFIX = /^[ \t]*[=+\-@\t\r]/
 
 function escapeRegexFragment(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function toCsvField(value: unknown): string {
+export function toCsvField(value: unknown): string {
   if (value === null || value === undefined) {
     return '""'
   }
@@ -33,110 +34,31 @@ function toCsvField(value: unknown): string {
     return '""'
   }
 
-  const escaped = asString.replace(/"/g, '""')
+  const safeString = CSV_FORMULA_PREFIX.test(asString) ? `'${asString}` : asString
+  const escaped = safeString.replace(/"/g, '""')
   return `"${escaped}"`
 }
 
-// Admin login - verify password and return JWT token
-// Apply strict rate limiting: 5 attempts per 15 minutes
-router.post('/admin/login',
-  async (c, next) => {
-    const ip = getClientAddress(c)
-    const env = validateEnv()
+const JWT_FORMAT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 
-    authLogger.debug('Admin login attempt', { ip })
-
-    // Use Redis rate limiting if available
-    if (env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL) {
-      try {
-        const { rateLimitCheck, connectRedis } = await import('../utils/redis')
-        await connectRedis(env.REDIS_URL)
-        const rateLimit = await rateLimitCheck(`admin-login:${ip}`, 5, 900) // 5 attempts per 15 minutes
-
-        c.header('X-RateLimit-Limit', '5')
-        c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-        c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-
-        if (!rateLimit.allowed) {
-          authLogger.warn('Admin login rate limit exceeded', { ip })
-          return c.json({
-            error: 'rate_limited',
-            message: 'Too many login attempts. Please try again later.',
-            retryAfter: Math.ceil((rateLimit.resetAt - Date.now()) / 1000)
-          }, 429)
-        }
-      } catch (error) {
-        authLogger.error('Redis rate limit error during admin login', {
-          error: error instanceof Error ? error.message : 'Unknown error'
-        })
-      }
-    }
-
-    await next()
-  },
-  async (c) => {
-    const body = await c.req.json()
-    const parsed = loginSchema.safeParse(body)
-
-    if (!parsed.success) {
-      authLogger.debug('Invalid admin login request format')
-      return c.json({ error: 'invalid_request' }, 400)
-    }
-
-    const env = validateEnv()
-
-    // Combine password with optional pepper for verification
-    const pepper = env.ADMIN_PASSWORD_PEPPER ?? ''
-    const passwordWithPepper = pepper ? `${parsed.data.password}${pepper}` : parsed.data.password
-
-    // Use bcrypt for secure password comparison (constant-time comparison built-in)
-    const isValidPassword = await bcrypt.compare(passwordWithPepper, env.ADMIN_PASSWORD_HASH)
-
-    if (!isValidPassword) {
-      const ip = getClientAddress(c)
-      authLogger.warn('Failed admin login attempt', { ip })
-      return c.json({ error: 'invalid_credentials' }, 401)
-    }
-
-    // Generate JWT token
-    const token = await sign(
-      {
-        sub: 'admin',
-        exp: Math.floor(Date.now() / 1000) + (60 * 60 * 24), // 24 hours
-      },
-      env.ADMIN_JWT_SECRET
-    )
-
-    // Set token as HttpOnly cookie for security
-    // Use sameSite: 'None' for cross-origin (admin.whyknot.live -> api.whyknot.live)
-    // Use sameSite: 'Strict' for localhost (same origin)
-    const isProduction = process.env.NODE_ENV === 'production'
-    setCookie(c, 'adminToken', token, {
-      httpOnly: true,
-      secure: isProduction, // Required when sameSite is 'None'
-      sameSite: isProduction ? 'None' : 'Strict', // 'None' for cross-origin in prod
-      maxAge: 60 * 60 * 24, // 24 hours
-      path: '/',
-    })
-
-    const ip = getClientAddress(c)
-    authLogger.info('Admin login successful', { ip })
-
-    return c.json({
-      ok: true,
-      expiresIn: 60 * 60 * 24 // 24 hours in seconds
-    })
-  }
-)
-
-// Middleware to verify admin token
-async function verifyAdminToken(c: any, next: any) {
+// Middleware to verify admin token. Exported so the mail reads reuse this one check
+// instead of growing a second, weaker copy of it.
+// Generic over <E, P> so Hono preserves each route's path-param inference (e.g. mail.ts).
+export async function verifyAdminToken<E extends Env, P extends string>(
+  c: Context<E, P>,
+  next: Next
+): Promise<Response | void> {
   // Read token from HttpOnly cookie
   const token = getCookie(c, 'adminToken')
 
   if (!token) {
     authLogger.debug('Admin token missing')
     return c.json({ error: 'unauthorized' }, 401)
+  }
+
+  if (!JWT_FORMAT_RE.test(token)) {
+    authLogger.warn('Malformed admin token')
+    return c.json({ error: 'invalid_token' }, 401)
   }
 
   const env = validateEnv()
@@ -158,12 +80,14 @@ async function verifyAdminToken(c: any, next: any) {
     authLogger.debug('Admin token verified successfully')
     // Token is valid, proceed
     await next()
-  } catch (err: any) {
-    if (err.name === 'JwtTokenExpired') {
+  } catch (err: unknown) {
+    const errorName = err instanceof Error ? err.name : ''
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+    if (errorName === 'JwtTokenExpired') {
       authLogger.debug('Admin token JWT expired')
       return c.json({ error: 'token_expired' }, 401)
     }
-    authLogger.warn('Invalid admin token', { error: err.message })
+    authLogger.warn('Invalid admin token', { error: errorMessage })
     return c.json({ error: 'invalid_token' }, 401)
   }
 }
@@ -175,318 +99,6 @@ type WaitlistDoc = {
   [key: string]: unknown
 }
 
-// Get all waitlist users (protected route)
-router.get('/admin/waitlist', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-
-  try {
-    const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
-    const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
-    const skip = (page - 1) * limit
-    const search = (c.req.query('search') ?? '').trim()
-    const interest = (c.req.query('interest') ?? '').trim()
-    const format = (c.req.query('format') ?? 'json').toLowerCase()
-    const sortParam = (c.req.query('sort') ?? 'createdAt').trim()
-    const orderParam = (c.req.query('order') ?? 'desc').trim()
-
-    const sortField = sortParam === 'email' ? 'email' : 'createdAt'
-    const sortDirection = orderParam === 'asc' ? 1 : -1
-
-    apiLogger.debug('Admin waitlist query', { page, limit, search, interest, format, sortField, sortDirection })
-
-    const collection = db.collection<WaitlistDoc>('waitlist')
-    const filter: Filter<WaitlistDoc> = {}
-
-    // Ensure search is a string and sanitize for NoSQL injection
-    if (search && typeof search === 'string') {
-      filter.email = { $regex: escapeRegexFragment(search), $options: 'i' }
-    }
-
-    // Ensure interest is a string to prevent NoSQL injection
-    if (interest && typeof interest === 'string') {
-      filter.interests = interest
-    }
-
-    if (format === 'csv') {
-      const exportLimit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? String(CSV_EXPORT_LIMIT), 10) || CSV_EXPORT_LIMIT, CSV_EXPORT_LIMIT))
-      const users = await collection
-        .find(filter)
-        .sort({ [sortField]: sortDirection as 1 | -1 })
-        .limit(exportLimit)
-        .toArray()
-      const rows: string[] = ['\uFEFF"Position","Email","Interests","Joined"']
-
-      users.forEach((user, index) => {
-        const position = index + 1
-        const interests = Array.isArray(user.interests) ? user.interests.join('; ') : ''
-        const joined = user.createdAt ? new Date(user.createdAt).toISOString() : ''
-
-        rows.push([
-          position,
-          toCsvField(user.email),
-          toCsvField(interests),
-          toCsvField(joined),
-        ].join(','))
-      })
-
-      const csvContent = rows.join('\n')
-      const filename = `waitlist-${new Date().toISOString().split('T')[0]}.csv`
-
-      return c.text(csvContent, 200, {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-      })
-    }
-
-    const pipeline: Document[] = []
-    if (Object.keys(filter).length > 0) {
-      pipeline.push({ $match: filter })
-    }
-    pipeline.push(
-      { $sort: { [sortField]: sortDirection as 1 | -1 } },
-      {
-        $facet: {
-          total: [{ $count: 'count' }],
-          data: [{ $skip: skip }, { $limit: limit }],
-        },
-      }
-    )
-
-    const [result] = await collection
-      .aggregate<{ total: Array<{ count: number }>; data: WaitlistDoc[] }>(pipeline)
-      .toArray()
-
-    const total = result?.total[0]?.count ?? 0
-    const users = result?.data ?? []
-
-    return c.json({
-      ok: true,
-      data: users,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.max(1, Math.ceil(total / limit)),
-      },
-      filters: {
-        search,
-        interest,
-        sort: sortField,
-        order: sortDirection === 1 ? 'asc' : 'desc',
-      },
-    })
-  } catch (err) {
-    // Environment-aware error logging
-    apiLogger.error('Admin waitlist fetch error', {
-      error: err instanceof Error ? err.message : 'Unknown error'
-    })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
-
-// Get waitlist statistics (protected route)
-router.get('/admin/stats', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-
-  try {
-    apiLogger.debug('Fetching admin stats')
-
-    const now = Date.now()
-    const yesterday = new Date(now - 24 * 60 * 60 * 1000)
-    const lastWeek = new Date(now - 7 * 24 * 60 * 60 * 1000)
-
-    const [result] = await db
-      .collection<WaitlistDoc>('waitlist')
-      .aggregate<{
-        total: Array<{ count: number }>
-        last24h: Array<{ count: number }>
-        last7days: Array<{ count: number }>
-        interests: Array<{ name: string; count: number }>
-      }>([
-        {
-          $facet: {
-            total: [{ $count: 'count' }],
-            last24h: [
-              { $match: { createdAt: { $gte: yesterday } } },
-              { $count: 'count' },
-            ],
-            last7days: [
-              { $match: { createdAt: { $gte: lastWeek } } },
-              { $count: 'count' },
-            ],
-            interests: [
-              { $unwind: '$interests' },
-              { $group: { _id: '$interests', count: { $sum: 1 } } },
-              { $sort: { count: -1 } },
-              { $project: { _id: 0, name: '$_id', count: 1 } },
-            ],
-          },
-        },
-      ])
-      .toArray()
-
-    const total = result?.total[0]?.count ?? 0
-    const last24h = result?.last24h[0]?.count ?? 0
-    const last7days = result?.last7days[0]?.count ?? 0
-    const interests = result?.interests ?? []
-
-    apiLogger.info('Admin stats fetched', { total, last24h, last7days })
-
-    return c.json({
-      ok: true,
-      stats: {
-        total,
-        last24h,
-        last7days,
-        interests,
-      },
-    })
-  } catch (err) {
-    // Environment-aware error logging
-    apiLogger.error('Admin stats fetch error', {
-      error: err instanceof Error ? err.message : 'Unknown error'
-    })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
-
-// Check auth status gracefully (returns 200 with authenticated boolean, not 401)
-// Use this on login page to avoid console errors
-router.get('/admin/check', async (c) => {
-  const token = getCookie(c, 'adminToken')
-
-  if (!token) {
-    return c.json({ ok: true, authenticated: false })
-  }
-
-  const env = validateEnv()
-
-  try {
-    const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
-
-    // Validate expiration
-    if (payload.exp && payload.exp * 1000 < Date.now()) {
-      return c.json({ ok: true, authenticated: false })
-    }
-
-    if (payload.sub !== 'admin') {
-      return c.json({ ok: true, authenticated: false })
-    }
-
-    authLogger.debug('Admin auth check: authenticated')
-    return c.json({ ok: true, authenticated: true })
-  } catch (_err) {
-    return c.json({ ok: true, authenticated: false })
-  }
-})
-
-// Verify token endpoint (to check if token is still valid)
-router.get('/admin/verify', verifyAdminToken, async (c) => {
-  authLogger.debug('Admin token verification successful')
-  return c.json({ ok: true, valid: true })
-})
-
-// Logout endpoint - clear the HttpOnly cookie
-router.post('/admin/logout', verifyAdminToken, async (c) => {
-  const isProduction = process.env.NODE_ENV === 'production'
-  deleteCookie(c, 'adminToken', {
-    path: '/',
-    secure: isProduction,
-    sameSite: isProduction ? 'None' : 'Strict',
-  })
-  authLogger.info('Admin logout successful')
-  return c.json({ ok: true })
-})
-
-type ClaimDoc = {
-  claimId: string
-  makerHandle: string
-  domain: string
-  method: string
-  status: string
-  createdAt?: Date
-  reviewedAt?: Date
-  [key: string]: unknown
-}
-
-// Maker-claim review queue (P1, C2: human review)
-router.get('/admin/claims', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
-    const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
-    const skip = (page - 1) * limit
-    const search = (c.req.query('search') ?? '').trim()
-    const method = (c.req.query('method') ?? '').trim()
-    const status = (c.req.query('status') ?? '').trim()
-    if (c.req.query('stats') === '1') {
-      const [pending, approved, decided] = await Promise.all([
-        db.collection<ClaimDoc>('claims').countDocuments({ status: 'pending' }),
-        db.collection<ClaimDoc>('claims').countDocuments({ status: 'approved' }),
-        db.collection<ClaimDoc>('claims').find({ reviewedAt: { $exists: true }, createdAt: { $exists: true } }).project({ createdAt: 1, reviewedAt: 1 }).toArray()
-      ])
-      const durs = decided
-        .map((d) => new Date(d.reviewedAt as Date).valueOf() - new Date(d.createdAt as Date).valueOf())
-        .filter((n) => Number.isFinite(n) && n >= 0)
-        .sort((a, b) => a - b)
-      const medianReviewTimeMs = durs.length === 0 ? null : durs[Math.floor(durs.length / 2)]
-      return c.json({ ok: true, stats: { pending, approved, medianReviewTimeMs } })
-    }
-    const filter: Filter<ClaimDoc> = {}
-    if (search) filter.makerHandle = { $regex: escapeRegexFragment(search), $options: 'i' }
-    if (method) filter.method = method
-    if (status) filter.status = status
-    const pipeline: Document[] = []
-    if (Object.keys(filter).length > 0) {
-      pipeline.push({ $match: filter })
-    }
-    pipeline.push(
-      { $sort: { createdAt: -1 } },
-      {
-        $facet: {
-          total: [{ $count: 'count' }],
-          data: [{ $skip: skip }, { $limit: limit }],
-        },
-      }
-    )
-    const [result] = await db
-      .collection<ClaimDoc>('claims')
-      .aggregate<{ total: Array<{ count: number }>; data: ClaimDoc[] }>(pipeline)
-      .toArray()
-    const total = result?.total[0]?.count ?? 0
-    const items = result?.data ?? []
-    return c.json({ ok: true, data: items, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) } })
-  } catch (err) {
-    apiLogger.error('Admin claims fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
-
-router.post('/admin/claims/:id', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
-    const res = await db.collection<ClaimDoc>('claims').updateOne(
-      { claimId: c.req.param('id'), status: 'pending' },
-      { $set: { status: parsed.data.decision, reviewerNote: parsed.data.note ?? null, reviewedAt: new Date() } }
-    )
-    if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
-    return c.json({ ok: true })
-  } catch (err) {
-    apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
-
 type SubmissionDoc = {
   slug: string
   url: string
@@ -496,181 +108,593 @@ type SubmissionDoc = {
   [key: string]: unknown
 }
 
-// Submission review queue (P1 submit-flow: approve/request-changes/reject)
-router.get('/admin/submissions', verifyAdminToken, async (c) => {
+export interface AdminCollection {
+  countDocuments(filter?: Record<string, unknown>): Promise<number>
+  find(filter?: Record<string, unknown>): {
+    sort(order: Record<string, 1 | -1>): {
+      skip(n: number): { limit(n: number): { toArray(): Promise<Row[]> } }
+      limit(n: number): { toArray(): Promise<Row[]> }
+    }
+    toArray(): Promise<Row[]>
+  }
+  aggregate<T = Row>(pipeline: Record<string, unknown>[]): {
+    toArray(): Promise<T[]>
+  }
+  updateOne(
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>,
+    options?: Record<string, unknown>,
+  ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+  insertMany(docs: Row[]): Promise<unknown>
+}
+
+export interface AdminDb {
+  collection(name: string): AdminCollection
+}
+
+export interface AdminRateLimitResult {
+  allowed: boolean
+  remaining: number
+  resetAt: number
+}
+
+export interface AdminNewsletterEmailInput {
+  to: string
+  subject: string
+  html: string
+  text: string
+  tags: Array<{ name: string; value: string }>
+}
+
+export interface AdminDeps {
+  db?: () => Promise<AdminDb>
+  redisRateLimit?: (
+    redisUrl: string,
+    key: string,
+    maxRequests: number,
+    windowSeconds: number,
+  ) => Promise<AdminRateLimitResult>
+  sendNewsletterEmail?: (input: AdminNewsletterEmailInput) => Promise<{ ok: boolean }>
+  now?: () => Date
+  siteBase?: () => string
+}
+
+async function defaultDb(): Promise<AdminDb> {
   const env = validateEnv()
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
-    const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
-    const skip = (page - 1) * limit
-    const status = (c.req.query('status') ?? '').trim()
-    const filter: Filter<SubmissionDoc> = {}
-    if (status) filter.status = status
-    const filterStages: Document[] = status ? [{ $match: filter }] : []
-    const [result] = await db
-      .collection<SubmissionDoc>('submissions')
-      .aggregate<{
-        total: Array<{ count: number }>
-        data: SubmissionDoc[]
-        byStatus: Array<{ status: string; count: number }>
-      }>([
-        { $sort: { createdAt: -1 } },
+  return getDb() as unknown as AdminDb
+}
+
+async function defaultRedisRateLimit(
+  redisUrl: string,
+  key: string,
+  maxRequests: number,
+  windowSeconds: number,
+): Promise<AdminRateLimitResult> {
+  const { rateLimitCheck, connectRedis } = await import('../utils/redis')
+  await connectRedis(redisUrl)
+  return rateLimitCheck(key, maxRequests, windowSeconds)
+}
+
+async function defaultSendNewsletterEmail(input: AdminNewsletterEmailInput): Promise<{ ok: boolean }> {
+  const { sendNewsletterEmail } = await import('../utils/email')
+  return sendNewsletterEmail(input)
+}
+
+export function createAdminRouter(deps: AdminDeps = {}): Hono {
+  const router = new Hono()
+  const resolveDb = deps.db ?? defaultDb
+  const checkRedisRateLimit = deps.redisRateLimit ?? defaultRedisRateLimit
+  const sendNewsletter = deps.sendNewsletterEmail ?? defaultSendNewsletterEmail
+  const now = deps.now ?? (() => new Date())
+  const resolveSiteBase = deps.siteBase ?? getSiteBase
+
+  // Admin login - verify password and return JWT token
+  // Apply strict rate limiting: 5 attempts per 15 minutes
+  router.post('/admin/login',
+    async (c, next) => {
+      const ip = getClientAddress(c)
+      const env = validateEnv()
+
+      authLogger.debug('Admin login attempt', { ip })
+
+      // Use Redis rate limiting if available
+      if (env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL) {
+        try {
+          const rateLimit = await checkRedisRateLimit(env.REDIS_URL, `admin-login:${ip}`, 5, 900) // 5 attempts per 15 minutes
+
+          c.header('X-RateLimit-Limit', '5')
+          c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
+          c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
+
+          if (!rateLimit.allowed) {
+            authLogger.warn('Admin login rate limit exceeded', { ip })
+            return c.json({
+              error: 'rate_limited',
+              message: 'Too many login attempts. Please try again later.',
+              retryAfter: Math.ceil((rateLimit.resetAt - now().getTime()) / 1000)
+            }, 429)
+          }
+        } catch (error) {
+          authLogger.error('Redis rate limit error during admin login', {
+            error: error instanceof Error ? error.message : 'Unknown error'
+          })
+        }
+      }
+
+      await next()
+    },
+    async (c) => {
+      const body = await c.req.json()
+      const parsed = loginSchema.safeParse(body)
+
+      if (!parsed.success) {
+        authLogger.debug('Invalid admin login request format')
+        return c.json({ error: 'invalid_request' }, 400)
+      }
+
+      const env = validateEnv()
+
+      // Combine password with optional pepper for verification
+      const pepper = env.ADMIN_PASSWORD_PEPPER ?? ''
+      const passwordWithPepper = pepper ? `${parsed.data.password}${pepper}` : parsed.data.password
+
+      // Use bcrypt for secure password comparison (constant-time comparison built-in)
+      const isValidPassword = await bcrypt.compare(passwordWithPepper, env.ADMIN_PASSWORD_HASH)
+
+      if (!isValidPassword) {
+        const ip = getClientAddress(c)
+        authLogger.warn('Failed admin login attempt', { ip })
+        return c.json({ error: 'invalid_credentials' }, 401)
+      }
+
+      // Generate JWT token
+      const token = await sign(
+        {
+          sub: 'admin',
+          exp: Math.floor(now().getTime() / 1000) + (60 * 60 * 24), // 24 hours
+        },
+        env.ADMIN_JWT_SECRET
+      )
+
+      // Set token as HttpOnly cookie for security
+      // Use sameSite: 'None' for cross-origin (admin.whyknot.live -> api.whyknot.live)
+      // Use sameSite: 'Strict' for localhost (same origin)
+      const isProduction = process.env.NODE_ENV === 'production'
+      setCookie(c, 'adminToken', token, {
+        httpOnly: true,
+        secure: isProduction, // Required when sameSite is 'None'
+        sameSite: isProduction ? 'None' : 'Strict', // 'None' for cross-origin in prod
+        maxAge: 60 * 60 * 24, // 24 hours
+        path: '/',
+      })
+
+      const ip = getClientAddress(c)
+      authLogger.info('Admin login successful', { ip })
+
+      return c.json({
+        ok: true,
+        expiresIn: 60 * 60 * 24 // 24 hours in seconds
+      })
+    }
+  )
+
+  // Get all waitlist users (protected route)
+  router.get('/admin/waitlist', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+
+    try {
+      const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
+      const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
+      const skip = (page - 1) * limit
+      const search = (c.req.query('search') ?? '').trim()
+      const interest = (c.req.query('interest') ?? '').trim()
+      const format = (c.req.query('format') ?? 'json').toLowerCase()
+      const sortParam = (c.req.query('sort') ?? 'createdAt').trim()
+      const orderParam = (c.req.query('order') ?? 'desc').trim()
+
+      const sortField = sortParam === 'email' ? 'email' : 'createdAt'
+      const sortDirection = orderParam === 'asc' ? 1 : -1
+
+      apiLogger.debug('Admin waitlist query', { page, limit, search, interest, format, sortField, sortDirection })
+
+      const collection = db.collection('waitlist')
+      const filter: Filter<WaitlistDoc> = {}
+
+      // Ensure search is a string and sanitize for NoSQL injection
+      if (search && typeof search === 'string') {
+        filter.email = { $regex: escapeRegexFragment(search), $options: 'i' }
+      }
+
+      // Ensure interest is a string to prevent NoSQL injection
+      if (interest && typeof interest === 'string') {
+        filter.interests = interest
+      }
+
+      if (format === 'csv') {
+        const exportLimit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? String(CSV_EXPORT_LIMIT), 10) || CSV_EXPORT_LIMIT, CSV_EXPORT_LIMIT))
+        const users = (await collection
+          .find(filter)
+          .sort({ [sortField]: sortDirection as 1 | -1 })
+          .limit(exportLimit)
+          .toArray()) as WaitlistDoc[]
+        const rows: string[] = ['\uFEFF"Position","Email","Interests","Joined"']
+
+        users.forEach((user, index) => {
+          const position = index + 1
+          const interests = Array.isArray(user.interests) ? user.interests.join('; ') : ''
+          const joined = user.createdAt ? new Date(user.createdAt).toISOString() : ''
+
+          rows.push([
+            position,
+            toCsvField(user.email),
+            toCsvField(interests),
+            toCsvField(joined),
+          ].join(','))
+        })
+
+        const csvContent = rows.join('\n')
+        const filename = `waitlist-${now().toISOString().split('T')[0]}.csv`
+
+        return c.text(csvContent, 200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${filename}"`,
+        })
+      }
+
+      const pipeline: Document[] = []
+      if (Object.keys(filter).length > 0) {
+        pipeline.push({ $match: filter })
+      }
+      pipeline.push(
+        { $sort: { [sortField]: sortDirection as 1 | -1 } },
         {
           $facet: {
-            total: [...filterStages, { $count: 'count' }],
-            data: [...filterStages, { $skip: skip }, { $limit: limit }],
-            byStatus: [
-              { $group: { _id: '$status', count: { $sum: 1 } } },
-              { $project: { _id: 0, status: '$_id', count: 1 } },
-            ],
+            total: [{ $count: 'count' }],
+            data: [{ $skip: skip }, { $limit: limit }],
           },
+        }
+      )
+
+      const [result] = await collection
+        .aggregate<{ total: Array<{ count: number }>; data: WaitlistDoc[] }>(pipeline)
+        .toArray()
+
+      const total = result?.total[0]?.count ?? 0
+      const users = result?.data ?? []
+
+      return c.json({
+        ok: true,
+        data: users,
+        pagination: {
+          page,
+          limit,
+          total,
+          pages: Math.max(1, Math.ceil(total / limit)),
         },
-      ])
-      .toArray()
+        filters: {
+          search,
+          interest,
+          sort: sortField,
+          order: sortDirection === 1 ? 'asc' : 'desc',
+        },
+      })
+    } catch (err) {
+      // Environment-aware error logging
+      apiLogger.error('Admin waitlist fetch error', {
+        error: err instanceof Error ? err.message : 'Unknown error'
+      })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
 
-    const statusMap = new Map<string, number>()
-    for (const entry of result?.byStatus ?? []) {
-      if (typeof entry.status === 'string') {
-        statusMap.set(entry.status, entry.count)
+  // Get waitlist statistics (protected route)
+  router.get('/admin/stats', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+
+    try {
+      apiLogger.debug('Fetching admin stats')
+
+      const nowMs = now().getTime()
+      const yesterday = new Date(nowMs - 24 * 60 * 60 * 1000)
+      const lastWeek = new Date(nowMs - 7 * 24 * 60 * 60 * 1000)
+
+      const [result] = await db
+        .collection('waitlist')
+        .aggregate<{
+          total: Array<{ count: number }>
+          last24h: Array<{ count: number }>
+          last7days: Array<{ count: number }>
+          interests: Array<{ name: string; count: number }>
+        }>([
+          {
+            $facet: {
+              total: [{ $count: 'count' }],
+              last24h: [
+                { $match: { createdAt: { $gte: yesterday } } },
+                { $count: 'count' },
+              ],
+              last7days: [
+                { $match: { createdAt: { $gte: lastWeek } } },
+                { $count: 'count' },
+              ],
+              interests: [
+                { $unwind: '$interests' },
+                { $group: { _id: '$interests', count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $project: { _id: 0, name: '$_id', count: 1 } },
+              ],
+            },
+          },
+        ])
+        .toArray()
+
+      const total = result?.total[0]?.count ?? 0
+      const last24h = result?.last24h[0]?.count ?? 0
+      const last7days = result?.last7days[0]?.count ?? 0
+      const interests = result?.interests ?? []
+
+      apiLogger.info('Admin stats fetched', { total, last24h, last7days })
+
+      return c.json({
+        ok: true,
+        stats: {
+          total,
+          last24h,
+          last7days,
+          interests,
+        },
+      })
+    } catch (err) {
+      // Environment-aware error logging
+      apiLogger.error('Admin stats fetch error', {
+        error: err instanceof Error ? err.message : 'Unknown error'
+      })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Check auth status gracefully (returns 200 with authenticated boolean, not 401)
+  // Use this on login page to avoid console errors
+  router.get('/admin/check', async (c) => {
+    const token = getCookie(c, 'adminToken')
+
+    if (!token) {
+      return c.json({ ok: true, authenticated: false })
+    }
+
+    const env = validateEnv()
+
+    try {
+      const payload = await verify(token, env.ADMIN_JWT_SECRET, 'HS256')
+
+      // Validate expiration
+      if (payload.exp && payload.exp * 1000 < now().getTime()) {
+        return c.json({ ok: true, authenticated: false })
       }
+
+      if (payload.sub !== 'admin') {
+        return c.json({ ok: true, authenticated: false })
+      }
+
+      authLogger.debug('Admin auth check: authenticated')
+      return c.json({ ok: true, authenticated: true })
+    } catch (_err) {
+      return c.json({ ok: true, authenticated: false })
     }
-    const statusCounts = {
-      queued: statusMap.get('queued') ?? 0,
-      approved: statusMap.get('approved') ?? 0,
-      changes_requested: statusMap.get('changes_requested') ?? 0,
-      rejected: statusMap.get('rejected') ?? 0,
-    }
-    const total = result?.total[0]?.count ?? 0
-    const items = result?.data ?? []
-    const queued = statusCounts.queued
-    return c.json({
-      ok: true,
-      data: items,
-      pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
-      queued,
-      statusCounts,
+  })
+
+  // Verify token endpoint (to check if token is still valid)
+  router.get('/admin/verify', verifyAdminToken, async (c) => {
+    authLogger.debug('Admin token verification successful')
+    return c.json({ ok: true, valid: true })
+  })
+
+  // Logout endpoint - clear the HttpOnly cookie
+  router.post('/admin/logout', verifyAdminToken, async (c) => {
+    const isProduction = process.env.NODE_ENV === 'production'
+    deleteCookie(c, 'adminToken', {
+      path: '/',
+      secure: isProduction,
+      sameSite: isProduction ? 'None' : 'Strict',
     })
-  } catch (err) {
-    apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
+    authLogger.info('Admin logout successful')
+    return c.json({ ok: true })
+  })
 
-router.post('/admin/submissions/:slug', verifyAdminToken, async (c) => {
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
-  try {
-    const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
-    const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
-    const res = await db.collection<SubmissionDoc>('submissions').updateOne(
-      { slug: c.req.param('slug') },
-      { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: new Date() } }
-    )
-    if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
-    // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
-    return c.json({ ok: true, status })
-  } catch (err) {
-    apiLogger.error('Admin submission review error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
+  // Maker-claim review queue: extracted to routes/admin-claims.ts (F4, 2026-12-11).
 
-// Newsletter preview/send (P1 newsletter-531; send stays 501 until ESP scale decision)
-router.post('/admin/newsletter/preview', verifyAdminToken, async (c) => {
-  try {
-    const { buildIssueFromContent } = await import('../jobs/send-newsletter')
-    const { buildNewsletterHtml, buildNewsletterText } = await import('../templates/newsletter-531')
+  // Submission review queue (P1 submit-flow: approve/request-changes/reject)
+  router.get('/admin/submissions', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+    try {
+      const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
+      const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
+      const skip = (page - 1) * limit
+      const status = (c.req.query('status') ?? '').trim()
+      const filter: Filter<SubmissionDoc> = {}
+      if (status) filter.status = status
+      const filterStages: Document[] = status ? [{ $match: filter }] : []
+      const [result] = await db
+        .collection('submissions')
+        .aggregate<{
+          total: Array<{ count: number }>
+          data: SubmissionDoc[]
+          byStatus: Array<{ status: string; count: number }>
+        }>([
+          { $sort: { createdAt: -1 } },
+          {
+            $facet: {
+              total: [...filterStages, { $count: 'count' }],
+              data: [...filterStages, { $skip: skip }, { $limit: limit }],
+              byStatus: [
+                { $group: { _id: '$status', count: { $sum: 1 } } },
+                { $project: { _id: 0, status: '$_id', count: 1 } },
+              ],
+            },
+          },
+        ])
+        .toArray()
+
+      const statusMap = new Map<string, number>()
+      for (const entry of result?.byStatus ?? []) {
+        if (typeof entry.status === 'string') {
+          statusMap.set(entry.status, entry.count)
+        }
+      }
+      const statusCounts = {
+        queued: statusMap.get('queued') ?? 0,
+        approved: statusMap.get('approved') ?? 0,
+        changes_requested: statusMap.get('changes_requested') ?? 0,
+        rejected: statusMap.get('rejected') ?? 0,
+      }
+      const total = result?.total[0]?.count ?? 0
+      const items = result?.data ?? []
+      const queued = statusCounts.queued
+      return c.json({
+        ok: true,
+        data: items,
+        pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+        queued,
+        statusCounts,
+      })
+    } catch (err) {
+      apiLogger.error('Admin submissions fetch error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  router.post('/admin/submissions/:slug', verifyAdminToken, async (c) => {
+    const db = await resolveDb()
+    try {
+      const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
+      if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
+      const res = await db.collection('submissions').updateOne(
+        { slug: c.req.param('slug') },
+        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: now() } }
+      )
+      if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
+      // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
+      return c.json({ ok: true, status })
+    } catch (err) {
+      apiLogger.error('Admin submission review error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  // Newsletter preview/send (P1 newsletter-531; send stays 501 until ESP scale decision)
+  router.post('/admin/newsletter/preview', verifyAdminToken, async (c) => {
+    try {
+      const { buildIssueFromContent } = await import('../jobs/send-newsletter')
+      const { buildNewsletterHtml, buildNewsletterText } = await import('../templates/newsletter-531')
+      const body = await c.req.json().catch(() => null)
+      const parsed = z.object({
+        rising: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(5),
+        deals: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(3),
+        underdog: z.object({ name: z.string(), tagline: z.string(), url: z.string() })
+      }).safeParse(body)
+      if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      const issue = await buildIssueFromContent(parsed.data.rising, parsed.data.deals, parsed.data.underdog)
+      return c.json({ ok: true, html: buildNewsletterHtml(issue), text: buildNewsletterText(issue) })
+    } catch (err) {
+      apiLogger.error('Newsletter preview error', { error: err instanceof Error ? err.message : 'Unknown error' })
+      return c.json({ error: 'server_error' }, 500)
+    }
+  })
+
+  router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
     const body = await c.req.json().catch(() => null)
     const parsed = z.object({
       rising: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(5),
       deals: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(3),
-      underdog: z.object({ name: z.string(), tagline: z.string(), url: z.string() })
+      underdog: z.object({ name: z.string(), tagline: z.string(), url: z.string() }),
+      sponsor: z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean() }).optional(),
+      meta: z.object({ number: z.number().int().optional(), slug: z.string().optional(), subject: z.string().optional(), date: z.string().optional(), intro: z.string().optional() }).optional(),
     }).safeParse(body)
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
-    const issue = await buildIssueFromContent(parsed.data.rising, parsed.data.deals, parsed.data.underdog)
-    return c.json({ ok: true, html: buildNewsletterHtml(issue), text: buildNewsletterText(issue) })
-  } catch (err) {
-    apiLogger.error('Newsletter preview error', { error: err instanceof Error ? err.message : 'Unknown error' })
-    return c.json({ error: 'server_error' }, 500)
-  }
-})
 
-router.post('/admin/newsletter/send', verifyAdminToken, async (c) => {
-  const body = await c.req.json().catch(() => null)
-  const parsed = z.object({
-    rising: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(5),
-    deals: z.array(z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean().optional() })).length(3),
-    underdog: z.object({ name: z.string(), tagline: z.string(), url: z.string() }),
-    sponsor: z.object({ name: z.string(), tagline: z.string(), url: z.string(), sponsored: z.boolean() }).optional(),
-    meta: z.object({ number: z.number().int().optional(), slug: z.string().optional(), subject: z.string().optional(), date: z.string().optional(), intro: z.string().optional() }).optional(),
-  }).safeParse(body)
-  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+    const db = await resolveDb()
 
-  const env = validateEnv()
-  await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
-  const db = getDb()
+    const { buildIssueFromContent, sendIssueToSubscribers, issueArchiveDocument } = await import('../jobs/send-newsletter')
+    const issue = await buildIssueFromContent(
+      parsed.data.rising,
+      parsed.data.deals,
+      parsed.data.underdog,
+      parsed.data.sponsor,
+      parsed.data.meta ?? {},
+    )
 
-  const { buildIssueFromContent, sendIssueToSubscribers } = await import('../jobs/send-newsletter')
-  const { sendNewsletterEmail } = await import('../utils/email')
-  const issue = await buildIssueFromContent(
-    parsed.data.rising,
-    parsed.data.deals,
-    parsed.data.underdog,
-    parsed.data.sponsor,
-    parsed.data.meta ?? {},
-  )
+    const subs = (await db
+      .collection('newsletter_subscribers')
+      .find({ status: 'confirmed' })
+      .toArray()) as unknown as NewsletterSubscriberDoc[]
+    const recipients = subs.map((s) => ({ email: s.email, unsubscribeToken: s.unsubscribeToken }))
 
-  const subs = await db
-    .collection<NewsletterSubscriberDoc>('newsletter_subscribers')
-    .find({ status: 'confirmed' })
-    .toArray()
-  const recipients = subs.map((s) => ({ email: s.email, unsubscribeToken: s.unsubscribeToken }))
+    const run = await sendIssueToSubscribers({
+      issue,
+      recipients,
+      send: async (to, subject, html, text) => {
+        const result = await sendNewsletter({
+          to,
+          subject,
+          html,
+          text,
+          tags: [
+            { name: 'category', value: 'newsletter' },
+            { name: 'type', value: 'issue' },
+          ],
+        })
+        return result.ok
+      },
+      siteBase: resolveSiteBase(),
+    })
 
-  const run = await sendIssueToSubscribers({
-    issue,
-    recipients,
-    send: async (to, subject, html, text) => {
-      const result = await sendNewsletterEmail({
-        to,
-        subject,
-        html,
-        text,
-        tags: [
-          { name: 'category', value: 'newsletter' },
-          { name: 'type', value: 'issue' },
-        ],
-      })
-      return result.ok
-    },
-    siteBase: getSiteBase(),
+    // Record every attempt so sponsor-slot CTR can be split later and a
+    // failed send is visible instead of silently dropped.
+    const rows = run.attempts.map((a) => ({
+      issueSlug: issue.slug,
+      email: a.email,
+      sentAt: now(),
+      status: a.ok ? 'sent' : 'failed',
+      sponsor: run.sponsor,
+      ...(a.ok ? {} : { error: a.error ?? 'send_failed' }),
+    }))
+    if (rows.length > 0) {
+      await db.collection('newsletter_sends').insertMany(rows)
+    }
+
+    // Publish the issue to the archive. The unique slug index makes a retried
+    // send update the same row instead of adding a second card. A send that
+    // reached nobody publishes nothing: an issue no subscriber received is not
+    // an issue, and the archive is public.
+    if (recipients.length > 0) {
+      await db.collection('newsletter_issues').updateOne(
+        { slug: issue.slug },
+        { $set: issueArchiveDocument(issue, run, now()) },
+        { upsert: true }
+      )
+    }
+
+    apiLogger.info('Newsletter issue sent', {
+      issue: issue.slug,
+      recipients: recipients.length,
+      sent: run.sent,
+      failed: run.failed,
+      skipped: run.skipped,
+      sponsor: run.sponsor,
+    })
+    return c.json({
+      ok: true,
+      recipients: recipients.length,
+      sent: run.sent,
+      failed: run.failed,
+      skipped: run.skipped,
+      sponsor: run.sponsor,
+    })
   })
 
-  // Record every attempt so sponsor-slot CTR can be split later and a
-  // failed send is visible instead of silently dropped.
-  const rows = run.attempts.map((a) => ({
-    issueSlug: issue.slug,
-    email: a.email,
-    sentAt: new Date(),
-    status: a.ok ? 'sent' : 'failed',
-    sponsor: run.sponsor,
-    ...(a.ok ? {} : { error: a.error ?? 'send_failed' }),
-  }))
-  if (rows.length > 0) {
-    await db.collection('newsletter_sends').insertMany(rows)
-  }
+  return router
+}
 
-  apiLogger.info('Newsletter issue sent', {
-    issue: issue.slug,
-    recipients: recipients.length,
-    sent: run.sent,
-    failed: run.failed,
-    sponsor: run.sponsor,
-  })
-  return c.json({ ok: true, recipients: recipients.length, sent: run.sent, failed: run.failed, sponsor: run.sponsor })
-})
-
-export default router
+export default createAdminRouter()

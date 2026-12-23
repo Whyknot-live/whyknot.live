@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { MongoClient } from 'mongodb'
 import { sign } from 'hono/jwt'
 import adminRouter from '../routes/admin'
+import adminClaimsRouter from '../routes/admin-claims'
 import { connectMongo, closeMongo } from '../utils/mongo'
 
 type Doc = Record<string, unknown>
@@ -376,7 +377,7 @@ describe('Admin read routes ($facet consolidation & indexes)', () => {
       { claimId: 'c3', makerHandle: 'bob', domain: 'c.io', method: 'meta', status: 'pending', createdAt: new Date('2026-01-03T00:00:00Z') },
     ])
 
-    const res = await adminRouter.request('/admin/claims?search=alice&method=dns&page=1&limit=1', {
+    const res = await adminClaimsRouter.request('/admin/claims?search=alice&method=dns&page=1&limit=1', {
       headers: { Cookie: adminCookie },
     })
     assert.strictEqual(res.status, 200)

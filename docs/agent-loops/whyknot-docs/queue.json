@@ -1,0 +1,73 @@
+{
+ "loop": "whyknot-docs",
+ "finish_line": "No doc claims a route, phase, status, command or number that the code contradicts: README.md, docs/ROADMAP.md, docs/API.md, docs/ARCHITECTURE.md, docs/DEPLOYMENT.md and the status column of docs/roadmap/README.md match the code, and no doc cites docs/PROJECT_STATUS.md.",
+ "units": [
+  {
+   "id": "D01",
+   "title": "docs/API.md versus backend/src/routes/*.ts (waitlist, admin, payments, scrape, submit, slots, sponsor, claim, newsletter, screener): list every route missing from or wrong in the doc, then fix the doc. The doc today documents only waitlist-era behaviour (10 requests per minute, no auth)",
+   "status": "todo",
+   "priority": 1,
+   "source": "docs/API.md:1-30; backend/src/index.ts:75-84",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "D02",
+   "title": "docs/ARCHITECTURE.md and docs/DEPLOYMENT.md versus the code: stack, folders, scripts, CI (.circleci/config.yml), hosting facts",
+   "status": "todo",
+   "priority": 2,
+   "source": "AGENTS.md:114-115",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "D03",
+   "title": "docs/ROADMAP.md (2025 timeline) versus docs/roadmap/README.md and the code: mark superseded, point at the roadmap, never invent a status",
+   "status": "todo",
+   "priority": 3,
+   "source": "AGENTS.md:114",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "D04",
+   "title": "README.md and CHANGELOG.md: claims, commands, launch date and 'Planned' items that the code already contradicts (the changelog still lists authentication and submission as planned)",
+   "status": "todo",
+   "priority": 4,
+   "source": "CHANGELOG.md:9-17; README.md",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "D05",
+   "title": "Dangling references: any doc citing docs/PROJECT_STATUS.md, deleted pages or removed routes (Screener pages); docs/roadmap/README.md status column against the code",
+   "status": "todo",
+   "priority": 5,
+   "source": "AGENTS.md:115; docs/roadmap/README.md:29-42",
+   "notes": "The status column is also the launch loop's output (STATUS.md); coordinate through the books.",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  },
+  {
+   "id": "D06",
+   "title": "docs/SECURITY_REVIEW_ITERATIONS.md, docs/CIRCLECI.md, docs/DEVELOPMENT.md, docs/FAQ.md: check commands and claims against package.json scripts and CI config",
+   "status": "todo",
+   "priority": 6,
+   "source": "AGENTS.md:66",
+   "notes": "",
+   "contract": null,
+   "builds": 0,
+   "history": []
+  }
+ ],
+ "questions": []
+}
