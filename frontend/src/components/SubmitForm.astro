@@ -376,7 +376,7 @@ import SlotPicker from './SlotPicker.astro';
             if (data.editToken && data.slug) {
                 saveMakerSession(data.slug, data.editToken);
                 if (editLink) {
-                    editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
+                    editLink.setAttribute('href', `/edit/?slug=${encodeURIComponent(data.slug)}`);
                     editLink.removeAttribute('hidden');
                 }
             } else if (text) {
