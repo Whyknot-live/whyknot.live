@@ -121,6 +121,11 @@ curl -sS https://api.render.com/v1/services/<serviceId>/deploys/<deployId> \
 Service ids (as of 2026-10-21): public `srv-d3ti4gfdiees73diqvig`, admin
 `srv-d416v3mr433s73b6tqk0`, backend `srv-d3v7mde3jp1c7389j1hg`.
 
+**Before a release of the frontend:** set `POLICY_UPDATED` in `frontend/src/lib/policy-date.ts`
+to the release day if a policy page changed, then run `bun run release-check` in `frontend/`.
+AI training crawlers are allowed by `robots.txt` since 24 Dec 2026; Cloudflare has its own block
+for them, which has to be switched off at release or it overrides the file.
+
 **Before any deploy:** the gates must be green on the build box, never on the Mac. The smallest
 proof is typecheck and lint in the touched package, plus a frontend build for any page or CSS
 change, plus `bun test` for backend changes.

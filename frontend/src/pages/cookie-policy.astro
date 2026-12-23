@@ -1,8 +1,9 @@
 ---
+import { policyUpdatedLabel } from '../lib/policy-date';
 import { countingOn } from '../lib/counting';
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "December 24, 2026";
+const lastUpdated = policyUpdatedLabel;
 const counting = countingOn(import.meta.env);
 const summary = counting
   ? 'WhyKnot sets no cookies unless you agree to Google Analytics. The things this site can keep in your browser, in one table.'

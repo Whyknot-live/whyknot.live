@@ -16,6 +16,7 @@
     "preview": "bun --bun astro preview",
     "typecheck": "bun --bun astro sync && tsc --noEmit",
     "test": "bun test",
+    "release-check": "bun scripts/release-check.mjs",
     "lint": "oxlint && bun scripts/check-tokens.mjs && bun test",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",

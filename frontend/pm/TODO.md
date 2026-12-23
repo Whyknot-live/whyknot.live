@@ -70,6 +70,9 @@ Full detail and acceptance criteria: `../docs/roadmap/FIX-PLAN-2026-10-25.md`.
   uptime or placeholder form. Copy approval is pending, not a blocker to drafting.
 
 ## T-12 Rebuild the consent UI
+- Replaced 24 Dec 2026 by the owner's 23 Dec answer (LOVED.md): count visits, clicks and page
+  errors without cookies, and load Google Analytics only after a yes. "No analytics before
+  launch" below no longer holds.
 - Touches: `src/components/CookieConsent.astro`, `src/styles/components/cookie-consent.css`.
 - Done means: at 390 nothing is covered, focus is managed, a close and a re-open exist, and
   no pure-white surface or raw rgba remains. Shape is the owner's pick in the fix plan.
