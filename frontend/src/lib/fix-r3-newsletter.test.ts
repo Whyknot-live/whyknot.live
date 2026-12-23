@@ -180,7 +180,7 @@ describe('SCR-41 newsletter archive: single-issue state fills its frame honestly
     it('states the 5-3-1 counts fact once on the card screen', () => {
         assert.ok(!newsletterIndex.includes('rising.length} rising'), 'card counts line (the restatement) is gone')
         assert.ok(
-            /description="Written from our data, every Sunday\."/.test(newsletterIndex) ||
+            /description="The plan: 5 fastest-rising, 3 editor deals, 1 underdog\."/.test(newsletterIndex) ||
                 newsletterIndex.includes('5 fastest-rising · 3 editor deals · 1 underdog. Written from our data'),
             'header keeps its format line once',
         )

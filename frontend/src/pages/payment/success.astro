@@ -33,6 +33,6 @@ import SectionHeader from '../../components/SectionHeader.astro';
     const successPlan = new URLSearchParams(window.location.search).get('plan');
     if (successPlan === 'sponsor') {
         const copy = document.querySelector('.section-description');
-        if (copy) copy.textContent = 'Thank you. For a receipt or anything about this payment, write to hello@whyknot.live with your payment ID.';
+        if (copy) copy.textContent = 'Sponsored slot booked. For a receipt or anything about this payment, write to hello@whyknot.live with your payment ID.';
     }
 </script>

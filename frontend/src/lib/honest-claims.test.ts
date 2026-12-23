@@ -1,12 +1,13 @@
-import { describe, it } from 'bun:test'
+import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // Claims the live site dropped on 23 Dec 2026 because nothing behind them was
 // true. They must not come back with a merge. design-system.astro is a
 // component sheet, not a claim.
-const src = join(import.meta.dir, '..')
+const src = join(dirname(fileURLToPath(import.meta.url)), '..')
 const BANNED = [
     /verified by (actual )?humans/i,
     /join thousands/i,

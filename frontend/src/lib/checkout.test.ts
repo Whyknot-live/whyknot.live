@@ -132,7 +132,7 @@ describe('the pricing page', () => {
 
     it('negative control: dropping money-bar copy or checkout import fails the pricing guard', () => {
         assert.strictEqual(
-            hasPricingCheckoutContract(src.replace('Money never buys a score, a rank, or a badge', 'Pay to rank higher')),
+            hasPricingCheckoutContract(src.replaceAll('Money never buys a score, a rank, or a badge', 'Pay to rank higher')),
             false,
         )
     })
