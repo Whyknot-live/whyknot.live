@@ -349,12 +349,14 @@ router.get('/newsletter/unsubscribe', async (c) => {
         // Removal, not a status mark: the subscriber row (with the address, IP and tokens)
         // is deleted. Only the keyed hash of the address is kept so the address is never
         // mailed again and a public re-subscribe cannot undo the unsubscribe.
-        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').deleteOne({ unsubscribeToken: token })
+        // The mark goes in first: a stop between the two writes then leaves the address
+        // still blocked, never free to be added back.
         await db.collection('newsletter_unsubscribes').updateOne(
             { emailHash: token },
             { $setOnInsert: { emailHash: token, unsubscribedAt: new Date() } },
             { upsert: true },
         )
+        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').deleteOne({ unsubscribeToken: token })
         apiLogger.info('Newsletter unsubscribe', { source: 'newsletter' })
         return c.json({ ok: true })
     } catch (err) {
