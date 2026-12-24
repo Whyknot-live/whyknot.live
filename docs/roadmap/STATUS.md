@@ -3,6 +3,12 @@
 Created 2026-10-08 from a full code-is-truth status pass (two read-only audits of source, not docs).
 Update this block every working session; the roadmap README stays the scoreboard.
 
+## Pricing promises before checkout opens (2026-12-24)
+
+The open-state pricing page promises seats, API, analytics and exports. Each of those must be
+made true or removed before anyone opens checkout. Checkout stays closed: `PUBLIC_CHECKOUT_OPEN`
+stays `"false"` in `render.yaml`, and no paid plan is on sale today.
+
 ## Decision recovery after interrupted question round (2026-10-25)
 
 - All five owner answers survived; recorded in `DECISIONS.md` under "Recovered owner answers",

@@ -1,5 +1,6 @@
 import { MongoClient, Db, ServerApiVersion } from 'mongodb'
 import { dbLogger } from './logger'
+import { ensureScreenerReportTtl } from './screener-reports'
 
 let client: MongoClient | null = null
 let db: Db | null = null
@@ -259,13 +260,15 @@ export async function connectMongo(uri: string, dbName: string) {
             { scannedAt: -1 },
             { background: true }
         )
-        // Screener reports: one full audit per scanId (utils/screener-reports.ts).
-        // Deliberately no TTL index: T-080 makes report links non-expiring, so
-        // nothing may delete a report by age.
+        // Screener reports: one full audit per scanId (utils/screener-reports.ts),
+        // removed three years after the scan by the TTL index below.
         await db.collection('screener_reports').createIndex(
             { scanId: 1 },
             { unique: true, background: true }
         )
+        if (!(await ensureScreenerReportTtl(db.collection('screener_reports')))) {
+            dbLogger.warn('screener_reports three-year TTL index not created')
+        }
         // Watches: one row per (site profile, device key), the fence that stops a double click
         // becoming two watchers (utils/watches.ts).
         await db.collection('watches').createIndex(

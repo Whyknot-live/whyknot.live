@@ -140,11 +140,12 @@ const schema = {
                 choices saved with it; the key itself holds no name or address, and clearing this
                 site's data removes it. If you add an email address for watch alerts, it is stored
                 on our server with that watch, emailed a confirmation link first, and used only to
-                send the alerts you chose; review alerts carry a one-click unsubscribe, and turning
+                send the alerts you chose; watch alerts carry a one-click unsubscribe, and turning
                 a watch off deletes the row. If you sign in as a maker or open your listing's edit
                 link, that sign-in is kept in this storage too and sent to our server to show it is
                 you. A screener result is kept in the
-                browser until you close the tab. The
+                browser until you close the tab; a completed screener report is kept on our server
+                and removed after three years. The
                 <a href="/cookie-policy/">cookie policy</a> is the same facts in a table.
               </p>
             </section>
@@ -171,13 +172,15 @@ const schema = {
               <ul>
                 <li><strong>Render</strong> hosts the site and our server, with <strong>Cloudflare</strong> in front of them. Both see each request, with your IP address, and keep their own logs.</li>
                 <li><strong>MongoDB Atlas</strong> keeps our database: addresses, messages, submissions, maker accounts, watches and page counts.</li>
-                <li><strong>Resend</strong> delivers the loop and the emails that confirm a sign-up or a watch.</li>
+                <li><strong>Resend</strong> delivers the loop, the emails that confirm a sign-up or a watch, and watch alerts.</li>
                 <li><strong>Cloudflare</strong> also receives the mail you send us, and <strong>Brevo</strong> sends our replies.</li>
                 <li><strong>Razorpay</strong> is our payment company. Nothing is on sale today; it holds the records of any earlier payment.</li>
-                <li><strong>Google Fonts</strong> serves the typefaces. Your browser fetches them from Google, so Google receives your IP address and browser description when a page loads, whatever you answer about Google Analytics.</li>
                 {counting && <li><strong>PostHog</strong> counts visits, clicks and page errors, as described <a href="#visitor-numbers">above</a>.</li>}
                 {counting && <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>}
               </ul>
+              <p>
+                The typefaces are served from our own site, with no request to Google Fonts.
+              </p>
               <p>
                 Beyond those, nobody. We do not sell, rent or trade your information, we run no
                 advertising network, and we hand nothing over unless a
@@ -188,8 +191,9 @@ const schema = {
             <section id="data-retention" class="policy-section">
               <h2>How long we keep it</h2>
               <ul>
-                <li><strong>Loop address:</strong> until you unsubscribe, then removed.</li>
+                <li><strong>Loop address:</strong> until you unsubscribe, then removed. Unsubscribing deletes your address from that list. We keep only a scrambled mark so the same address is not added again by someone else.</li>
                 <li><strong>Messages and submissions:</strong> up to three years, so a correction or a repeat request still has its history.</li>
+                <li><strong>Screener reports:</strong> kept on our server and removed after three years.</li>
                 <li><strong>Page-view counts:</strong> numbers with nothing personal in them, kept as long as the page exists.</li>
                 {counting && <li><strong>PostHog visits and errors:</strong> one year.</li>}
                 {counting && <li><strong>Google Analytics, if you agreed:</strong> its cookies last one year, and Google keeps visit details for up to 14 months after your last visit.</li>}
@@ -214,8 +218,7 @@ const schema = {
                 children under 13, and if we learn we hold a child's details we delete them.
               </p>
               <p>
-                When this policy changes, the date at the top changes with it, and a change that
-                affects what we hold is emailed to the loop before it takes effect.
+                When this policy changes, the date at the top changes with it.
               </p>
             </section>
           </div>
