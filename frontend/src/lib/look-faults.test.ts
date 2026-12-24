@@ -153,7 +153,7 @@ describe('fault 2: the phone search bar stays on one line without the key hint',
 
 describe('fault 3: the phone tape pieces stay on the note they hold', () => {
     const phone = mediaBlocks(heroCss).filter((block) => /max-width:\s*959px/.test(block.condition))
-    const tapeRule = phone.length > 0 ? bodyAfter(phone[0].body, /\.hero-tape\s*\{/) : ''
+    const tapeRule = bodyAfter(phone.map((block) => block.body).join('\n'), /\.hero-tape\s*\{/)
 
     it('keeps the note a containing block so its two tape pieces anchor to it', () => {
         assert.match(tapeRule, /position:\s*relative/, 'position: static let the pieces fall to the section edges')
