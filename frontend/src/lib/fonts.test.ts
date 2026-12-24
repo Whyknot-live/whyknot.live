@@ -8,7 +8,6 @@ import { readSource } from './guard-helpers'
 // this test reads it. Run the build before running the tests.
 const builtIndex = new URL('../../dist/index.html', import.meta.url)
 const fontsCssUrl = new URL('../styles/fonts.css', import.meta.url)
-const publicFontsUrl = new URL('../../public/fonts/', import.meta.url)
 
 describe('self-hosted fonts', () => {
     it('built page loads no Google-hosted fonts', () => {
