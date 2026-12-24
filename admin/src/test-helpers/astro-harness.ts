@@ -9,6 +9,7 @@ export type AdminPageName =
   | 'submissions'
   | 'reviews'
   | 'comments'
+  | 'votes'
   | 'mail';
 
 export interface AdminAPI {

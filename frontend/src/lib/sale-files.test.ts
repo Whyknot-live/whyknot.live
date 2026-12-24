@@ -13,7 +13,7 @@ const filled = Object.fromEntries(Object.keys(SELLER).map((field) => [field, 'Te
 
 describe('page and server sell the same thing', () => {
     // The two are deployed apart and cannot import each other, so each holds a copy.
-    for (const name of ['prices.ts', 'seller.ts', 'sale-words.ts']) {
+    for (const name of ['prices.ts', 'seller.ts', 'sale-words.ts', 'vote-rules.ts']) {
         it(`${name} is the same file in both`, () => {
             assert.equal(file(`./${name}`), file(`../../../backend/src/utils/${name}`))
         })

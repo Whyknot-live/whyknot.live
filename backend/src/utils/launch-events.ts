@@ -6,7 +6,7 @@
  * Keep both files in sync. No Astro, no DOM, no I/O.
  */
 
-import { VOTE_WEIGHTS } from './votes';
+import { byVotes } from './vote-rules';
 
 export type DateLike = Date | string | number;
 
@@ -20,7 +20,7 @@ export interface ScoredLaunchInput {
     publishedAt: DateLike;
     votes: number;
     comments: number;
-    votesBySource?: Partial<Record<keyof typeof VOTE_WEIGHTS, number>> | null;
+    submittedAt?: DateLike | null;
     status?: string | null;
 }
 
@@ -102,63 +102,16 @@ export function weekKey(date: DateLike): string {
     return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Backing velocity: weighted votes plus triple-weighted discussion, per day live.
- *  The numbers are `utils/votes.ts`'s, which is the one place the backend publishes them, so an
- *  admin winner and the public board cannot disagree. */
-export function launchEventVelocity(
-    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments' | 'votesBySource'>,
-    now: DateLike,
-): number {
-    const days = Math.max(1, (toTime(now) - toTime(launch.publishedAt)) / DAY_MS);
-    const bySource = launch.votesBySource;
-    // No tally means the stored count was never split, so it is taken at full weight - the same
-    // fallback the frontend makes, so an empty breakdown does not zero a launch's history.
-    const votes = bySource
-        ? (bySource.verified ?? 0) * VOTE_WEIGHTS.verified + (bySource.unverified ?? 0) * VOTE_WEIGHTS.unverified
-        : launch.votes;
-    return (votes + launch.comments * 3) / days;
-}
-
-/** Top-1 LIVE launch per ISO week by backing velocity. When `now` is
- *  omitted the newest LIVE publishedAt anchors the clock so results are
- *  deterministic in SSG and tests regardless of wall-clock time. Ties break
- *  by votes, then slug. Scheduled rows neither win nor anchor — the same
- *  live-only semantics as the frontend original. */
-export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
-    const live = liveOnly(launches);
-    const anchor: number =
-        now !== undefined
-            ? toTime(now)
-            : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
-    const groups = new Map<string, T[]>();
-    for (const launch of live) {
-        const key = weekKey(launch.publishedAt);
-        const group = groups.get(key);
-        if (group) group.push(launch);
-        else groups.set(key, [launch]);
-    }
+/** The winner of each finished ISO week: most votes, then the launch submitted first. A week that
+ *  is still open has no winner, and neither has a week nobody voted in. */
+export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now: DateLike = new Date()): Map<string, T> {
+    const currentWeek = weekKey(now);
     const winners = new Map<string, T>();
-    const keys = [...groups.keys()].sort();
-    for (const key of keys) {
-        const group = groups.get(key) ?? [];
-        let best: T | undefined;
-        let bestScore = -Infinity;
-        for (const launch of group) {
-            const score = launchEventVelocity(launch, anchor);
-            if (
-                best === undefined ||
-                score > bestScore ||
-                (score === bestScore &&
-                    (launch.votes > best.votes ||
-                        (launch.votes === best.votes && launch.slug < best.slug)))
-            ) {
-                best = launch;
-                bestScore = score;
-            }
-        }
-        if (best) winners.set(key, best);
+    for (const launch of liveOnly(launches).filter((entry) => entry.votes > 0).sort(byVotes)) {
+        const key = weekKey(launch.publishedAt);
+        if (key < currentWeek && !winners.has(key)) winners.set(key, launch);
     }
-    return winners;
+    return new Map([...winners].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /** Reply-norm nudge: how many comments still wait for a maker reply. */

@@ -528,8 +528,8 @@ describe('railWinner: the last completed week, module-owned (option B)', () => {
         launch('this-week', '2026-12-14T12:00:00.000Z', { votes: 99 }), // Mon of 2026-W51
     ]
 
-    it('picks the newest completed week winner with velocity runners-up', () => {
-        const rail = railWinner(lib, '2026-W51')
+    it('picks the newest completed week winner with its runners-up', () => {
+        const rail = railWinner(lib, Date.parse('2026-12-16T12:00:00.000Z'))
         assert.ok(rail)
         assert.strictEqual(rail.week, '2026-W50')
         assert.strictEqual(rail.winner.slug, 'last-winner')
@@ -539,9 +539,7 @@ describe('railWinner: the last completed week, module-owned (option B)', () => {
 
     it('stays deterministic on Monday and Tuesday of the current week', () => {
         for (const dayIso of ['2026-12-14T00:00:00.000Z', '2026-12-15T12:00:00.000Z']) {
-            const currentWeek = weekKey(dayIso)
-            assert.strictEqual(currentWeek, '2026-W51')
-            const rail = railWinner(lib, currentWeek)
+            const rail = railWinner(lib, Date.parse(dayIso))
             assert.ok(rail)
             assert.strictEqual(rail.week, '2026-W50')
             assert.strictEqual(rail.winner.slug, 'last-winner')
@@ -555,9 +553,7 @@ describe('railWinner: the last completed week, module-owned (option B)', () => {
             launch('w53-second', '2027-01-01T12:00:00.000Z', { votes: 25 }), // Fri of 2026-W53
             launch('w01-current', '2027-01-04T12:00:00.000Z', { votes: 99 }), // Mon of 2027-W01
         ]
-        const currentWeek = weekKey('2027-01-04T00:00:00.000Z')
-        assert.strictEqual(currentWeek, '2027-W01')
-        const rail = railWinner(yearBoundaryLib, currentWeek)
+        const rail = railWinner(yearBoundaryLib, Date.parse('2027-01-04T00:00:00.000Z'))
         assert.ok(rail)
         assert.strictEqual(rail.week, '2026-W53')
         assert.strictEqual(rail.winner.slug, 'w53-winner')
@@ -566,10 +562,10 @@ describe('railWinner: the last completed week, module-owned (option B)', () => {
 
     it('returns null when no completed week has a winner (quiet catalogue)', () => {
         assert.strictEqual(
-            railWinner([launch('only-this-week', '2026-12-14T12:00:00.000Z', { votes: 5 })], '2026-W51'),
+            railWinner([launch('only-this-week', '2026-12-14T12:00:00.000Z', { votes: 5 })], FIXED_NOW),
             null,
         )
-        assert.strictEqual(railWinner([], '2026-W51'), null)
+        assert.strictEqual(railWinner([], FIXED_NOW), null)
     })
 })
 
@@ -708,14 +704,13 @@ describe('no board page keeps a private copy of its filter or its count', () => 
     /**
      * How each page gets its rows. Today cannot call `boardRows` because the
      * rank must come from `rankedBoard` (scripts/launch-row-guards.test.ts), so
-     * it calls the module's own filter and clock and ranks those; every other
+     * it calls the module's own filter and ranks those; every other
      * board reads its rows straight from `boardRows`.
      */
     const PAGES: Record<string, RegExp[]> = {
         index: [
             /todayLaunches\(launches\)/,
-            /boardClock\('today', launches\)/,
-            /rankedBoard\(todays, now\)/,
+            /rankedBoard\(todays\)/,
         ],
         week: [/boardRows\('week', launches\)/],
         month: [/boardRows\('month', launches\)/],
@@ -752,11 +747,11 @@ describe('no board page keeps a private copy of its filter or its count', () => 
 describe('the Today page ranks the very rows the count is taken on', () => {
     it('builds the same list the module counts, on both fixtures', () => {
         for (const fixture of [LIVE, SCHEDULED]) {
-            const ranked = rankedBoard(todayLaunches(fixture, FIXED_NOW), boardClock('today', fixture, FIXED_NOW))
+            const ranked = rankedBoard(todayLaunches(fixture, FIXED_NOW))
             assert.deepStrictEqual(
                 slugs(ranked),
                 slugs(boardRows('today', fixture, FIXED_NOW)),
-                'the page pair (filter + clock) and boardRows must produce one list',
+                'the page and boardRows must produce one list',
             )
         }
     })

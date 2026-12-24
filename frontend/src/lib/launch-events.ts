@@ -6,7 +6,7 @@
  * coverage — frontend has no test runner).
  */
 
-import { backingVelocity, rankedBoard, type VotesBySource } from './ranking';
+import { byVotes } from './vote-rules';
 
 export type DateLike = Date | string | number;
 
@@ -20,7 +20,7 @@ export interface ScoredLaunchInput {
     publishedAt: DateLike;
     votes: number;
     comments: number;
-    votesBySource?: VotesBySource | null;
+    submittedAt?: DateLike | null;
     status?: string | null;
 }
 
@@ -149,66 +149,16 @@ export function weekKey(date: DateLike): string {
     return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Backing velocity: weighted votes plus triple-weighted discussion, per day live.
- *  The weights and the formula live in `lib/ranking.ts`; this only coerces the clock, so a
- *  winner here cannot disagree with the board it is drawn from. */
-export function launchEventVelocity(
-    launch: Pick<ScoredLaunchInput, 'publishedAt' | 'votes' | 'comments' | 'votesBySource'>,
-    now: DateLike,
-): number {
-    return backingVelocity(
-        {
-            votes: launch.votes,
-            comments: launch.comments,
-            votesBySource: launch.votesBySource ?? null,
-            publishedAt: new Date(toTime(launch.publishedAt)),
-        },
-        toTime(now),
-    );
-}
-
-/** Top-1 LIVE launch per ISO week by backing velocity — the same live set and
- *  newest-live anchor `launchWeekContext` ranks over, so the winner crowned
- *  here is the launch whose page facts say "Week rank #1" (B1, 2026-12-11:
- *  scheduled rows used to win weeks they had not launched in). When `now` is
- *  omitted the newest LIVE publishedAt anchors the clock, mirroring
- *  `launchDayBounds`, so results are deterministic in SSG and tests regardless
- *  of wall-clock time. Ties break by votes, then slug. */
-export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now?: DateLike): Map<string, T> {
-    const live = liveOnly(launches);
-    const anchor: number =
-        now !== undefined
-            ? toTime(now)
-            : live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
-    const groups = new Map<string, T[]>();
-    for (const launch of live) {
-        const key = weekKey(launch.publishedAt);
-        const group = groups.get(key);
-        if (group) group.push(launch);
-        else groups.set(key, [launch]);
-    }
+/** The winner of each finished ISO week: most votes, then the launch submitted first. A week that
+ *  is still open has no winner, and neither has a week nobody voted in. */
+export function weeklyWinners<T extends ScoredLaunchInput>(launches: T[], now: DateLike = new Date()): Map<string, T> {
+    const currentWeek = weekKey(now);
     const winners = new Map<string, T>();
-    const keys = [...groups.keys()].sort();
-    for (const key of keys) {
-        const group = groups.get(key) ?? [];
-        let best: T | undefined;
-        let bestScore = -Infinity;
-        for (const launch of group) {
-            const score = launchEventVelocity(launch, anchor);
-            if (
-                best === undefined ||
-                score > bestScore ||
-                (score === bestScore &&
-                    (launch.votes > best.votes ||
-                        (launch.votes === best.votes && launch.slug < best.slug)))
-            ) {
-                best = launch;
-                bestScore = score;
-            }
-        }
-        if (best) winners.set(key, best);
+    for (const launch of liveOnly(launches).filter((entry) => entry.votes > 0).sort(byVotes)) {
+        const key = weekKey(launch.publishedAt);
+        if (key < currentWeek && !winners.has(key)) winners.set(key, launch);
     }
-    return winners;
+    return new Map([...winners].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /** The Monday–Sunday UTC bounds of the ISO week containing `date`, with its key. */
@@ -225,7 +175,7 @@ export interface LaunchWeekContext<T> {
     key: string;
     monday: Date;
     sunday: Date;
-    /** Position among the week's live launches by backing velocity. Absent for a scheduled subject: its week has not run. */
+    /** Position among the week's live launches by votes. Absent for a scheduled subject: its week has not run. */
     rank?: number;
     /** Live launches in the subject's ISO week, subject included when live. */
     total: number;
@@ -236,17 +186,9 @@ export interface LaunchWeekContext<T> {
 /**
  * One launch's week facts, derived from the launch list the page already has.
  *
- * Grouping is the ISO calendar week (`weekKey`) — the same grouping
- * `weeklyWinners` archives — even though the board window is a trailing
- * seven days ending on the newest launch. Rank order is `rankedBoard`
- * (backing velocity) at the newest live `publishedAt` — the `weeklyWinners`
- * anchor since the B1 fix (2026-12-11), which filters to live rows the same
- * way — so a build never changes a past week's rank by being run later, and
- * the rank-1 launch here is the winner the archive crowns. Velocity ties
- * break by votes descending, then slug ascending (locally, after
- * `rankedBoard`, whose own board callers keep their input order) — the same
- * tie-break `weeklyWinners` uses. Scheduled entries are not live: they
- * count toward no total, take no rank, and never appear as siblings.
+ * Grouped and ordered exactly as `weeklyWinners` does, so the launch ranked first here is the
+ * launch that wins the week. Scheduled entries are not live: they count toward no total, take no
+ * rank, and never appear as siblings.
  */
 export function launchWeekContext<T extends ScoredLaunchInput & { status?: string | null }>(
     launches: readonly T[],
@@ -254,33 +196,17 @@ export function launchWeekContext<T extends ScoredLaunchInput & { status?: strin
     count = 3,
 ): LaunchWeekContext<T> {
     const { key, monday, sunday } = isoWeekBounds(subject.publishedAt);
-    const live = liveOnly([...launches]);
-    const anchor = live.reduce((max, launch) => Math.max(max, toTime(launch.publishedAt)), 0);
-    const weekLive = live.filter((launch) => weekKey(launch.publishedAt) === key);
-    const ranked = rankedBoard(
-        weekLive.map((launch) => ({ ...launch, publishedAt: new Date(toTime(launch.publishedAt)) })),
-        anchor,
-    )
-        // m2/N1 tie-break, local to this builder: equal velocity orders by
-        // votes descending, then slug ascending — the weeklyWinners order —
-        // so input order can never flip a rank (rankedBoard's bare velocity
-        // sort is deliberately left alone for its board callers).
-        .map((row) => ({ launch: row.launch, velocity: launchEventVelocity(row.launch, anchor) }))
-        .sort(
-            (a, b) =>
-                b.velocity - a.velocity ||
-                b.launch.votes - a.launch.votes ||
-                (a.launch.slug < b.launch.slug ? -1 : a.launch.slug > b.launch.slug ? 1 : 0),
-        );
-    const ownIndex = ranked.findIndex((row) => row.launch.slug === subject.slug);
-    const rankedLive = ranked.map((row) => weekLive.find((launch) => launch.slug === row.launch.slug)!);
+    const ranked = liveOnly([...launches])
+        .filter((launch) => weekKey(launch.publishedAt) === key)
+        .sort(byVotes);
+    const ownIndex = ranked.findIndex((launch) => launch.slug === subject.slug);
     return {
         key,
         monday,
         sunday,
         rank: ownIndex >= 0 ? ownIndex + 1 : undefined,
-        total: weekLive.length,
-        siblings: rankedLive.filter((launch) => launch.slug !== subject.slug).slice(0, Math.max(0, count)),
+        total: ranked.length,
+        siblings: ranked.filter((launch) => launch.slug !== subject.slug).slice(0, Math.max(0, count)),
     };
 }
 

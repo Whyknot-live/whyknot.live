@@ -281,6 +281,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 /* The note drops to its own line under the row. 14px at --color-text-muted clears 4.5:1
    (#486664 on #ffffff is 6.2:1); at 11.5px it read as a whisper. */
 .boost-note {
+    /* After its neighbours, so a message never pushes the comments link and Visit website down. */
+    order: 1;
     flex-basis: 100%;
     margin: 0;
     max-width: 60ch;

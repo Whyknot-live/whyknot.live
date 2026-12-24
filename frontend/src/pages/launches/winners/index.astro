@@ -6,12 +6,13 @@ import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchCard from '../../../components/LaunchCard.astro';
+import VotingRules from '../../../components/VotingRules.astro';
 import EmptyState from '../../../components/EmptyState.astro';
 import { getFlatLaunches } from '../../../lib/content';
 import { boardCounts, boardRows } from '../../../lib/launch-boards';
 
 const title = 'Launch winners | WhyKnot';
-const description = 'One winner per week, picked by backing velocity. The archive updates itself.';
+const description = 'One winner per week: the launch with the most votes. The archive updates itself.';
 
 // Weekly winners are derived at build time and counted off the weeks the board
 // actually renders, so the count beside the tab is the number of weeks below it.
@@ -41,7 +42,7 @@ const counts = boardCounts(launches);
             ) : (
                 <EmptyState
                     title="No winners yet"
-                    body="Winners are crowned at the end of each launch week. Check back after the first full week."
+                    body="A week has a winner once voting closes, on Monday at 00:00 UTC, and only if somebody voted."
                     actionHref="/launches/"
                     actionLabel="Today's board"
                     note="every winner starts as a quiet launch."
@@ -49,9 +50,6 @@ const counts = boardCounts(launches);
                 />
             )}
         </div>
-        <p class="method-note" style="margin-top: var(--space-8)">
-            One winner per ISO week, ranked by backing velocity (backings plus triple-weighted
-            discussion, per day live). <a href="/legal/methodology/">How ranking works</a>
-        </p>
+        <VotingRules />
     </div>
 </Layout>

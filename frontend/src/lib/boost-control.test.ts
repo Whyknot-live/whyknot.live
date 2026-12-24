@@ -84,7 +84,7 @@ const wiresBoostMotionToRealEvents = (buttonSrc: string): boolean => {
         /pointerdown/.test(clean) &&
         /is-settling/.test(clean) &&
         /is-rolling/.test(paintFn) &&
-        /paint\(button, result\.votes, true\)/.test(clean) &&
+        /paint\(button, result\.votes, !takeBack\)/.test(clean) &&
         !/paint\(button, (?!result\.votes)/.test(clean)
     )
 }
@@ -130,7 +130,7 @@ describe('the motion is wired to the real events', () => {
 
     it('negative control: painting an invented count fails the wiring guard', () => {
         assert.strictEqual(
-            wiresBoostMotionToRealEvents(button.replace('paint(button, result.votes, true)', 'paint(button, count + 1, true)')),
+            wiresBoostMotionToRealEvents(button.replace('paint(button, result.votes, !takeBack)', 'paint(button, count + 1, !takeBack)')),
             false,
         )
     })

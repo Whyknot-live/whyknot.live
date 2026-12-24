@@ -28,7 +28,7 @@
  *   - a listed ranking/ordering span reads a sponsored field (planted leak:
  *     see the negative-control cases at the bottom);
  *   - a scoring input declares any field beyond votes, comments,
- *     votesBySource and publishedAt, whatever it is named;
+ *     and publishedAt, whatever it is named;
  *   - a sponsored card, detail page or newsletter deal stops rendering the tag;
  *   - `.sponsored-tag` borrows a merit token, a literal colour, or resolves to
  *     anything but the neutral `--color-sponsored-*` tokens;
@@ -39,8 +39,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readdirSync, readFileSync } from 'node:fs'
-import { VOTE_WEIGHTS, backingVelocity, decayedVelocity, rankedBoard } from './ranking'
-import { launchEventVelocity } from './launch-events'
+import { backingVelocity, decayedVelocity, rankedBoard } from './ranking'
+import { byVotes } from './vote-rules'
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -69,22 +69,22 @@ interface OrderingSpan {
 
 const ORDERING_SPANS: OrderingSpan[] = [
     {
-        label: 'velocity ranking input (frontend/src/lib/ranking.ts:116-125)',
+        label: 'Rising rate (frontend/src/lib/ranking.ts)',
         file: './ranking.ts',
         from: 'export function backingVelocity(',
-        to: 'return (weightedVotes(launch.votes, launch.votesBySource) + launch.comments * 3) / daysLive(launch.publishedAt, now)',
+        to: 'return (launch.votes + launch.comments * 3) / daysLive(launch.publishedAt, now)',
     },
     {
-        label: 'ranked board order (frontend/src/lib/ranking.ts:141-148)',
+        label: 'ranked board order (frontend/src/lib/ranking.ts)',
         file: './ranking.ts',
         from: 'export function rankedBoard',
         to: '.map((launch, index) => ({ rank: index + 1, launch }))',
     },
     {
-        label: 'launch velocity delegate (frontend/src/lib/content.ts:193-195)',
-        file: './content.ts',
-        from: 'export function launchVelocity',
-        to: 'return backingVelocity(launch, now);',
+        label: 'votes order (frontend/src/lib/vote-rules.ts)',
+        file: './vote-rules.ts',
+        from: 'export interface VotedLaunch',
+        to: '(a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)',
     },
     {
         label: 'site score order (frontend/src/lib/content.ts:87-97)',
@@ -108,7 +108,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: "today's board delegation (frontend/src/pages/launches/index.astro:24-26)",
         file: '../pages/launches/index.astro',
         from: 'const todays = todayLaunches(launches);',
-        to: 'const board = rankedBoard(todays, now);',
+        to: 'const board = rankedBoard(todays);',
     },
     {
         label: 'week board newest-first sort (frontend/src/pages/launches/week.astro:19-21)',
@@ -137,8 +137,8 @@ const ORDERING_SPANS: OrderingSpan[] = [
     {
         label: 'weekly winners order (frontend/src/pages/launches/winners/[week].astro:29-35)',
         file: '../pages/launches/winners/[week].astro',
-        from: 'const weekBoard = liveLaunches',
-        to: ".sort((a, b) => launchVelocity(b, now) - launchVelocity(a, now) || b.votes - a.votes || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));",
+        from: 'const runnersUp = archivedWeekBoard',
+        to: '(launch) => launch.slug !== winner.slug);',
     },
     {
         label: 'today filter (frontend/src/lib/launch-boards.ts:116-119)',
@@ -180,7 +180,7 @@ const ORDERING_SPANS: OrderingSpan[] = [
         label: 'weekly winners pick (frontend/src/lib/launch-events.ts:172-203)',
         file: './launch-events.ts',
         from: 'export function weeklyWinners',
-        to: 'if (best) winners.set(key, best);',
+        to: 'winners.set(key, launch);',
     },
     {
         label: 'trending score order (frontend/src/pages/trending/index.astro:12-14)',
@@ -237,16 +237,16 @@ const ORDERING_SPANS: OrderingSpan[] = [
         to: 'return day !== 0 ? day : a.name.localeCompare(b.name)',
     },
     {
-        label: 'backend velocity input (backend/src/utils/launch-events.ts:97-108)',
-        file: '../../../backend/src/utils/launch-events.ts',
-        from: 'export function launchEventVelocity(',
-        to: 'return (votes + launch.comments * 3) / days;',
+        label: 'backend votes order (backend/src/utils/vote-rules.ts)',
+        file: '../../../backend/src/utils/vote-rules.ts',
+        from: 'export interface VotedLaunch',
+        to: '(a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)',
     },
     {
-        label: 'backend week-winner tie-break (backend/src/utils/launch-events.ts:133-143)',
+        label: 'backend weekly winners pick (backend/src/utils/launch-events.ts)',
         file: '../../../backend/src/utils/launch-events.ts',
-        from: 'const score = launchEventVelocity(launch, anchor);',
-        to: 'best = launch;',
+        from: 'export function weeklyWinners',
+        to: 'winners.set(key, launch);',
     },
 ]
 
@@ -295,19 +295,19 @@ describe('C3: no sponsored field reaches a ranking input', () => {
         const paidOff = { ...paid, sponsored: false }
         // Same numbers, flag flipped: the velocity and the order do not move.
         assert.strictEqual(backingVelocity(paid, now), backingVelocity(paidOff, now))
-        const honest = rankedBoard([paid, organic], now).map((row) => row.launch.slug)
-        const flipped = rankedBoard([paidOff, { ...organic, sponsored: true }], now).map(
+        const honest = rankedBoard([paid, organic]).map((row) => row.launch.slug)
+        const flipped = rankedBoard([paidOff, { ...organic, sponsored: true }]).map(
             (row) => row.launch.slug,
         )
         assert.deepStrictEqual(honest, ['organic', 'paid'])
         assert.deepStrictEqual(flipped, honest)
     })
 
-    it('gives two identical launches the same winner-formula and decayed velocity, sponsored or not', () => {
+    it('gives two identical launches the same place and the same Rising rate, sponsored or not', () => {
         const now = new Date('2026-12-06T12:00:00Z').valueOf()
         const plain = { slug: 'plain', votes: 40, comments: 2, publishedAt: new Date(now - 3 * 24 * 60 * 60 * 1000) }
         const paid = { ...plain, slug: 'paid', sponsored: true, paid: true, promoted: true, slot: 'launch-boost' }
-        assert.strictEqual(launchEventVelocity(paid, now), launchEventVelocity(plain, now))
+        assert.strictEqual(byVotes({ ...paid, slug: 'plain' }, plain), 0)
         assert.strictEqual(
             decayedVelocity(backingVelocity(paid, now), paid.publishedAt, now),
             decayedVelocity(backingVelocity(plain, now), plain.publishedAt, now),
@@ -319,7 +319,7 @@ describe('C3: no sponsored field reaches a ranking input', () => {
         const publishedAt = new Date(now - 24 * 60 * 60 * 1000)
         const paidSlow = { slug: 'paid-slow', votes: 4, comments: 0, publishedAt, sponsored: true }
         const organicFast = { slug: 'organic-fast', votes: 90, comments: 10, publishedAt, sponsored: false }
-        const honest = rankedBoard([paidSlow, organicFast], now).map((row) => row.launch.slug)
+        const honest = rankedBoard([paidSlow, organicFast]).map((row) => row.launch.slug)
         assert.deepStrictEqual(honest, ['organic-fast', 'paid-slow'])
         // The fixture that must fail: a comparator that reads the flag puts the paid row first.
         const leaky = [...[paidSlow, organicFast]].sort(
@@ -344,8 +344,8 @@ describe('C3: no sponsored field reaches a ranking input', () => {
 })
 
 
-/** The four fields the published formula reads, and nothing else. */
-const SCORING_FIELDS = ['comments', 'publishedAt', 'votes', 'votesBySource']
+/** The three fields the Rising formula reads, and nothing else. */
+const SCORING_FIELDS = ['comments', 'publishedAt', 'votes']
 
 /** A field name that means money: sponsorship must never appear in one. */
 const MONEY_FIELD = /^(sponsor(ed|ship)?|paid|promot(ed|ion)?|advert(is\w*)?|ad_?slot|display_?ad|commercial)$/i
@@ -361,7 +361,7 @@ function stripComments(source: string): string {
  * parameters point at (`money?: Money` -> `paid`). One level of aliasing on
  * purpose: the thing a lane adds is a field on the input or a small alias
  * beside it, and both are caught. The alias body must open at the declaration,
- * so a non-object alias (`type VotesBySource = Partial<...>`) never expands
+ * so a non-object alias (`type Other = Partial<...>`) never expands
  * into whatever brace comes next in the file.
  */
 function scoringFields(source: string, fn: string): string[] {
@@ -405,36 +405,18 @@ function moneyFields(source: string, fn: string): string[] {
 }
 
 describe('C3: the declared shape of a ranking input', () => {
-    it('backingVelocity accepts only the four published scoring fields', () => {
+    it('backingVelocity accepts only the three published scoring fields', () => {
         const fields = scoringFields(read('./ranking.ts'), 'backingVelocity')
         // If the detector goes blind this fails on the empty set, not on the money check.
         assert.deepStrictEqual(fields.sort(), SCORING_FIELDS)
         assert.deepStrictEqual(moneyFields(read('./ranking.ts'), 'backingVelocity'), [])
     })
 
-    it('rankedBoard sorts on the same four fields and nothing else', () => {
-        const source = read('./ranking.ts')
-        assert.deepStrictEqual(scoringFields(source, 'rankedBoard').sort(), SCORING_FIELDS)
-        assert.deepStrictEqual(moneyFields(source, 'rankedBoard'), [])
-    })
-
-    it('launchEventVelocity reads the same four fields through its Pick (frontend)', () => {
-        const source = read('./launch-events.ts')
-        assert.deepStrictEqual(scoringFields(source, 'launchEventVelocity').sort(), SCORING_FIELDS)
-        assert.deepStrictEqual(moneyFields(source, 'launchEventVelocity'), [])
-    })
-
-    it('the backend copy of the winner formula reads only the same four fields', () => {
-        // backend/src/utils/launch-events.ts keeps its own inlined copy of the formula, so a
-        // sponsored read added there would move an admin winner without touching the frontend.
-        const source = read('../../../backend/src/utils/launch-events.ts')
-        assert.deepStrictEqual(scoringFields(source, 'launchEventVelocity').sort(), SCORING_FIELDS)
-        assert.deepStrictEqual(moneyFields(source, 'launchEventVelocity'), [])
-    })
-
-    it('the vote weights have no money-shaped source', () => {
-        for (const source of Object.keys(VOTE_WEIGHTS)) {
-            assert.ok(!MONEY_FIELD.test(source), `vote source "${source}" looks like a paid tier`)
+    it('the votes order reads votes, the two dates and the slug, and nothing else', () => {
+        for (const path of ['./vote-rules.ts', '../../../backend/src/utils/vote-rules.ts']) {
+            const body = /export interface VotedLaunch \{([^}]*)\}/.exec(stripComments(read(path)))
+            const fields = [...(body?.[1] ?? '').matchAll(/(\w+)\??:/g)].map((match) => match[1])
+            assert.deepStrictEqual(fields.sort(), ['publishedAt', 'slug', 'submittedAt', 'votes'])
         }
     })
 })

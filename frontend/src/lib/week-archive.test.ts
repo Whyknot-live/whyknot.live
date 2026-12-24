@@ -3,8 +3,7 @@
  * launch-boards.ts, and the source guards for pages/launches/week/[week].astro.
  *
  * The archive board's #1 must be the same launch weeklyWinners crowns for that week,
- * so the ordering below mirrors weeklyWinners exactly (velocity desc, votes desc,
- * slug asc) instead of reusing rankedBoard's tie-break-free sort.
+ * so both use the votes order (most votes, then the earlier launch).
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,9 +17,7 @@ function launch(slug: string, publishedAt: string, extra: Partial<BoardLaunch> =
 
 /**
  * Three live ISO weeks (2026-W45/W46/W47) plus a scheduled-only week (W48).
- * Anchor for every velocity below is the newest publishedAt overall: 2026-11-25.
- * W46 carries a three-way velocity tie at one publishedAt: equal weighted sums
- * (10 = 10 votes, or 4 votes + 2 triple-weighted comments) at equal age.
+ * W46 carries two ties: 10 votes on different days, and 4 votes on the same day.
  */
 const FIXTURE: BoardLaunch[] = [
     launch('w45-solo', '2026-11-03T00:00:00Z', { votes: 2 }),
@@ -51,18 +48,18 @@ describe('launchedWeeks', () => {
 })
 
 describe('archivedWeekBoard', () => {
-    it('orders by velocity desc, then votes desc, then slug asc', () => {
+    it('orders by votes, then the earlier launch, then slug', () => {
         assert.deepStrictEqual(slugs(archivedWeekBoard(FIXTURE, '2026-W46')), [
+            'w46-old',
             'w46-tie-charlie',
             'w46-tie-alpha',
             'w46-tie-bravo',
-            'w46-old',
             'w46-new-quiet',
         ])
     })
 
     it('puts the weeklyWinners winner first for the same week (cross-assert)', () => {
-        const winners = weeklyWinners(FIXTURE)
+        const winners = weeklyWinners(FIXTURE, '2026-12-16T00:00:00Z')
         for (const week of ['2026-W45', '2026-W46', '2026-W47']) {
             const board = archivedWeekBoard(FIXTURE, week)
             assert.strictEqual(board[0].slug, winners.get(week)?.slug, `${week}: archive #1 must equal the weeklyWinners winner`)

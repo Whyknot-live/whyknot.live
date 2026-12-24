@@ -10,7 +10,6 @@ import {
     type ClaimVerifyState,
 } from './claim-merge';
 import { makersFromClaims } from './maker-index';
-import { backingVelocity } from './ranking';
 import { loadSiteRows, mergeSiteRows, onceLogger } from './site-merge';
 import { slugify } from './slug';
 import newsletterSeed from '../content/newsletter.json';
@@ -249,16 +248,6 @@ export async function getFlatMakers(): Promise<FlatMaker[]> {
 
 export function launchesForMaker(launches: FlatLaunch[], handle: string): FlatLaunch[] {
     return launches.filter((launch) => launch.makerHandle === handle);
-}
-
-/**
- * Backing velocity: weighted votes plus triple-weighted discussion, per day live.
- *
- * The formula and the weights live in `lib/ranking.ts` so the boards and
- * `/legal/methodology` cannot disagree; this stays as the name the pages use.
- */
-export function launchVelocity(launch: FlatLaunch, now: number): number {
-    return backingVelocity(launch, now);
 }
 
 // Single-value and stack taxonomy helpers live in Astro-free modules so tests can load them;

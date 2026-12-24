@@ -1,0 +1,206 @@
+---
+/* Votes on launches: look for fake ones and remove them with a reason. A removed vote stays on
+   record under Removed. Backend: backend/src/routes/admin-votes.ts. */
+import AdminLayout from '../layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="Votes" description="WhyKnot launch votes">
+  <style is:global>
+    /* M4 minor: empty state as a standard token panel like the table surfaces. */
+    #emptyState { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+    .vote-removal { display: flex; gap: var(--space-2, 0.5rem); align-items: center; }
+    .vote-removal input, #slugFilter { min-width: 12rem; padding: 0.5rem 0.75rem; color: inherit; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md, 0.5rem); font: inherit; }
+  </style>
+  <div class="admin-container">
+
+    <div class="admin-header">
+      <h1>Votes</h1>
+      <p>Remove a vote you know is fake. The vote stays on record with your reason, and cannot be cast again.</p>
+    </div>
+
+    <div id="controlPanel" class="dashboard-controls" style="display: none;">
+      <div class="filter-group">
+        <label class="filter-label" for="showFilter">Show</label>
+        <div class="filter-field">
+          <select id="showFilter">
+            <option value="counted" selected>Counted</option>
+            <option value="removed">Removed</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="slugFilter">Launch</label>
+        <div class="filter-field">
+          <input id="slugFilter" type="text" placeholder="All launches" autocomplete="off" />
+        </div>
+      </div>
+      <span id="resultCount" class="result-count">&nbsp;</span>
+    </div>
+
+    <div id="loadingState" class="loading">Loading votes…</div>
+
+    <div id="tableContainer" style="display: none;">
+      <div class="data-table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Launch</th>
+              <th>Voter</th>
+              <th>Voted</th>
+              <th>Account opened</th>
+              <th>Fake?</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="emptyState" class="empty-state" style="display: none;">
+      <h3>Nothing here</h3>
+      <p id="emptyBody">No votes.</p>
+    </div>
+  </div>
+
+  <script>
+    window.adminAPI.isAuthenticated().then((isAuth) => {
+      if (!isAuth) window.location.href = '/';
+    });
+
+    const loadingState = document.getElementById('loadingState') as HTMLDivElement;
+    const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
+    const emptyState = document.getElementById('emptyState') as HTMLDivElement;
+    const emptyBody = document.getElementById('emptyBody') as HTMLParagraphElement;
+    const tableBody = document.getElementById('tableBody') as HTMLTableSectionElement;
+    const showFilter = document.getElementById('showFilter') as HTMLSelectElement;
+    const slugFilter = document.getElementById('slugFilter') as HTMLInputElement;
+    const resultCount = document.getElementById('resultCount') as HTMLSpanElement;
+    const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
+
+    (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
+      void window.adminAPI.logout();
+    });
+
+    type VoteRow = {
+      slug: string;
+      voterHandle: string;
+      votedAt: string | null;
+      joinedAt: string | null;
+      removedAt: string | null;
+      reason: string | null;
+    };
+
+    function formatDate(value: string): string {
+      if (!value) return '-';
+      const when = new Date(value);
+      if (Number.isNaN(when.valueOf())) return '-';
+      return when.toLocaleDateString('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    function cell(text: string): HTMLTableCellElement {
+      const td = document.createElement('td');
+      td.textContent = text;
+      return td;
+    }
+
+    async function remove(row: VoteRow, reason: HTMLInputElement, button: HTMLButtonElement) {
+      if (reason.value.trim().length < 3) {
+        reason.setCustomValidity('Write why this vote is fake. The reason is kept.');
+        reason.reportValidity();
+        return;
+      }
+      button.disabled = true;
+      try {
+        const response = await window.adminAPI.fetch('/admin/votes/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: row.slug, voterHandle: row.voterHandle, reason: reason.value.trim() }),
+        });
+        if (!response.ok) throw new Error(`status ${response.status}`);
+        await load();
+      } catch (error) {
+        console.error('Could not remove the vote', error);
+        button.disabled = false;
+        window.alert('That vote was not removed. Nothing changed.');
+      }
+    }
+
+    function render(rows: VoteRow[]) {
+      tableBody.replaceChildren();
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+
+        const launch = document.createElement('td');
+        const link = document.createElement('a');
+        link.href = `https://whyknot.live/launches/${encodeURIComponent(row.slug)}`;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = row.slug;
+        launch.append(link);
+        tr.append(launch);
+
+        tr.append(cell(row.voterHandle));
+        tr.append(cell(formatDate(row.votedAt ?? '')));
+        tr.append(cell(formatDate(row.joinedAt ?? '')));
+
+        if (row.removedAt) {
+          tr.append(cell(`${row.reason ?? '-'} (removed ${formatDate(row.removedAt)})`));
+        } else {
+          const actions = document.createElement('td');
+          const reason = document.createElement('input');
+          reason.type = 'text';
+          reason.maxLength = 500;
+          reason.placeholder = 'Why it is fake';
+          reason.setAttribute('aria-label', `Why the vote by ${row.voterHandle} is fake`);
+          reason.addEventListener('input', () => reason.setCustomValidity(''));
+          const button = document.createElement('button');
+          button.className = 'control-button';
+          button.type = 'button';
+          button.textContent = 'Remove';
+          button.addEventListener('click', () => void remove(row, reason, button));
+          const pair = document.createElement('div');
+          pair.className = 'vote-removal';
+          pair.append(reason, button);
+          actions.append(pair);
+          tr.append(actions);
+        }
+        tableBody.append(tr);
+      }
+    }
+
+    async function load() {
+      const show = showFilter.value;
+      loadingState.style.display = 'flex';
+      tableContainer.style.display = 'none';
+      emptyState.style.display = 'none';
+      try {
+        const query = new URLSearchParams({ show, slug: slugFilter.value.trim() });
+        const response = await window.adminAPI.fetch(`/admin/votes?${query}`);
+        const data = (await response.json()) as { ok?: boolean; votes?: VoteRow[] };
+        if (!data.ok || !Array.isArray(data.votes)) throw new Error('bad answer');
+        const rows = data.votes;
+        resultCount.textContent = `${rows.length} ${rows.length === 1 ? 'vote' : 'votes'}`;
+        controlPanel.style.display = 'grid';
+        if (rows.length === 0) {
+          emptyBody.textContent = show === 'removed' ? 'No removed votes.' : 'No votes.';
+          emptyState.style.display = 'block';
+          return;
+        }
+        render(rows);
+        tableContainer.style.display = 'block';
+      } catch (error) {
+        console.error('Could not load the votes', error);
+        emptyBody.textContent = 'The votes could not be read just now. Nothing was changed.';
+        emptyState.style.display = 'block';
+      } finally {
+        loadingState.style.display = 'none';
+      }
+    }
+
+    showFilter.addEventListener('change', () => void load());
+    slugFilter.addEventListener('change', () => void load());
+    void load();
+  </script>
+</AdminLayout>

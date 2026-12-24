@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { boostLaunch, boostUrl } from './boost'
+import { VOTE_REFUSALS, boostLaunch, boostUrl, liveCounts, myVotes } from './boost'
 
 type Call = { url: string; init?: RequestInit }
 
@@ -59,6 +59,21 @@ describe('boost launch', () => {
         assert.deepStrictEqual(result, { kind: 'ok', votes: 7, created: false })
     })
 
+    it('takes a vote back with DELETE and shows the lower count', async () => {
+        const { fetchImpl, calls } = recorder(() => jsonResponse({ ok: true, votes: 6, takenBack: true }))
+        const result = await boostLaunch({ apiBase: 'https://api.example.com', slug: 'acme', token: 't1', takeBack: true, fetchImpl })
+        assert.strictEqual(calls[0].init?.method, 'DELETE')
+        assert.deepStrictEqual(result, { kind: 'ok', votes: 6, created: false })
+    })
+
+    it('says why the server refused, in words, for every reason it gives', async () => {
+        for (const [error, status] of [['own_launch', 403], ['voting_closed', 409], ['voting_not_open', 409], ['daily_limit', 429], ['vote_removed', 403]] as const) {
+            const { fetchImpl } = recorder(() => jsonResponse({ error }, status))
+            const result = await boostLaunch({ apiBase: 'https://api.example.com', slug: 'acme', token: 't1', fetchImpl })
+            assert.deepStrictEqual(result, { kind: 'refused', message: VOTE_REFUSALS[error] })
+        }
+    })
+
     it('maps 401 to unauthorized', async () => {
         const { fetchImpl } = recorder(() => jsonResponse({ error: 'unauthorized' }, 401))
         const result = await boostLaunch({ apiBase: 'https://api.example.com', slug: 'acme', token: 't1', fetchImpl })
@@ -114,5 +129,26 @@ describe('boost launch', () => {
         const result = await boostLaunch({ apiBase: 'https://api.example.com', slug: 'acme', token: '', fetchImpl })
         assert.strictEqual(result.kind, 'unauthorized')
         assert.strictEqual(calls.length, 0)
+    })
+})
+
+describe('live counts', () => {
+    it('keeps only real counts, and none when the list cannot be read', async () => {
+        const good = recorder(() => jsonResponse({ launches: [{ slug: 'acme', votes: 7 }, { slug: 'odd', votes: '9' }, null] }))
+        assert.deepStrictEqual([...(await liveCounts({ apiBase: 'https://api.example.com', fetchImpl: good.fetchImpl }))], [['acme', 7]])
+        const bad = recorder(() => jsonResponse({}, 500))
+        assert.strictEqual((await liveCounts({ apiBase: 'https://api.example.com', fetchImpl: bad.fetchImpl })).size, 0)
+    })
+})
+
+describe('my votes', () => {
+    it('reads the launches that have this account’s vote, and none when it cannot', async () => {
+        const good = recorder(() => jsonResponse({ slugs: ['acme', 7] }))
+        assert.deepStrictEqual([...(await myVotes({ apiBase: 'https://api.example.com/', token: 't1', fetchImpl: good.fetchImpl }))], ['acme'])
+        assert.strictEqual(good.calls[0].url, 'https://api.example.com/api/votes/mine')
+        const bad = recorder(() => jsonResponse({ error: 'server_error' }, 500))
+        assert.strictEqual((await myVotes({ apiBase: 'https://api.example.com', token: 't1', fetchImpl: bad.fetchImpl })).size, 0)
+        assert.strictEqual((await myVotes({ apiBase: 'https://api.example.com', token: '', fetchImpl: bad.fetchImpl })).size, 0)
+        assert.strictEqual(bad.calls.length, 1)
     })
 })

@@ -27,7 +27,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { PUBLIC_SUBMISSION_STATUS } from '../utils/catalog'
 import { SITE_SCANS_COLLECTION } from '../utils/sites'
-import { CLAIMS_COLLECTION, LAUNCH_VOTES_COLLECTION } from '../utils/votes'
+import { CLAIMS_COLLECTION, COUNTED_VOTE, LAUNCH_VOTES_COLLECTION } from '../utils/votes'
 import { PAGE_VIEWS_COLLECTION, viewsByDaySeries, viewsSeriesDays } from '../utils/page-views'
 import { apiLogger } from '../utils/logger'
 
@@ -108,7 +108,7 @@ export async function readStats(db: StatsDb, now: Date = new Date()): Promise<{
     const [launches, sites, votes, claims, views, viewsByDay] = await Promise.all([
         db.collection(SUBMISSIONS_COLLECTION).countDocuments({ status: PUBLIC_SUBMISSION_STATUS }),
         db.collection(SITE_SCANS_COLLECTION).countDocuments({ removed: { $ne: true } }),
-        db.collection(LAUNCH_VOTES_COLLECTION).countDocuments({}),
+        db.collection(LAUNCH_VOTES_COLLECTION).countDocuments(COUNTED_VOTE),
         db.collection(CLAIMS_COLLECTION).countDocuments({ status: 'approved' }),
         readViewTotal(db),
         readViewsByDay(db, now),

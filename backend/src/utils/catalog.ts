@@ -8,8 +8,6 @@
  * Vocabulary from `backend/src/routes/admin.ts:481`: queued / approved / changes_requested / rejected.
  */
 
-import type { VotesBySource } from './votes'
-
 export const PUBLIC_SUBMISSION_STATUS = 'approved'
 
 /** The fields the catalog page needs. A whitelist, never a spread of the stored document. */
@@ -25,8 +23,6 @@ export interface PublicLaunch {
     /** Recorded by the vote route; 0 when nobody has voted, which is a real count. */
     votes: number
     comments: number
-    /** The verified/unverified split the published weights are applied to. Null when unknown. */
-    votesBySource: VotesBySource | null
 }
 
 export interface SubmissionLike {
@@ -41,7 +37,6 @@ export interface SubmissionLike {
     createdAt?: unknown
     votes?: unknown
     comments?: unknown
-    votesBySource?: unknown
 }
 
 function text(value: unknown): string | null {
@@ -59,26 +54,6 @@ function isoDate(value: unknown): string | null {
 /** A recorded count, or 0. A stored `-3` or `"12"` is not a count, so it never reaches a page. */
 function count(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
-}
-
-/**
- * The per-source tally, or null.
- *
- * Only the two sources `utils/votes.ts` gives a weight to are copied out. A third key would
- * publish a kind of vote the methodology page does not describe, so it is dropped at the boundary
- * rather than refused later by `weightedVotes`.
- */
-function voteTally(value: unknown): VotesBySource | null {
-    if (!value || typeof value !== 'object') return null
-    const raw = value as Record<string, unknown>
-    const out: VotesBySource = {}
-    let seen = false
-    for (const source of ['verified', 'unverified'] as const) {
-        if (raw[source] === undefined) continue
-        out[source] = count(raw[source])
-        seen = true
-    }
-    return seen ? out : null
 }
 
 /**
@@ -104,7 +79,6 @@ export function toPublicLaunch(doc: SubmissionLike | null | undefined): PublicLa
         publishedAt: isoDate(doc.createdAt),
         votes: count(doc.votes),
         comments: count(doc.comments),
-        votesBySource: voteTally(doc.votesBySource),
     }
 }
 

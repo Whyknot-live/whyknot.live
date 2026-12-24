@@ -120,13 +120,13 @@ describe('SCR-33 numeral measures are labelled honestly on both screens', () => 
         assert.match(row, /aria-label=\{`Position \$\{position\}[^`]*newest-first/, 'position must say what it counts')
         assert.match(row, /title=/, 'position numeral carries a visible-measure title')
     })
-    it('the detail fact names the backing-velocity measure, not a bare Week rank', () => {
+    it('the detail fact names what the rank counts, not a bare Week rank', () => {
         const detail = read('launches/[slug].astro')
-        assert.match(detail, /Week backing rank/, 'detail must label the decayed-velocity measure honestly')
+        assert.match(detail, /Week vote rank/, 'detail must say the rank is by votes')
     })
     it('negative control: the bare Week rank label fails', () => {
         const fixture = "{ label: 'Week rank', value: `#${context.weekRank} of ${context.weekTotal}` }"
-        assert.doesNotMatch(fixture, /Week backing rank/)
+        assert.doesNotMatch(fixture, /Week vote rank/)
     })
     it('the Maker section spans the full row instead of a half-width void', () => {
         const detail = read('launches/[slug].astro')

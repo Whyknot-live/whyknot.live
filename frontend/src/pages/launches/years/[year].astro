@@ -1,6 +1,6 @@
 ---
 /* /launches/years/[year] — one archived calendar year's board (GOAL-15's
-   year half): the year's live launches ranked by backing velocity, the same
+   year half): the year's live launches ranked by votes, the same
    order the week archive uses. Static paths come from the live catalogue's
    own years plus exactly the next calendar year (the far-future page,
    generated with a designed empty state, no fake rows); the pager walks
@@ -10,8 +10,8 @@
    Not a seventh tab board: the six LaunchBoardTabs keys are Jay's pick and
    stay untouched, so this archive page carries no tab bar (the
    winners/[week] shape), no BoardStatFrame and no BoardRail (board-frame
-   pins the frame to the today and week boards). Row 1 is the velocity
-   leader, labelled as a ranking below — no yearly winner is crowned. */
+   pins the frame to the today and week boards). Row 1 has the most
+   votes, labelled as a ranking below — no yearly winner is crowned. */
 import Layout from '../../../layouts/Layout.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
@@ -49,7 +49,7 @@ const rangeText = formatDayRange(range.from, range.to);
 const title = `${year} launches | WhyKnot`;
 const description =
     board.length > 0
-        ? `Every launch from ${year} (${rangeText}), ranked by backing velocity.`
+        ? `Every launch from ${year} (${rangeText}), ranked by votes.`
         : `Nothing is scheduled in ${year} (${rangeText}) yet.`;
 ---
 
@@ -66,7 +66,7 @@ const description =
                         ))}
                     </ol>
                     <p class="method-note" style="margin-top: var(--space-5)">
-                        Every launch from {year}, ranked by backing velocity. <a href="/legal/methodology/">How ranking works</a> ·
+                        Every launch from {year}, ranked by votes. <a href="/legal/methodology/">How ranking works</a> ·
                         Weekly winners are archived at <a href="/launches/winners/">/launches/winners</a>.
                     </p>
                 </>

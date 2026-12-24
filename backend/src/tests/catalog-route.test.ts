@@ -64,7 +64,6 @@ function submission(over: Row = {}): Row {
         createdAt: new Date('2026-12-09T10:00:00.000Z'),
         votes: 12,
         comments: 3,
-        votesBySource: { verified: 10, unverified: 2 },
         reviewReason: 'Internal editorial note',
         reviewedAt: new Date('2026-12-09T11:00:00.000Z'),
         ...over,

@@ -8,6 +8,7 @@
  * (page views are one public total on /stats, Jay, 5 Dec 2026).
  */
 import type { FlatLaunch, FlatSite } from './content';
+import { utcMoment } from './vote-rules';
 
 export interface FactRow {
     label: string;
@@ -27,7 +28,7 @@ export interface LaunchFactContext {
     weekKey?: string;
     /** The week's Monday–Sunday span in words, e.g. `23 Nov – 29 Nov`. */
     weekRange?: string;
-    /** Velocity rank among the week's live launches. Absent until the week runs. */
+    /** Votes rank among the week's live launches. Absent until the week runs. */
     weekRank?: number;
     /** Live launches in that week; the denominator of `weekRank`. */
     weekTotal?: number;
@@ -37,12 +38,14 @@ export interface LaunchFactContext {
 }
 
 export function launchFacts(
-    launch: Pick<FlatLaunch, 'votes' | 'comments' | 'publishedAt'>,
+    launch: Pick<FlatLaunch, 'votes' | 'comments' | 'publishedAt'> & { submittedAt?: Date | null },
     site: Pick<FlatSite, 'slug' | 'category' | 'score'> | undefined,
     formatDate: (value: Date | string) => string,
     context: LaunchFactContext = {},
 ): FactRow[] {
     const rows: FactRow[] = [{ label: 'Launched', value: formatDate(launch.publishedAt) }];
+    // To the minute, because the earlier one wins a tie.
+    if (launch.submittedAt) rows.push({ label: 'Submitted', value: utcMoment(launch.submittedAt) });
 
     if (context.weekKey) {
         rows.push({
@@ -55,7 +58,7 @@ export function launchFacts(
     }
 
     rows.push(
-        { label: 'Backed', value: plural(launch.votes, 'time', 'times') },
+        { label: 'Votes', value: launch.votes.toLocaleString('en-US') },
         {
             label: 'Discussion',
             value: launch.comments === 0 ? 'No comments yet' : plural(launch.comments, 'comment', 'comments'),

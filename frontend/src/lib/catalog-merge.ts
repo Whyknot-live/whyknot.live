@@ -20,7 +20,6 @@
  */
 
 import { isNewBadgeFresh } from './launch-badge'
-import type { VotesBySource } from './ranking'
 import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
 import { isoDay, text } from './coerce'
 
@@ -37,7 +36,6 @@ export interface ApiLaunchRow {
     status?: unknown
     votes?: unknown
     comments?: unknown
-    votesBySource?: unknown
 }
 
 /** A validated API row. */
@@ -52,7 +50,6 @@ export interface PublicLaunch {
     publishedAt: string | null
     votes: number
     comments: number
-    votesBySource: VotesBySource | null
 }
 
 /** The shape the launch pages already read. Kept structural so this file does not import Astro. */
@@ -65,7 +62,8 @@ export interface LaunchLike {
     url?: string
     votes: number
     comments: number
-    votesBySource?: VotesBySource | null
+    /** When the maker sent it in: the earlier one wins a tie. */
+    submittedAt?: Date | null
     rank: number
     badge: 'New' | 'Screened' | 'Verified' | "Editor's Pick" | null
     verified: boolean
@@ -83,26 +81,6 @@ export interface LaunchLike {
  */
 function count(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
-}
-
-/**
- * The per-source tally, or null when the row carries none.
- *
- * Only the two sources `VOTE_WEIGHTS` publishes a number for are copied: a third key would name a
- * kind of vote the methodology page does not describe, and `weightedVotes` refuses it at render
- * time, so it is dropped here instead of breaking a page.
- */
-function voteTally(value: unknown): VotesBySource | null {
-    if (!value || typeof value !== 'object') return null
-    const raw = value as Record<string, unknown>
-    const out: VotesBySource = {}
-    let seen = false
-    for (const source of ['verified', 'unverified'] as const) {
-        if (raw[source] === undefined) continue
-        out[source] = count(raw[source])
-        seen = true
-    }
-    return seen ? out : null
 }
 
 /**
@@ -137,7 +115,6 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
         })(),
         votes: count(row.votes),
         comments: count(row.comments),
-        votesBySource: voteTally(row.votesBySource),
     }
 }
 
@@ -148,8 +125,8 @@ export function parsePublicLaunch(raw: unknown): PublicLaunch | null {
  * (`isNewBadgeFresh`, launch-badge.ts — Monday 00:00 UTC inclusive to now, the
  * Week board's window); outside that week it is null, because the store records
  * an approval, not a screening score, and inventing 'Screened' for an old row
- * would claim an audit that never happened. `votes`, `comments` and the
- * per-source tally are the store's own counts, carried exactly as served and 0
+ * would claim an audit that never happened. `votes` and `comments`
+ * are the store's own counts, carried exactly as served and 0
  * when the store has none - the vote route is now the only writer, so there is
  * nothing to invent.
  */
@@ -170,7 +147,7 @@ export function launchFromPublic(launch: PublicLaunch, rank: number, now: Date):
         url: launch.url || undefined,
         votes: launch.votes,
         comments: launch.comments,
-        votesBySource: launch.votesBySource,
+        submittedAt: launch.publishedAt ? new Date(launch.publishedAt) : null,
         rank,
         badge: isNewBadgeFresh(published, now) ? 'New' : null,
         verified: false,
@@ -218,7 +195,7 @@ export function mergeLaunches<T extends LaunchLike>(staticLaunches: T[], rows: u
             tagline: replacement.tagline,
             votes: replacement.votes,
             comments: replacement.comments,
-            votesBySource: replacement.votesBySource,
+            submittedAt: replacement.submittedAt,
             ...(replacement.url ? { url: replacement.url } : {}),
             ...(replacement.makerHandle ? { makerHandle: replacement.makerHandle } : {}),
         }
