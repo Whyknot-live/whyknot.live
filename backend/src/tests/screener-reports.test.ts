@@ -292,6 +292,6 @@ describe('screener_reports three-year retention', () => {
     })
 
     it('a fake without createIndex reports ready', async () => {
-        assert.strictEqual(await ensureScreenerReportTtl(new MemoryReports()), true)
+        assert.strictEqual(await ensureScreenerReportTtl({}), true)
     })
 })
