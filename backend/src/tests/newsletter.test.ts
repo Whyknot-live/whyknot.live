@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { Hono } from 'hono'
 // @ts-expect-error -- bun:test ships no types in this repo (no @types/bun); used only for the module mock below.
 import { mock } from 'bun:test'
 import {
@@ -533,6 +534,9 @@ describe('a duplicate past the resend names its row status (FSA-05c)', () => {
 // handler over a fake store — the fakeDb pattern from watches/stats, adapted:
 // this router reaches mongo via utils/mongo, so the store is swapped there.
 function fakeNewsletterCollection(rows: NewsletterSubscriberDoc[], options: { lookupMisses?: boolean } = {}) {
+    const matches = (row: NewsletterSubscriberDoc, filter: Record<string, unknown>) =>
+        (filter.email !== undefined && row.email === filter.email) ||
+        (filter.unsubscribeToken !== undefined && row.unsubscribeToken === filter.unsubscribeToken)
     return {
         insertOne: async (doc: NewsletterSubscriberDoc) => {
             if (rows.some((row) => row.email === doc.email)) {
@@ -543,13 +547,48 @@ function fakeNewsletterCollection(rows: NewsletterSubscriberDoc[], options: { lo
             rows.push(doc)
             return { insertedId: 'fake-inserted-id' }
         },
-        findOne: async (filter: { email: string }) =>
-            options.lookupMisses ? null : rows.find((row) => row.email === filter.email) ?? null,
+        findOne: async (filter: Record<string, unknown>) =>
+            options.lookupMisses ? null : rows.find((row) => matches(row, filter)) ?? null,
+        updateOne: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+            const row = rows.find((candidate) => matches(candidate, filter))
+            if (!row) return { matchedCount: 0, modifiedCount: 0 }
+            Object.assign(row, (update.$set as Partial<NewsletterSubscriberDoc>) ?? {})
+            return { matchedCount: 1, modifiedCount: 1 }
+        },
+        deleteOne: async (filter: Record<string, unknown>) => {
+            const index = rows.findIndex((row) => matches(row, filter))
+            if (index === -1) return { deletedCount: 0 }
+            rows.splice(index, 1)
+            return { deletedCount: 1 }
+        },
     }
 }
 
 function fakeNewsletterDb(rows: NewsletterSubscriberDoc[], options: { lookupMisses?: boolean } = {}) {
-    return { collection: () => fakeNewsletterCollection(rows, options) }
+    const unsubscribes: Array<{ emailHash: string; unsubscribedAt?: Date }> = []
+    return {
+        unsubscribes,
+        collection: (name: string) => {
+            if (name === 'newsletter_unsubscribes') {
+                return {
+                    findOne: async (filter: { emailHash?: string }) =>
+                        unsubscribes.find((row) => row.emailHash === filter.emailHash) ?? null,
+                    updateOne: async (
+                        filter: { emailHash?: string },
+                        update: { $setOnInsert?: { emailHash?: string; unsubscribedAt?: Date } },
+                        settings?: { upsert?: boolean },
+                    ) => {
+                        const existing = unsubscribes.find((row) => row.emailHash === filter.emailHash)
+                        if (existing) return { matchedCount: 1, modifiedCount: 0 }
+                        if (!settings?.upsert) return { matchedCount: 0, modifiedCount: 0 }
+                        unsubscribes.push({ emailHash: String(filter.emailHash), ...(update.$setOnInsert ?? {}) })
+                        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 }
+                    },
+                }
+            }
+            return fakeNewsletterCollection(rows, options)
+        },
+    }
 }
 
 let swappedDb: ReturnType<typeof fakeNewsletterDb> = fakeNewsletterDb([])
@@ -627,5 +666,117 @@ describe('the subscribe route 409 body (FSA-05c follow-on)', () => {
         const { status, body } = await postSubscribeThroughRoute('reader@example.com')
         assert.strictEqual(status, 409)
         assert.deepStrictEqual(body, { error: 'already_exists' })
+    })
+})
+
+async function withNewsletterRouteEnv<T>(run: () => Promise<T>): Promise<T> {
+    const keys = [
+        'MONGODB_URI',
+        'MONGODB_DB',
+        'ADMIN_PASSWORD_HASH',
+        'ADMIN_JWT_SECRET',
+        'NEWSLETTER_UNSUB_SECRET',
+        'USE_REDIS_RATE_LIMIT',
+        'REDIS_URL',
+    ] as const
+    const saved = new Map(keys.map((key) => [key, process.env[key]]))
+    process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/test?serverSelectionTimeoutMS=2000'
+    process.env.MONGODB_DB = 'whyknot-test'
+    process.env.ADMIN_PASSWORD_HASH = '$2b$12$' + 'a'.repeat(53)
+    process.env.ADMIN_JWT_SECRET = 'test-jwt-secret-at-least-32-chars-long'
+    process.env.NEWSLETTER_UNSUB_SECRET = 'test-unsub-secret'
+    delete process.env.USE_REDIS_RATE_LIMIT
+    delete process.env.REDIS_URL
+    try {
+        return await run()
+    } finally {
+        for (const key of keys) {
+            const value = saved.get(key)
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+    }
+}
+
+async function newsletterApp(): Promise<Hono> {
+    const router = (await import('../routes/newsletter')).default
+    const app = new Hono()
+    // index.ts mounts the newsletter router under /api; mirror that so the tested link
+    // has to carry the same prefix the real server serves.
+    app.route('/api', router)
+    return app
+}
+
+describe('newsletter email links and unsubscribe removal', () => {
+    const SECRET = 'test-unsub-secret'
+    const EMAIL = 'reader@example.com'
+
+    async function fixtureIssue() {
+        return buildIssueFromContent(
+            [entry('R1'), entry('R2'), entry('R3'), entry('R4'), entry('R5')],
+            [entry('D1'), entry('D2'), entry('D3')],
+            entry('U1'),
+            undefined,
+            { number: 8, slug: 'issue-8-test', subject: 'Test issue', date: '2026-12-20' },
+        )
+    }
+
+    it('mails an unsubscribe link on the API host and the mounted route accepts it', async () => {
+        const token = createUnsubscribeToken(EMAIL, SECRET)
+        swappedDb = fakeNewsletterDb([
+            pendingSubscriber({ email: EMAIL, status: 'confirmed', unsubscribeToken: token, confirmToken: undefined }),
+        ])
+        let mailText = ''
+        await sendIssueToSubscribers({
+            issue: await fixtureIssue(),
+            recipients: [{ email: EMAIL, unsubscribeToken: token }],
+            send: async (_to, _subject, _html, text) => {
+                mailText = text
+                return true
+            },
+            siteBase: 'https://www.whyknot.live',
+        })
+        const link = /Unsubscribe in one click[^:]*: (\S+)/.exec(mailText)?.[1] ?? ''
+        assert.ok(
+            link.startsWith('https://api.whyknot.live/api/newsletter/unsubscribe?token='),
+            `unsubscribe link must point at the API route, got: ${link || '(no link)'}`,
+        )
+        const url = new URL(link)
+        await withNewsletterRouteEnv(async () => {
+            const app = await newsletterApp()
+            const res = await app.request(url.pathname + url.search)
+            assert.strictEqual(res.status, 200)
+            assert.deepStrictEqual(await res.json(), { ok: true })
+        })
+    })
+
+    it('deletes the subscriber row, keeps only a keyed hash, and refuses re-subscribe as unsubscribed', async () => {
+        const token = createUnsubscribeToken(EMAIL, SECRET)
+        const rows = [pendingSubscriber({ email: EMAIL, status: 'confirmed', unsubscribeToken: token })]
+        const db = fakeNewsletterDb(rows)
+        swappedDb = db as unknown as ReturnType<typeof fakeNewsletterDb>
+        await withNewsletterRouteEnv(async () => {
+            const app = await newsletterApp()
+            const res = await app.request(`/api/newsletter/unsubscribe?token=${token}`)
+            assert.strictEqual(res.status, 200)
+            assert.deepStrictEqual(await res.json(), { ok: true })
+            assert.strictEqual(rows.some((row) => row.email === EMAIL), false, 'no row with the address is left')
+            assert.strictEqual(JSON.stringify(db).includes(EMAIL), false, 'the plain address is not kept anywhere')
+            assert.strictEqual(db.unsubscribes.length, 1)
+            assert.strictEqual(db.unsubscribes[0].emailHash, token, 'only the keyed hash of the address is kept')
+
+            const again = await app.request(`/api/newsletter/unsubscribe?token=${token}`)
+            assert.strictEqual(again.status, 200)
+            assert.deepStrictEqual(await again.json(), { ok: true, already: true })
+
+            const resubscribe = await app.request('/api/newsletter/subscribe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: EMAIL, source: 'footer' }),
+            })
+            assert.strictEqual(resubscribe.status, 409)
+            assert.deepStrictEqual(await resubscribe.json(), { error: 'already_exists', status: 'unsubscribed' })
+            assert.strictEqual(rows.length, 0)
+        })
     })
 })
