@@ -83,6 +83,14 @@ describe('what is sent', () => {
         assert.equal(second.stacktrace.frames[0].function, 'open');
         assert.ok(!('stacktrace' in (errorProps('plain text').$exception_list as object[])[0]));
     });
+
+    it('never sends a referrer query or token', () => {
+        const props = pageProps('https://www.whyknot.live/pricing/', 'https://x.test/a?token=T#part', PHONE);
+        const json = JSON.stringify(props);
+        assert.ok(!json.includes('token'));
+        assert.ok(!json.includes('#part'));
+        assert.equal(props.$referring_domain, 'x.test');
+    });
 });
 
 describe('clicks and heatmaps', () => {
@@ -121,6 +129,15 @@ describe('clicks and heatmaps', () => {
             assert.equal(isPrivatePage(path), true, path);
         }
         for (const path of ['/', '/sites/acme', '/editors-picks', '/makers']) assert.equal(isPrivatePage(path), false, path);
+    });
+
+    it('covers the 404 page and pending launch shell as private, but not built launch pages', () => {
+        assert.equal(isPrivatePage('/404'), true);
+        const notFound = { querySelector: (selector: string) => (selector === '.not-found' ? {} : null) };
+        assert.equal(isPrivatePage('/unknown-path', notFound), true);
+        const pending = { getElementById: (id: string) => (id === 'listing-root' ? {} : null) };
+        assert.equal(isPrivatePage('/launches/not-built-yet/', pending), true);
+        assert.equal(isPrivatePage('/launches/not-built-yet/'), false);
     });
 });
 
@@ -162,13 +179,13 @@ describe('startVisits', () => {
         }
     });
 
-    function visit(host: string, timeZone: string, path = '/sites') {
+    function visit(host: string, timeZone: string, path = '/sites', marks: Record<string, unknown> = {}) {
         const calls: { url: string; options: RequestInit; body: Record<string, unknown> }[] = [];
         const listeners: Record<string, (event: object) => void> = {};
         const values = {
             location: { hostname: host, href: `https://${host}${path}`, pathname: path, origin: `https://${host}` },
             navigator: { userAgent: PHONE },
-            document: { referrer: '' },
+            document: { referrer: '', ...marks },
             localStorage: memory(),
             fetch: (url: string, options: RequestInit) => {
                 calls.push({ url, options, body: JSON.parse(String(options.body)) });
@@ -258,6 +275,51 @@ describe('startVisits', () => {
                 else Reflect.deleteProperty(globalThis, name);
             }
         }
+    });
+
+    it('files an unknown page as /404 and a pending launch as /launch-status/', () => {
+        const unknown = visit('www.whyknot.live', 'Asia/Kolkata', '/no-such-page/', {
+            querySelector: (selector: string) => (selector === '.not-found' ? {} : null),
+        });
+        startVisits('key');
+        assert.equal(unknown.calls.length, 1);
+        const first = unknown.calls[0].body.properties as Record<string, unknown>;
+        assert.equal(first.$pathname, '/404');
+        assert.equal(first.$current_url, 'https://www.whyknot.live/404');
+        const pending = visit('www.whyknot.live', 'Asia/Kolkata', '/launches/not-built-yet/', {
+            getElementById: (id: string) => (id === 'listing-root' ? {} : null),
+        });
+        startVisits('key');
+        assert.equal(pending.calls.length, 1);
+        const second = pending.calls[0].body.properties as Record<string, unknown>;
+        assert.equal(second.$pathname, '/launch-status/');
+        assert.equal(second.$current_url, 'https://www.whyknot.live/launch-status/');
+    });
+
+    it('sends no part of a crash message, only its type and top code location', () => {
+        const { calls, listeners } = visit('www.whyknot.live', 'Asia/Kolkata');
+        startVisits('key');
+        const crash = new TypeError('my password is hunter2');
+        crash.stack = 'TypeError: my password is hunter2\n    at submit (https://www.whyknot.live/_astro/form.js?v=1:12:34)';
+        listeners.error({ error: crash });
+        const call = calls.find((entry) => entry.body.event === '$exception');
+        assert.ok(call, 'the crash is reported');
+        const body = JSON.stringify(call.body);
+        assert.ok(!body.includes('hunter2'));
+        assert.ok(!body.includes('password'));
+        const item = (
+            call.body.properties as {
+                $exception_list: {
+                    type: string;
+                    stacktrace: { frames: { filename: string; lineno: number; colno: number }[] };
+                }[];
+            }
+        ).$exception_list[0];
+        assert.equal(item.type, 'TypeError');
+        const top = item.stacktrace.frames.at(-1);
+        assert.equal(top?.filename, 'https://www.whyknot.live/_astro/form.js');
+        assert.equal(top?.lineno, 12);
+        assert.equal(top?.colno, 34);
     });
 
     it('reports at most five crashes a page, skips extensions, and stops when switched off', () => {

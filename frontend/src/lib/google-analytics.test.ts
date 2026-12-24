@@ -133,4 +133,60 @@ describe('Google Analytics waits for a yes', () => {
             assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), 'utf8'), /googletagmanager|gtag/);
         }
     });
+
+    it('does nothing on a page with any query string, whatever the key', () => {
+        for (const [pathname, search] of [
+            ['/settings', '?x=1'],
+            ['/pricing/', '?utm_source=news'],
+            ['/pricing/', '?'],
+        ]) {
+            const { store, scripts } = visit('yes');
+            Object.assign(location, { pathname, search });
+            resumeGoogle(store);
+            assert.equal(scripts.length, 0, `${pathname}${search}`);
+        }
+    });
+
+    it('does nothing on private pages, the 404 page, or a pending launch after a yes', () => {
+        for (const pathname of [
+            '/account/signin/',
+            '/edit/',
+            '/payment/success/',
+            '/submit/',
+            '/newsletter/confirm/',
+            '/verify/',
+            '/maker/claim/',
+            '/contact/',
+            '/feedback/',
+            '/screener/report/scan_a1b2/',
+            '/sponsor/',
+            '/launch-status/',
+            '/404',
+        ]) {
+            const { store, scripts } = visit('yes');
+            Object.assign(location, { pathname, search: '' });
+            resumeGoogle(store);
+            assert.equal(scripts.length, 0, pathname);
+        }
+        const unknown = visit('yes');
+        Object.assign(location, { pathname: '/not-a-real-page', search: '' });
+        Object.assign(document, { querySelector: (selector: string) => (selector === '.not-found' ? {} : null) });
+        resumeGoogle(unknown.store);
+        assert.equal(unknown.scripts.length, 0, '404 page');
+        const pending = visit('yes');
+        Object.assign(location, { pathname: '/launches/not-built-yet/', search: '' });
+        Object.assign(document, { getElementById: (id: string) => (id === 'listing-root' ? {} : null) });
+        resumeGoogle(pending.store);
+        assert.equal(pending.scripts.length, 0, 'pending launch');
+    });
+
+    it('sends only the cleaned referrer, with no query or hash', () => {
+        const { store, scripts, queue } = visit('yes');
+        Object.assign(location, { pathname: '/pricing/', search: '' });
+        Object.assign(document, { referrer: 'https://x.test/a?token=T#part' });
+        resumeGoogle(store);
+        assert.equal(scripts.length, 1);
+        const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
+        assert.equal(config.page_referrer, 'https://x.test/a');
+    });
 });
