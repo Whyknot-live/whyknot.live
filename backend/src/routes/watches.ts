@@ -38,7 +38,7 @@ import {
     WATCH_ALERT_KEYS,
     type WatchAlertKey,
 } from '../utils/watches'
-import { getSiteBase, sendNewsletterEmail } from '../utils/email'
+import { sendNewsletterEmail } from '../utils/email'
 import { buildWatchConfirmHtml, buildWatchConfirmText } from '../templates/watch-alert'
 import {
     flushPendingWatchAlerts,
