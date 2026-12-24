@@ -36,9 +36,12 @@
     font-size: var(--text-sm);
 }
 @media (max-width: 768px) {
+    .cookie-consent .btn {
+        min-height: var(--input-height-lg);
+        height: auto;
+    }
     /* The settings box is a sibling of the notice band, not inside it, so it needs
        its own touch floor: at the standard 38px its buttons sat under 44px. */
-    .cookie-consent .btn,
     #cookie-settings .btn {
         min-height: var(--input-height-lg);
         height: auto;
