@@ -21,6 +21,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { buildWatchAlertHtml, buildWatchAlertText } from '../templates/watch-alert'
+import { getApiBase } from '../utils/env'
 import { getSiteBase, sendNewsletterEmail, type NewsletterEmailResult } from '../utils/email'
 import { logger } from '../utils/logger'
 import { normaliseAlerts, WATCHES_COLLECTION, WATCH_ALERT_KEYS, type WatchAlertKey } from '../utils/watches'
@@ -130,7 +131,7 @@ async function attemptSend(
     try {
         const secret = getWatchAlertSecret()
         const token = createWatchUnsubToken(email, slug, secret, alertKey)
-        const unsubscribeUrl = `${getSiteBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/unsubscribe?email=${encodeURIComponent(email)}&type=${alertKey}&token=${token}`
+        const unsubscribeUrl = `${getApiBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/unsubscribe?email=${encodeURIComponent(email)}&type=${alertKey}&token=${token}`
         const siteUrl = `${getSiteBase()}/sites/${encodeURIComponent(slug)}`
         const subject =
             alertKey === 'score'

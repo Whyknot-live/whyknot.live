@@ -234,6 +234,11 @@ router.post('/newsletter/subscribe', async (c) => {
         const email = parsed.data.email.trim().toLowerCase()
         const confirmToken = createConfirmToken()
         const unsubscribeToken = createUnsubscribeToken(email, getNewsletterUnsubSecret())
+        const suppressed = await db.collection('newsletter_unsubscribes').findOne({ emailHash: unsubscribeToken })
+        if (suppressed) {
+            apiLogger.debug('Newsletter subscribe refused: address previously unsubscribed')
+            return c.json({ error: 'already_exists', status: 'unsubscribed' }, 409)
+        }
         const document: NewsletterSubscriberDoc = {
             email,
             status: 'pending',
@@ -327,6 +332,10 @@ router.get('/newsletter/unsubscribe', async (c) => {
     const db = getDb()
     try {
         // No login required — the HMAC-signed token IS the credential.
+        const already = await db.collection('newsletter_unsubscribes').findOne({ emailHash: token })
+        if (already) {
+            return c.json({ ok: true, already: true })
+        }
         const existing = await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').findOne({ unsubscribeToken: token })
         if (!existing) {
             return c.json({ error: 'invalid_token' }, 404)
@@ -337,14 +346,16 @@ router.get('/newsletter/unsubscribe', async (c) => {
             apiLogger.warn('Newsletter unsubscribe token mismatch', { email: existing.email })
             return c.json({ error: 'invalid_token' }, 404)
         }
-        if (existing.status === 'unsubscribed') {
-            return c.json({ ok: true, already: true })
-        }
-        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
-            { unsubscribeToken: token },
-            { $set: { status: 'unsubscribed', unsubscribedAt: new Date() } },
+        // Removal, not a status mark: the subscriber row (with the address, IP and tokens)
+        // is deleted. Only the keyed hash of the address is kept so the address is never
+        // mailed again and a public re-subscribe cannot undo the unsubscribe.
+        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').deleteOne({ unsubscribeToken: token })
+        await db.collection('newsletter_unsubscribes').updateOne(
+            { emailHash: token },
+            { $setOnInsert: { emailHash: token, unsubscribedAt: new Date() } },
+            { upsert: true },
         )
-        apiLogger.info('Newsletter unsubscribe', { email: existing.email })
+        apiLogger.info('Newsletter unsubscribe', { source: 'newsletter' })
         return c.json({ ok: true })
     } catch (err) {
         apiLogger.error('Newsletter unsubscribe error', {

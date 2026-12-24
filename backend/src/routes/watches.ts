@@ -19,7 +19,7 @@
  */
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { validateEnv } from '../utils/env'
+import { getApiBase, validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { SITE_SCANS_COLLECTION } from '../utils/sites'
@@ -44,6 +44,7 @@ import {
     flushPendingWatchAlerts,
     getWatchAlertSecret,
     verifyWatchUnsubToken,
+    WATCH_ALERT_SENDS_COLLECTION,
     type WatchAlertSend,
     type WatchAlertsDb,
 } from '../jobs/send-watch-alerts'
@@ -285,7 +286,7 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
             // save (the visitor can re-submit the same address to ask again).
             if (confirmTokenToSend && confirmEmailToSend) {
                 try {
-                    const confirmUrl = `${getSiteBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/confirm?token=${encodeURIComponent(confirmTokenToSend)}`
+                    const confirmUrl = `${getApiBase()}/api/sites/${encodeURIComponent(slug)}/watch-alerts/confirm?token=${encodeURIComponent(confirmTokenToSend)}`
                     const send = deps.sendEmail ?? defaultSendEmail
                     await send({
                         to: confirmEmailToSend,
@@ -366,8 +367,10 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
 
     // Signed per-type unsubscribe: flips only the requested pref (default reviews, so
     // links sent before per-type tokens existed keep working), on every row for this
-    // email+slug. No login — the HMAC token (signed over that type) is the credential;
-    // a token minted for another type does not verify here.
+    // email+slug, and removes the address from those rows and from the alert outbox so
+    // unsubscribing leaves no plain address behind and no queued mail can still go out.
+    // No login — the HMAC token (signed over that type) is the credential; a token
+    // minted for another type does not verify here.
     router.get('/sites/:slug/watch-alerts/unsubscribe', async (c) => {
         const slug = (c.req.param('slug') ?? '').trim()
         const token = (c.req.query('token') ?? '').trim()
@@ -391,8 +394,16 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
             const collection = db.collection(WATCHES_COLLECTION)
             await collection.updateMany?.(
                 { slug, email },
-                { $set: { [`alerts.${alertKey}`]: false } },
+                {
+                    $set: { [`alerts.${alertKey}`]: false },
+                    $unset: { email: 1, emailStatus: 1, emailConfirmTokenHash: 1, emailConfirmExpiresAt: 1 },
+                },
             )
+            const outbox = db.collection(WATCH_ALERT_SENDS_COLLECTION)
+            const queued = await outbox.find({ slug, email }).toArray()
+            for (const row of queued) {
+                await outbox.deleteOne({ _id: row._id })
+            }
             return c.json({ ok: true })
         } catch (err) {
             apiLogger.error('Watch alert unsubscribe error', {
