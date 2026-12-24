@@ -3,6 +3,10 @@
     background: var(--color-bg-alt);
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-4) clamp(1rem, 4vw, 2rem);
+    /* The notice is the first thing inside <main>, so under the fixed menu it had
+       only the nav clearance and read as glued to the menu. It keeps the top gap
+       page content starts with (`.section` in layout.css). */
+    margin-top: clamp(2rem, 6vw, 4rem);
 }
 .cookie-consent-container {
     display: flex;
@@ -32,7 +36,10 @@
     font-size: var(--text-sm);
 }
 @media (max-width: 768px) {
-    .cookie-consent .btn {
+    /* The settings box is a sibling of the notice band, not inside it, so it needs
+       its own touch floor: at the standard 38px its buttons sat under 44px. */
+    .cookie-consent .btn,
+    #cookie-settings .btn {
         min-height: var(--input-height-lg);
         height: auto;
     }

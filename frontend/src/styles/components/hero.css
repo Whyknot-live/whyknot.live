@@ -344,7 +344,12 @@
     .hero-cover-section { flex-direction: column; align-items: stretch; justify-content: flex-end; }
     .hero-tape {
         align-self: center;
-        position: static;
+        /* Relative, never static: the note's two tape pieces are placed against the
+           note itself, and a static note dropped them on the section edges instead
+           (24 Dec 2026). The offsets are cancelled so the note does not move. */
+        position: relative;
+        top: auto;
+        right: auto;
         display: block;
         margin-bottom: 1rem;
         max-width: 30ch;

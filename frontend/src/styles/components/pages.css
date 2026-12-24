@@ -396,6 +396,15 @@
   background: none;
 }
 
+/* The date and the intro are the title's subtitle, so they sit under its centre.
+   The reading measure in tokens.css (`section p { max-width: 66ch }`) capped them
+   without centring them, so on a wide screen they started at the left edge of the
+   measure while the title above them was centred (24 Dec 2026). */
+.privacy-header .header-content p,
+.terms-header .header-content p {
+  margin-inline: auto;
+}
+
 /* Shared container used across pages */
 .section-container {
   max-width: var(--page-max-width);
