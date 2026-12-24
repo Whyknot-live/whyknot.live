@@ -7,7 +7,7 @@
  */
 
 import { safePath } from './safe-path';
-import { cleanReferrer, isPrivatePage } from './visits';
+import { isPrivatePage } from './visits';
 
 const ID = 'G-6YR39XYML4';
 const OFF_SWITCH = `ga-disable-${ID}`;
@@ -86,7 +86,8 @@ function startGoogle(): void {
         cookie_flags: 'SameSite=Lax;Secure',
         // Links can carry private codes, so nothing after a question mark is sent.
         page_location: location.origin + safePath(location.pathname),
-        page_referrer: cleanReferrer(document.referrer),
+        // Only the site a visitor came from: another site's path can name a person too.
+        page_referrer: siteOf(document.referrer),
     });
     const script = document.createElement('script');
     script.async = true;
@@ -100,6 +101,14 @@ function stopGoogle(): void {
     page[OFF_SWITCH] = true;
     page.gtag?.('consent', 'update', { analytics_storage: 'denied' });
     clearGoogleCookies();
+}
+
+function siteOf(url: string): string {
+    try {
+        return new URL(url).origin;
+    } catch {
+        return '';
+    }
 }
 
 function clearGoogleCookies(): void {

@@ -71,7 +71,7 @@ describe('Google Analytics waits for a yes', () => {
         assert.ok(!JSON.stringify(queue()).replace('"analytics_storage":"granted"', '').includes('"ad_storage":"granted"'));
         const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
         assert.equal(config.page_location, 'https://www.whyknot.live/pricing/');
-        assert.equal(config.page_referrer, 'https://news.example/item');
+        assert.equal(config.page_referrer, 'https://news.example');
         assert.equal(config.allow_google_signals, false);
     });
 
@@ -179,13 +179,13 @@ describe('Google Analytics waits for a yes', () => {
         assert.equal(pending.scripts.length, 0, 'pending launch');
     });
 
-    it('sends only the cleaned referrer, with no query or hash', () => {
+    it('sends only the site of the referrer, no path, query or hash', () => {
         const { store, scripts, queue } = visit('yes');
         Object.assign(location, { pathname: '/pricing/', search: '' });
         Object.assign(document, { referrer: 'https://x.test/a?token=T#part' });
         resumeGoogle(store);
         assert.equal(scripts.length, 1);
         const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
-        assert.equal(config.page_referrer, 'https://x.test/a');
+        assert.equal(config.page_referrer, 'https://x.test');
     });
 });
