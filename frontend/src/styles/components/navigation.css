@@ -82,11 +82,11 @@ html {
   object-fit: contain;
 }
 
-/* The drawn knot's strands are the palette's dark greens, so on the dark bar they
+/* The drawn knot's strands are the palette's dark greens, so on the dark menu and footer they
    matched the background and the mark all but vanished (24 Dec 2026). The same
    mark, lit: the image is lifted only where the theme is dark, with no second
    logo and no new colour. */
-:root[data-theme="dark"] .nav-logo .whyknot-logo-img {
+:root[data-theme="dark"] .whyknot-logo-img {
   filter: brightness(1.9);
 }
 

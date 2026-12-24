@@ -270,9 +270,9 @@ describe('fault 6: the rail offers booking only while booking is open', () => {
     })
 })
 
-describe('fault 7: the menu logo reads in dark mode', () => {
+describe('fault 7: the logo reads in dark mode, in the menu and the footer', () => {
     const baseRule = bodyAfter(navigationCss, /\.whyknot-logo-img\s*\{/)
-    const darkRule = bodyAfter(navigationCss, /:root\[data-theme="dark"\] \.nav-logo \.whyknot-logo-img\s*\{/)
+    const darkRule = bodyAfter(navigationCss, /:root\[data-theme="dark"\] \.whyknot-logo-img\s*\{/)
 
     it('leaves the mark untouched in light mode', () => {
         assert.match(baseRule, /height:\s*36px/)
@@ -294,7 +294,7 @@ describe('fault 7: the menu logo reads in dark mode', () => {
     })
 
     it('negative control: the unfiltered dark rule fails the lift pin', () => {
-        const fixture = ':root[data-theme="dark"] .nav-logo .whyknot-logo-img { opacity: 1; }'
+        const fixture = ':root[data-theme="dark"] .whyknot-logo-img { opacity: 1; }'
         assert.doesNotMatch(bodyAfter(fixture, /\.whyknot-logo-img\s*\{/), /filter:/)
     })
 })
