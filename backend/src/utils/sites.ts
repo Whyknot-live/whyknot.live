@@ -28,6 +28,8 @@
 import type { ScreenerAuditResult } from './screener'
 
 export const SITE_SCANS_COLLECTION = 'site_scans'
+/** The picture we show for a hand-picked entry, one per host. Kept out of the public repo. */
+export const SITE_PICTURES_COLLECTION = 'site_pictures'
 
 /** Title and description are display copy; a page cannot render a 2,000-character paragraph. */
 const NAME_MAX = 160
@@ -159,7 +161,7 @@ export function buildSiteScanDocument(audit: ScreenerAuditResult, now: Date): Si
 }
 
 export interface SiteScanUpsert {
-    filter: { host: string; reviewed: { $ne: true } }
+    filter: { host: string; reviewed: { $ne: true }; removed: { $ne: true } }
     update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> }
     options: { upsert: true }
 }
@@ -175,11 +177,12 @@ export interface SiteScanScoreUpdate {
  *
  * `category` is deliberately absent from `$set`: a rescan must not wipe an editor's category.
  * The filter excludes `reviewed: true` rows so an unauthenticated scan can never overwrite
- * editorially reviewed display fields (`url`, `name`, `tagline`, `screenshot`).
+ * editorially reviewed display fields (`url`, `name`, `tagline`, `screenshot`), and `removed: true`
+ * rows so a scan can never bring back a site whose owner asked us to take it down.
  */
 export function siteScanUpsert(doc: SiteScanDocument): SiteScanUpsert {
     return {
-        filter: { host: doc.host, reviewed: { $ne: true } },
+        filter: { host: doc.host, reviewed: { $ne: true }, removed: { $ne: true } },
         update: {
             $set: {
                 url: doc.url,
@@ -303,6 +306,12 @@ export interface StoredSiteScan {
     scannedAt?: unknown
     verified?: unknown
     reviewed?: unknown
+    editorNote?: unknown
+    goodToKnow?: unknown
+    credit?: unknown
+    pictureTakenAt?: unknown
+    addedAt?: unknown
+    removed?: unknown
 }
 
 export interface PublicSite {
@@ -321,6 +330,13 @@ export interface PublicSite {
     scannedAt: string | null
     verified: boolean
     reviewed: boolean
+    /** Written by an editor for a hand-picked entry; null on a plain scan. */
+    editorNote: string | null
+    goodToKnow: string | null
+    credit: string | null
+    /** The day our own picture was taken; null when there is none to serve. */
+    pictureTakenAt: string | null
+    addedAt: string | null
 }
 
 function publicText(value: unknown): string | null {
@@ -347,7 +363,7 @@ function publicDate(value: unknown): string | null {
  * future version stores - stays inside the server.
  */
 export function toPublicSite(doc: StoredSiteScan | null | undefined): PublicSite | null {
-    if (!doc || typeof doc !== 'object') return null
+    if (!doc || typeof doc !== 'object' || doc.removed === true) return null
     const slug = publicText(doc.slug)
     const name = publicText(doc.name)
     const url = publicText(doc.url)
@@ -372,5 +388,10 @@ export function toPublicSite(doc: StoredSiteScan | null | undefined): PublicSite
         verified: doc.verified === true,
         // Only a literal true opens the gate; a stray string must not.
         reviewed: doc.reviewed === true,
+        editorNote: publicText(doc.editorNote),
+        goodToKnow: publicText(doc.goodToKnow),
+        credit: publicText(doc.credit),
+        pictureTakenAt: publicDate(doc.pictureTakenAt),
+        addedAt: publicDate(doc.addedAt),
     }
 }

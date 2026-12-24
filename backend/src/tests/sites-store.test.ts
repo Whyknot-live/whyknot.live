@@ -74,7 +74,7 @@ class MemoryCollection implements SiteScansCollection {
     ): boolean {
         if (row.host !== filter.host) return false
         if (filter.reviewed === true) return row.reviewed === true
-        return row.reviewed !== true
+        return row.reviewed !== true && row.removed !== true
     }
 
     async updateOne(
@@ -225,6 +225,13 @@ describe('site scan upsert', () => {
         const op = siteScanUpsert(buildSiteScanDocument(audit(), second))
         assert.strictEqual('reviewed' in op.update.$set, false, 'a scan never sets reviewed')
         assert.strictEqual(op.update.$setOnInsert.reviewed, false)
+    })
+
+    it('never brings back a site its owner had removed', async () => {
+        const collection = new MemoryCollection()
+        collection.rows.push({ host: 'linear.app', removed: true })
+        await persistSiteScan(collection, audit(), new Date())
+        assert.deepStrictEqual(collection.rows, [{ host: 'linear.app', removed: true }])
     })
 
     it('answers false instead of throwing when the store refuses the write', async () => {
@@ -389,7 +396,7 @@ describe('site scan upsert', () => {
         assert.strictEqual(row.scannedAt instanceof Date && row.scannedAt.toISOString(), second.toISOString())
 
         const upsertOp = siteScanUpsert(buildSiteScanDocument(audit(), second))
-        assert.deepStrictEqual(upsertOp.filter, { host: 'linear.app', reviewed: { $ne: true } })
+        assert.deepStrictEqual(upsertOp.filter, { host: 'linear.app', reviewed: { $ne: true }, removed: { $ne: true } })
 
         const scoreOp = siteScanReviewedScoreUpdate(buildSiteScanDocument(audit(), second))
         assert.deepStrictEqual(scoreOp.filter, { host: 'linear.app', reviewed: true })
@@ -470,10 +477,15 @@ describe('toPublicSite', () => {
         assert.ok(site)
         assert.deepStrictEqual(Object.keys(site).sort(), [
             'accessibility',
+            'addedAt',
             'bestPractices',
             'category',
+            'credit',
+            'editorNote',
+            'goodToKnow',
             'name',
             'performance',
+            'pictureTakenAt',
             'reviewed',
             'scannedAt',
             'score',

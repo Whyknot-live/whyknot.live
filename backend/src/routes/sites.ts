@@ -13,7 +13,7 @@ import { Hono } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { pageWindow } from '../utils/catalog'
-import { SITE_SCANS_COLLECTION, toPublicSite, type StoredSiteScan } from '../utils/sites'
+import { SITE_PICTURES_COLLECTION, SITE_SCANS_COLLECTION, toPublicSite, type StoredSiteScan } from '../utils/sites'
 import { apiLogger } from '../utils/logger'
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
@@ -85,6 +85,24 @@ export function createSitesRouter(deps: SitesDeps = defaultDeps) {
                 slug,
             })
             return c.json({ ok: false, sites: [] }, 503)
+        }
+    })
+
+    // The build reads each picture once and ships it as a file of the site, so a page never waits
+    // for this server and a removed picture is gone with the next build.
+    router.get('/sites/:slug/picture', async (c) => {
+        const host = (c.req.param('slug') ?? '').trim()
+        try {
+            const db = await deps.db()
+            const site = toPublicSite(await db.collection(SITE_SCANS_COLLECTION).findOne({ host }))
+            const picture = site?.reviewed && site.pictureTakenAt
+                ? ((await db.collection(SITE_PICTURES_COLLECTION).findOne({ host })) as { jpeg?: unknown } | null)
+                : null
+            if (typeof picture?.jpeg !== 'string') return c.json({ ok: false }, 404)
+            return c.body(Buffer.from(picture.jpeg, 'base64'), 200, { 'Content-Type': 'image/jpeg' })
+        } catch (err) {
+            apiLogger.error('Site picture error', { error: err instanceof Error ? err.message : 'Unknown error', host })
+            return c.json({ ok: false }, 503)
         }
     })
 

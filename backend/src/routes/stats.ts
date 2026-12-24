@@ -107,7 +107,7 @@ export async function readStats(db: StatsDb, now: Date = new Date()): Promise<{
     // than a slightly older one.
     const [launches, sites, votes, claims, views, viewsByDay] = await Promise.all([
         db.collection(SUBMISSIONS_COLLECTION).countDocuments({ status: PUBLIC_SUBMISSION_STATUS }),
-        db.collection(SITE_SCANS_COLLECTION).countDocuments({}),
+        db.collection(SITE_SCANS_COLLECTION).countDocuments({ removed: { $ne: true } }),
         db.collection(LAUNCH_VOTES_COLLECTION).countDocuments({}),
         db.collection(CLAIMS_COLLECTION).countDocuments({ status: 'approved' }),
         readViewTotal(db),

@@ -89,7 +89,8 @@ describe('SCR-04 audit history is one compact line, not an oversized slab', () =
         const at = src.indexOf('profile-history')
         assert.ok(at > 0)
         assert.doesNotMatch(src.slice(at, at + 600), /<EmptyState/, 'audit history must compact to a line')
-        assert.match(src.slice(at, at + 600), /Initial baseline verified/)
+        assert.match(src.slice(at, at + 600), /Earlier checks are not kept/)
+        assert.doesNotMatch(src, /quarterly|telemetry|baseline/i, 'no history or schedule we do not keep')
     })
 })
 

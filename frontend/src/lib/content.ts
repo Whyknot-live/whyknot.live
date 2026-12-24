@@ -40,6 +40,9 @@ export type FlatSite = SiteEntry['data'] & {
     // A scan is anonymous input and stays out of the sitemap until an editor reviews it.
     origin?: 'editor' | 'scan';
     reviewed?: boolean;
+    goodToKnow?: string;
+    credit?: string;
+    pictureTakenAt?: Date;
 };
 
 

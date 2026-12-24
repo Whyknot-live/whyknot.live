@@ -1,8 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import {
     MAX_SITE_PAGES,
     SITE_PAGE_SIZE,
+    fetchSitePicture,
     fetchSiteRows,
     loadSiteRows,
     mergeSiteRows,
@@ -378,5 +380,39 @@ describe('onceLogger', () => {
         announce('[sites] no API base is set')
         announce('[sites] the store did not answer')
         assert.deepStrictEqual(lines, ['[sites] no API base is set'])
+    })
+})
+
+describe('hand-picked entries', () => {
+    const picked = { slug: 'photo.example', url: 'https://photo.example/', reviewed: true, credit: 'Ada', editorNote: 'Note.', goodToKnow: 'Paid part.', pictureTakenAt: '2026-12-24', addedAt: '2026-12-24' }
+
+    it('carry the credit, the notes, our own picture and the day they were added', () => {
+        const [site] = mergeSiteRows([], [row(picked)])
+        assert.deepStrictEqual([site.credit, site.editorNote, site.goodToKnow, site.screenshot], ['Ada', 'Note.', 'Paid part.', '/library/photo.example.jpg'])
+        assert.strictEqual(site.publishedAt.toISOString().slice(0, 10), '2026-12-24')
+    })
+
+    it('are not pushed off the site by a scan of the same host', () => {
+        const scan = row({ slug: 'www.photo.example', url: 'https://www.photo.example/' })
+        for (const rows of [[scan, row(picked)], [row(picked), scan]]) {
+            assert.deepStrictEqual(mergeSiteRows([], rows).map((site) => site.slug), ['photo.example'])
+        }
+    })
+
+    it('wait for the rate limit, and stop the build when a picture is missing', async () => {
+        const answers = [429, 200]
+        let waited = 0
+        const bytes = await fetchSitePicture('https://api.example/', 'photo.example', (async (url: string) => {
+            assert.strictEqual(url, 'https://api.example/api/sites/photo.example/picture')
+            return new Response('jpg', { status: answers.shift() })
+        }) as unknown as typeof fetch, async () => { waited += 1 })
+        assert.deepStrictEqual([Buffer.from(bytes).toString(), waited], ['jpg', 1])
+        const missing = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+        await assert.rejects(fetchSitePicture('https://api.example', 'x', missing), /answered 404/)
+    })
+
+    it('show their picture without the empty tile\'s grid over it', () => {
+        const css = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+        assert.match(css, /\.site-shot:has\(img\)::before \{ display: none; \}/)
     })
 })
