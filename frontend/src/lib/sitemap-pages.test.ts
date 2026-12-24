@@ -122,7 +122,8 @@ describe('the sitemap names every indexable page the build produces', () => {
 
     function topLevelPages(): string[] {
         return readdirSync(pagesDir)
-            .filter((name) => name.endsWith('.astro'))
+            // A [dynamic] page builds from data; its pages are listed where that data is.
+            .filter((name) => name.endsWith('.astro') && !name.startsWith('['))
             .sort()
     }
 

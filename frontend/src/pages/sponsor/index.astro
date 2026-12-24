@@ -12,6 +12,8 @@ import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
 import { WHO_CAN_BUY, isCheckoutOpen } from '../../lib/checkout';
 import { sponsorSlotAvailabilityLabel } from '../../lib/sponsor-availability';
+import SaleTerms from '../../components/SaleTerms.astro';
+import { priceOf, saleWords } from '../../lib/sale-words';
 
 /* One switch with /pricing (`lib/checkout.ts`, Jay's pick 5 Dec 2026: build now, live at deploy).
    Closed, the form is a disabled preview that says so; open, it books. */
@@ -24,7 +26,7 @@ const description =
 const TIERS = [
     {
         name: 'Boost',
-        price: '₹2,500',
+        price: priceOf('launch-boost'),
         period: 'per day',
         slot: 'launch-boost',
         blurb: 'Your launch, pinned in a labeled slot above the board. Paid placement — never ranked: it cannot change scores, ranks or badges.',
@@ -33,7 +35,7 @@ const TIERS = [
     },
     {
         name: 'Newsletter',
-        price: '₹15,000',
+        price: priceOf('newsletter'),
         period: 'per issue',
         slot: 'newsletter',
         blurb: 'One labeled feature in the WhyKnot newsletter. Same rules: labeled, never ranked.',
@@ -147,8 +149,8 @@ const TIERS = [
                         showLabel={false}
                         value="launch-boost"
                         options={[
-                            { value: 'launch-boost', label: checkoutOpen ? 'Boost (₹2,500/day)' : 'Boost' },
-                            { value: 'newsletter', label: checkoutOpen ? 'Newsletter (₹15,000/issue)' : 'Newsletter' },
+                            { value: 'launch-boost', label: checkoutOpen ? `Boost (${priceOf('launch-boost')}/day)` : 'Boost' },
+                            { value: 'newsletter', label: checkoutOpen ? `Newsletter (${priceOf('newsletter')}/issue)` : 'Newsletter' },
                         ]}
                     />
                 </div>
@@ -165,9 +167,10 @@ const TIERS = [
                 </div>
             </div>
             <p class="card-tagline" id="sponsor-availability-note">{checkoutOpen ? 'Next 30 days, 1 slot/day per type. Taken dates are marked paid.' : 'Booking opens at launch. Dates are not shown yet.'}</p>
+            {checkoutOpen && <SaleTerms product="launch-boost" />}
             {checkoutOpen && <p class="method-note">{WHO_CAN_BUY}</p>}
             <div>
-                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
+                <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? saleWords('launch-boost').button : 'Checkout opens at launch'}</button>
             </div>
             <p class="card-tagline" id="sponsor-error" role="alert" hidden></p>
             </fieldset>
@@ -196,6 +199,7 @@ const TIERS = [
 <script>
     import { sponsorSlotAvailabilityLabel, summariseSponsorAvailability, type SponsorSlotId } from '../../lib/sponsor-availability';
     import { readAnyMakerSession } from '../../lib/maker-session';
+    import { priceOf, saleWords } from '../../lib/sale-words';
 
     // Minimal sponsor checkout: the CheckoutButton pattern, inline:
     // backend creates the Razorpay order, frontend only receives keyId + orderId.
@@ -352,7 +356,19 @@ const TIERS = [
         }
     }
 
+    /** The words, the price on the button and the terms follow the slot that is picked. */
+    function paintSaleWords(slot) {
+        if (!checkoutAvailable) return;
+        const words = saleWords(slot === 'newsletter' ? 'newsletter' : 'launch-boost');
+        const lead = form?.querySelector('[data-sale-lead]');
+        const detail = form?.querySelector('[data-sale-detail]');
+        if (lead) lead.textContent = words.lead;
+        if (detail) detail.textContent = words.detail;
+        if (submitBtn) submitBtn.textContent = words.button;
+    }
+
     slotSel?.addEventListener('wk-select-change', (e) => {
+        paintSaleWords(e?.detail?.value);
         refreshAvailability(e?.detail?.value);
     });
 
@@ -364,8 +380,9 @@ const TIERS = [
     let preselectedSpot = null;
     if ((spotParam === 'launch-boost' || spotParam === 'newsletter') && readAnyMakerSession()) {
         preselectedSpot = spotParam;
-        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? 'Newsletter (₹15,000/issue)' : 'Newsletter') : (checkoutAvailable ? 'Boost (₹2,500/day)' : 'Boost'));
+        chooseDateOption(slotSel, spotParam, spotParam === 'newsletter' ? (checkoutAvailable ? `Newsletter (${priceOf('newsletter')}/issue)` : 'Newsletter') : (checkoutAvailable ? `Boost (${priceOf('launch-boost')}/day)` : 'Boost'));
     }
+    if (preselectedSpot) paintSaleWords(preselectedSpot);
     syncSubmitDisabled();
     refreshAvailability(preselectedSpot ?? undefined);
 
@@ -402,7 +419,11 @@ const TIERS = [
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${makerSession.token}`,
                 },
-                body: JSON.stringify({ email, slot, date, url })
+                body: JSON.stringify({
+                    email, slot, date, url,
+                    // The ticked boxes, word for word: the server refuses the order without them.
+                    agreed: Array.from(form.querySelectorAll('input[name="agree"]'), (box) => (box.checked ? box.value : '')),
+                })
             });
             const data = await res.json();
             if (!res.ok) {

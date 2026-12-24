@@ -1,6 +1,7 @@
 import Razorpay from 'razorpay'
 import { validateEnv } from './env'
 import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from './prices'
+import { PLAN_MONTHS } from './sale-words'
 
 // P1 payments-india.md: Razorpay-first, INR-only at launch (C1).
 // One-time Verified + Pro/Team subscriptions. Backend is source of truth.
@@ -10,8 +11,8 @@ export const PLANS = {
     // The plan id stays `verified` - a rename would orphan every order already stored under it.
     verified: { kind: 'one_time' as const, amountPaise: PRICES.INR.verified, currency: 'INR', label: 'Claim your site' },
     // Razorpay needs an end. Monthly plans run for twelve charges, then finish; nothing renews.
-    pro: { kind: 'subscription' as const, label: 'Pro', totalCount: 12 },
-    team: { kind: 'subscription' as const, label: 'Team', totalCount: 12 }
+    pro: { kind: 'subscription' as const, label: 'Pro', totalCount: PLAN_MONTHS },
+    team: { kind: 'subscription' as const, label: 'Team', totalCount: PLAN_MONTHS }
 } as const
 
 export type PlanId = keyof typeof PLANS
@@ -59,4 +60,14 @@ export function getSubscriptionPlanId(plan: 'pro' | 'team'): string | null {
     const env = validateEnv()
     if (plan === 'pro') return env.RAZORPAY_PLAN_PRO_ID ?? null
     return env.RAZORPAY_PLAN_TEAM_ID ?? null
+}
+
+/** The buyer agreed to our price each month, so the payment company's plan must charge exactly that. */
+export function planChargesOurPrice(plan: unknown, product: 'pro' | 'team'): boolean {
+    const { period, interval, item } = (plan ?? {}) as {
+        period?: string
+        interval?: number
+        item?: { amount?: number; currency?: string }
+    }
+    return period === 'monthly' && interval === 1 && item?.currency === 'INR' && Number(item.amount) === PRICES.INR[product]
 }

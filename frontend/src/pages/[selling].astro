@@ -1,0 +1,25 @@
+---
+/* /refund-policy/ and /cancel-or-refund/. Neither is built while a seller detail is missing
+   (data/seller.json), so no page can go out with a blank in it. */
+import Layout from '../layouts/Layout.astro';
+import CancelOrRefund from '../components/CancelOrRefund.astro';
+import RefundPolicy from '../components/RefundPolicy.astro';
+import { isSellerComplete } from '../lib/seller';
+
+export function getStaticPaths() {
+    if (!isSellerComplete()) return [];
+    return [{ params: { selling: 'refund-policy' } }, { params: { selling: 'cancel-or-refund' } }];
+}
+
+const policy = Astro.params.selling === 'refund-policy';
+---
+
+{policy ? (
+    <Layout title="Refund Policy - WhyKnot" description="Full refund within 14 days of your first payment. How to ask, and when you get the money.">
+        <RefundPolicy />
+    </Layout>
+) : (
+    <Layout title="Cancel or get a refund | WhyKnot" description="Stop a plan, get a refund or report a problem. No sign-in needed." constrainContent>
+        <CancelOrRefund />
+    </Layout>
+)}

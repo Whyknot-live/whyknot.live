@@ -1,6 +1,7 @@
 import { after, before, describe, it } from 'node:test'
 import { ObjectId } from 'mongodb'
 import assert from 'node:assert'
+import { saleWords } from '../utils/sale-words'
 import { sign } from 'hono/jwt'
 import { createMakerAuthRouter, type MakerAuthDeps } from '../routes/maker-auth'
 import { createSubmitRouter } from '../routes/submit'
@@ -208,6 +209,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         sponsorOrder: (slug: string, key: string) =>
             send(sponsor, '/sponsor/order', 'POST', key, {
                 slot: 'launch-boost',
+                agreed: saleWords('launch-boost').boxes,
                 date: '2026-12-20',
                 email: 'ada@example.com',
                 url: `https://whyknot.live/launches/${slug}`,

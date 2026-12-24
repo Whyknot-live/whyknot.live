@@ -83,10 +83,14 @@ Secrets live in gitignored `.env` files and in the Render dashboard. They never 
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for money | without them checkout returns `payments_not_configured` |
 | `RAZORPAY_WEBHOOK_SECRET` | for money | the webhook fails CLOSED outside development without it |
 | `RAZORPAY_CURRENCY` | optional | `INR` only. A currency with no price in `backend/src/utils/prices.ts` stops the start |
-| `CHECKOUT_OPEN` | for money | `true` lets the server create orders and subscriptions. Anything else refuses them; verify, webhooks and refunds still work |
+| `CHECKOUT_OPEN` | for money | `true` lets the server create orders and subscriptions. Anything else refuses them; verify, webhooks and refunds still work. It opens nothing while a seller detail is missing: run `bun run sales-check` in `frontend/` |
 | `RESEND_API_KEY`, `ENABLE_EMAIL`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | for email | `ENABLE_EMAIL=1` turns sending on |
 
 The values for all of these exist in the local `backend/.env`.
+
+**Before checkout opens**: fill `backend/src/data/seller.json` and copy it to `frontend/src/data/seller.json`,
+then run `bun src/jobs/send-sale-mails.ts` in `backend/` once a day (six-month reminders, missed receipts,
+and a warning to the grievance officer before a report's 48 hours run out).
 
 **Public site build** (Environment): `PUBLIC_API_BASE_URL=https://api.whyknot.live`. This one is
 baked into the bundle at build time — the browser calls that host for every API request. The

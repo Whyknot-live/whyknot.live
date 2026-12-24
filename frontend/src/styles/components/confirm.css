@@ -55,3 +55,72 @@
         padding: var(--space-4);
     }
 }
+
+/* /cancel-or-refund/ */
+.cancel-who {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: var(--space-4);
+    max-width: 46rem;
+}
+
+.cancel-question {
+    margin: var(--space-8) 0 var(--space-4);
+    font-size: var(--text-xl);
+}
+
+.cancel-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: var(--space-4);
+}
+
+.cancel-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-5);
+}
+
+.cancel-choice h3,
+.cancel-choice p {
+    margin: 0;
+}
+
+.cancel-choice .btn {
+    margin-top: auto;
+}
+
+.cancel-sale {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    width: 100%;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-outline-variant);
+}
+
+/* The boxes a buyer ticks before paying. */
+.agree {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.agree + .agree,
+.agree + .field-hint {
+    margin-top: var(--space-3);
+}
+
+.agree input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    accent-color: var(--color-accent);
+}

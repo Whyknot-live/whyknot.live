@@ -8,6 +8,7 @@ import { securityHeaders, rateLimitMiddleware } from './middleware/security'
 import waitlistRouter from './routes/waitlist'
 import adminRouter from './routes/admin'
 import paymentsRouter from './routes/payments'
+import refundsRouter from './routes/refunds'
 import scrapeRouter from './routes/scrape'
 import submitRouter from './routes/submit'
 import slotsRouter from './routes/slots'
@@ -97,6 +98,7 @@ app.use('/api/*', rateLimitMiddleware())
 app.route('/api', waitlistRouter)
 app.route('/api', adminRouter)
 app.route('/api', paymentsRouter)
+app.route('/api', refundsRouter)
 app.route('/api', scrapeRouter)
 app.route('/api', submitRouter)
 app.route('/api', slotsRouter)

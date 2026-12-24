@@ -9,6 +9,8 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import CheckoutButton from '../../components/CheckoutButton.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import { SPONSOR_LINK, WHO_CAN_BUY, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
+import { PLAN_MONTHS, priceOf } from '../../lib/sale-words';
+import { isSellerComplete } from '../../lib/seller';
 
 /* Jay's pick, 5 Dec 2026: the plans point at checkout and link the sponsor page on deploy day,
    built now behind the deploy. Closed, the page keeps saying so; open, the card offers the real
@@ -39,7 +41,7 @@ const TIERS = [
     },
     {
         name: 'Claim your site',
-        price: '₹2,999',
+        price: priceOf('verified'),
         period: 'one-time',
         blurb: 'Prove ownership, own your profile.',
         features: ['Domain verification badge', 'Claimed profile + corrections', 'Launch eligibility', 'Audit receipts history'],
@@ -49,8 +51,8 @@ const TIERS = [
     },
     {
         name: 'Pro',
-        price: '₹1,499',
-        period: 'per month, for 12 months',
+        price: priceOf('pro'),
+        period: `per month until you cancel, for up to ${PLAN_MONTHS} months`,
         blurb: 'Measure everything you launch.',
         features: ['Everything in Claim your site', 'Maker analytics dashboard', 'Performance tracking + alerts', 'Priority review queue'],
         cta: 'Start Pro',
@@ -59,8 +61,8 @@ const TIERS = [
     },
     {
         name: 'Team',
-        price: '₹3,999',
-        period: 'per month, for 12 months',
+        price: priceOf('team'),
+        period: `per month until you cancel, for up to ${PLAN_MONTHS} months`,
         blurb: 'Ship the whole portfolio together.',
         features: ['Everything in Pro', '5 seats, unlimited products', 'API access + webhooks', 'Priority review queue'],
         cta: 'Start Team',
@@ -87,7 +89,8 @@ const ENTITLEMENTS = [
 const FAQS = [
     ['Does paying improve my score?', 'No. Scores come from independent editorial curation. Paid placement is labeled Sponsored and cannot touch scores, ranks, or badges. The ranking inputs have no field for it.'],
     ['What does Verified actually prove?', 'Domain ownership at a point in time. Not revenue, not quality, not endorsement.'],
-    ['Do monthly plans renew?', 'No. A monthly plan is charged twelve times and then ends; to carry on you subscribe again. To stop earlier, write to hello@whyknot.live.'],
+    ['Do monthly plans renew?', `Yes, every month until you cancel, for up to ${PLAN_MONTHS} months. Then it ends by itself. Cancel online any time, without signing in.`],
+    ['Can I get my money back?', 'Yes, all of it, within 14 days of your first payment. You need no reason. If something is faulty, tell us at any time.'],
     ['Can I relaunch?', 'Yes: paid, major-version only (1.x → 2.0), once per major version. The original stays archived and the badge shows the relaunch count.'],
     ['What happens to my data?', 'Exports ship with every paid tier. Leaving takes your content with you.'],
 ];
@@ -148,6 +151,7 @@ const FAQS = [
         />
         {availability && <p class="method-note" id="checkout-availability">{availability}</p>}
         <p class="method-note">{WHO_CAN_BUY}</p>
+        {isSellerComplete() && <p class="method-note"><a href="/cancel-or-refund/">Cancel or get a refund</a> online, any time. <a href="/refund-policy/">Refund Policy</a></p>}
         <div class="card-grid" data-cols="2">
             {CARDS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>

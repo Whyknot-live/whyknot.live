@@ -13,6 +13,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource, stripAstroComments } from './guard-helpers'
+import { SELLER, type Seller } from './seller'
 import {
     CHECKOUT_OPEN_ENV,
     PLAN_CTA,
@@ -21,6 +22,8 @@ import {
     isCheckoutOpen,
     planCta,
 } from './checkout'
+
+const FILLED = Object.fromEntries(Object.keys(SELLER).map((field) => [field, 'Test value'])) as Seller
 
 const page = (rel: string) => readSource(import.meta.url, rel)
 
@@ -36,13 +39,13 @@ describe('isCheckoutOpen', () => {
             { [CHECKOUT_OPEN_ENV]: 'TRUE!' },
         ]
         for (const env of closed) {
-            assert.strictEqual(isCheckoutOpen(env as Record<string, unknown> | undefined), false)
+            assert.strictEqual(isCheckoutOpen(env as Record<string, unknown> | undefined, FILLED), false)
         }
     })
 
     it('opens on an explicit true, whatever the case or padding', () => {
         for (const value of ['true', 'TRUE', ' true ', 'True']) {
-            assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: value }), true)
+            assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: value }, FILLED), true)
         }
     })
 

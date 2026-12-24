@@ -4,7 +4,14 @@
  * rupee number can never be charged as anything else.
  */
 export const PRICES = {
-    INR: { verified: 299900, 'launch-boost': 250000, newsletter: 1500000 },
+    INR: {
+        verified: 299900,
+        /** Per month. The payment company's plan must charge exactly this, or no subscription is made. */
+        pro: 149900,
+        team: 399900,
+        'launch-boost': 250000,
+        newsletter: 1500000,
+    },
 } as const
 
 export type Currency = keyof typeof PRICES

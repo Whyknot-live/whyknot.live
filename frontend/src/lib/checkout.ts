@@ -13,6 +13,8 @@
  * `pages/sponsor/index.astro` renders the same `isCheckoutOpen` as its `data-checkout-available`.
  */
 
+import { SELLER, isSellerComplete, type Seller } from './seller'
+
 export type PaidPlan = 'verified' | 'pro' | 'team'
 
 /** The deploy's one lever. `render.yaml` sets it; nothing else should. */
@@ -35,11 +37,12 @@ export type PlanCta =
 
 /**
  * True only on an explicit `true`. Anything else — unset, empty, `false`, `0`, `yes` — is closed,
- * so a typo in a deploy variable can never open checkout by accident.
+ * so a typo in a deploy variable can never open checkout by accident. It also stays closed while
+ * any seller detail the law asks for is missing (`seller.ts`), whatever the variable says.
  */
-export function isCheckoutOpen(env: Record<string, unknown> | undefined): boolean {
+export function isCheckoutOpen(env: Record<string, unknown> | undefined, seller: Seller = SELLER): boolean {
     const raw = env?.[CHECKOUT_OPEN_ENV]
-    return String(raw ?? '').trim().toLowerCase() === 'true'
+    return String(raw ?? '').trim().toLowerCase() === 'true' && isSellerComplete(seller)
 }
 
 /** The CTA for one paid tier, in the state money is actually in. */

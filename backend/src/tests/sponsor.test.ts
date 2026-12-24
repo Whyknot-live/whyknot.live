@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { saleWords } from '../utils/sale-words'
 import { readFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
@@ -35,6 +36,8 @@ import sponsorRouter, {
 } from '../routes/sponsor'
 import { launchEventVelocity } from '../utils/launch-events'
 import { signMakerSession } from '../utils/maker-session'
+
+const BOXES = saleWords('launch-boost').boxes
 
 describe('sponsor amounts (TrustMRR-ladder INR shape, paise)', () => {
     it('prices launch-boost at Rs 2,500', () => {
@@ -845,6 +848,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 if (name === 'submissions') return submissionsCollection
                 if (name === 'slot_orders') return slotOrdersCollection
                 if (name === 'slot_holds') return slotHoldsCollection
+                if (name === 'sale_consents') return { ...submissionsCollection, insertOne: async () => ({}) }
                 // No handle here was ever given by an editor.
                 if (name === 'makers') return { ...submissionsCollection, findOne: async () => null }
                 throw new Error(`Unexpected collection: ${name}`)
@@ -934,6 +938,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                     body: JSON.stringify({
                         email: 'race-a@example.test',
                         slot: 'launch-boost',
+                        agreed: BOXES,
                         date,
                         url: 'https://example.test/a'
                     })
@@ -948,6 +953,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                     body: JSON.stringify({
                         email: 'race-b@example.test',
                         slot: 'launch-boost',
+                        agreed: BOXES,
                         date,
                         url: 'https://example.test/b'
                     })
@@ -991,6 +997,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                         body: JSON.stringify({
                             email: `sweep-${slot}-${i}@example.test`,
                             slot,
+                            agreed: saleWords(slot).boxes,
                             date: dates[i],
                             url: 'https://example.test/sweep'
                         })
@@ -1045,6 +1052,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                     body: JSON.stringify({
                         email: i % 2 === 0 ? 'Buyer@Example.Test' : 'buyer@example.test',
                         slot: 'launch-boost',
+                        agreed: BOXES,
                         date: dates[i],
                         url: 'https://example.test/email'
                     })
@@ -1062,6 +1070,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 body: JSON.stringify({
                     email: 'BUYER@EXAMPLE.TEST',
                     slot: 'launch-boost',
+                    agreed: BOXES,
                     date: dates[SPONSOR_MAX_ACTIVE_HOLDS_PER_EMAIL],
                     url: 'https://example.test/email'
                 })
@@ -1107,6 +1116,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 body: JSON.stringify({
                     email: 'valid@example.test',
                     slot: 'launch-boost',
+                    agreed: BOXES,
                     date: getSlotDateRange(TEST_NOW)[0],
                     url: 'https://example.test/valid'
                 })
@@ -1142,6 +1152,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 body: JSON.stringify({
                     email: 'fail@example.test',
                     slot: 'launch-boost',
+                    agreed: BOXES,
                     date,
                     url: 'https://example.test/fail'
                 })
@@ -1213,6 +1224,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 body: JSON.stringify({
                     email: 'new@example.test',
                     slot: 'launch-boost',
+                    agreed: BOXES,
                     date: expiredDate,
                     url: 'https://example.test/new'
                 })
@@ -1230,6 +1242,7 @@ describe('POST /api/sponsor/order throttling and atomic holds', () => {
                 body: JSON.stringify({
                     email: 'late@example.test',
                     slot: 'launch-boost',
+                    agreed: BOXES,
                     date: paidDate,
                     url: 'https://example.test/late'
                 })
@@ -1330,6 +1343,7 @@ describe('POST /sponsor/order requires the launch owner maker session', () => {
     const payload = (over: Row = {}): Row => ({
         email: 'ada@example.com',
         slot: 'launch-boost',
+        agreed: BOXES,
         date: inWindow(3),
         url: 'https://quietmail.example',
         ...over,
@@ -1517,6 +1531,7 @@ describe('POST /sponsor/order enforces listed+screened eligibility', () => {
     const payload = (over: Row = {}): Row => ({
         email: 'ada@example.com',
         slot: 'launch-boost',
+        agreed: BOXES,
         date: inWindow(3),
         url: 'https://quietmail.example',
         ...over,

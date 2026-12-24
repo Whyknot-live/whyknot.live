@@ -1,5 +1,7 @@
 import { before, describe, it } from 'node:test'
 import assert from 'node:assert'
+import { SELLER } from '../utils/seller'
+import { EXAMPLE_SELLER } from './seller-example'
 import crypto from 'node:crypto'
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
@@ -124,7 +126,9 @@ describe('webhook sponsor slot paid flip', () => {
         assert.deepStrictEqual(calls.flip[0], {
             orderId: 'spon_ORDER1',
             amount: 250000,
-            currency: 'INR'
+            currency: 'INR',
+            paymentId: JSON.parse(capturedRaw).payload.payment.entity.id,
+            paidAt: undefined
         })
         // A slot payment is not a verified-plan order, so it buys no entitlement.
         // The bar refuses it by name rather than granting the wrong tier.
@@ -1054,6 +1058,8 @@ describe('one payment grants once across the confirm path and the webhook', () =
 
 function withPaymentsEnv<T>(overrides: Record<string, string | undefined>, run: () => Promise<T>): Promise<T> {
     const saved = { ...process.env }
+    const seller = { ...SELLER }
+    Object.assign(SELLER, EXAMPLE_SELLER)
     Object.assign(process.env, {
         MONGODB_URI: 'mongodb://localhost:27017',
         MONGODB_DB: 'whyknot_test',
@@ -1068,6 +1074,7 @@ function withPaymentsEnv<T>(overrides: Record<string, string | undefined>, run: 
         if (value === undefined) delete process.env[key]
     }
     return run().finally(() => {
+        Object.assign(SELLER, seller)
         for (const key of Object.keys(process.env)) {
             if (!(key in saved)) delete process.env[key]
         }

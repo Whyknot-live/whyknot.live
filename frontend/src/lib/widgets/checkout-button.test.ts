@@ -16,6 +16,7 @@ function checkoutHtml(plan: 'verified' | 'pro' | 'team', suffix: string, email =
                 <button type="button" class="modal-x" data-modal-close aria-label="Close dialog">X</button>
                 <form id="${modalId}-form">
                     <input type="email" id="${emailId}" name="email" value="${email}" />
+                    <input type="checkbox" name="agree" value="I agree." />
                     <div id="${modalId}-error" class="field-error" role="alert" style="display: none;"></div>
                     <button type="button" data-dialog-cancel>Cancel</button>
                     <button type="submit" id="${modalId}-submit">Proceed</button>
@@ -138,11 +139,22 @@ describe('CheckoutButton controller', () => {
         const btn = document.getElementById('rzp-btn-verified-prefill') as HTMLButtonElement;
         btn.click();
         await flushMicrotasks();
+        const form = document.getElementById('rzp-modal-verified-prefill-form') as HTMLFormElement;
+        const send = async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await flushMicrotasks();
+        };
+        // Neither a filled-in email nor a press of Pay is a yes: the box must be ticked.
+        await send();
+        assert.strictEqual(fetchCalls.length, 0);
+        assert.match(document.getElementById('rzp-modal-verified-prefill-error')!.textContent!, /tick every box/);
+        form.querySelector<HTMLInputElement>('input[name="agree"]')!.checked = true;
+        await send();
 
         assert.strictEqual(rzpOpened, true);
         assert.strictEqual(fetchCalls.length, 1);
         assert.ok(fetchCalls[0].url.endsWith('/api/payments/create-order'));
-        assert.deepStrictEqual(fetchCalls[0].body, { email: 'maker@example.com', plan: 'verified' });
+        assert.deepStrictEqual(fetchCalls[0].body, { email: 'maker@example.com', plan: 'verified', agreed: ['I agree.'] });
         assert.strictEqual(btn.disabled, true);
         assert.strictEqual(btn.textContent, 'Initializing checkout…');
 
@@ -186,6 +198,9 @@ describe('CheckoutButton controller', () => {
         const btn = document.getElementById('rzp-btn-pro-sub') as HTMLButtonElement;
         const errorDiv = document.getElementById('rzp-modal-pro-sub-error') as HTMLElement;
         btn.click();
+        const form = document.getElementById('rzp-modal-pro-sub-form') as HTMLFormElement;
+        form.querySelector<HTMLInputElement>('input[name="agree"]')!.checked = true;
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await flushMicrotasks();
 
         assert.strictEqual(btn.disabled, false);
