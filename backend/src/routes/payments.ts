@@ -1,12 +1,11 @@
 import { Hono, type Context } from 'hono'
 import { isCheckoutOpen } from '../utils/checkout'
-import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
+import { DEFAULT_CURRENCY, PRICES, asksForOtherCurrency, pricedCurrency } from '../utils/prices'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
-import { isCheckoutOpen } from '../utils/checkout'
 import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
 import {
     deletePaymentEvent,
@@ -197,6 +196,7 @@ router.post('/payments/create-order', async (c) => {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
     const body = await c.req.json().catch(() => null)
+    if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
     const parsed = createOrderSchema.safeParse(body)
     if (!parsed.success) {
         return c.json({ error: 'invalid_request' }, 400)
@@ -258,6 +258,7 @@ router.post('/payments/create-subscription', async (c) => {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
     const body = await c.req.json().catch(() => null)
+    if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
     const parsed = createSubSchema.safeParse(body)
     if (!parsed.success) {
         return c.json({ error: 'invalid_request' }, 400)

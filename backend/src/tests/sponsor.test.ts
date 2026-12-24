@@ -1583,4 +1583,13 @@ describe('POST /sponsor/order enforces listed+screened eligibility', () => {
         assert.strictEqual(orders.length, 1)
         assert.strictEqual(createdCount(), 1)
     })
+
+    it('refuses an order asked for in another currency, and creates nothing', async () => {
+        const orders: Row[] = []
+        const { router, createdCount } = eligRouter([submission()], orders)
+        const res = await postOrder(router, { ...payload(), currency: 'USD' }, await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(await res.json(), { error: 'currency_not_supported' })
+        assert.strictEqual(createdCount(), 0)
+    })
 })

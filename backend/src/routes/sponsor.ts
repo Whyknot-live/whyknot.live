@@ -1,7 +1,6 @@
 import { isCheckoutOpen } from '../utils/checkout'
-import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
+import { DEFAULT_CURRENCY, PRICES, asksForOtherCurrency, pricedCurrency } from '../utils/prices'
 import { randomUUID } from 'node:crypto'
-import { isCheckoutOpen } from '../utils/checkout'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
@@ -168,8 +167,6 @@ export interface SponsorDeps {
     /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
     checkoutOpen?: () => boolean
     createRazorpayOrder?: (input: RazorpayOrderInput) => Promise<{ id: string; amount: number; currency: string }>
-    /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
-    checkoutOpen?: () => boolean
     keyId?: () => string | undefined
     currency?: () => string
     now?: () => Date
@@ -529,6 +526,7 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
             return c.json({ error: 'payments_not_configured' }, 503)
         }
         const body = await c.req.json().catch(() => null)
+        if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
         const parsed = orderSchema.safeParse(body)
         if (!parsed.success) {
             return c.json({ error: 'invalid_request' }, 400)

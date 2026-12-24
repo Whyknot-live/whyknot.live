@@ -6,6 +6,7 @@
    dialog.css) for email input instead of window.prompt(),
    and WhyKnotToast for clean non-blocking feedback. */
 import Icon from './Icon.astro';
+import { WHO_CAN_BUY } from '../lib/checkout';
 
 interface Props {
     plan: 'verified' | 'pro' | 'team';
@@ -35,6 +36,7 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
         <p class="field-hint" style="margin-bottom: var(--space-4)">
             Enter your official receipt email to initialize Razorpay checkout.
         </p>
+        <p class="method-note">{WHO_CAN_BUY}</p>
         <form id={`${modalId}-form`} class="stack" style="gap: var(--space-3)">
             <div class="field" data-field>
                 <label class="field-label" for={emailInputId}>

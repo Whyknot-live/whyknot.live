@@ -10,7 +10,7 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import Select from '../../components/Select.astro';
 import SponsoredTag from '../../components/SponsoredTag.astro';
-import { isCheckoutOpen } from '../../lib/checkout';
+import { WHO_CAN_BUY, isCheckoutOpen } from '../../lib/checkout';
 import { sponsorSlotAvailabilityLabel } from '../../lib/sponsor-availability';
 
 /* One switch with /pricing (`lib/checkout.ts`, Jay's pick 5 Dec 2026: build now, live at deploy).
@@ -165,6 +165,7 @@ const TIERS = [
                 </div>
             </div>
             <p class="card-tagline" id="sponsor-availability-note">{checkoutOpen ? 'Next 30 days, 1 slot/day per type. Taken dates are marked paid.' : 'Booking opens at launch. Dates are not shown yet.'}</p>
+            {checkoutOpen && <p class="method-note">{WHO_CAN_BUY}</p>}
             <div>
                 <button class="btn" id="sponsor-submit" type="submit">{checkoutOpen ? 'Continue to payment' : 'Checkout opens at launch'}</button>
             </div>

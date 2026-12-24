@@ -8,7 +8,7 @@ import EmptyState from '../../components/EmptyState.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import CheckoutButton from '../../components/CheckoutButton.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
-import { SPONSOR_LINK, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
+import { SPONSOR_LINK, WHO_CAN_BUY, checkoutNote, isCheckoutOpen, planCta, type PaidPlan } from '../../lib/checkout';
 
 /* Jay's pick, 5 Dec 2026: the plans point at checkout and link the sponsor page on deploy day,
    built now behind the deploy. Closed, the page keeps saying so; open, the card offers the real
@@ -147,6 +147,7 @@ const FAQS = [
             aside="Free discovery forever. Paid tiers for makers."
         />
         {availability && <p class="method-note" id="checkout-availability">{availability}</p>}
+        <p class="method-note">{WHO_CAN_BUY}</p>
         <div class="card-grid" data-cols="2">
             {CARDS.map((tier) => (
                 <article class="card spot-card" data-tone={tier.featured ? 'accent' : undefined}>

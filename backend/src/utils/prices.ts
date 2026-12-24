@@ -16,3 +16,9 @@ export function pricedCurrency(setting: string | undefined): Currency | null {
     const code = (setting ?? '').trim().toUpperCase() || DEFAULT_CURRENCY
     return Object.hasOwn(PRICES, code) ? (code as Currency) : null
 }
+
+/** WhyKnot sells in rupees only. A request that names anything else is refused, never charged in rupees. */
+export function asksForOtherCurrency(body: unknown): boolean {
+    const asked = (body as { currency?: unknown } | null)?.currency
+    return asked !== undefined && asked !== 'INR'
+}

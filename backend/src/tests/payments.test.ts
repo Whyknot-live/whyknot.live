@@ -1829,3 +1829,21 @@ describe('gap 4: per-email recent-order dedupe + stricter create limit', () => {
         })
     })
 })
+
+describe('only rupees are taken', () => {
+    it('refuses an order or a subscription asked for in another currency', async () => {
+        await withPaymentsEnv({ CHECKOUT_OPEN: 'true' }, async () => {
+            for (const [path, plan] of [['create-order', 'verified'], ['create-subscription', 'pro']]) {
+                for (const currency of ['USD', 'EUR', 'inr ', 5, null]) {
+                    const res = await paymentsRouter.request(`/payments/${path}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: 'ada@example.com', plan, currency }),
+                    })
+                    assert.strictEqual(res.status, 400, `${path} ${currency}`)
+                    assert.deepStrictEqual(await res.json(), { error: 'currency_not_supported' })
+                }
+            }
+        })
+    })
+})

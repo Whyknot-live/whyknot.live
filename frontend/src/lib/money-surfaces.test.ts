@@ -23,6 +23,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
+import { WHO_CAN_BUY } from './checkout'
 import {
     sponsorSlotAvailabilityLabel,
     summariseSponsorAvailability,
@@ -434,5 +435,17 @@ describe('C3: sponsored stays neutral on money surfaces', () => {
         assert.match(boostSlot, /<SponsoredTag showWhy \/>/)
         assert.match(boostSlot, /data-ad-slot="launch-boost"/)
         assert.match(boostSlot, /aria-label="Sponsored placement \(does not affect rank\)"/)
+    })
+})
+
+describe('sold in India, in rupees, and said where a buyer pays', () => {
+    it('the payment dialog, the plans and the sponsor form all show the one sentence', () => {
+        assert.match(WHO_CAN_BUY, /only in India/)
+        assert.match(WHO_CAN_BUY, /Indian rupees/)
+        const button = read('../components/CheckoutButton.astro')
+        assert.ok(button.indexOf('{WHO_CAN_BUY}') > 0 && button.indexOf('{WHO_CAN_BUY}') < button.indexOf('Proceed to Payment'), 'before the pay button')
+        assert.match(pricingPage, /\{WHO_CAN_BUY\}/)
+        const note = sponsorPage.indexOf('{WHO_CAN_BUY}')
+        assert.ok(note > 0 && note < sponsorPage.indexOf('id="sponsor-submit"'), 'before the pay button')
     })
 })

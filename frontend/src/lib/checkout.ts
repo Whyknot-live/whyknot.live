@@ -56,3 +56,6 @@ export function checkoutNote(open: boolean): string | null {
     if (open) return null
     return 'Checkout opens at launch. Plans below describe the intended offering. Paid features are not available to purchase yet.'
 }
+
+/** Shown wherever a buyer can press pay. The server refuses any other currency too. */
+export const WHO_CAN_BUY = 'For now we sell only in India, and every price is in Indian rupees. If you are outside India, you cannot buy yet.'
