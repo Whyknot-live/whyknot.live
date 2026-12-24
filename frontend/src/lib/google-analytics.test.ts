@@ -17,7 +17,7 @@ function visit(saved?: string, hostname = 'www.whyknot.live') {
     const page: Record<string, unknown> = {};
     const values = {
         window: page,
-        location: { hostname, origin: `https://${hostname}`, pathname: '/newsletter/confirm', search: '?token=secret' },
+        location: { hostname, origin: `https://${hostname}`, pathname: '/pricing/', search: '' },
         document: {
             referrer: 'https://news.example/item?user=jo',
             createElement: () => ({}),
@@ -70,8 +70,8 @@ describe('Google Analytics waits for a yes', () => {
         ]);
         assert.ok(!JSON.stringify(queue()).replace('"analytics_storage":"granted"', '').includes('"ad_storage":"granted"'));
         const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
-        assert.equal(config.page_location, 'https://www.whyknot.live/newsletter/confirm');
-        assert.equal(config.page_referrer, 'https://news.example');
+        assert.equal(config.page_location, 'https://www.whyknot.live/pricing/');
+        assert.equal(config.page_referrer, 'https://news.example/item');
         assert.equal(config.allow_google_signals, false);
     });
 
@@ -106,18 +106,17 @@ describe('Google Analytics waits for a yes', () => {
         }
     });
 
-    it('is not loaded on an address that carries a search, and cuts a report code', () => {
+    it('is not loaded on an address that carries a search, or on a screener report page', () => {
         for (const search of ['?q=private', '?s=a', '?search=a', '?query=a', '?keyword=a']) {
             const { store, scripts } = visit('yes');
             Object.assign(location, { search });
             resumeGoogle(store);
             assert.equal(scripts.length, 0, search);
         }
-        const { store, queue } = visit('yes');
+        const { store, scripts } = visit('yes');
         Object.assign(location, { search: '', pathname: '/screener/report/scan_a1b2/' });
         resumeGoogle(store);
-        const config = queue().find(([command]) => command === 'config')?.[2] as Record<string, unknown>;
-        assert.equal(config.page_location, 'https://www.whyknot.live/screener/report/');
+        assert.equal(scripts.length, 0);
     });
 
     it('does not run off our own site, and says when the answer could not be kept', () => {

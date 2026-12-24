@@ -36,7 +36,14 @@ const MAX_HEATMAP_POINTS = 50;
 const HEATMAP_PAGES = ['/', '/pricing', '/launches'];
 
 /** Pages where people type or see their own things: only the visit and errors count. */
-const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener|sponsor|launch-status)(\/|$)/;
+const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener|sponsor|launch-status|404)(\/|$)/;
+
+/** The few page markers the client needs to name a page without its real address. */
+export interface PageMarkers {
+    querySelector?: (selector: string) => unknown;
+    getElementById?: (id: string) => unknown;
+    title?: string;
+}
 
 export const VISITS_OFF_KEY = 'whyknot_visits_off';
 
@@ -93,16 +100,54 @@ export function cleanText(text: string): string {
         .slice(0, 300);
 }
 
+/** A URL without its query, hash or a screener report's code. */
+export function cleanReferrer(url: string): string {
+    try {
+        const parsed = new URL(url);
+        return parsed.origin + safePath(parsed.pathname);
+    } catch {
+        return '';
+    }
+}
+
+/** The 404 page's card marks an unknown address that kept its real URL. */
+export function isNotFoundPage(doc?: PageMarkers | null): boolean {
+    if (!doc) return false;
+    try {
+        return Boolean(doc.querySelector?.('.not-found')) || doc.title === 'Page Not Found | WhyKnot';
+    } catch {
+        return false;
+    }
+}
+
+/** An unbuilt launch URL is rewritten to the status shell, whose root element is #listing-root. */
+export function isPendingLaunch(pathname: string, doc?: PageMarkers | null): boolean {
+    if (!doc || !/^\/launches\/[^/]+\/?$/.test(pathname)) return false;
+    try {
+        return Boolean(doc.getElementById?.('listing-root'));
+    } catch {
+        return false;
+    }
+}
+
+/** The page address we count: unknown pages become /404 and pending launches /launch-status/. */
+export function countedPath(pathname: string, doc?: PageMarkers | null): string {
+    if (isNotFoundPage(doc)) return '/404';
+    if (isPendingLaunch(pathname, doc)) return '/launch-status/';
+    return safePath(pathname);
+}
+
 function deviceType(userAgent: string): string {
     if (/iPad|Tablet|Android(?!.*Mobile)/i.test(userAgent)) return 'Tablet';
     return /Mobi/i.test(userAgent) ? 'Mobile' : 'Desktop';
 }
 
-export function pageProps(url: string, referrer: string, userAgent: string): Props {
+export function pageProps(url: string, referrer: string, userAgent: string, doc?: PageMarkers | null): Props {
     const page = new URL(url);
+    const path = countedPath(page.pathname, doc);
     let from = '$direct';
     try {
-        if (referrer) from = new URL(referrer).hostname;
+        if (referrer) from = new URL(cleanReferrer(referrer)).hostname;
     } catch {
         // An unreadable referrer counts as a direct visit.
     }
@@ -113,8 +158,8 @@ export function pageProps(url: string, referrer: string, userAgent: string): Pro
         // PostHog needs this for the daily code and deletes it before storing the event.
         $raw_user_agent: userAgent.slice(0, 1000),
         $host: page.host,
-        $pathname: safePath(page.pathname),
-        $current_url: page.origin + safePath(page.pathname),
+        $pathname: path,
+        $current_url: page.origin + path,
         $referring_domain: from,
         $device_type: deviceType(userAgent),
     };
@@ -131,8 +176,8 @@ export function heatmapUrl(url: string): string | null {
     return HEATMAP_PAGES.includes(path) ? page.origin + path : null;
 }
 
-export function isPrivatePage(path: string): boolean {
-    return PRIVATE_PAGE.test(path);
+export function isPrivatePage(path: string, doc?: PageMarkers | null): boolean {
+    return PRIVATE_PAGE.test(countedPath(path, doc));
 }
 
 /** What was clicked, never its words: the kind of thing, where on the page, and where a link leads. */
@@ -179,7 +224,6 @@ export function errorProps(error: unknown): Props {
         $exception_list: [
             {
                 type: isError ? error.name : 'Error',
-                value: cleanText(isError ? error.message : String(error)),
                 mechanism: { handled: false, synthetic: !isError },
                 ...(frames.length > 0 && { stacktrace: { type: 'raw', frames } }),
             },
@@ -224,14 +268,14 @@ export function startVisits(key: string | undefined, extrasSetting?: string): vo
                 event,
                 distinct_id: '$posthog_cookieless',
                 timestamp: new Date().toISOString(),
-                properties: { ...pageProps(location.href, document.referrer, nav.userAgent), ...extra },
+                properties: { ...pageProps(location.href, document.referrer, nav.userAgent, document), ...extra },
             }),
         }).catch(() => {
             // Counting a visit must never disturb it.
         });
     };
 
-    const path = location.pathname;
+    const path = countedPath(location.pathname, document);
     const oneIn = extrasOneIn(extrasSetting);
     const detailed = !isPrivatePage(path) && Math.random() * oneIn < 1;
     const openedAt = Date.now();

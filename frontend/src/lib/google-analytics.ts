@@ -7,12 +7,11 @@
  */
 
 import { safePath } from './safe-path';
+import { cleanReferrer, isPrivatePage } from './visits';
 
 const ID = 'G-6YR39XYML4';
 const OFF_SWITCH = `ga-disable-${ID}`;
 const ONE_YEAR = 365 * 24 * 60 * 60;
-// Google reads a search straight from the address bar, past the cleaned address we give it.
-const SEARCH_KEYS = ['q', 's', 'search', 'query', 'keyword'];
 
 export const GOOGLE_KEY = 'whyknot_google_analytics';
 
@@ -58,8 +57,9 @@ export function resumeGoogle(store: Pick<Store, 'getItem'> | null): void {
 
 function startGoogle(): void {
     if (!/(^|\.)whyknot\.live$/.test(location.hostname)) return;
-    const query = new URLSearchParams(location.search);
-    if (SEARCH_KEYS.some((key) => query.has(key))) return;
+    // Any query string can carry a private code, and automatic form tracking may read the raw address.
+    if (location.search) return;
+    if (isPrivatePage(location.pathname, document)) return;
     const page = window as GoogleWindow;
     page[OFF_SWITCH] = false;
     if (page.gtag) {
@@ -86,7 +86,7 @@ function startGoogle(): void {
         cookie_flags: 'SameSite=Lax;Secure',
         // Links can carry private codes, so nothing after a question mark is sent.
         page_location: location.origin + safePath(location.pathname),
-        page_referrer: siteOf(document.referrer),
+        page_referrer: cleanReferrer(document.referrer),
     });
     const script = document.createElement('script');
     script.async = true;
@@ -100,14 +100,6 @@ function stopGoogle(): void {
     page[OFF_SWITCH] = true;
     page.gtag?.('consent', 'update', { analytics_storage: 'denied' });
     clearGoogleCookies();
-}
-
-function siteOf(url: string): string {
-    try {
-        return new URL(url).origin;
-    } catch {
-        return '';
-    }
 }
 
 function clearGoogleCookies(): void {
