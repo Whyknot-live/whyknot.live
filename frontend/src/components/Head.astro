@@ -134,9 +134,21 @@ const finalSchema = schema ?? (noindex ? null : defaultSchema);
 
 <!-- Styles are imported in Layout.astro; avoid preloading source files directly -->
 
-<!-- Preconnect for External Fonts -->
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<!-- Fonts are self-hosted via styles/fonts.css; preload the two faces above the fold -->
+<link
+  rel="preload"
+  as="font"
+  type="font/woff2"
+  crossorigin
+  href="/fonts/bebas-neue-latin.woff2"
+/>
+<link
+  rel="preload"
+  as="font"
+  type="font/woff2"
+  crossorigin
+  href="/fonts/outfit-latin.woff2"
+/>
 
 <!-- JSON-LD Structured Data -->
 {
@@ -153,26 +165,6 @@ const finalSchema = schema ?? (noindex ? null : defaultSchema);
 <meta http-equiv="X-Content-Type-Options" content="nosniff" />
 <meta http-equiv="X-XSS-Protection" content="1; mode=block" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
-
-<!-- Performance Hints -->
-<link
-  rel="preload"
-  href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
-  as="style"
-  id="font-preload"
-/>
-<noscript
-  ><link
-    href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Caveat:wght@400..700&family=Outfit:wght@300;400;500;600;700&display=swap"
-    rel="stylesheet"
-  /></noscript
->
-<script is:inline>
-  const fontLink = document.getElementById("font-preload");
-  if (fontLink) {
-    fontLink.rel = "stylesheet";
-  }
-</script>
 
 <!-- Feed Discovery -->
 <!-- If/when RSS is available, expose it here -->

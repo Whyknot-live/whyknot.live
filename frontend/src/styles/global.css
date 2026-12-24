@@ -2,6 +2,7 @@
    Centralized entrypoint for all CSS in the app.
    Order matters: design tokens first, then component/layout styles. */
 
+@import './fonts.css';
 @import './tokens.css';
 @import './components/index.css';
 /* `hidden` means display:none, site-wide (F15). !important is load-bearing: a plain
