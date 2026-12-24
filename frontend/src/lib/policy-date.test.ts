@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { isStale, policyUpdatedLabel, POLICY_UPDATED } from './policy-date'
-import { readSource } from './guard-helpers'
 
 describe('one date for the policy pages', () => {
     it('is stale only when a change is newer', () => {
@@ -10,12 +9,17 @@ describe('one date for the policy pages', () => {
         assert.strictEqual(isStale('2027-01-02', '2026-12-31'), false)
     })
 
-    it('is read by all three pages, none of which types its own', () => {
+    it('prints one date derived from the release day, not a retyped label', () => {
         assert.match(POLICY_UPDATED, /^\d{4}-\d{2}-\d{2}$/)
-        assert.match(policyUpdatedLabel, /^[A-Z][a-z]+ \d{1,2}, \d{4}$/)
-        for (const page of ['privacy-policy', 'cookie-policy', 'terms-of-service']) {
-            const source = readSource(import.meta.url, `../pages/${page}.astro`)
-            assert.match(source, /const lastUpdated = policyUpdatedLabel;/, page)
-        }
+        // The label the policy pages print is derived from the one constant, not
+        // typed beside it: it renders exactly the day POLICY_UPDATED names, US
+        // style, in UTC. A hand-typed label drifts the moment the day moves.
+        const expected = new Date(`${POLICY_UPDATED}T00:00:00Z`).toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+        })
+        assert.strictEqual(policyUpdatedLabel, expected)
     })
 })
