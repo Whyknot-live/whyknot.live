@@ -36,8 +36,7 @@ const pricingPage = read('../pages/pricing/index.astro')
 const primitives = read('../styles/components/primitives.css')
 const tokens = read('../styles/tokens.css')
 const boostSlot = read('../components/BoostSlot.astro')
-const backendSponsor = read('../../../backend/src/routes/sponsor.ts')
-const backendRazorpay = read('../../../backend/src/utils/razorpay.ts')
+const backendPrices = read('../../../backend/src/utils/prices.ts')
 const renderYaml = read('../../../render.yaml')
 
 /** The named refreshAvailability function scope in the sponsor page script. */
@@ -297,8 +296,8 @@ describe('price strings equal backend paise (no invented amounts)', () => {
     const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`
 
     it('Boost and Newsletter equal SLOT_AMOUNTS_PAISE, in tiers and in the slot select', () => {
-        const boost = backendSponsor.match(/'launch-boost':\s*(\d+)/)
-        const news = backendSponsor.match(/newsletter:\s*(\d+)/)
+        const boost = backendPrices.match(/'launch-boost':\s*(\d+)/)
+        const news = backendPrices.match(/newsletter:\s*(\d+)/)
         assert.ok(boost && news, 'backend declares both slot amounts')
         const cases = [
             { name: 'Boost', amount: boost[1], selectValue: 'launch-boost', period: 'day' },
@@ -322,7 +321,7 @@ describe('price strings equal backend paise (no invented amounts)', () => {
     })
 
     it('Claim your site equals the Razorpay verified amount', () => {
-        const verified = backendRazorpay.match(/verified:\s*\{[^}]*amountPaise:\s*(\d+)/)
+        const verified = backendPrices.match(/verified:\s*(\d+)/)
         assert.ok(verified, 'backend declares the verified amount')
         assert.ok(pricingPage.includes(inr(Number(verified[1]))), `pricing shows ${inr(Number(verified[1]))}`)
     })

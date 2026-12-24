@@ -1,3 +1,5 @@
+import { isCheckoutOpen } from '../utils/checkout'
+import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
 import { randomUUID } from 'node:crypto'
 import { isCheckoutOpen } from '../utils/checkout'
 import { Hono, type Context } from 'hono'
@@ -36,8 +38,8 @@ export type SponsoredSlot = (typeof SPONSORED_SLOTS)[number]
 
 // TrustMRR-ladder INR shape, stored in paise for Razorpay.
 export const SLOT_AMOUNTS_PAISE: Record<SponsoredSlot, number> = {
-    'launch-boost': 250000,
-    newsletter: 1500000
+    'launch-boost': PRICES.INR['launch-boost'],
+    newsletter: PRICES.INR.newsletter
 } as const
 
 // Event kinds CTR is computed from (see /sponsor/metrics).
@@ -166,6 +168,8 @@ export interface SponsorDeps {
     /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
     checkoutOpen?: () => boolean
     createRazorpayOrder?: (input: RazorpayOrderInput) => Promise<{ id: string; amount: number; currency: string }>
+    /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
+    checkoutOpen?: () => boolean
     keyId?: () => string | undefined
     currency?: () => string
     now?: () => Date
@@ -424,7 +428,7 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
     const resolvePaymentsConfigured = deps.paymentsConfigured ?? isPaymentsConfigured
     const resolveCreateOrder = deps.createRazorpayOrder ?? defaultCreateRazorpayOrder
     const resolveKeyId = deps.keyId ?? (() => validateEnv().RAZORPAY_KEY_ID)
-    const resolveCurrency = deps.currency ?? (() => validateEnv().RAZORPAY_CURRENCY ?? SLOT_CURRENCY)
+    const resolveCurrency = deps.currency ?? (() => pricedCurrency(validateEnv().RAZORPAY_CURRENCY) ?? DEFAULT_CURRENCY)
     const getNow = deps.now ?? (() => new Date())
 
     const router = new Hono()
@@ -700,8 +704,12 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 return c.json({ error: 'too_many_pending_holds' }, 429)
             }
 
-            const amount = SLOT_AMOUNTS_PAISE[parsed.data.slot]
-            const currency = resolveCurrency()
+            const currency = pricedCurrency(resolveCurrency())
+            if (!currency) {
+                await releaseHold()
+                return c.json({ error: 'payments_not_configured' }, 503)
+            }
+            const amount = PRICES[currency][parsed.data.slot]
             const receipt = `spon_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
             let order: { id: string; amount: number; currency: string }
             try {

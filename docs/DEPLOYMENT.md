@@ -82,7 +82,8 @@ Secrets live in gitignored `.env` files and in the Render dashboard. They never 
 | `REDIS_URL`, `USE_REDIS_RATE_LIMIT` | optional | without them rate limiting is in-memory only, and resets on every deploy |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for money | without them checkout returns `payments_not_configured` |
 | `RAZORPAY_WEBHOOK_SECRET` | for money | the webhook fails CLOSED outside development without it |
-| `RAZORPAY_CURRENCY` | optional | `INR` |
+| `RAZORPAY_CURRENCY` | optional | `INR` only. A currency with no price in `backend/src/utils/prices.ts` stops the start |
+| `CHECKOUT_OPEN` | for money | `true` lets the server create orders and subscriptions. Anything else refuses them; verify, webhooks and refunds still work |
 | `RESEND_API_KEY`, `ENABLE_EMAIL`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | for email | `ENABLE_EMAIL=1` turns sending on |
 
 The values for all of these exist in the local `backend/.env`.
