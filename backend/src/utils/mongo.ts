@@ -1,22 +1,46 @@
 import { MongoClient, Db, ServerApiVersion } from 'mongodb'
 import { dbLogger } from './logger'
 
+type MongoConnection = { client: MongoClient; db: Db }
+
 let client: MongoClient | null = null
-let db: Db | null = null
+let readyDb: Db | null = null
+let opening: Promise<MongoConnection> | null = null
+let closing: Promise<void> | null = null
+let generation = 0
 
-export async function connectMongo(uri: string, dbName: string) {
-    if (client && db) {
-        dbLogger.debug('Using existing MongoDB connection')
-        return { client, db }
+export async function connectMongo(uri: string, dbName: string): Promise<MongoConnection> {
+    // Do not open another pool while shutdown of the previous one is in flight.
+    if (closing) {
+        await closing
+        return connectMongo(uri, dbName)
     }
+    if (client && readyDb) {
+        dbLogger.debug('Using existing MongoDB connection')
+        return { client, db: readyDb }
+    }
+    if (opening) return opening
 
+    const attempt = openMongo(uri, dbName, generation)
+    opening = attempt
+    try {
+        return await attempt
+    } finally {
+        if (opening === attempt) opening = null
+    }
+}
+
+async function openMongo(uri: string, dbName: string, startGeneration: number): Promise<MongoConnection> {
     dbLogger.debug('Creating new MongoDB connection', { dbName })
+    const ensureCurrent = () => {
+        if (generation !== startGeneration) throw new Error('MongoDB connection closed before ready')
+    }
 
     // MongoDB Free Tier (M0) Optimizations:
     // - M0 has 500 max connections shared across all apps
     // - Keep pool small (max 5) to avoid exhausting connections
     // - Use aggressive timeouts to free up connections quickly
-    client = new MongoClient(uri, {
+    const nextClient = new MongoClient(uri, {
         maxPoolSize: 3, // Even more conservative for Render free tier
         minPoolSize: 1,
         maxIdleTimeMS: 10000, // Close idle connections after 10s
@@ -39,15 +63,36 @@ export async function connectMongo(uri: string, dbName: string) {
         directConnection: false, // Important for replica sets
     })
 
-    dbLogger.debug('Connecting to MongoDB...')
-    await client.connect()
-    db = client.db(dbName)
+    try {
+        dbLogger.debug('Connecting to MongoDB...')
+        await nextClient.connect()
+        ensureCurrent()
+        const nextDb = nextClient.db(dbName)
 
-    // Verify connection
-    await db.admin().ping()
-    dbLogger.debug('MongoDB ping successful')
+        // Verify the connection before making it available to other callers.
+        await nextDb.admin().ping()
+        ensureCurrent()
+        dbLogger.debug('MongoDB ping successful')
 
-    // Ensure indexes with background creation to not block
+        await ensureIndexes(nextDb)
+        ensureCurrent()
+        client = nextClient
+        readyDb = nextDb
+        dbLogger.info('MongoDB connected and ready', { dbName })
+        return { client: nextClient, db: nextDb }
+    } catch (error) {
+        // A failed or superseded initialization must not retain its pool.
+        try {
+            await nextClient.close()
+        } catch {
+            dbLogger.warn('MongoDB connection cleanup failed')
+        }
+        throw error
+    }
+}
+
+async function ensureIndexes(db: Db): Promise<void> {
+    // Preserve the index setup order and existing nonfatal warning contract.
     try {
         await db.collection('waitlist').createIndex(
             { email: 1 },
@@ -302,23 +347,40 @@ export async function connectMongo(uri: string, dbName: string) {
     //   { createdAt: 1 }, 
     //   { expireAfterSeconds: 31536000, background: true }
     // )
-
-    dbLogger.info('MongoDB connected and ready', { dbName })
-    return { client, db }
 }
 
 export function getDb() {
-    if (!db) throw new Error('MongoDB not connected')
-    return db
+    if (!readyDb) throw new Error('MongoDB not connected')
+    return readyDb
 }
 
-export async function closeMongo() {
-    if (client) {
-        dbLogger.debug('Closing MongoDB connection...')
-        await client.close()
-        client = null
-        db = null
-        dbLogger.info('MongoDB connection closed')
+export async function closeMongo(): Promise<void> {
+    if (closing) return closing
+    const active = client
+    const inFlight = opening
+    if (!active && !inFlight) return
+
+    // Invalidate both the published and not-yet-published connection before
+    // awaiting cleanup; callers arriving during close must wait.
+    generation++
+    client = null
+    readyDb = null
+    const drain = (async () => {
+        if (inFlight) {
+            // openMongo cleans up its own client if the attempt is retired.
+            await inFlight.catch(() => undefined)
+        }
+        if (active) {
+            dbLogger.debug('Closing MongoDB connection...')
+            await active.close()
+            dbLogger.info('MongoDB connection closed')
+        }
+    })()
+    closing = drain
+    try {
+        await drain
+    } finally {
+        if (closing === drain) closing = null
     }
 }
 
@@ -342,11 +404,11 @@ export async function pingWithinTimeout(
 }
 
 export async function checkMongoHealth(): Promise<boolean> {
-    if (!client || !db) {
+    if (!client || !readyDb) {
         dbLogger.debug('MongoDB health check: not connected')
         return false
     }
-    const healthy = await pingWithinTimeout(() => db!.admin().ping())
+    const healthy = await pingWithinTimeout(() => readyDb!.admin().ping())
     if (healthy) {
         dbLogger.debug('MongoDB health check: healthy')
     } else {
