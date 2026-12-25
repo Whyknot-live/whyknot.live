@@ -429,6 +429,14 @@ describe('CI, CircleCI, pre-push, and package manifest invariants', () => {
     assert.deepEqual(validateAll(realBundle), [])
   })
 
+  it('cancels stale pull request runs but keeps push and manual runs independent', () => {
+    const workflow = parseYaml(realBundle.githubCiYml) as { concurrency?: Record<string, string> }
+    assert.deepEqual(workflow.concurrency, {
+      group: '${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}',
+      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+    })
+  })
+
   it('negative control: dropping dj/features from GitHub Actions fails', () => {
     const mutated = realBundle.githubCiYml.replaceAll('dj/features', 'develop')
     const problems = validateGithubCi(mutated, realBundle.packages)
