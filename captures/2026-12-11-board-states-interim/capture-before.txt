@@ -1,5 +1,0 @@
-before-1280-light.png {"eyebrow": "Launch board \u00b7 1970-W01 \u00b7 25 Dec \u2013 1 Jan", "h1": "This week", "bodyHas1970": true, "quietWeek": true, "themeAttr": "light", "innerWidth": 1280}
-before-1280-dark.png {"eyebrow": "Launch board \u00b7 1970-W01 \u00b7 25 Dec \u2013 1 Jan", "h1": "This week", "bodyHas1970": true, "quietWeek": true, "themeAttr": "dark", "innerWidth": 1280}
-before-390-light.png {"eyebrow": "Launch board \u00b7 1970-W01 \u00b7 25 Dec \u2013 1 Jan", "h1": "This week", "bodyHas1970": true, "quietWeek": true, "themeAttr": "light", "innerWidth": 390}
-before-390-dark.png {"eyebrow": "Launch board \u00b7 1970-W01 \u00b7 25 Dec \u2013 1 Jan", "h1": "This week", "bodyHas1970": true, "quietWeek": true, "themeAttr": "dark", "innerWidth": 390}
-DONE before

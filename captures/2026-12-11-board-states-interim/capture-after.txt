@@ -1,5 +1,0 @@
-after-1280-light.png {"eyebrow": "Launch board", "h1": "This week", "bodyHas1970": false, "quietWeek": true, "themeAttr": "light", "innerWidth": 1280}
-after-1280-dark.png {"eyebrow": "Launch board", "h1": "This week", "bodyHas1970": false, "quietWeek": true, "themeAttr": "dark", "innerWidth": 1280}
-after-390-light.png {"eyebrow": "Launch board", "h1": "This week", "bodyHas1970": false, "quietWeek": true, "themeAttr": "light", "innerWidth": 390}
-after-390-dark.png {"eyebrow": "Launch board", "h1": "This week", "bodyHas1970": false, "quietWeek": true, "themeAttr": "dark", "innerWidth": 390}
-DONE after

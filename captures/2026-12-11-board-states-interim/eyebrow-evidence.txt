@@ -1,6 +1,0 @@
-Built-HTML eyebrow extraction (regex 'Launch board[^<]{0,60}' on dist/launches/week/index.html)
-before (31215654ffc5 archive build): 'Launch board · 1970-W01 · 25 Dec – 1 Jan'
-after  (working tree with fix)    : 'Launch board'
-before contains '1970': True
-after contains '1970': False
-Both builds: 'Quiet week' empty state present; H1 'This week' unchanged.
