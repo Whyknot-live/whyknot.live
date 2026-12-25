@@ -3,6 +3,37 @@ import assert from 'node:assert/strict';
 import { jsonResponse, mountAdminPage } from './test-helpers/astro-harness';
 
 describe('claims.astro behavioral tests', () => {
+  it('discards a late form response after an edit, even if the original value is restored', async () => {
+    let finish!: (response: Response) => void;
+    const env = await mountAdminPage({
+      page: 'claims',
+      fetch: (url) => {
+        if (new URL(url).pathname.endsWith('/admin/makers')) return new Promise<Response>((resolve) => { finish = resolve; });
+        if (url.includes('/admin/check')) return jsonResponse({ authenticated: true });
+        return jsonResponse({ ok: true, stats: {}, data: [], pagination: { page: 1, pages: 1, total: 0 } });
+      },
+    });
+    try {
+      await env.flush();
+      const form = env.byId('assignForm');
+      const handle = env.byId('assignHandle') as unknown as { value: string };
+      handle.value = 'sample';
+      (env.byId('assignEmail') as unknown as { value: string }).value = 'demo@example.test';
+      env.dispatch(form, 'submit');
+      await env.flush();
+      handle.value = 'sample-two';
+      env.dispatch(form, 'input');
+      handle.value = 'sample';
+      env.dispatch(form, 'input');
+      finish(jsonResponse({ error: 'handle_has_account' }, 409));
+      await env.flush();
+      assert.equal(env.byId('assignButton').dataset.replace, undefined);
+      assert.equal(env.byId('assignButton').textContent, 'Give handle');
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   it('defaults to status=awaiting, renders stats and rows, and handles filters and empty states', async () => {
     const env = await mountAdminPage({
       page: 'claims',

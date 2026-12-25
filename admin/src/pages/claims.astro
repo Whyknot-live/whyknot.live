@@ -451,8 +451,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const assignForm = document.getElementById('assignForm') as HTMLFormElement;
     const assignButton = document.getElementById('assignButton') as HTMLButtonElement;
     const assignResult = document.getElementById('assignResult')!;
+    let editVersion = 0;
+    let requestVersion = 0;
+    let confirmedFor: { handle: string; email: string } | null = null;
     // A changed field is a new request: never carry an earlier "replace" onto it.
     assignForm.addEventListener('input', () => {
+      editVersion++;
+      confirmedFor = null;
       delete assignButton.dataset.replace;
       assignButton.textContent = 'Give handle';
     });
@@ -460,7 +465,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       event.preventDefault();
       const handle = (document.getElementById('assignHandle') as HTMLInputElement).value.trim();
       const email = (document.getElementById('assignEmail') as HTMLInputElement).value.trim();
-      const replace = assignButton.dataset.replace === 'true';
+      const edit = editVersion;
+      const request = ++requestVersion;
+      const isCurrent = () => request === requestVersion && edit === editVersion
+        && (document.getElementById('assignHandle') as HTMLInputElement).value.trim() === handle
+        && (document.getElementById('assignEmail') as HTMLInputElement).value.trim() === email;
+      const replace = confirmedFor?.handle === handle && confirmedFor.email === email;
       assignButton.disabled = true;
       try {
         const response = await window.adminAPI.fetch('/admin/makers', {
@@ -468,7 +478,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           body: JSON.stringify({ handle, email, ...(replace ? { replace } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
+        if (!isCurrent()) return;
         if (data.error === 'handle_has_account') {
+          confirmedFor = { handle, email };
           assignButton.dataset.replace = 'true';
           assignButton.textContent = 'Replace owner';
           assignResult.textContent = 'Another email holds this handle. Replacing signs that owner out.';
@@ -482,10 +494,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
               : '');
         }
       } catch (error) {
+        if (!isCurrent()) return;
         console.error('Handle assign failed:', error);
         assignResult.textContent = 'Not saved. Try again.';
       } finally {
-        assignButton.disabled = false;
+        if (request === requestVersion) assignButton.disabled = false;
       }
     });
 
