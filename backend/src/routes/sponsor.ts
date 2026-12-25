@@ -339,9 +339,13 @@ export function countSponsoredRankInputs(rankInputs: readonly string[]): number 
     return rankInputs.filter((field) => /sponsor/i.test(field)).length
 }
 
+type SlotEventTotal = { _id: { slot: SponsoredSlot; kind: SlotEventKind }; count: number }
+
 export function computeSponsorMetrics(input: {
     paidOrders: Array<{ date?: string; amount?: number }>
     events: Array<{ slot?: unknown; kind?: unknown }>
+    eventTotals?: SlotEventTotal[]
+    conflictCount?: number
     dates: string[]
     /** Orders that were paid but lost their date to another order. */
     conflictOrders?: Array<{ date?: string }>
@@ -373,6 +377,11 @@ export function computeSponsorMetrics(input: {
         if (evt.kind === 'impression') ctrPerSlot[slot].impressions += 1
         if (evt.kind === 'click') ctrPerSlot[slot].clicks += 1
     }
+    for (const { _id, count } of input.eventTotals ?? []) {
+        const slot = ctrPerSlot[_id.slot]
+        if (_id.kind === 'impression') slot.impressions += count
+        else if (_id.kind === 'click') slot.clicks += count
+    }
     for (const slot of SPONSORED_SLOTS) {
         const { impressions, clicks } = ctrPerSlot[slot]
         ctrPerSlot[slot].ctr = impressions === 0 ? 0 : clicks / impressions
@@ -392,7 +401,7 @@ export function computeSponsorMetrics(input: {
         capacityPerDay: SLOT_CAPACITY_PER_DAY,
         // Sponsors are shown these numbers (C3): a paid order that lost its
         // date must be visible, never quietly dropped.
-        conflicts: (conflictOrders ?? []).length
+        conflicts: input.conflictCount ?? (conflictOrders ?? []).length
     }
 }
 
@@ -807,12 +816,20 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
         try {
             const db = getDb()
             const dates = getSlotDateRange(getNow())
-            const [paidOrders, events, conflictOrders] = await Promise.all([
+            const [paidOrders, eventTotals, conflictCount] = await Promise.all([
                 db.collection<SlotOrderDoc>('slot_orders').find({ status: 'paid' }).project({ slot: 1, date: 1, amount: 1 }).toArray(),
-                db.collection<SlotEventDoc>('slot_events').find({}).project({ slot: 1, kind: 1 }).toArray(),
-                db.collection<SlotOrderDoc>('slot_orders').find({ status: 'conflict' }).project({ slot: 1, date: 1 }).toArray()
+                db.collection<SlotEventDoc>('slot_events').aggregate<SlotEventTotal>([
+                    // Expression membership, unlike query membership, excludes legacy arrays just
+                    // as the original strict equality checks did. At most four rows come back.
+                    { $match: { $expr: { $and: [
+                        { $in: ['$slot', [...SPONSORED_SLOTS]] },
+                        { $in: ['$kind', [...SLOT_EVENT_KINDS]] },
+                    ] } } },
+                    { $group: { _id: { slot: '$slot', kind: '$kind' }, count: { $sum: 1 } } },
+                ]).toArray(),
+                db.collection<SlotOrderDoc>('slot_orders').countDocuments({ status: 'conflict' })
             ])
-            return c.json(computeSponsorMetrics({ paidOrders, events, dates, conflictOrders }))
+            return c.json(computeSponsorMetrics({ paidOrders, events: [], dates, eventTotals, conflictCount }))
         } catch (err) {
             apiLogger.error('sponsor metrics failed', { error: err instanceof Error ? err.message : 'Unknown' })
             return c.json({ error: 'server_error' }, 500)

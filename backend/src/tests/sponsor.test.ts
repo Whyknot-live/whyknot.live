@@ -256,6 +256,22 @@ describe('sponsor metrics reflect ingested events and paid flips (A + B)', () =>
         // the C3 describe below, where a leak or a lost label actually fails.
     })
 
+    it('matches row-wise counts when the database sends grouped events and a conflict total', () => {
+        const events = [
+            ...Array.from({ length: 143 }, () => ({ slot: 'launch-boost', kind: 'impression' })),
+            ...Array.from({ length: 7 }, () => ({ slot: 'launch-boost', kind: 'click' })),
+            { slot: 'newsletter', kind: 'click' },
+        ]
+        const base = { paidOrders: [{ date: dates[0], amount: 10 }], dates }
+        const raw = computeSponsorMetrics({ ...base, events, conflictOrders: [{}, {}] })
+        const grouped = computeSponsorMetrics({ ...base, events: [], conflictCount: 2, eventTotals: [
+            { _id: { slot: 'launch-boost', kind: 'impression' }, count: 143 },
+            { _id: { slot: 'launch-boost', kind: 'click' }, count: 7 },
+            { _id: { slot: 'newsletter', kind: 'click' }, count: 1 },
+        ] })
+        assert.deepStrictEqual(grouped, raw)
+    })
+
     it('counts zero occupancy and zero CTR when nothing was paid or ingested', () => {
         const metrics = computeSponsorMetrics({ paidOrders: [], events: [], dates })
         assert.strictEqual(metrics.occupancy, 0)
