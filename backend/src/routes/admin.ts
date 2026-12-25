@@ -487,6 +487,12 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
   router.get('/admin/submissions', verifyAdminToken, async (c) => {
     const db = await resolveDb()
     try {
+      if (c.req.query('stats') === '1') {
+        const statuses = ['queued', 'approved', 'changes_requested', 'rejected'] as const
+        const submissions = db.collection('submissions')
+        const counts = await Promise.all(statuses.map((status) => submissions.countDocuments({ status })))
+        return c.json({ ok: true, statusCounts: Object.fromEntries(statuses.map((status, i) => [status, counts[i]])) })
+      }
       const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)
       const limit = Math.max(1, Math.min(Number.parseInt(c.req.query('limit') ?? '50', 10) || 50, 200))
       const skip = (page - 1) * limit

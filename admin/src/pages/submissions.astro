@@ -217,17 +217,26 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const response = await window.adminAPI.fetch(`/admin/submissions?${params.toString()}`);
       const data = await response.json();
       if (!data.ok) throw new Error('stats_failed');
-      return Number(data.pagination?.total ?? 0);
+      const count = data.pagination?.total;
+      if (!Number.isSafeInteger(count) || count < 0) throw new Error('stats_failed');
+      return count;
     }
 
     async function loadStats() {
       try {
-        const [queued, approved, changes, rejected] = await Promise.all([
-          countByStatus('queued'),
-          countByStatus('approved'),
-          countByStatus('changes_requested'),
-          countByStatus('rejected'),
-        ]);
+        // An older server ignores stats and returns its normal, bounded queued page.
+        const reply = await window.adminAPI.fetch('/admin/submissions?stats=1&page=1&limit=1&status=queued');
+        const data = await reply.json();
+        if (!reply.ok || !data.ok) throw new Error('stats_failed');
+        const keys = ['queued', 'approved', 'changes_requested', 'rejected'];
+        const valid = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+        const totals = data.statusCounts;
+        const [queued, approved, changes, rejected] = totals && keys.every((key) => valid(totals[key]))
+          ? keys.map((key) => totals[key] as number)
+          : await Promise.all([
+              valid(data.pagination?.total) ? data.pagination.total : countByStatus('queued'),
+              countByStatus('approved'), countByStatus('changes_requested'), countByStatus('rejected'),
+            ]);
         document.getElementById('statQueued')!.textContent = queued.toLocaleString();
         document.getElementById('statApproved')!.textContent = approved.toLocaleString();
         document.getElementById('statChanges')!.textContent = changes.toLocaleString();

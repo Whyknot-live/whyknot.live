@@ -556,6 +556,11 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
             assert.equal(body.data[0].slug, 's1')
             assert.deepEqual(body.pagination, { page: 1, limit: 1, total: 2, pages: 2 })
             assert.equal(body.queued, 2)
+            const stats = await router.request('/admin/submissions?stats=1', {
+                headers: { origin: 'https://whyknot.live', cookie: await makeCookie() },
+            })
+            assert.deepEqual(await stats.json(), { ok: true, statusCounts: { queued: 2, approved: 1, changes_requested: 0, rejected: 0 } })
+
         })
     })
 

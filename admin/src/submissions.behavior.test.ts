@@ -44,6 +44,20 @@ function makeSubmissionsFetch() {
 }
 
 describe('submissions.astro behavioral tests', () => {
+  it('loads the page and all four exact totals with two queue reads', async () => {
+    const fallback = makeSubmissionsFetch();
+    const env = await mountAdminPage({ page: 'submissions', fetch: (url, init) =>
+      new URL(url).searchParams.get('stats') === '1'
+        ? jsonResponse({ ok: true, statusCounts: { queued: 17, approved: 8, changes_requested: 3, rejected: 0 } })
+        : fallback(url, init),
+    });
+    try {
+      await env.flush();
+      assert.equal(env.requests.filter((r) => r.url.includes('/admin/submissions')).length, 2);
+      assert.deepEqual(['statQueued','statApproved','statChanges','statRejected'].map((id) => env.byId(id).textContent), ['17','8','3','0']);
+    } finally { await env.cleanup(); }
+  });
+
   it('defaults to status=queued, updates filter buttons, and shows empty state', async () => {
     const env = await mountAdminPage({
       page: 'submissions',
