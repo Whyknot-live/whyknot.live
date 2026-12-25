@@ -47,10 +47,11 @@ function matches(row: Row, filter: Row): boolean {
     })
 }
 
-function fakeDb(rows: Row[]): AdminClaimsDb {
+function fakeDb(rows: Row[], createIndex = async (_keys: Row, _options: Row): Promise<unknown> => undefined): AdminClaimsDb {
     return {
         // Claims hold the rows; this maker has no listing and no account.
         collection: (name: string) => name !== 'claims' ? {
+            createIndex,
             countDocuments: async () => 0,
             find: () => ({
                 project: () => ({ toArray: async () => [] }),
@@ -60,6 +61,7 @@ function fakeDb(rows: Row[]): AdminClaimsDb {
             findOne: async () => null,
             insertOne: async () => ({}),
         } : {
+            createIndex,
             findOne: async (filter: Row) => rows.find((r) => matches(r, filter)) ?? null,
             insertOne: async (doc: Row) => rows.push(doc),
             countDocuments: async (filter) => rows.filter((row) => matches(row, filter)).length,
@@ -120,6 +122,32 @@ describe('POST /api/admin/claims/:id', () => {
                 (rows[0].reviewedAt as Date).valueOf(),
             )
             assert.strictEqual(rows[0].reviewerNote, null)
+        })
+    })
+
+    it('writes one canonical approval key under the verified unique index', async () => {
+        await withFixtures(async () => {
+            const rows = [claim({ claimId: 'c-one', makerHandle: 'Example', status: 'verified' })]
+            const calls: Row[] = []
+            const db = fakeDb(rows, async (keys, options) => { calls.push({ keys, options }) })
+            const router = createAdminClaimsRouter({ db: async () => db })
+            assert.strictEqual((await decide(router, 'c-one', 'approved')).status, 200)
+            assert.strictEqual(rows[0].approvalHandleKey, 'example')
+            assert.strictEqual(calls.length, 1)
+            assert.deepStrictEqual(calls[0].keys, { approvalHandleKey: 1 })
+            const opts = calls[0].options as Row
+            assert.strictEqual(opts.unique, true)
+            assert.deepStrictEqual(opts.partialFilterExpression, { status: 'approved', approvalHandleKey: { $type: 'string' } })
+        })
+    })
+
+    it('leaves review open if the unique approval index cannot be confirmed', async () => {
+        await withFixtures(async () => {
+            const rows = [claim({ claimId: 'c-one', makerHandle: 'Example', status: 'verified' })]
+            const db = fakeDb(rows, async () => { throw new Error('index unavailable') })
+            const router = createAdminClaimsRouter({ db: async () => db })
+            assert.strictEqual((await decide(router, 'c-one', 'approved')).status, 503)
+            assert.strictEqual(rows[0].status, 'verified')
         })
     })
 

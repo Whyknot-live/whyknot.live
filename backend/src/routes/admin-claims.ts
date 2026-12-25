@@ -41,6 +41,7 @@ type ClaimDoc = {
 
 /** The slice of the driver these routes need, so a test can pass a fake. */
 export interface AdminClaimsCollection {
+  createIndex(keys: Record<string, 1>, options: Record<string, unknown>): Promise<unknown>
   countDocuments(filter: Record<string, unknown>): Promise<number>
   find(filter: Record<string, unknown>): {
     project(projection: Record<string, unknown>): { toArray(): Promise<Row[]> }
@@ -80,6 +81,20 @@ async function defaultDb(): Promise<AdminClaimsDb> {
   const env = validateEnv()
   await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
   return getDb() as unknown as AdminClaimsDb
+}
+
+// Changing status and entering the unique index are one database write. Legacy approvals
+// without a canonical key are still respected by the existing handle lookup.
+const approvalIndexes = new WeakMap<AdminClaimsDb, Promise<boolean>>()
+function ensureApprovalIndex(db: AdminClaimsDb): Promise<boolean> {
+  const existing = approvalIndexes.get(db)
+  if (existing) return existing
+  const ready = Promise.resolve().then(() => db.collection('claims').createIndex(
+    { approvalHandleKey: 1 },
+    { name: 'approved_handle_key', unique: true, partialFilterExpression: { status: 'approved', approvalHandleKey: { $type: 'string' } } },
+  )).then(() => true, () => { approvalIndexes.delete(db); return false })
+  approvalIndexes.set(db, ready)
+  return ready
 }
 
 function escapeRegexFragment(value: string): string {
@@ -228,11 +243,14 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       const db = await resolveDb()
       const parsed = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(500).optional(), override: z.boolean().optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
+      let approvalHandleKey: string | undefined
       if (parsed.data.decision === 'approved') {
         const claim = await db.collection('claims').findOne({ claimId: c.req.param('id') })
         if (claim) {
           // Only a claim that passed its domain check can be approved.
           if (claim.status === 'pending') return c.json({ error: 'not_verified' }, 409)
+          approvalHandleKey = makerHandleKey(String(claim.makerHandle ?? ''))
+          if (!approvalHandleKey || !(await ensureApprovalIndex(db))) return c.json({ error: 'review_unavailable' }, 503)
           const others = await handleClaims(db, claim.makerHandle)
           if (others.some((row) => row.claimId !== claim.claimId && row.status === 'approved')) {
             return c.json({ error: 'handle_has_approval' }, 409)
@@ -249,6 +267,7 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
           }
         }
       }
+      if (parsed.data.decision === 'approved' && !approvalHandleKey) return c.json({ error: 'not_found' }, 404)
       // One instant for both fields: approval is the initial pass (GOAL-14).
       const reviewedAt = new Date()
       const res = await db.collection('claims').updateOne(
@@ -261,7 +280,7 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
             status: parsed.data.decision,
             reviewerNote: parsed.data.note ?? null,
             reviewedAt,
-            ...(parsed.data.decision === 'approved' ? { lastPassAt: reviewedAt } : {}),
+            ...(parsed.data.decision === 'approved' ? { lastPassAt: reviewedAt, approvalHandleKey } : {}),
           },
         }
       )
@@ -279,6 +298,10 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       }
       return c.json({ ok: true })
     } catch (err) {
+      const writeError = err as { code?: number; keyPattern?: Record<string, unknown> } | null
+      if (writeError?.code === 11000 && (writeError.keyPattern?.approvalHandleKey === 1 || writeError.keyPattern?.makerHandle === 1)) {
+        return c.json({ error: 'handle_has_approval' }, 409)
+      }
       apiLogger.error('Admin claim review error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
     }
