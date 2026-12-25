@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import {
     VERIFY_FAILED_COPY,
+    persistentLinkAttempt,
     readSignInHandle,
     readSignInToken,
     requestSignInLink,
@@ -66,6 +67,41 @@ describe('maker sign-in', () => {
         assert.strictEqual(await signOutEverywhere('t', answering(401, { ok: false })), false);
         assert.strictEqual(await signOutEverywhere('t', answering(200, { ok: false })), false);
         assert.strictEqual(await signOutEverywhere('t', answering(500, {})), false);
+    });
+
+    it('reports whether the sign-in can actually be read back', () => {
+        const signIn = { token: 'fixture', handle: 'sample' };
+        assert.strictEqual(saveMakerSignIn(signIn, { ...memory(), setItem() { throw new Error('full'); } }), false);
+        assert.strictEqual(saveMakerSignIn(signIn, { ...memory(), setItem() {} }), false);
+        assert.strictEqual(saveMakerSignIn(signIn, memory()), true);
+    });
+
+    it('preserves a link with blocked storage and retries a late write without a second exchange', async () => {
+        const db = memory();
+        let mode: 'blocked' | 'last-write' | 'ok' = 'blocked';
+        let exchanges = 0;
+        const store = {
+            ...db,
+            setItem(key: string, value: string) {
+                if (mode === 'blocked' || (mode === 'last-write' && value.startsWith('{'))) throw new Error('quota');
+                db.setItem(key, value);
+            },
+        };
+        const deps = answering(200, { ok: true, token: 'local-receipt', maker: { makerHandle: 'sample' } });
+        const attempt = persistentLinkAttempt({ ...deps, fetchImpl: (async () => {
+            exchanges++;
+            return deps.fetchImpl('https://api.example');
+        }) as typeof fetch }, store);
+        assert.deepStrictEqual(await attempt('fixture'), { kind: 'failed' });
+        assert.strictEqual(exchanges, 0);
+        mode = 'last-write';
+        assert.deepStrictEqual(await attempt('fixture'), { kind: 'failed' });
+        assert.strictEqual(exchanges, 1);
+        mode = 'ok';
+        assert.strictEqual((await attempt('fixture')).kind, 'signed_in');
+        assert.strictEqual(exchanges, 1);
+        assert.deepStrictEqual(readMakerSignIn(store), { token: 'local-receipt', handle: 'sample' });
+        assert.strictEqual(db.length, 1);
     });
 
     it('keeps the sign-in apart from listing keys', () => {

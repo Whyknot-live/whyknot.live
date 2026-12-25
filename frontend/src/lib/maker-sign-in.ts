@@ -3,7 +3,7 @@
  * Every outcome is read from the API answer, so the page never says "signed in" or "sent" on
  * its own word.
  */
-import type { MakerSignIn } from './maker-session';
+import { canStoreMakerSignIn, saveMakerSignIn, type MakerSignIn, type SessionStorage } from './maker-session';
 
 export interface SignInCopy {
     title: string;
@@ -88,6 +88,24 @@ export async function verifySignInLink(token: string, deps: SignInDeps): Promise
     } catch {
         return { kind: 'failed' };
     }
+}
+
+/** One page, one link: never retry the exchange just because the local write failed. */
+export function persistentLinkAttempt(deps: SignInDeps, storage?: SessionStorage | null) {
+    let received: { link: string; signIn: MakerSignIn } | null = null;
+    return async (link: string): Promise<VerifyOutcome> => {
+        if (received?.link !== link) received = null;
+        if (!received) {
+            if (!canStoreMakerSignIn(storage)) return { kind: 'failed' };
+            const outcome = await verifySignInLink(link, deps);
+            if (outcome.kind !== 'signed_in') return outcome;
+            received = { link, signIn: outcome.signIn };
+        }
+        if (!saveMakerSignIn(received.signIn, storage)) return { kind: 'failed' };
+        const signIn = received.signIn;
+        received = null;
+        return { kind: 'signed_in', signIn };
+    };
 }
 
 /** The handle the link was mailed for, shown before the press spends it. */

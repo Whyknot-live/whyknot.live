@@ -46,7 +46,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
 
 <script>
     import { getApiBaseUrl } from '../../lib/api-base';
-    import { clearMakerSignIn, listListingKeys, readMakerSignIn, saveMakerSignIn } from '../../lib/maker-session';
+    import { clearMakerSignIn, listListingKeys, readMakerSignIn } from '../../lib/maker-session';
     import {
         LINK_COPY,
         VERIFY_FAILED_COPY,
@@ -54,7 +54,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
         readSignInToken,
         requestSignInLink,
         signOutEverywhere,
-        verifySignInLink,
+        persistentLinkAttempt,
     } from '../../lib/maker-sign-in';
 
     const panel = document.querySelector<HTMLElement>('[data-signin-panel]');
@@ -66,6 +66,7 @@ const canonical = 'https://www.whyknot.live/account/signin';
     const send = document.querySelector<HTMLButtonElement>('[data-signin-send]');
     const outAllButton = document.querySelector<HTMLButtonElement>('[data-signin-out-all]');
     const apiBase = getApiBaseUrl();
+    const tryLink = persistentLinkAttempt({ apiBase });
 
     function show(state: string, title: string, body: string, actions: { open?: boolean; out?: boolean } = {}) {
         if (!panel || !titleEl || !bodyEl || !openButton || !outButton) return;
@@ -99,13 +100,12 @@ const canonical = 'https://www.whyknot.live/account/signin';
 
     // A press, not the page load, spends the link: mail scanners open links.
     openButton?.addEventListener('click', async () => {
-        if (!token) return;
+        if (!token || openButton.disabled) return;
         openButton.disabled = true;
-        const outcome = await verifySignInLink(token, { apiBase });
+        const outcome = await tryLink(token);
         openButton.disabled = false;
         if (outcome.kind === 'signed_in') {
             token = null;
-            saveMakerSignIn(outcome.signIn);
             showSignedIn(outcome.signIn.handle);
             return;
         }

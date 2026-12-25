@@ -27,8 +27,11 @@ export function makerSessionKey(slug: string): string {
 }
 
 function browserStorage(): SessionStorage | null {
-    if (typeof localStorage === 'undefined') return null;
-    return localStorage;
+    try {
+        return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+        return null;
+    }
 }
 
 export function saveMakerSession(
@@ -113,12 +116,31 @@ export const MAKER_SIGN_IN_KEY = 'whyknot:maker-sign-in';
 
 export type MakerSignIn = { token: string; handle: string };
 
-export function saveMakerSignIn(signIn: MakerSignIn, storage: SessionStorage | null = browserStorage()): void {
-    if (!storage) return;
+/** Check a distinct disposable key without touching an existing account or listing. */
+export function canStoreMakerSignIn(storage: SessionStorage | null = browserStorage()): boolean {
+    if (!storage?.removeItem) return false;
+    const key = `${MAKER_SIGN_IN_KEY}:probe:${Math.random().toString(36).slice(2)}`;
     try {
-        storage.setItem(MAKER_SIGN_IN_KEY, JSON.stringify(signIn));
+        if (storage.getItem(key) !== null) return false;
+        storage.setItem(key, '1');
+        try {
+            return storage.getItem(key) === '1';
+        } finally {
+            storage.removeItem(key);
+        }
     } catch {
-        // Private mode or a full quota: the sign-in lasts no longer than this page.
+        return false;
+    }
+}
+
+export function saveMakerSignIn(signIn: MakerSignIn, storage: SessionStorage | null = browserStorage()): boolean {
+    if (!storage) return false;
+    const value = JSON.stringify(signIn);
+    try {
+        storage.setItem(MAKER_SIGN_IN_KEY, value);
+        return storage.getItem(MAKER_SIGN_IN_KEY) === value;
+    } catch {
+        return false;
     }
 }
 
