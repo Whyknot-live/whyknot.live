@@ -63,6 +63,8 @@ describe('maker sign-in', () => {
 
     it('reports signed out everywhere only when the server agrees', async () => {
         assert.strictEqual(await signOutEverywhere('t', answering(200, { ok: true })), true);
+        assert.strictEqual(await signOutEverywhere('t', answering(401, { ok: false })), false);
+        assert.strictEqual(await signOutEverywhere('t', answering(200, { ok: false })), false);
         assert.strictEqual(await signOutEverywhere('t', answering(500, {})), false);
     });
 

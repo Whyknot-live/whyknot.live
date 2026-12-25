@@ -101,8 +101,9 @@ export async function signOutEverywhere(token: string, deps: SignInDeps): Promis
             method: 'POST',
             headers: { Authorization: `Bearer ${token}` },
         });
-        // A sign-in the server already refuses is signed out too.
-        return res.ok || res.status === 401;
+        if (!res.ok) return false;
+        const receipt: unknown = await res.json();
+        return typeof receipt === 'object' && receipt !== null && 'ok' in receipt && receipt.ok === true;
     } catch {
         return false;
     }
