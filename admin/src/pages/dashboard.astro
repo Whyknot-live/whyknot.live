@@ -242,7 +242,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     }
 
+    let readsInFlight = 0;
+
     async function loadStats() {
+      readsInFlight++;
       try {
         const response = await window.adminAPI.fetch('/admin/stats');
         const data = await response.json();
@@ -259,10 +262,13 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         }
       } catch (error) {
         console.error('Failed to load stats:', error);
+      } finally {
+        readsInFlight--;
       }
     }
 
     async function loadWaitlist(page = 1) {
+      readsInFlight++;
       try {
         loadingState.style.display = 'flex';
         tableContainer.style.display = 'none';
@@ -360,6 +366,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         console.error('Failed to load waitlist:', error);
         loadingState.textContent = 'Failed to load waitlist. Please try again.';
         loadingState.style.color = 'var(--color-danger)';
+      } finally {
+        readsInFlight--;
       }
     }
 
@@ -441,9 +449,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       console.error('Initialization error:', error);
     });
 
-    setInterval(() => {
-      void loadStats();
-      void loadWaitlist(currentPage);
-    }, 30000);
+    let pollTimer: number | undefined;
+    let pagePaused = false;
+    function syncPolling() {
+      if (pagePaused || document.visibilityState === 'hidden') {
+        window.clearInterval(pollTimer);
+        pollTimer = undefined;
+      } else if (pollTimer === undefined) {
+        pollTimer = window.setInterval(() => {
+          if (readsInFlight > 0) return;
+          void loadStats();
+          void loadWaitlist(currentPage);
+        }, 30000);
+      }
+    }
+    document.addEventListener('visibilitychange', syncPolling);
+    window.addEventListener('pagehide', () => { pagePaused = true; syncPolling(); });
+    window.addEventListener('pageshow', () => { pagePaused = false; syncPolling(); });
+    syncPolling();
   </script>
 </AdminLayout>

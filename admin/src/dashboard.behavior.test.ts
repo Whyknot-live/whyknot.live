@@ -202,6 +202,62 @@ describe('dashboard.astro behavioral tests', () => {
     await env.cleanup();
   });
 
+  it('skips background intervals and restores one interval after page restoration', async () => {
+    const env = await mountAdminPage({ page: 'dashboard', fetch: makeDashboardFetch() });
+    try {
+      await env.flush();
+      let hidden = false;
+      Object.defineProperty(env.document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible' });
+      const before = env.requests.length;
+      hidden = true;
+      env.dispatch(env.document, 'visibilitychange');
+      env.timers.tick(90000);
+      await env.flush();
+      assert.equal(env.requests.length, before, 'a hidden dashboard needs no background reads');
+      hidden = false;
+      env.dispatch(env.document, 'visibilitychange');
+      env.dispatch(env.window, 'pagehide');
+      env.timers.tick(60000);
+      assert.equal(env.requests.length, before, 'a cached page must stay dormant');
+      env.dispatch(env.window, 'pageshow');
+      env.dispatch(env.window, 'pageshow');
+      assert.equal(env.timers.activeIntervals().length, 1);
+      env.timers.tick(30000);
+      await env.flush();
+      assert.equal(env.requests.length, before + 2, 'one stats read and one waitlist read');
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  it('does not launch another automatic refresh while initial loads are pending', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const reply = makeDashboardFetch();
+    const env = await mountAdminPage({
+      page: 'dashboard',
+      fetch: async url => {
+        if (url.includes('/waitlist') || url.includes('/stats')) await wait;
+        return reply(url);
+      },
+    });
+    try {
+      await env.flush();
+      const before = env.requests.length;
+      env.timers.tick(90000);
+      await env.flush();
+      assert.equal(env.requests.length, before);
+      release();
+      await env.flush();
+      env.timers.tick(30000);
+      await env.flush();
+      assert.equal(env.requests.length, before + 2);
+    } finally {
+      release();
+      await env.cleanup();
+    }
+  });
+
   it('polls every 30 seconds and cleans up active intervals on teardown', async () => {
     const env = await mountAdminPage({
       page: 'dashboard',
