@@ -173,11 +173,11 @@ function checkRateLimit(
     return result.allowed
 }
 
-async function slotCounts(db: SubmitDb, fromDate: string): Promise<Record<string, number>> {
+async function slotCounts(db: SubmitDb, fromDate: string, untilDate: string): Promise<Record<string, number>> {
     const rows = await db
         .collection('submissions')
         .aggregate<{ _id: string; count: number }>([
-            { $match: { slotDate: { $gte: fromDate } } },
+            { $match: { slotDate: { $gte: fromDate, $lt: untilDate } } },
             { $group: { _id: '$slotDate', count: { $sum: 1 } } }
         ])
         .toArray()
@@ -281,9 +281,11 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             }
 
             // Auto-assign the next free launch day.
-            const today = toSlotDateString(new Date())
-            const counts = await slotCounts(db, today)
-            const slotDate = findNextFreeSlot(counts, earliestSlotDate(), 90)
+            const firstDay = earliestSlotDate()
+            const searchDays = 90
+            const untilDay = toSlotDateString(new Date(Date.parse(firstDay) + searchDays * 86_400_000))
+            const counts = await slotCounts(db, firstDay, untilDay)
+            const slotDate = findNextFreeSlot(counts, firstDay, searchDays)
             if (!slotDate) {
                 return c.json({ error: 'no_slots' }, 503)
             }
