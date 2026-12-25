@@ -120,7 +120,7 @@ const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.string().url().max(2048)
+    url: z.url({ protocol: /^https?$/ }).max(2048)
 })
 
 /** The slice of the driver the sponsor routes need, so a test can pass a fake. */

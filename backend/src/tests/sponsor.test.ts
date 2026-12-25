@@ -1360,6 +1360,14 @@ describe('POST /sponsor/order requires the launch owner maker session', () => {
     const tokenFor = (slug: string, makerHandle: string, secret = SECRET) =>
         signMakerSession({ slug, makerHandle }, secret)
 
+    it('rejects non-web campaign URLs as invalid input before any listing lookup', async () => {
+        const { router, reads } = spotRouter([submission()], [])
+        const res = await postOrder(router, payload({ url: 'ftp://files.example.test/catalog' }), await tokenFor('quiet-mail', 'ada'))
+        assert.strictEqual(res.status, 400)
+        assert.deepStrictEqual(await res.json(), { error: 'invalid_request' })
+        assert.deepStrictEqual(reads, [])
+    })
+
     it('rejects an anonymous claim with 401 before any store read or order row (no-touch control)', async () => {
         const orders: Row[] = []
         const { router, reads } = spotRouter([submission()], orders)
