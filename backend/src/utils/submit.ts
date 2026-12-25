@@ -82,20 +82,20 @@ export function extractTitle(html: string): string {
 }
 
 export function extractMetaDescription(html: string): string {
-    const tags = html.match(/<meta[^>]+>/gi) ?? []
-    const byName = (name: string): string => {
-        const pattern = new RegExp(`name=["']${name}["']`, 'i')
-        for (const tag of tags) {
-            if (pattern.test(tag)) {
-                const content = tag.match(/content=["']([\s\S]*?)["']/i)
-                if (content?.[1]?.trim()) {
-                    return content[1].trim().slice(0, 500)
-                }
-            }
-        }
-        return ''
+    let openGraph = ''
+    let twitter = ''
+    for (const [tag] of html.matchAll(/<meta[^>]+>/gi)) {
+        const primary = /name=["']description["']/i.test(tag)
+        const graph = !openGraph && /name=["']og:description["']/i.test(tag)
+        const social = !twitter && /name=["']twitter:description["']/i.test(tag)
+        if (!primary && !graph && !social) continue
+        const value = tag.match(/content=["']([\s\S]*?)["']/i)?.[1]?.trim().slice(0, 500)
+        if (!value) continue
+        if (primary) return value
+        if (graph) openGraph = value
+        if (social) twitter = value
     }
-    return byName('description') || byName('og:description') || byName('twitter:description')
+    return openGraph || twitter
 }
 
 const STACK_HINT_PATTERNS: Array<{ hint: string; pattern: RegExp }> = [

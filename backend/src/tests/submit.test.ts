@@ -129,6 +129,33 @@ describe('scrape helpers', () => {
         assert.ok(elapsedMs < 50, `Expected < 50ms, got ${elapsedMs.toFixed(2)}ms`)
     })
 
+    it('stops reading metadata after the first usable primary description', () => {
+        const tag = (name: string, value: string) => `<meta name="${name}" content="${value}">`
+        const html = tag('twitter:description', 'Fallback') + tag('description', ' Primary ') +
+            Array.from({ length: 128 }, (_, i) => tag('theme-color', String(i))).join('')
+        // Count matches materialized or consumed, not wall-clock timings.
+        let tagsRead = 0
+        const observed = {
+            match(pattern: RegExp) {
+                const found = html.match(pattern)
+                tagsRead += found?.length ?? 0
+                return found
+            },
+            *matchAll(pattern: RegExp) {
+                for (const match of html.matchAll(pattern)) {
+                    tagsRead++
+                    yield match
+                }
+            },
+        }
+        assert.equal(extractMetaDescription(observed as unknown as string), 'Primary')
+        assert.equal(tagsRead, 2)
+        assert.equal(extractMetaDescription(tag('twitter:description', 'T') + tag('og:description', 'O') + tag('description', '   ')), 'O')
+        assert.equal(extractMetaDescription(tag('og:description', 'first') + tag('og:description', 'later')), 'first')
+        assert.equal(extractMetaDescription(tag('twitter:description', 'x'.repeat(510))).length, 500)
+        assert.equal(extractMetaDescription('<html></html>'), '')
+    })
+
     it('extracts title and meta description', () => {
         const html =
             '<html><head><title>  My Tool </title><meta name="description" content="Does things fast."></head></html>'
