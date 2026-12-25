@@ -104,7 +104,7 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
         return null;
     }
 
-    async function initClaimStatus() {
+    function initClaimStatus() {
         const apiBase = resolveApiBaseUrl();
         const nodes = document.querySelectorAll('[data-claim-status]');
         for (const node of nodes) {
@@ -169,22 +169,61 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
                 }
             };
 
+            let retired = false;
+            let paused = false;
+            let busy = false;
+            let firstRead = true;
+            let generation = 0;
+            let timer: number | undefined;
+            const canPoll = () => !retired && !paused && el.isConnected && document.visibilityState !== 'hidden';
+
             const load = async () => {
+                if (busy || !canPoll()) return;
+                firstRead = false;
                 if (!apiBase || !handle) { render(null, true); return; }
+                busy = true;
+                const started = generation;
+                const isCurrent = () => started === generation && canPoll();
                 try {
                     const response = await fetch(`${apiBase}/api/claim/status?makerHandle=${encodeURIComponent(handle)}`);
+                    if (!isCurrent()) return;
                     if (!response.ok) { render(null, true); return; }
                     const data = await response.json();
+                    if (!isCurrent()) return;
                     liveDate = fmtDate(data.claim?.updatedAt);
                     liveDomain = typeof data.claim?.domain === 'string' ? data.claim.domain : undefined;
                     render(data.claim?.status ?? null);
                 } catch {
-                    render(null, true);
+                    if (isCurrent()) render(null, true);
+                } finally {
+                    busy = false;
                 }
             };
 
-            await load();
-            window.setInterval(() => { void load(); }, pollMs);
+            const syncPolling = () => {
+                if (!canPoll()) {
+                    generation++;
+                    window.clearInterval(timer);
+                    timer = undefined;
+                } else if (timer === undefined) {
+                    if (firstRead) void load();
+                    timer = window.setInterval(() => { void load(); }, pollMs);
+                }
+            };
+            const pageHide = () => { paused = true; syncPolling(); };
+            const pageShow = () => { paused = false; syncPolling(); };
+            document.addEventListener('visibilitychange', syncPolling);
+            window.addEventListener('pagehide', pageHide);
+            window.addEventListener('pageshow', pageShow);
+            document.addEventListener('astro:before-swap', () => {
+                retired = true;
+                syncPolling();
+                document.removeEventListener('visibilitychange', syncPolling);
+                window.removeEventListener('pagehide', pageHide);
+                window.removeEventListener('pageshow', pageShow);
+                el.removeAttribute('data-claim-done');
+            }, { once: true });
+            syncPolling();
         }
     }
 
