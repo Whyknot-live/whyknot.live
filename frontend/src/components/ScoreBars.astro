@@ -34,7 +34,7 @@ function band(value: number): 'good' | 'soso' | 'poor' {
                     <span class="score-bar-name">{row.name}</span>
                     <span class="score-bar-val">{row.value}</span>
                 </div>
-                <div class="score-bar-track">
+                <div class="score-bar-track" role="meter" aria-label={row.name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={row.value}>
                     <div class="score-bar-fill" style={`width: ${row.value}%`}></div>
                 </div>
             </div>
