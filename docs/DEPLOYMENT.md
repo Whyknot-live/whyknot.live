@@ -128,7 +128,8 @@ Service ids (as of 2026-10-21): public `srv-d3ti4gfdiees73diqvig`, admin
 
 **Before a release of the frontend — the open release list:**
 
-- **Cloudflare's crawler block:** switch it off at release, because AI training crawlers are allowed by `robots.txt` since 24 Dec 2026 and the Cloudflare block overrides the file; needs Jay's yes, nothing changed at Cloudflare or live.
+- **Cloudflare's crawler block:** leave it on. It blocks AI training crawlers, as `robots.txt` does since 26 Dec 2026 (owner: answers yes, training no).
+- **Security headers:** `render.yaml` lists them for the site. If the service is not run from this file, set the same five on Render by hand, and on the admin service too, which sends none today.
 - **`POLICY_UPDATED`** in `frontend/src/lib/policy-date.ts`: set it to the release day if a policy page changed; needs Jay's yes, nothing changed at Cloudflare or live.
 - **`release-check`**: run `bun run release-check` in `frontend/` after setting the policy date; needs Jay's yes, nothing changed at Cloudflare or live.
 

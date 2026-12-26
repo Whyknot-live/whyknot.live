@@ -1,13 +1,29 @@
 # robots.txt for WhyKnot.live
-# Policy: the public pages are open to search engines, AI answers and AI training.
-# Last reviewed 2026-12-24.
+# Policy: the public pages are open to search engines and to AI that answers people.
+# They are not open to AI training (owner, 26 Dec 2026).
+# Last reviewed 2026-12-26.
 #
-# There is one group on purpose. A crawler with a group of its own ignores this
-# one, so a named group would need every rule below repeated.
+# A crawler with a group of its own ignores the group for everyone. So only crawlers
+# that collect for training are named, and they get nothing; answer and search
+# crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot and the like) follow the rest.
+
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+User-agent: Amazonbot
+User-agent: Bytespider
+User-agent: MistralAI-Training
+User-agent: cohere-training-data-crawler
+User-agent: Diffbot
+Disallow: /
 
 User-agent: *
 # Content Signals Policy (Cloudflare, CC0). It states intent; nobody enforces it.
-Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 
 # Search states are endless query addresses, not pages.

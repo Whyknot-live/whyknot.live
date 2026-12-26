@@ -6,6 +6,23 @@ services:
     rootDir: frontend
     buildCommand: bun install --frozen-lockfile && bun run build
     staticPublishPath: ./dist
+    headers:
+      # Nobody may show our pages inside theirs: sign-in and edit links would be easy to fake around.
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=(), browsing-topics=()
     autoDeployTrigger: off
     envVars:
       - key: BUN_VERSION
