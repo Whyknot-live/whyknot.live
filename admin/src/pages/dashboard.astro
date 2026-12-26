@@ -106,14 +106,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
-    // Check authentication early to avoid flicker
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) {
-        window.location.href = '/';
-      }
-      return undefined;
-    });
-
     interface WaitlistUser {
       email: string;
       interests?: string[];
@@ -243,8 +235,10 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     let readsInFlight = 0;
+    let authenticated = false;
 
     async function loadStats() {
+      if (!authenticated) return;
       readsInFlight++;
       try {
         const response = await window.adminAPI.fetch('/admin/stats');
@@ -268,6 +262,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function loadWaitlist(page = 1) {
+      if (!authenticated) return;
       readsInFlight++;
       try {
         loadingState.style.display = 'flex';
@@ -372,6 +367,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function downloadCsv() {
+      if (!authenticated) return;
       try {
         exportBtn.disabled = true;
         exportBtn.textContent = 'Exporting...';
@@ -445,14 +441,32 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       void downloadCsv();
     });
 
-    Promise.all([loadStats(), loadWaitlist()]).catch((error) => {
-      console.error('Initialization error:', error);
-    });
+    async function initialize() {
+      authenticated = false;
+      try {
+        const isAuth = await window.adminAPI.isAuthenticated(true);
+        if (!isAuth) {
+          window.location.href = '/';
+          return;
+        }
+        authenticated = true;
+        await Promise.all([loadStats(), loadWaitlist()]);
+        syncPolling();
+      } catch (error) {
+        console.error('Dashboard authentication error:', error);
+        loadingState.style.display = 'flex';
+        loadingState.textContent = 'Failed to check sign-in. Check your connection and reload the page.';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+      }
+    }
+
+    void initialize();
 
     let pollTimer: number | undefined;
     let pagePaused = false;
     function syncPolling() {
-      if (pagePaused || document.visibilityState === 'hidden') {
+      if (!authenticated || pagePaused || document.visibilityState === 'hidden') {
         window.clearInterval(pollTimer);
         pollTimer = undefined;
       } else if (pollTimer === undefined) {
@@ -466,6 +480,5 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     document.addEventListener('visibilitychange', syncPolling);
     window.addEventListener('pagehide', () => { pagePaused = true; syncPolling(); });
     window.addEventListener('pageshow', () => { pagePaused = false; syncPolling(); });
-    syncPolling();
   </script>
 </AdminLayout>

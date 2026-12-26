@@ -203,7 +203,7 @@ describe('mail.astro behavioral tests', () => {
     assert.ok(sendReq, 'expected POST /admin/newsletter/send');
     assert.equal(sendReq.method, 'POST');
     assert.equal(confirmRow.hidden, true);
-    assert.equal(status.textContent, 'Sent to 42 subscribers (40 delivered, 1 failed, 1 skipped).');
+    assert.equal(status.textContent, '1 readers are left. Press send again tomorrow with the same content.');
 
     await env.cleanup();
   });
@@ -239,5 +239,55 @@ describe('mail.astro behavioral tests', () => {
     assert.match(status.textContent ?? '', /Content changed since the preview/);
 
     await env.cleanup();
+  });
+
+  it('sends once under repeated presses, blocks the other send controls, and always restores them', async () => {
+    let finishSend!: (response: Response) => void;
+    const pendingSend = new Promise<Response>((resolve) => { finishSend = resolve; });
+    const fallback = makeMailFetch();
+    const env = await mountAdminPage({
+      page: 'mail',
+      fetch: (url, init) => {
+        if (new URL(url).pathname.endsWith('/admin/newsletter/send')) return pendingSend;
+        return fallback(url, init);
+      },
+    });
+    try {
+      await env.flush();
+      populateNewsletterFields(env);
+      const original = (env.byId('newsletterRising') as unknown as { value: string }).value;
+      const previewBtn = env.byId('newsletterPreviewBtn') as unknown as { disabled: boolean; click(): void; dispatchEvent(e: unknown): boolean };
+      const armBtn = env.byId('newsletterArmBtn') as unknown as { disabled: boolean; click(): void; dispatchEvent(e: unknown): boolean };
+      const confirmBtn = env.byId('newsletterConfirmBtn') as unknown as { disabled: boolean; click(): void; dispatchEvent(e: unknown): boolean };
+      const cancelBtn = env.byId('newsletterCancelBtn') as unknown as { disabled: boolean; click(): void; dispatchEvent(e: unknown): boolean };
+      previewBtn.click();
+      await env.flush();
+      armBtn.click();
+      confirmBtn.click();
+      confirmBtn.click();
+      env.dispatch(armBtn, 'click');
+      env.dispatch(cancelBtn, 'click');
+      env.dispatch(previewBtn, 'click');
+      await env.flush();
+      assert.equal(env.requests.filter((r) => r.url.endsWith('/admin/newsletter/send')).length, 1);
+      assert.equal(env.requests.filter((r) => r.url.endsWith('/admin/newsletter/preview')).length, 1);
+
+      finishSend(jsonResponse({ ok: true, recipients: 102, sent: 100, failed: 0, skipped: 2, unsure: 0 }));
+      await env.flush();
+      assert.equal(env.byId('newsletterStatus').textContent, '2 readers are left. Press send again tomorrow with the same content.');
+      assert.equal((env.byId('newsletterRising') as unknown as { value: string }).value, original);
+      assert.equal(confirmBtn.disabled, false);
+      assert.equal(cancelBtn.disabled, false);
+      assert.equal(previewBtn.disabled, false);
+
+      previewBtn.click();
+      await env.flush();
+      armBtn.click();
+      cancelBtn.click();
+      assert.equal(confirmBtn.disabled, false, 'cancel never strands a disabled confirm button');
+    } finally {
+      finishSend(jsonResponse({ ok: true }));
+      await env.cleanup();
+    }
   });
 });

@@ -155,4 +155,55 @@ describe('submissions.astro behavioral tests', () => {
 
     await env.cleanup();
   });
+
+  it('shows a bad submitted address as text, never as a link an editor can open', async () => {
+    const fallback = makeSubmissionsFetch();
+    const env = await mountAdminPage({
+      page: 'submissions',
+      fetch: (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.searchParams.get('limit') === '50') {
+          return jsonResponse({
+            ok: true,
+            data: [
+              { slug: 'scripted', url: 'javascript:alert(1)', name: 'Scripted', status: 'queued' },
+              { slug: 'credentialed', url: 'https://editor:secret@example.com/', name: 'Credentialed', status: 'queued' },
+            ],
+            pagination: { page: 1, pages: 1, total: 2 },
+          });
+        }
+        return fallback(url, init);
+      },
+    });
+    try {
+      await env.flush();
+      const cells = Array.from(env.document.querySelectorAll('#tableBody td.sub-url-cell'));
+      assert.equal(cells.length, 2);
+      assert.equal(env.document.querySelector('#tableBody td.sub-url-cell a'), null);
+      assert.equal(cells[0].textContent, 'javascript:alert(1)');
+      assert.equal(cells[1].textContent, 'https://editor:secret@example.com/');
+    } finally { await env.cleanup(); }
+  });
+
+  it('requests no private submissions before authentication, and shows its own error when the check fails', async () => {
+    for (const failure of ['unauthenticated', 'offline'] as const) {
+      const env = await mountAdminPage({
+        page: 'submissions',
+        fetch: (url) => {
+          if (new URL(url).pathname.endsWith('/admin/check')) {
+            return failure === 'offline'
+              ? Promise.reject(new Error('offline'))
+              : jsonResponse({ authenticated: false });
+          }
+          throw new Error('private submissions read before authentication');
+        },
+      });
+      try {
+        await env.flush();
+        assert.equal(env.requests.filter((r) => !r.url.endsWith('/admin/check')).length, 0);
+        assert.deepEqual(env.navigations, failure === 'offline' ? [] : ['/']);
+        assert.equal(env.byId('errorState').style.display, failure === 'offline' ? 'block' : 'none');
+      } finally { await env.cleanup(); }
+    }
+  });
 });

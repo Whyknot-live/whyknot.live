@@ -64,7 +64,21 @@ describe('dashboard.astro behavioral tests', () => {
     await env.flush();
 
     assert.deepEqual(env.navigations, ['/']);
+    assert.equal(env.requests.filter((r) => !r.url.endsWith('/admin/check')).length, 0);
     await env.cleanup();
+  });
+
+  it('shows the dashboard error state and requests no private data when the sign-in check fails', async () => {
+    const env = await mountAdminPage({
+      page: 'dashboard',
+      fetch: () => Promise.reject(new Error('offline')),
+    });
+    try {
+      await env.flush();
+      assert.equal(env.requests.length, 1);
+      assert.deepEqual(env.navigations, []);
+      assert.match(env.byId('loadingState').textContent ?? '', /Failed/i);
+    } finally { await env.cleanup(); }
   });
 
   it('renders stats, interest breakdown, waitlist rows, and pagination controls', async () => {

@@ -92,11 +92,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-      return undefined;
-    });
-
     const loadingState = document.getElementById('loadingState') as HTMLDivElement;
     const tableContainer = document.getElementById('tableContainer') as HTMLDivElement;
     const emptyState = document.getElementById('emptyState') as HTMLDivElement;
@@ -107,6 +102,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const controlPanel = document.getElementById('controlPanel') as HTMLDivElement;
     const replySection = document.getElementById('replySection') as HTMLDivElement;
     const replyTableBody = document.getElementById('replyTableBody') as HTMLTableSectionElement;
+    let authenticated = false;
 
     (document.getElementById('logoutBtn') as HTMLButtonElement).addEventListener('click', () => {
       void window.adminAPI.logout();
@@ -164,6 +160,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function moderateReply(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
+      if (!authenticated) return;
       button.disabled = true;
       try {
         const response = await window.adminAPI.fetch(`/admin/review-replies/${id}/moderate`, {
@@ -220,6 +217,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function moderate(id: string, status: 'approved' | 'rejected', button: HTMLButtonElement) {
+      if (!authenticated) return;
       button.disabled = true;
       try {
         const response = await window.adminAPI.fetch(`/admin/reviews/${id}/moderate`, {
@@ -276,6 +274,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function load() {
+      if (!authenticated) return;
       const status = statusFilter.value;
       loadingState.style.display = 'flex';
       tableContainer.style.display = 'none';
@@ -310,6 +309,26 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     statusFilter.addEventListener('change', () => void load());
-    void load();
+
+    async function initialize() {
+      authenticated = false;
+      try {
+        const isAuth = await window.adminAPI.isAuthenticated(true);
+        if (!isAuth) {
+          window.location.href = '/';
+          return;
+        }
+        authenticated = true;
+        await load();
+      } catch (error) {
+        console.error('Reviews authentication error:', error);
+        loadingState.style.display = 'none';
+        tableContainer.style.display = 'none';
+        emptyBody.textContent = 'The sign-in check failed. Check your connection and reload the page. Nothing was changed.';
+        emptyState.style.display = 'block';
+      }
+    }
+
+    void initialize();
   </script>
 </AdminLayout>

@@ -95,6 +95,13 @@ describe('parseArchiveIssue', () => {
         assert.strictEqual(parseArchiveIssue(issue({ underdog: undefined })), null)
     })
 
+    it('drops the whole issue when any stored link could run code or leak credentials', () => {
+        assert.strictEqual(parseArchiveIssue(issue({ underdog: entry('U1', { url: 'javascript:alert(1)' }) })), null)
+        assert.strictEqual(parseArchiveIssue(issue({ deals: [entry('D1', { url: 'https://editor:secret@example.com/' }), entry('D2'), entry('D3')] })), null)
+        assert.strictEqual(parseArchiveIssue(issue({ sponsor: { name: 'Sponsor', tagline: 'Paid slot', url: 'javascript:alert(1)', sponsored: true } })), null)
+        assert.ok(parseArchiveIssue(issue()))
+    })
+
     it('drops an issue without a slug or subject', () => {
         assert.strictEqual(parseArchiveIssue(issue({ slug: '   ' })), null)
         assert.strictEqual(parseArchiveIssue(issue({ subject: undefined })), null)

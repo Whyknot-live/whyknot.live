@@ -108,14 +108,19 @@ function cleanText(value: unknown, max: number): string | null {
     return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed
 }
 
-function httpUrl(value: unknown): string | null {
-    if (typeof value !== 'string') return null
+export function isHttpUrl(value: unknown): value is string {
+    if (typeof value !== 'string') return false
     try {
         const parsed = new URL(value)
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password
     } catch {
-        return null
+        return false
     }
+}
+
+function httpUrl(value: unknown): string | null {
+    if (!isHttpUrl(value)) return null
+    return new URL(value).toString()
 }
 
 /** Scores are integers 0-100 in the screener; clamp a stray float instead of trusting it. */

@@ -264,10 +264,16 @@ router.get('/newsletter/confirm', async (c) => {
         if (existing.status === 'confirmed') {
             return c.json({ ok: true, already: true })
         }
-        await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
-            { confirmToken: token },
+        const suppressed = await db.collection('newsletter_unsubscribes').findOne({
+            emailHash: createUnsubscribeToken(existing.email, getNewsletterUnsubSecret()),
+        })
+        if (suppressed) return c.json({ error: 'unsubscribed' }, 409)
+        // The state is part of the atomic filter: an old link cannot revive an unsubscribed row.
+        const result = await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').updateOne(
+            { confirmToken: token, status: 'pending' },
             { $set: { status: 'confirmed', confirmedAt: new Date() } },
         )
+        if (result.matchedCount !== 1) return c.json({ error: 'not_pending' }, 409)
         apiLogger.info('Newsletter subscription confirmed', { email: existing.email })
         return c.json({ ok: true })
     } catch (err) {

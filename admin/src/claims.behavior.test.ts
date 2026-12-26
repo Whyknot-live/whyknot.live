@@ -246,4 +246,24 @@ describe('claims.astro behavioral tests', () => {
 
     await env.cleanup();
   });
+
+  it('keeps claims private until the sign-in answer and reports a failed check in the page', async () => {
+    for (const failure of ['unauthenticated', 'offline'] as const) {
+      const env = await mountAdminPage({
+        page: 'claims',
+        fetch: (url) => {
+          if (new URL(url).pathname.endsWith('/admin/check')) {
+            return failure === 'offline' ? Promise.reject(new Error('offline')) : jsonResponse({ authenticated: false });
+          }
+          throw new Error('private claims read before authentication');
+        },
+      });
+      try {
+        await env.flush();
+        assert.equal(env.requests.length, 1);
+        assert.deepEqual(env.navigations, failure === 'offline' ? [] : ['/']);
+        if (failure === 'offline') assert.match(env.byId('loadingState').textContent ?? '', /Failed/i);
+      } finally { await env.cleanup(); }
+    }
+  });
 });

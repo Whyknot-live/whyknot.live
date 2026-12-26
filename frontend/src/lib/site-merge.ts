@@ -31,6 +31,7 @@
 import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher, normalizeApiBase } from './build-fetch'
 import { score, text } from './coerce'
 import { siteHost } from './domain-claim'
+import { isHttpUrl } from './http-url'
 
 /** One row as `GET /api/sites` returns it, before validation. */
 export interface ApiSiteRow {
@@ -146,7 +147,7 @@ export function parseSiteRow(raw: unknown): PublicSite | null {
     const performance = score(row.performance)
     const scannedAt = day(row.scannedAt)
     if (!slug || !name || !url || overall === null || performance === null || !scannedAt) return null
-    if (!URL.canParse(url)) return null
+    if (!isHttpUrl(url)) return null
     const stack = Array.isArray(row.stack)
         ? row.stack.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
         : []

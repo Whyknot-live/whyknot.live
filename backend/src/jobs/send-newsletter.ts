@@ -10,6 +10,7 @@
  * No cron wiring in this slice — the admin endpoint is the scheduler.
  */
 import type { NewsletterEntry, NewsletterIssue, NewsletterSponsorSlot } from '../templates/newsletter-531'
+import crypto from 'node:crypto'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
 import { getApiBase, validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
@@ -23,6 +24,20 @@ export interface BuildIssueMeta {
     intro?: string
 }
 
+export type FingerprintedNewsletterIssue = NewsletterIssue & { fingerprint: string }
+
+/** The same content keeps one identity across daily capped runs; metadata is deliberately excluded. */
+export function newsletterContentFingerprint(
+    rising: NewsletterEntry[],
+    deals: NewsletterEntry[],
+    underdog: NewsletterEntry,
+    sponsor?: NewsletterSponsorSlot,
+): string {
+    return crypto.createHash('sha256')
+        .update(JSON.stringify({ rising, deals, underdog, sponsor: sponsor ?? null }))
+        .digest('hex')
+}
+
 /**
  * Pure assembler: 5 rising + 3 deals + 1 underdog (+ optional sponsor slot).
  * Throws on wrong counts so miscounts fail loudly in tests, not in inboxes.
@@ -33,7 +48,7 @@ export async function buildIssueFromContent(
     underdog: NewsletterEntry,
     sponsor?: NewsletterSponsorSlot,
     meta: BuildIssueMeta = {},
-): Promise<NewsletterIssue> {
+): Promise<FingerprintedNewsletterIssue> {
     if (!Array.isArray(rising) || rising.length !== 5) {
         throw new Error(`buildIssueFromContent: expected 5 rising entries, got ${Array.isArray(rising) ? rising.length : 'non-array'}`)
     }
@@ -48,12 +63,14 @@ export async function buildIssueFromContent(
     const number = meta.number ?? 0
     const slug = meta.slug ?? `issue-${number || date}`
     const subject = meta.subject ?? `5 rising · 3 deals · 1 underdog · ${date}`
+    const fingerprint = newsletterContentFingerprint(rising, deals, underdog, sponsor)
 
     return {
         number,
         slug,
         subject,
         date,
+        fingerprint,
         ...(meta.intro ? { intro: meta.intro } : {}),
         rising,
         deals,
@@ -103,11 +120,14 @@ export const MAX_NEWSLETTER_SENDS_PER_RUN = 100
 export async function sendIssueToSubscribers(args: {
     issue: NewsletterIssue
     recipients: NewsletterSendRecipient[]
-    send: (email: string, subject: string, html: string, text: string) => Promise<boolean>
+    send: (email: string, subject: string, html: string, text: string, idempotencyKey: string) => Promise<boolean>
     /** Successful prior deliveries; failed recipients stay eligible for a retry. */
     alreadySent?: ReadonlySet<string>
     /** Reserve the address before rendering or sending; false belongs to another run. */
     claimRecipient?: (email: string) => Promise<boolean>
+    /** Recheck consent after reservation; a skipped claim must still be closed by the caller. */
+    maySendRecipient?: (recipient: NewsletterSendRecipient) => Promise<boolean>
+    skipRecipient?: (email: string) => Promise<void>
     /** Mark a reserved address sent or failed after the provider answers. */
     recordAttempt?: (attempt: NewsletterSendAttempt) => Promise<void>
     /** Kept for existing callers; unsubscribe links now use the API host (getApiBase / apiBase). */
@@ -124,13 +144,24 @@ export async function sendIssueToSubscribers(args: {
         if (attempts.length >= MAX_NEWSLETTER_SENDS_PER_RUN) break
         // A lost atomic claim is not a failure: another run owns this address.
         if (args.claimRecipient && !(await args.claimRecipient(recipient.email))) continue
+        if (args.maySendRecipient && !(await args.maySendRecipient(recipient))) {
+            // A consent check after claiming must not strand that claim at sending.
+            if (args.skipRecipient) await args.skipRecipient(recipient.email)
+            continue
+        }
 
         const unsubscribeUrl = `${apiBase}/api/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
         const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
         const text = buildNewsletterText(args.issue, { unsubscribeUrl })
         let attempt: NewsletterSendAttempt
         try {
-            const ok = await args.send(recipient.email, args.issue.subject, html, text)
+            const ok = await args.send(
+                recipient.email,
+                args.issue.subject,
+                html,
+                text,
+                `${args.issue.slug}:${recipient.unsubscribeToken}`,
+            )
             attempt = { email: recipient.email, ok }
         } catch (err) {
             attempt = {

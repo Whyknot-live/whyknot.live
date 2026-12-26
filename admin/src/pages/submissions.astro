@@ -101,11 +101,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-      return isAuth;
-    });
-
     type Decision = 'approved' | 'changes_requested' | 'rejected';
 
     type SubmissionRow = {
@@ -143,6 +138,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     // exact-status filter; submit inserts status 'queued'), so stat and the
     // opening view agree — same mechanism as claims' awaiting default (R2).
     let currentStatus = 'queued';
+    let authenticated = false;
 
     let activeReason: {
       tr: HTMLTableRowElement;
@@ -194,6 +190,15 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
+    function isHttpUrl(value: string): boolean {
+      try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password;
+      } catch {
+        return false;
+      }
+    }
+
     function showNotice(message: string, kind: 'success' | 'error') {
       notice.textContent = message;
       notice.className = `review-notice review-notice--${kind}`;
@@ -223,6 +228,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function loadStats() {
+      if (!authenticated) return;
       try {
         // An older server ignores stats and returns its normal, bounded queued page.
         const reply = await window.adminAPI.fetch('/admin/submissions?stats=1&page=1&limit=1&status=queued');
@@ -295,7 +301,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
       const urlCell = document.createElement('td');
       urlCell.className = 'sub-url-cell';
-      if (sub.url) {
+      if (sub.url && isHttpUrl(sub.url)) {
         const link = document.createElement('a');
         link.className = 'sub-url';
         link.href = sub.url;
@@ -313,7 +319,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         link.title = sub.url;
         urlCell.appendChild(link);
       } else {
-        urlCell.textContent = '-';
+        // An untrusted address stays readable, but never becomes an editor-clickable link.
+        urlCell.textContent = sub.url || '-';
       }
 
       const makerCell = document.createElement('td');
@@ -373,6 +380,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function loadSubmissions(page = 1) {
+      if (!authenticated) return;
       try {
         errorState.style.display = 'none';
         loadingState.style.display = 'flex';
@@ -508,6 +516,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function decide(sub: SubmissionRow, decision: Decision, reason?: string): Promise<void> {
+      if (!authenticated) return;
       hideNotice();
       try {
         const body: { decision: Decision; reason?: string } = { decision };
@@ -539,7 +548,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     retryBtn.addEventListener('click', () => {
-      void loadSubmissions(currentPage);
+      void initialize();
     });
 
     statusFilters.forEach((btn) => {
@@ -552,8 +561,26 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       });
     });
 
-    Promise.all([loadStats(), loadSubmissions()]).catch((error) => {
-      console.error('Submissions initialization error:', error);
-    });
+    async function initialize() {
+      authenticated = false;
+      try {
+        const isAuth = await window.adminAPI.isAuthenticated(true);
+        if (!isAuth) {
+          window.location.href = '/';
+          return;
+        }
+        authenticated = true;
+        await Promise.all([loadStats(), loadSubmissions()]);
+      } catch (error) {
+        console.error('Submissions authentication error:', error);
+        loadingState.style.display = 'none';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+        errorDetail.textContent = 'The sign-in check failed. Check your connection and retry.';
+        errorState.style.display = 'block';
+      }
+    }
+
+    void initialize();
   </script>
 </AdminLayout>

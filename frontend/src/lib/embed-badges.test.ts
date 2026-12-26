@@ -50,6 +50,19 @@ describe('score badge snippet', () => {
         assert.ok(!buildScoreBadgeHtml(input).includes('<script'))
         assert.ok(!buildVerifiedBadgeHtml({ slug: 'arcade-atlas', name: 'Arcade Atlas' }).includes('<script'))
     })
+    it('gives a dotted or hostile slug one safe class token shared by its style and link', () => {
+        const dotted = buildScoreBadgeHtml({ slug: 'linear.app', name: 'Linear', score: 91 })
+        assert.ok(dotted.includes('.wk-embed-score-linear-app{'))
+        assert.ok(dotted.includes('class="wk-embed-score-linear-app"'))
+
+        const hostile = buildScoreBadgeHtml({ slug: 'x}</style><script>alert(1)</script>', name: 'Bad', score: 1 })
+        const className = /class="([^"]+)"/.exec(hostile)?.[1]
+        assert.ok(className)
+        assert.match(className, /^wk-embed-score-[a-zA-Z0-9_-]+$/)
+        assert.ok(hostile.includes(`.${className}{`))
+        assert.ok(!hostile.includes('<script>'))
+        assert.ok(!hostile.includes('</style><'))
+    })
 })
 
 describe('verified badge snippet', () => {

@@ -592,7 +592,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     retryBtn.addEventListener('click', () => {
-      void loadList();
+      void initializeMail();
     });
 
     prevBtn.addEventListener('click', () => {
@@ -749,6 +749,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     // for it: any edit disarms (below), and confirm re-checks identity — edited
     // content can never send under an old preview (FSA-05d round 2).
     let previewedPayload: string | null = null;
+    let newsletterSending = false;
 
     function disarmNewsletter(message: string): void {
       if (confirmRow) confirmRow.hidden = true;
@@ -764,6 +765,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     previewBtn?.addEventListener('click', async () => {
+      if (newsletterSending) return;
       const issue = readIssue();
       if (!issue) return;
       previewBtn.disabled = true;
@@ -794,25 +796,33 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
 
     armBtn?.addEventListener('click', () => {
+      if (newsletterSending) return;
       if (confirmRow) confirmRow.hidden = false;
       if (armBtn) armBtn.disabled = true;
       confirmBtn?.focus();
     });
 
     cancelBtn?.addEventListener('click', () => {
+      if (newsletterSending) return;
       if (confirmRow) confirmRow.hidden = true;
       if (armBtn) armBtn.disabled = false;
+      if (confirmBtn) confirmBtn.disabled = false;
       newsletterSay('Send cancelled. Nothing was sent.');
     });
 
     confirmBtn?.addEventListener('click', async () => {
+      if (newsletterSending) return;
       const issue = readIssue();
       if (!issue) return;
       if (previewedPayload === null || JSON.stringify(issue) !== previewedPayload) {
         disarmNewsletter('Content changed since the preview — preview again before sending.');
         return;
       }
+      newsletterSending = true;
       if (confirmBtn) confirmBtn.disabled = true;
+      if (previewBtn) previewBtn.disabled = true;
+      if (armBtn) armBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
       newsletterSay('Sending…');
       try {
         const response = await window.adminAPI.fetch(`/admin/newsletter/send`, {
@@ -824,25 +834,45 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         };
         if (!response.ok || !data.ok) {
           newsletterSay('The roundup was not sent. Check the lines above and try again.');
-          if (confirmBtn) confirmBtn.disabled = false;
           return;
         }
         if (confirmRow) confirmRow.hidden = true;
         previewedPayload = null;
-        newsletterSay(`Sent to ${data.recipients ?? 0} subscribers (${data.sent ?? 0} delivered, ${data.failed ?? 0} failed, ${data.skipped ?? 0} skipped).`);
+        if ((data.skipped ?? 0) > 0) {
+          // The fields stay intact so tomorrow's continuation is byte-for-byte the same content.
+          newsletterSay(`${data.skipped} readers are left. Press send again tomorrow with the same content.`);
+        } else {
+          newsletterSay(`Sent to ${data.recipients ?? 0} subscribers (${data.sent ?? 0} delivered, ${data.failed ?? 0} failed, ${data.skipped ?? 0} skipped).`);
+        }
       } catch {
         newsletterSay('The roundup was not sent. Check your connection, then try again — if a mail may have left, check the archive first.');
+      } finally {
+        newsletterSending = false;
         if (confirmBtn) confirmBtn.disabled = false;
+        if (previewBtn) previewBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+        if (armBtn) armBtn.disabled = previewedPayload === null || Boolean(confirmRow && !confirmRow.hidden);
       }
     });
 
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) {
-        window.location.href = '/';
-        return undefined;
+    async function initializeMail() {
+      try {
+        const isAuth = await window.adminAPI.isAuthenticated(true);
+        if (!isAuth) {
+          window.location.href = '/';
+          return;
+        }
+        await loadList();
+      } catch (error) {
+        console.error('Mail authentication error:', error);
+        setVisible(loadingState, false);
+        setVisible(rowsEl, false);
+        setVisible(pager, false);
+        errorDetail.textContent = 'The sign-in check failed. Check your connection and retry.';
+        setVisible(errorState, true);
       }
-      void loadList();
-      return undefined;
-    });
+    }
+
+    void initializeMail();
   </script>
 </AdminLayout>

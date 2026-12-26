@@ -134,11 +134,6 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </div>
 
   <script>
-    window.adminAPI.isAuthenticated().then((isAuth) => {
-      if (!isAuth) window.location.href = '/';
-      return undefined;
-    });
-
     interface AdminClaimRow {
       rivals?: Array<{ ownerEmail: string; domain: string; status: string }>;
       rejectedBefore?: boolean;
@@ -165,6 +160,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     // Default = the awaiting scope the "All awaiting review" stat counts
     // (pending + token-verified), so stat and visible total agree by construction.
     let currentStatus = 'awaiting';
+    let authenticated = false;
     let searchTimeout: number | undefined;
 
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
@@ -210,6 +206,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function loadStats() {
+      if (!authenticated) return;
       try {
         // Integrator patch: GET /api/admin/claims?stats=1 returns
         // { ok, stats: { pending, approved, medianReviewTimeMs } }
@@ -228,6 +225,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function loadClaims(page = 1) {
+      if (!authenticated) return;
       try {
         loadingState.style.display = 'flex';
         tableContainer.style.display = 'none';
@@ -373,6 +371,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function rejectGroup(claim: AdminClaimRow, group: NonNullable<AdminClaimRow['group']>, btn: HTMLButtonElement) {
+      if (!authenticated) return;
       // Every handle is named: some of them may be on another page or hidden by the search.
       const handles = group.map((member) => `@${member.makerHandle}`).join(', ');
       if (!confirm(`Reject ${group.length} claims from ${claim.ownerEmail ?? ''} on ${claim.domain ?? ''}? Handles: ${handles}. Checked and approved claims are not touched.`)) return;
@@ -393,6 +392,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function withdrawClaim(id: string, btn: HTMLButtonElement) {
+      if (!authenticated) return;
       if (!confirm('Withdraw this approval? An account already open stays open. The badge stays on the site until the next build.')) return;
       btn.disabled = true;
       try {
@@ -407,6 +407,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     }
 
     async function decideClaim(id: string, decision: 'approved' | 'rejected', btn: HTMLButtonElement) {
+      if (!authenticated) return;
       btn.disabled = true;
       const original = btn.textContent;
       // Set by a first refusal: the second press is the admin's explicit override.
@@ -463,6 +464,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     });
     assignForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!authenticated) return;
       const handle = (document.getElementById('assignHandle') as HTMLInputElement).value.trim();
       const email = (document.getElementById('assignEmail') as HTMLInputElement).value.trim();
       const edit = editVersion;
@@ -514,8 +516,25 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     statusFilter.addEventListener('change', () => { currentStatus = statusFilter.value; loadClaims(1); });
     statusFilter.value = 'awaiting';
 
-    Promise.all([loadStats(), loadClaims()]).catch((error) => {
-      console.error('Claims initialization error:', error);
-    });
+    async function initialize() {
+      authenticated = false;
+      try {
+        const isAuth = await window.adminAPI.isAuthenticated(true);
+        if (!isAuth) {
+          window.location.href = '/';
+          return;
+        }
+        authenticated = true;
+        await Promise.all([loadStats(), loadClaims()]);
+      } catch (error) {
+        console.error('Claims authentication error:', error);
+        loadingState.style.display = 'flex';
+        tableContainer.style.display = 'none';
+        emptyState.style.display = 'none';
+        loadingState.textContent = 'Failed to check sign-in. Check your connection and reload the page.';
+      }
+    }
+
+    void initialize();
   </script>
 </AdminLayout>

@@ -39,4 +39,24 @@ describe('votes.astro', () => {
     assert.equal(env.document.querySelector('#tableBody button'), null);
     await env.cleanup();
   });
+
+  it('requests no private votes before authentication and reports a failed check in the queue', async () => {
+    for (const failure of ['unauthenticated', 'offline'] as const) {
+      const env = await mountAdminPage({
+        page: 'votes',
+        fetch: (url) => {
+          if (new URL(url).pathname.endsWith('/admin/check')) {
+            return failure === 'offline' ? Promise.reject(new Error('offline')) : jsonResponse({ authenticated: false });
+          }
+          throw new Error('private votes read before authentication');
+        },
+      });
+      try {
+        await env.flush();
+        assert.equal(env.requests.length, 1);
+        assert.deepEqual(env.navigations, failure === 'offline' ? [] : ['/']);
+        if (failure === 'offline') assert.match(env.byId('emptyBody').textContent ?? '', /sign-in check/i);
+      } finally { await env.cleanup(); }
+    }
+  });
 });

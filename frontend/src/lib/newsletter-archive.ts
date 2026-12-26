@@ -20,6 +20,7 @@
 
 import { createCachedBuildFetcher, loadJsonArrayPage } from './build-fetch'
 import { isoDay, text } from './coerce'
+import { isHttpUrl } from './http-url'
 
 /** One archive entry, exactly the fields the issue page renders. */
 export interface ArchiveEntry {
@@ -55,7 +56,7 @@ function parseEntry(raw: unknown): ArchiveEntry | null {
     const name = text(row.name)
     const tagline = text(row.tagline)
     const url = text(row.url)
-    if (!name || !tagline || !url) return null
+    if (!name || !tagline || !url || !isHttpUrl(url)) return null
     const entry: ArchiveEntry = { name, tagline, url }
     const slug = text(row.slug)
     if (slug) entry.slug = slug
@@ -78,13 +79,14 @@ function parseEntries(raw: unknown, expected: number): ArchiveEntry[] | null {
     return entries
 }
 
-function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] {
-    if (!raw || typeof raw !== 'object') return undefined
+function parseSponsor(raw: unknown): ArchiveIssue['sponsor'] | null {
+    if (raw === undefined || raw === null) return undefined
+    if (typeof raw !== 'object') return null
     const row = raw as Record<string, unknown>
     const name = text(row.name)
     const tagline = text(row.tagline)
     const url = text(row.url)
-    if (!name || !tagline || !url) return undefined
+    if (!name || !tagline || !url || !isHttpUrl(url)) return null
     return { name, tagline, url, sponsored: row.sponsored === true }
 }
 
@@ -105,9 +107,9 @@ export function parseArchiveIssue(raw: unknown): ArchiveIssue | null {
     const rising = parseEntries(row.rising, 5)
     const deals = parseEntries(row.deals, 3)
     const underdog = parseEntry(row.underdog)
-    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog) return null
-    const intro = text(row.intro)
     const sponsor = parseSponsor(row.sponsor)
+    if (number === null || !slug || !subject || !date || !rising || !deals || !underdog || sponsor === null) return null
+    const intro = text(row.intro)
     return {
         number,
         slug,

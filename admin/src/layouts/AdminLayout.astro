@@ -107,7 +107,7 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
           },
 
           // Check if authenticated by verifying with backend (graceful - no 401 errors)
-          isAuthenticated() {
+          isAuthenticated(strict = false) {
             return fetch(`${this.baseURL}/admin/check`, {
               method: "GET",
               credentials: "include"
@@ -117,7 +117,11 @@ const { title = "Admin Dashboard", description = "WhyKnot Admin Panel" } =
                 return response.json();
               })
               .then((data) => data && data.authenticated === true)
-              .catch(() => false);
+              .catch((error) => {
+                // Private pages need to tell a failed check apart from a signed-out visitor.
+                if (strict) throw error;
+                return false;
+              });
           },
 
           fetch(endpoint, options = {}) {

@@ -82,6 +82,12 @@ describe('parseSiteRow', () => {
         assert.strictEqual(parseSiteRow(row({ url: 'not a url' })), null)
     })
 
+    it('never lets a submitted script or credentialed address become a visitor link', () => {
+        assert.strictEqual(parseSiteRow(row({ url: 'javascript:alert(1)' })), null)
+        assert.strictEqual(parseSiteRow(row({ url: 'https://editor:secret@linear.app/' })), null)
+        assert.ok(parseSiteRow(row({ url: 'https://linear.app/' })))
+    })
+
     it('drops non-string technology entries rather than rendering them', () => {
         const site = parseSiteRow(row({ stack: ['Astro', 42, '  ', 'Vercel'] }))
         assert.ok(site)
