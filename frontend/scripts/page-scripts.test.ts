@@ -1,52 +1,54 @@
 import { describe, it } from 'bun:test'
 import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
-import ts from 'typescript'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative } from 'node:path'
 
 // Code inside <script> in an .astro file is bundled, but no type check reads it: a wrong name
 // there passes every test and breaks the page for visitors. This finds names that exist nowhere.
-const root = join(import.meta.dir, '../src')
-const files = [...new Bun.Glob('**/*.astro').scanSync(root)].map((file) => join(root, file))
-const NAME_NOT_FOUND = new Set([2304, 2552, 18004])
+const frontend = join(import.meta.dir, '..')
+const root = join(frontend, 'src')
 
-export function unknownNames(sources: Map<string, string>): string[] {
-    const options: ts.CompilerOptions = {
-        target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-        lib: ['lib.esnext.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: [], noEmit: true, noResolve: true, skipLibCheck: true,
+function unknownNames(sources: Map<string, string>): string[] {
+    const dir = mkdtempSync(join(tmpdir(), 'page-scripts-'))
+    try {
+        for (const [name, code] of sources) {
+            mkdirSync(dirname(join(dir, name)), { recursive: true })
+            writeFileSync(join(dir, name), `export {};\n${code}`)
+        }
+        writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
+            compilerOptions: {
+                target: 'esnext', module: 'esnext', moduleResolution: 'bundler', lib: ['esnext', 'dom', 'dom.iterable'],
+                types: [], noEmit: true, noResolve: true, skipLibCheck: true, strict: false,
+            },
+            include: ['**/*.ts'],
+        }))
+        const run = Bun.spawnSync([join(frontend, 'node_modules/.bin/tsc'), '-p', dir, '--pretty', 'false'])
+        return run.stdout.toString().split('\n').filter((line) => /error TS(2304|2552|18004):/.test(line))
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
     }
-    const host = ts.createCompilerHost(options)
-    const real = host.getSourceFile.bind(host)
-    host.getSourceFile = (name, target) => sources.has(name)
-        ? ts.createSourceFile(name, sources.get(name) as string, target, true, ts.ScriptKind.TS)
-        : real(name, target)
-    const exists = host.fileExists.bind(host)
-    host.fileExists = (name) => sources.has(name) || exists(name)
-    const program = ts.createProgram([...sources.keys()], options, host)
-    return [...sources.keys()].flatMap((name) =>
-        program.getSemanticDiagnostics(program.getSourceFile(name))
-            .filter((found) => NAME_NOT_FOUND.has(found.code))
-            .map((found) => `${name}: ${ts.flattenDiagnosticMessageText(found.messageText, ' ')}`))
 }
 
 describe('scripts inside pages', () => {
     it('use no name that does not exist', () => {
         const sources = new Map<string, string>()
-        for (const file of files) {
-            const text = readFileSync(file, 'utf8')
+        for (const file of new Bun.Glob('**/*.astro').scanSync(root)) {
+            const text = readFileSync(join(root, file), 'utf8')
             let part = 0
             for (const [, attributes, code] of text.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
-                // Data blocks are not code, and inline scripts with define:vars get names from outside.
+                // Data blocks are not code, and scripts with define:vars get names from outside.
                 if (/application\/|define:vars|set:html|src=/.test(attributes) || !code.trim()) continue
-                sources.set(`/pages/${relative(root, file)}.${part++}.ts`, `export {};\n${code}`)
+                sources.set(`${relative('.', file)}.${part++}.ts`, code)
             }
         }
         assert.ok(sources.size > 10, 'the reader found the scripts')
-        // Google's and the framework's own globals.
+        // Loaded by a tag of their own.
         const known = /Cannot find name '(Razorpay|gtag|dataLayer|adsbygoogle)'/
         assert.deepStrictEqual(unknownNames(sources).filter((line) => !known.test(line)), [])
-    })
-    it('would have found the wrong name', () => {
-        assert.strictEqual(unknownNames(new Map([['/pages/x.ts', 'export {}; const apiBaseUrl = 1; fetch(`${apiBase}`); void apiBaseUrl']])).length, 1)
-    })
+    }, 30_000)
+
+    it('would have found a wrong name', () => {
+        assert.strictEqual(unknownNames(new Map([['x.ts', 'const apiBaseUrl = 1; fetch(`${apiBase}`); void apiBaseUrl']])).length, 1)
+    }, 30_000)
 })

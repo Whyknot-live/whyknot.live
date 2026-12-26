@@ -17,7 +17,7 @@ function matches(row: Row, filter: Row): boolean {
     })
 }
 
-function submitApp(seed: { submissions?: Row[]; claims?: Row[] }, observe: (pipeline: Row[]) => void = () => {}) {
+function submitApp(seed: { submissions?: Row[]; claims?: Row[] }) {
     const stores: Record<string, Row[]> = {
         submissions: [...(seed.submissions ?? [])],
         claims: [...(seed.claims ?? [])],
@@ -29,7 +29,6 @@ function submitApp(seed: { submissions?: Row[]; claims?: Row[] }, observe: (pipe
                 findOne: async (filter) => rows.find((row) => matches(row, filter)) ?? null,
                 insertOne: async (doc) => rows.push({ ...doc }),
                 updateOne: async () => ({}),
-                aggregate: (pipeline) => { observe(pipeline); return { toArray: async () => [] } },
             }
         },
     }
