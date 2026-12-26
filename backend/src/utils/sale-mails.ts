@@ -28,7 +28,14 @@ export const sendSaleMail: SendSaleMail = ({ to, subject, lines }) =>
     })
 
 const questions = () => `Questions: ${sellerForPrint(SELLER).supportEmail}.`
-const seller = () => `${SELLER_NAME}, ${sellerForPrint(SELLER).address}`
+const said = (...parts: (string | null)[]) => parts.filter(Boolean).join(', ')
+const seller = () => said(SELLER_NAME, sellerForPrint(SELLER).address)
+/** Who handles a complaint, with only what is really known. */
+const officer = () => {
+    const { officerName, officerTitle, officerEmail, officerPhone } = sellerForPrint(SELLER)
+    const who = said(officerName, officerTitle)
+    return `${who ? `${who}: ` : ''}${said(officerEmail, officerPhone)}.`
+}
 
 export function paidMail(sale: Purchase): SaleMail {
     const name = productLabel(sale.product)
@@ -95,7 +102,7 @@ export function complaintMail(ask: { email: string; reference: string; askedAt: 
             `Your report reached WhyKnot on ${moment(ask.askedAt)}. Your ticket number is ${ask.reference}.`,
             `We confirm it within 48 hours and settle it within one month.`,
             `Your copy of what was sent: ${url}`,
-            `${sellerForPrint(SELLER).officerName}, ${sellerForPrint(SELLER).officerTitle}: ${sellerForPrint(SELLER).officerEmail}, ${sellerForPrint(SELLER).officerPhone}.`,
+            officer(),
             'If you did not send this, ignore this email.',
         ],
     }

@@ -161,6 +161,7 @@ describe('printed seller details', () => {
         const blank = Object.fromEntries(Object.keys(SELLER).map((field) => [field, null])) as Seller
         const printed = sellerForPrint(blank)
         assert.strictEqual(printed.supportEmail, 'hello@whyknot.live')
+        assert.strictEqual(printed.address, null, 'an email address is no postal address')
         assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }, blank), false)
         assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }), missingSellerDetails(SELLER).length === 0)
         assert.doesNotMatch(readSource(import.meta.url, './checkout.ts'), /sellerForPrint/)

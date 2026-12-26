@@ -663,7 +663,10 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
 
     // Publish only an issue at least one reader actually received. The unique
     // slug index makes a later partial retry update the same archive card.
-    const archive = issueArchiveDocument(issue, run, now())
+    // Counted over every run of this issue, not only the last one.
+    const attempts = await sends.find({ issueSlug: issue.slug }).toArray()
+    const total = (status: string) => attempts.filter((row) => row.status === status).length
+    const archive = issueArchiveDocument(issue, { sent: total('sent'), failed: total('failed') }, now())
     if (archive) {
       await db.collection('newsletter_issues').updateOne(
         { slug: issue.slug },

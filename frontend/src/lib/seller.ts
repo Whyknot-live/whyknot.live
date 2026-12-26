@@ -29,13 +29,14 @@ export type Seller = Record<SellerField, string | null>
 const PLACEHOLDER = /[[\]<>]|^\s*(tbd|tbc|todo|xxx|unknown|none|null|n\/a|-+|\?+)\s*$/i
 const present = (value: string | null): boolean => typeof value === 'string' && Boolean(value.trim()) && !PLACEHOLDER.test(value)
 
-/** For letters and pages about a sale already made: a blank detail must not make them unusable.
+/** For letters and pages about a sale already made: a missing address to write to becomes our own; anything
+ *  else that is missing stays missing, and its line is left out.
  *  Never use it to decide whether sales are open. */
 export function sellerForPrint(seller: Seller): Seller {
     return Object.fromEntries(
         (Object.keys(SELLER_FIELDS) as SellerField[]).map((field) => [
             field,
-            present(seller[field]) ? seller[field] : 'hello@whyknot.live',
+            present(seller[field]) ? seller[field] : field.endsWith('Email') ? 'hello@whyknot.live' : null,
         ]),
     ) as Seller
 }

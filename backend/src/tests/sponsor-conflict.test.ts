@@ -63,4 +63,15 @@ describe('a sponsor who paid for a day already taken', () => {
         await refundSponsorConflict('slot_2', db, pay, send, now)
         assert.equal(refunds.length, 1)
     })
+
+    it('writes each letter once while the refund keeps failing', async () => {
+        const fake = fakeDb({
+            slot_orders: [{ orderId: 'slot_3', email: 'buyer@example.com', slot: 'launch-boost', date: '2026-12-20', amount: 250000, currency: 'INR', status: 'conflict', paidAt: new Date('2026-12-10T12:00:00Z'), paymentId: 'pay_3', createdAt: new Date('2026-12-01T00:00:00Z') }],
+        })
+        const mails: SaleMail[] = []
+        const send = async (mail: SaleMail) => { mails.push(mail); return { ok: true } }
+        for (let i = 0; i < 3; i += 1) await refundSponsorConflict('slot_3', fake as unknown as SalesDb, null, send, () => new Date(Date.parse('2026-12-10T12:00:00Z') + i * 3_600_000))
+        assert.equal(mails.length, 3, mails.map((mail) => mail.subject).join(' | '))
+        assert.equal(new Set(mails.map((mail) => mail.subject)).size, 3)
+    })
 })

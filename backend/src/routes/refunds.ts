@@ -188,7 +188,12 @@ export async function refundSponsorConflict(
             apiLogger.error('sale mail failed', { subject: letter.subject, error: err instanceof Error ? err.message : 'Unknown' })
         }
     }
-    await mail(slotConflictMail(sale, keptReference))
+    /** Each letter goes out once, however often the refund is tried again. */
+    const once = async (mark: 'conflictToldAt' | 'toldAt', letters: SaleMail[]): Promise<void> => {
+        const first = await claims.updateOne({ _id: id, [mark]: { $exists: false } }, { $set: { [mark]: now() } })
+        if (first.modifiedCount === 1) for (const letter of letters) await mail(letter)
+    }
+    await once('conflictToldAt', [slotConflictMail(sale, keptReference)])
 
     let amount: number
     try {
@@ -197,11 +202,10 @@ export async function refundSponsorConflict(
     } catch (err) {
         const why = err instanceof Error ? err.message : JSON.stringify(err)
         await claims.updateOne({ _id: id }, { $set: { state: 'waiting', why } })
-        await mail(waitingMail(sale, 'refund', keptReference, askedAt))
-        await mail(officerMail(`sponsor conflict ${sale.order} needs a person`, [
+        await once('toldAt', [waitingMail(sale, 'refund', keptReference, askedAt), officerMail(`sponsor conflict ${sale.order} needs a person`, [
             `${sale.email} paid for ${productLabel(sale.product)} on ${String(sale.slotDate)}, but that day was taken first.`,
             `The automatic refund did not finish: ${why}. The full amount must be returned by hand within 7 working days of ${askedAt.toISOString()}. Reference: ${keptReference}.`,
-        ]))
+        ])])
         return
     }
 
