@@ -18,6 +18,8 @@ function matches(row: Row, filter: Row): boolean {
             if (op === '$lte') return have <= value
             if (op === '$gt') return have > value
             if (op === '$gte') return have >= value
+            if (op === '$regex') return new RegExp(raw as string, String((want as Row).$options ?? '')).test(String(row[key] ?? ''))
+            if (op === '$options') return true
             throw new Error(`fake-db has no ${op}`)
         })
     })
