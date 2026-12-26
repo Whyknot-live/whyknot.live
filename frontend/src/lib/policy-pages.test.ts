@@ -72,7 +72,7 @@ const hasThreeRowCookieTable = (source: string): boolean => {
         clean.includes('class="cookie-table"') &&
         JSON.stringify(names) === JSON.stringify(['Essential', 'Analytics', 'Preference storage']) &&
         !clean.includes('cookie-type') &&
-        clean.includes('href="/privacy-policy#cookies"') &&
+        clean.includes('href="/privacy-policy/#cookies"') &&
         !/manage your cookie preferences/i.test(clean)
     )
 }

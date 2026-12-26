@@ -340,8 +340,16 @@
     text-align: center;
 }
 @media (max-width: 959px) {
+    /* The note sits above the headline, not beside it, or the headline is cut off. */
+    .hero-cover-section { flex-direction: column; align-items: stretch; justify-content: flex-end; }
     .hero-tape {
-        position: static;
+        align-self: center;
+        /* Relative, never static: the note's two tape pieces are placed against the
+           note itself, and a static note dropped them on the section edges instead
+           (24 Dec 2026). The offsets are cancelled so the note does not move. */
+        position: relative;
+        top: auto;
+        right: auto;
         display: block;
         margin-bottom: 1rem;
         max-width: 30ch;

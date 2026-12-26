@@ -140,7 +140,7 @@ describe('MakerCard shows the handle once (never duplicated)', () => {
         assert.doesNotMatch(card, /@\{handle\}/, 'handle text line duplicates the name link target')
     })
     it('the name still links to the maker profile', () => {
-        assert.match(card, /href=\{`\/maker\/\$\{handle\}`\}/)
+        assert.match(card, /href=\{`\/maker\/\$\{handle\}\/`\}/)
     })
 })
 
@@ -148,7 +148,7 @@ describe('SCR-05 alternatives page closes with a next step and data-only chips',
     it('the page carries a next-step row from existing links', () => {
         const src = read('alternatives/[slug].astro')
         assert.match(src, /alt-page-next/, 'next-step row class')
-        assert.match(src, /href="\/discover"/, 'browse-all next step reuses the graph\u2019s own link')
+        assert.match(src, /href="\/discover\/"/, 'browse-all next step reuses the graph\u2019s own link')
     })
     it('cards carry category/shared chips from row data only', () => {
         const graph = read('AlternativesGraph.astro', compDir)

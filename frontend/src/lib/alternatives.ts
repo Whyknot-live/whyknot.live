@@ -36,7 +36,7 @@ export interface Alternative<T> {
  * the stack page's membership have to agree; `sitesForStack` matches on the same `slugify` rule.
  */
 export function stackHref(tech: string): string {
-    return `/stack/${slugify(tech)}`
+    return `/stack/${slugify(tech)}/`
 }
 
 /** Lowercased tool names, so `Next.js` and `next.js` are the same tool. */

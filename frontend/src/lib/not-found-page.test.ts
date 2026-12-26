@@ -41,8 +41,8 @@ describe('404 page metadata and copy', () => {
 
     it('preserves the primary navigation links', () => {
         assert.ok(notFoundPage.includes('href="/"'), 'keeps Home link')
-        assert.ok(notFoundPage.includes('href="/discover"'), 'keeps Discovery Library link')
-        assert.ok(notFoundPage.includes('href="/search"'), 'keeps Search Index link')
+        assert.ok(notFoundPage.includes('href="/discover/"'), 'keeps Discovery Library link')
+        assert.ok(notFoundPage.includes('href="/search/"'), 'keeps Search Index link')
     })
 })
 

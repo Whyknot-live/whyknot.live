@@ -31,7 +31,7 @@ describe('launch facts', () => {
         const score = withSite.find((row) => row.label === 'WhyKnot score');
         assert.ok(score, 'a launch with a site must show its score');
         assert.strictEqual(score.value, '82/100');
-        assert.strictEqual(score.href, '/sites/context-canvas');
+        assert.strictEqual(score.href, '/sites/context-canvas/');
 
         const withoutSite = launchFacts(launch, undefined, formatDate);
         assert.strictEqual(withoutSite.find((row) => row.label === 'WhyKnot score'), undefined);

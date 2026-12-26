@@ -75,7 +75,7 @@ const { makerHandle, pollMs = 15000, initialState = 'unverified', initialDate, d
             return dom && dateText ? `Domain ${dom} · approved ${dateText}` : dom ? `Domain ${dom} · approved` : 'Maker-owned: claim approved.';
         }
         if (status === 'rejected') return 'Claim not approved.';
-        if (status === 'verified') return 'Token verified: in manual review (within 48 hours).';
+        if (status === 'verified') return 'Token verified: in manual review.';
         if (status === 'pending') return 'Claim pending: place the token, then verify.';
         if (status === 'failed') return 'Token not resolving: re-check after placing it.';
         return 'Unclaimed: editor-maintained.';

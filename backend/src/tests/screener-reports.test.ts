@@ -9,7 +9,9 @@ import {
 } from './guard-helpers'
 import {
     SCREENER_REPORTS_COLLECTION,
+    SCREENER_REPORT_TTL_SECONDS,
     buildReportDocument,
+    ensureScreenerReportTtl,
     isUsableAudit,
     loadScreenerReport,
     persistScreenerReport,
@@ -196,7 +198,6 @@ describe('screener_reports document', () => {
 describe('report route wiring', () => {
     const route = readSource(import.meta.url, '../routes/screener.ts')
     const mongo = readSource(import.meta.url, '../utils/mongo.ts')
-    const store = readSource(import.meta.url, '../utils/screener-reports.ts')
 
     // m1: guards are scoped to call sites inside the handlers, so the import
     // alone (no call paren) can never satisfy them.
@@ -227,12 +228,6 @@ describe('report route wiring', () => {
         )
     }
 
-    const hasNonExpiringReportsIndex = (mongoSource: string, storeSource: string): boolean => {
-        const stmts = extractCollectionStatements(mongoSource, 'screener_reports')
-        if (stmts.length === 0) return false
-        if (stmts.some((stmt) => stmt.includes('expireAfterSeconds'))) return false
-        return !stripJsComments(storeSource).includes('expireAfterSeconds')
-    }
 
     it('persists every completed scan as a report', () => {
         assert.strictEqual(wiresReportPersistence(route), true, 'screener route must wire persistScreenerReport and storeCompletedScan')
@@ -259,24 +254,44 @@ describe('report route wiring', () => {
         assert.strictEqual(hasNoExpiredCopy("// old: Scan report not found or expired\nreturn c.json({ error: 'not found' }, 404)"), true)
     })
 
-    it('creates the reports index with no TTL: nothing deletes a report by age', () => {
-        assert.strictEqual(hasNonExpiringReportsIndex(mongo, store), true, 'screener_reports index must exist with no expireAfterSeconds')
+    it('creates the reports index where mongo creates indexes and wires the three-year TTL', () => {
         assert.strictEqual(SCREENER_REPORTS_COLLECTION, 'screener_reports')
+        const stmts = extractCollectionStatements(mongo, 'screener_reports')
+        assert.ok(stmts.some((stmt) => stmt.includes('scanId: 1') && stmt.includes('unique: true')), 'screener_reports unique scanId index must still exist')
+        assert.ok(stripJsComments(mongo).includes('ensureScreenerReportTtl('), 'mongo index setup must ask for the report TTL index')
+        assert.ok(!stripJsComments(mongo).includes('Deliberately no TTL'), 'the old no-TTL rule must be gone')
+    })
+})
+
+describe('screener_reports three-year retention', () => {
+    class RecordingReports extends MemoryReports {
+        calls: Array<{ keys: Record<string, unknown>; options?: Record<string, unknown> }> = []
+        failCreate = false
+
+        async createIndex(keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<unknown> {
+            if (this.failCreate) throw new Error('index refused')
+            this.calls.push({ keys, options })
+            return 'created'
+        }
+    }
+
+    it('asks the store for a TTL index on scannedAt that expires reports after three years', async () => {
+        const reports = new RecordingReports()
+        assert.strictEqual(await ensureScreenerReportTtl(reports), true)
+        assert.strictEqual(reports.calls.length, 1)
+        assert.deepStrictEqual(reports.calls[0].keys, { scannedAt: 1 })
+        assert.strictEqual(reports.calls[0].options?.expireAfterSeconds, 3 * 365 * 24 * 60 * 60)
+        assert.strictEqual(reports.calls[0].options?.expireAfterSeconds, 94_608_000)
+        assert.strictEqual(SCREENER_REPORT_TTL_SECONDS, 94_608_000)
     })
 
-    it('negative control: adding expireAfterSeconds to screener_reports fails, while TTL on another collection does not false-trigger', () => {
-        const withTtl = `
-            await db.collection('screener_reports').createIndex(
-                { createdAt: 1 },
-                { expireAfterSeconds: 86400, background: true }
-            )
-        `
-        assert.strictEqual(hasNonExpiringReportsIndex(withTtl, store), false, 'TTL on screener_reports must fail')
+    it('reports false when the store refuses the index instead of throwing', async () => {
+        const reports = new RecordingReports()
+        reports.failCreate = true
+        assert.strictEqual(await ensureScreenerReportTtl(reports), false)
+    })
 
-        const ttlOnOther = `
-            await db.collection('screener_reports').createIndex({ scanId: 1 }, { unique: true })
-            await db.collection('waitlist').createIndex({ createdAt: 1 }, { expireAfterSeconds: 86400 })
-        `
-        assert.strictEqual(hasNonExpiringReportsIndex(ttlOnOther, store), true, 'TTL on an unrelated collection must not contaminate screener_reports')
+    it('a fake without createIndex reports ready', async () => {
+        assert.strictEqual(await ensureScreenerReportTtl({}), true)
     })
 })

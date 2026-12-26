@@ -21,7 +21,7 @@ import { rankByScoreTrustFirst } from "../lib/claim-merge";
 
 const title = "WhyKnot | Discover websites worth a click";
 const description =
-    "WhyKnot is a curated library of exceptional websites. Scored on real performance, read by an editor, free of AI slop.";
+    "WhyKnot is a library of exceptional websites, scored and labeled by source.";
 
 const schema = {
     "@context": "https://schema.org",
@@ -74,13 +74,13 @@ const scannedCount = sites.length - reviewedCount;
             </svg>
         </p>
         <div class="container hero-cover-content">
-            <p class="eyebrow-mono" data-reveal="fade">Curated library · Scored · Verified</p>
+            <p class="eyebrow-mono" data-reveal="fade">{sites.length === 0 ? "Curated library · Just opening" : "Curated library · Scored · Verified"}</p>
             <h1 id="gateway-title" class="gateway-title" data-reveal="fade">
                 Discover websites <em>worth a <span class="gradient-text">click.</span></em>
             </h1>
             <p class="gateway-sub" data-reveal data-blur style="--reveal-delay: 120ms">
-                A curated library of exceptional websites. Scored on real performance,
-                read by an editor, and separated from the noise.
+                A library of exceptional websites, scored and labeled by source.
+                {sites.length === 0 && "We are just opening, so the shelves are still empty."}
             </p>
             <form class="scan-bar" action="/search/" method="get" role="search" data-reveal style="--reveal-delay: 220ms">
                 <svg class="scan-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -234,9 +234,9 @@ const scannedCount = sites.length - reviewedCount;
     ) : (
         <EmptyLibrary
             heading="The library"
-            description="Every entry is audited, scored and labeled before it appears. Until the first entries pass, this shelf stays empty."
+            description="A person reads every entry before it appears here. Until then, this shelf stays empty."
             title="Nothing listed yet"
-            body="The first curated sites are in review. No sponsored rows, no placeholder cards."
+            body="No sites are listed so far. If you have built one, send it in for review."
             actionHref="/legal/methodology/"
             actionLabel="How curation works"
             note="the first entry sets the bar."
@@ -301,7 +301,7 @@ const scannedCount = sites.length - reviewedCount;
                     knot
                     eyebrow="Curated"
                     title="Collections with an opinion"
-                    aside="Hand-picked sets assembled by editors around a single theme."
+                    aside="Sets gathered around a single theme."
                     href="/collections/"
                     linkLabel="All collections"
                 />
@@ -351,7 +351,7 @@ const scannedCount = sites.length - reviewedCount;
                 </div>
                 <div class="card spot-card">
                     <h3>Zero pay-to-win</h3>
-                    <p class="card-tagline">Sponsored slots are labeled and kept out of ranking. Paying buys an ad slot and nothing else.</p>
+                    <p class="card-tagline">Sponsored slots are not on sale yet. When they are, they will be labeled and will buy no points on a score.</p>
                 </div>
             </div>
         </div>

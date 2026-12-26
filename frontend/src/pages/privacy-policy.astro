@@ -1,7 +1,11 @@
 ---
+import { policyUpdatedLabel } from '../lib/policy-date';
 import Layout from '../layouts/Layout.astro';
+import { countingOn } from '../lib/counting';
 
-const lastUpdated = "December 5, 2026";
+const counting = countingOn(import.meta.env);
+
+const lastUpdated = policyUpdatedLabel;
 const schema = {
   "@context": "https://schema.org",
   "@type": "PrivacyPolicy",
@@ -54,7 +58,8 @@ const schema = {
               <p>
                 Your email address when you join the loop or write to us, and the text of anything
                 you send: a message, a site you submit, a correction. Nothing else is asked for,
-                and there is no account to create.
+                and reading the site needs no account. A maker can sign in with a link sent to their
+                email, and may pick a public handle.
               </p>
 
               <h3 id="cookies">What we count ourselves</h3>
@@ -62,18 +67,85 @@ const schema = {
                 When a page is opened, our own server adds one to that page's daily total. It is a
                 property of the page, not of you: no IP address, no browser or device detail, no
                 cookie and no identifier, so two people reading the same page on the same day are
-                one number in it. There is no analytics script on this site, no advertising pixel
-                and no consent banner, because there is nothing optional to accept.
+                one number in it. Choosing "Do not count my visits" under Cookie settings stops
+                this count too.
+              </p>
+
+              {counting ? (
+                <Fragment>
+              <h3 id="visitor-numbers">What PostHog counts for us</h3>
+              <p>
+                PostHog is a visitor-counting service. We use its servers in the US to see how many
+                people visit and when a page breaks. When you open a page, your browser sends it
+                the time, the page's address without anything after a question mark, the name of the
+                site that linked you here, the description your browser gives every site (its name,
+                version and system), and whether you are on a phone, tablet or computer. If the page breaks, it also sends the kind of error and where in our code it happened,
+                never the error's own words. The code in a screener report's
+                address is never sent.
               </p>
               <p>
-                Two preferences stay in this browser's local storage and are never sent: the light
-                or dark you picked, and the fact that you dismissed the storage notice. Opening a
+                It can also send how long you stayed, how far down you scrolled, the size of your
+                window, how fast the page was, and up to two links or buttons you clicked: what kind,
+                where on the page, and where a link leads, never its words or anything you type. On our home, pricing and launches pages it
+                sends the spots you clicked and the size of your window, so we can see which parts
+                get used. On the pages for signing in, paying, sponsoring, sending or claiming a
+                site, contact, feedback, the newsletter and the screener, we count only the visit and
+                any errors.
+              </p>
+              <p>
+                Like any site you connect to, PostHog receives your IP address. It turns that and
+                your browser's description into a code that changes every day, then deletes both. So we can
+                count you once today, but we cannot recognise you tomorrow or tell who you are. It
+                sets no cookie, stores nothing in your browser and never records your screen.
+              </p>
+              <p>
+                Nothing goes to PostHog if your device is set to a European time zone, if your
+                browser sends Do Not Track or Global Privacy Control, or if you choose
+                "Do not count my visits" under Cookie settings at the foot of any page.
+              </p>
+
+              <h3 id="google-analytics">Google Analytics, only if you agree</h3>
+              <p>
+                If you agree, your browser also loads Google Analytics. It sets cookies whose names
+                start with _ga, so Google can tell when the same browser comes back. Google receives
+                the pages you open and what you do on them, such as scrolling or following a link,
+                the site that linked you here, your browser and device type, and your IP address,
+                which it uses to work out a rough location. Its advertising features stay off. We give
+                it page addresses without anything after a question mark and without the code in a
+                screener report's address. A page with a search in its address, such as your search
+                results, is not counted at all.
+              </p>
+              <p>
+                If you say no, or do not answer, Google Analytics does not load. You can change your
+                answer at any time under Cookie settings at the foot of any page. Saying no there
+                stops it and deletes its cookies.
+              </p>
+                </Fragment>
+              ) : (
+                <Fragment>
+                  <h3 id="visitor-numbers">Visit counting is not switched on</h3>
+                  <p>
+                    PostHog and Google Analytics are not switched on. Neither receives anything from
+                    this site, and no cookie is set for counting.
+                  </p>
+                </Fragment>
+              )}
+
+              <h3>What stays in your browser</h3>
+              <p>
+                Four choices stay in this browser's local storage and are never sent: the light
+                or dark you picked, the fact that you have seen the storage notice, your answer
+                about Google Analytics, and whether you asked not to be counted. Opening a
                 site profile mints one random device key so a watch can be counted and the alert
                 choices saved with it; the key itself holds no name or address, and clearing this
                 site's data removes it. If you add an email address for watch alerts, it is stored
                 on our server with that watch, emailed a confirmation link first, and used only to
-                send the alerts you chose; review alerts carry a one-click unsubscribe, and turning
-                a watch off deletes the row. The
+                send the alerts you chose; watch alerts carry a one-click unsubscribe, and turning
+                a watch off deletes the row. If you sign in as a maker or open your listing's edit
+                link, that sign-in is kept in this storage too and sent to our server to show it is
+                you. A screener result is kept in the
+                browser until you close the tab; a completed screener report is kept on our server
+                and removed after three years. The
                 <a href="/cookie-policy/">cookie policy</a> is the same facts in a table.
               </p>
             </section>
@@ -95,15 +167,23 @@ const schema = {
             <section id="information-sharing" class="policy-section">
               <h2>Who else sees it</h2>
               <p>
-                Two services, both doing a job you can see:
+                These companies, each for one job{counting && ', and Google Analytics only if you agree'}:
               </p>
               <ul>
-                <li><strong>Our web host</strong> serves these pages and keeps its own request logs under its own policy.</li>
-                <li><strong>Our email provider</strong> delivers the loop and the replies to what you send us.</li>
+                <li><strong>Render</strong> hosts the site and our server, with <strong>Cloudflare</strong> in front of them. Both see each request, with your IP address, and keep their own logs.</li>
+                <li><strong>MongoDB Atlas</strong> keeps our database: addresses, messages, submissions, maker accounts, watches and page counts.</li>
+                <li><strong>Resend</strong> delivers the loop, the emails that confirm a sign-up or a watch, and watch alerts.</li>
+                <li><strong>Cloudflare</strong> also receives the mail you send us, and <strong>Brevo</strong> sends our replies.</li>
+                <li><strong>Razorpay</strong> is our payment company. Nothing is on sale today; it holds the records of any earlier payment.</li>
+                {counting && <li><strong>PostHog</strong> counts visits, clicks and page errors, as described <a href="#visitor-numbers">above</a>.</li>}
+                {counting && <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>}
               </ul>
               <p>
-                Beyond those two, nobody. We do not sell, rent or trade your information, we run no
-                third-party analytics and no advertising network, and we hand nothing over unless a
+                The typefaces are served from our own site, with no request to Google Fonts.
+              </p>
+              <p>
+                Beyond those, nobody. We do not sell, rent or trade your information, we run no
+                advertising network, and we hand nothing over unless a
                 lawful request names it specifically.
               </p>
             </section>
@@ -111,9 +191,12 @@ const schema = {
             <section id="data-retention" class="policy-section">
               <h2>How long we keep it</h2>
               <ul>
-                <li><strong>Loop address:</strong> until you unsubscribe, then removed.</li>
+                <li><strong>Loop address:</strong> until you unsubscribe, then removed. Unsubscribing deletes your address from that list. We keep only a scrambled mark so the same address is not added again by someone else.</li>
                 <li><strong>Messages and submissions:</strong> up to three years, so a correction or a repeat request still has its history.</li>
+                <li><strong>Screener reports:</strong> kept on our server and removed after three years.</li>
                 <li><strong>Page-view counts:</strong> numbers with nothing personal in them, kept as long as the page exists.</li>
+                {counting && <li><strong>PostHog visits and errors:</strong> one year.</li>}
+                {counting && <li><strong>Google Analytics, if you agreed:</strong> its cookies last one year, and Google keeps visit details for up to 14 months after your last visit.</li>}
               </ul>
               <p>
                 When any of it is no longer needed, it is deleted rather than archived.
@@ -135,8 +218,7 @@ const schema = {
                 children under 13, and if we learn we hold a child's details we delete them.
               </p>
               <p>
-                When this policy changes, the date at the top changes with it, and a change that
-                affects what we hold is emailed to the loop before it takes effect.
+                When this policy changes, the date at the top changes with it.
               </p>
             </section>
           </div>

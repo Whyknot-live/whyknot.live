@@ -1120,7 +1120,7 @@ const showcaseCollections = (await getCollection('collections'))
  <h3 class="ds-mt-8">Launch cards</h3>
  <div class="card-grid" data-cols="2">
  {showcaseLaunches.map((launch) => <LaunchCard launch={launch} />)}
- <div class="card"><BoostButton boosts={182} slug="context-canvas" /><p class="card-tagline">Standalone backing control (static in SSG, wires to the backing API with auth).</p></div>
+ <div class="card"><BoostButton boosts={182} slug="sample-launch" /><p class="card-tagline">Standalone backing control (static in SSG, wires to the backing API with auth).</p></div>
  </div>
  <h3 class="ds-mt-8">Launch rows (ranked board)</h3>
  <ol class="launch-rows">
@@ -1128,7 +1128,7 @@ const showcaseCollections = (await getCollection('collections'))
  </ol>
  <h3 class="ds-mt-8">Maker + collections</h3>
  <div class="card-grid" data-cols="3">
- <MakerCard handle="maya-chen" name="Maya Chen" bio="Design engineer exploring calm software." products={3} launches={2} verification="verified" />
+ <MakerCard handle="sample-maker" name="Sample Maker" bio="Design engineer exploring calm software." products={3} launches={2} verification="verified" />
  {showcaseCollections.slice(0, 2).map((collection) => <CollectionCard slug={collection.slug} name={collection.name} description={collection.description} count={collection.count} />)}
  </div>
  </div>
@@ -1140,7 +1140,7 @@ const showcaseCollections = (await getCollection('collections'))
  <div class="card-grid" data-cols="3">
  <div class="skeleton-card" aria-hidden="true"><div class="skeleton ds-h-7rem"></div><div class="skeleton ds-w-70"></div><div class="skeleton ds-w-45"></div></div>
  <EmptyState title="No saved sites yet" body="Save sites you love and they will wait for you here." actionHref="/discover/" actionLabel="Discover sites" note="this aside is handwritten: the humane touch." punSeed="design-system" />
- <ErrorState title="Verification timed out" body="The site took too long to respond. Retry the request or inspect the archive." code="AUDIT_TIMEOUT" retryHref="/discover" note="Retry the request or inspect the archived record." />
+ <ErrorState title="Verification timed out" body="The site took too long to respond. Retry the request or inspect the archive." code="AUDIT_TIMEOUT" retryHref="/discover/" note="Retry the request or inspect the archived record." />
  </div>
  <div class="card-grid ds-mt-5" data-cols="2">
  <ErrorState title="Could not read the numbers" body="The numbers could not be read just now, so this page will not show an old or partial figure. Try again shortly." code="STATS_UNAVAILABLE" retryType="button" retryLabel="Try again" punSeed="design-system-button" />
@@ -1178,9 +1178,9 @@ const showcaseCollections = (await getCollection('collections'))
 
  <h3>Identity, search, forms</h3>
  <div class="cluster">
- <Avatar name="Maya Chen" size="sm" />
- <Avatar name="Maya Chen" />
- <Avatar name="Maya Chen" size="lg" />
+ <Avatar name="Sample Maker" size="sm" />
+ <Avatar name="Sample Maker" />
+ <Avatar name="Sample Maker" size="lg" />
  <StarRating value={4} label="Example rating: 4 out of 5" />
  <TimeStamp date="2026-09-09" />
  </div>
@@ -1246,8 +1246,8 @@ const showcaseCollections = (await getCollection('collections'))
  <h3 class="ds-mt-8">Discussion</h3>
  <CommentThread
  comments={[
- { id: 'c1', author: 'Rowan Bell', handle: 'rowan', time: '2026-09-08', body: 'How does this handle offline-first? The demo glosses over sync.', replies: [{ id: 'c1r1', author: 'Maya Chen', handle: 'maya', time: '2026-09-08', body: 'Great question. Local-first with CRDT sync, documented in the launch notes.', maker: true }] },
- { id: 'c2', author: 'Samir Shah', handle: 'samir', time: '2026-09-07', body: 'Switched our studio site to this stack after reading the performance breakdown.' },
+ { id: 'c1', author: 'Sample Reader', handle: 'sample-reader', time: '2026-09-08', body: 'How does this handle offline-first? The demo glosses over sync.', replies: [{ id: 'c1r1', author: 'Sample Maker', handle: 'sample-maker', time: '2026-09-08', body: 'Great question. Local-first with CRDT sync, documented in the launch notes.', maker: true }] },
+ { id: 'c2', author: 'Sample Builder', handle: 'sample-builder', time: '2026-09-07', body: 'Switched our studio site to this stack after reading the performance breakdown.' },
  ]}
  />
  <div class="ds-mt-4">
@@ -1370,17 +1370,17 @@ const showcaseCollections = (await getCollection('collections'))
                       subjectName="Linear"
                       rows={[
                           {
-                              site: { slug: 'plane', name: 'Plane', score: 94 },
+                              site: { slug: 'sample-one', name: 'Sample One', score: 94 },
                               shared: ['Next.js'],
                               sameCategory: true
                           },
                           {
-                              site: { slug: 'height', name: 'Height', score: 89 },
+                              site: { slug: 'sample-two', name: 'Sample Two', score: 89 },
                               shared: [],
                               sameCategory: true
                           },
                           {
-                              site: { slug: 'arcade-atlas', name: 'Arcade Atlas', score: 74 },
+                              site: { slug: 'sample-three', name: 'Sample Three', score: 74 },
                               shared: [],
                               sameCategory: false
                           }

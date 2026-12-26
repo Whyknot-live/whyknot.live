@@ -11,6 +11,7 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
 import { createWatchesRouter } from '../routes/watches'
 import { createAdminReviewsRouter } from '../routes/admin-reviews'
@@ -754,6 +755,94 @@ describe('verification-state watch alerts', () => {
 
             const noChange = await queueVerificationStateAlerts(db, { ...args, fromState: 'verified' }, { send: capturingSend(captured), now: () => args.at })
             assert.strictEqual(noChange.queued, 0)
+        })
+    })
+})
+
+describe('watch alert links on the API host and unsubscribing removes the address', () => {
+    it('mails a confirm link on the API host and the mounted route accepts it', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = { watches: [], reviews: [], sends: [] }
+            const db = fakeDb(state)
+            const router = createWatchesRouter({ db: async () => db as never, sendEmail: capturingSend(captured) })
+            const app = new Hono()
+            // index.ts mounts the watches router under /api; mirror that so the tested link
+            // must carry the same prefix the real server serves.
+            app.route('/api', router)
+            const put = await app.request('/api/sites/acme.test/watches', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Watch-Key': KEY_A },
+                body: JSON.stringify({ watching: true, email: EMAIL }),
+            })
+            assert.strictEqual(put.status, 200)
+            const link = /https?:\/\/\S+\/watch-alerts\/confirm\?token=[0-9a-f]{64}/.exec(captured[0].text)?.[0] ?? ''
+            assert.ok(
+                link.startsWith('https://api.whyknot.live/api/sites/acme.test/watch-alerts/confirm?token='),
+                `confirm link must point at the API route, got: ${link || '(no link)'}`,
+            )
+            const url = new URL(link)
+            const confirm = await app.request(url.pathname + url.search)
+            assert.strictEqual(confirm.status, 200)
+            assert.strictEqual(state.watches[0].emailStatus, 'confirmed')
+        })
+    })
+
+    it('mails an unsubscribe link on the API host and unsubscribing removes the address from watches and outbox', async () => {
+        await withEnv(async () => {
+            const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const state: FakeState = {
+                watches: [
+                    watchRow({ email: EMAIL, emailStatus: 'confirmed' }),
+                    watchRow({ deviceKey: KEY_B, email: EMAIL, emailStatus: 'confirmed' }),
+                    watchRow({ slug: 'other.test', email: EMAIL, emailStatus: 'confirmed' }),
+                ],
+                reviews: [],
+                sends: [{ _id: 'seed-pending', slug: 'acme.test', alertKey: 'reviews', eventId: 'e1', email: EMAIL, status: 'pending' }],
+            }
+            const db = fakeDb(state)
+            const router = createWatchesRouter({ db: async () => db as never })
+            const app = new Hono()
+            app.route('/api', router)
+
+            const sent = await queueReviewApprovedAlerts(db, {
+                slug: 'acme.test',
+                reviewId: 'r1',
+                moderatedAt: new Date('2026-12-05T12:00:00.000Z'),
+            }, { send: capturingSend(captured) })
+            assert.strictEqual(sent.sent, 1)
+            const link = /Unsubscribe from review alerts: (\S+)/.exec(captured[0].text)?.[1] ?? ''
+            assert.ok(
+                link.startsWith('https://api.whyknot.live/api/sites/acme.test/watch-alerts/unsubscribe?'),
+                `unsubscribe link must point at the API route, got: ${link || '(no link)'}`,
+            )
+            const url = new URL(link)
+            const res = await app.request(url.pathname + url.search)
+            assert.strictEqual(res.status, 200)
+
+            const acme = state.watches.filter((row) => row.slug === 'acme.test')
+            assert.strictEqual(acme.length, 2, 'the watches themselves stay counted')
+            assert.strictEqual(JSON.stringify(acme).includes(EMAIL), false, 'no watch row keeps the address')
+            for (const row of acme) {
+                assert.strictEqual(row.email, undefined)
+                assert.strictEqual(row.emailStatus, undefined)
+                assert.strictEqual((row.alerts as Row).reviews, false)
+                assert.strictEqual((row.alerts as Row).score, true)
+            }
+            assert.strictEqual(state.watches[2].email, EMAIL, 'another site keeps its own address')
+            assert.strictEqual(state.sends.some((row) => row.email === EMAIL), false, 'no outbox row keeps the address or can mail it')
+
+            const capturedAgain: Array<{ to: string; subject: string; html: string; text: string }> = []
+            const router2 = createWatchesRouter({ db: async () => db as never, sendEmail: capturingSend(capturedAgain) })
+            const reAdd = await router2.request('/sites/acme.test/watches', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Watch-Key': KEY_A },
+                body: JSON.stringify({ watching: true, email: EMAIL }),
+            })
+            assert.strictEqual(reAdd.status, 200)
+            assert.strictEqual(state.watches[0].email, EMAIL, 're-adding goes through double opt-in')
+            assert.strictEqual(state.watches[0].emailStatus, 'pending')
+            assert.strictEqual(capturedAgain.length, 1)
         })
     })
 })

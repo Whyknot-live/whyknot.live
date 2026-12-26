@@ -72,7 +72,7 @@ const hasFailureActionsAndGuidance = (src: string): boolean => {
     return (
         !clean.includes('class="card-foot"') &&
         /class="cluster"/.test(clean) &&
-        /class="btn btn-ghost" href="\/contact"/.test(clean) &&
+        /class="btn btn-ghost" href="\/contact\/"/.test(clean) &&
         /Try again/.test(clean) &&
         /payment ID/.test(clean)
     )

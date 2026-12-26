@@ -45,7 +45,7 @@ const hasReceiptWiring = (reportSrc: string, libSrc: string): boolean => {
 const hasNonExpiringCopy = (src: string): boolean => {
     const clean = stripAstroComments(src)
     return (
-        clean.includes('does not expire') &&
+        clean.includes('works for three years') &&
         !clean.includes('short window') &&
         !clean.includes('has expired') &&
         !clean.includes('kept for a short') &&
@@ -62,7 +62,7 @@ const hasPersistedReceiptDescBranches = (src: string): boolean => {
     return (
         block.includes('receiptDescEl.textContent') &&
         block.includes('persisted ?') &&
-        block.includes('does not expire') &&
+        block.includes('works for three years') &&
         block.includes('may vanish')
     )
 }
@@ -112,14 +112,14 @@ describe('screener report page | receipt card', () => {
         assert.strictEqual(hasReceiptWiring(report.replace(/data-receipt-download/g, 'data-removed'), receiptLib), false)
     })
 
-    it('says the report link does not expire and never claims expiration (comments stripped)', () => {
+    it('says the report link works for three years and never claims expiration (comments stripped)', () => {
         assert.strictEqual(hasNonExpiringCopy(report), true)
     })
 
     it('negative control: expired copy or comment-only non-expiring promise fails the copy guard', () => {
         assert.strictEqual(hasNonExpiringCopy(`${report}\n<p>This report has expired</p>`), false)
         assert.strictEqual(
-            hasNonExpiringCopy('<!-- does not expire --><p>No report at this link</p><p>There is no saved scan with this link</p>'),
+            hasNonExpiringCopy('<!-- works for three years --><p>No report at this link</p><p>There is no saved scan with this link</p>'),
             false,
         )
     })
@@ -135,7 +135,7 @@ describe('screener report page | review fix (M1: honest persistence copy)', () =
             <p id="report-receipt-desc"></p>
             <script>
                 if (receiptDescEl) {
-                    receiptDescEl.textContent = 'This report link does not expire.';
+                    receiptDescEl.textContent = 'This report link works for three years.';
                 }
             </script>
         `

@@ -1,20 +1,17 @@
 /**
- * Stored screener reports: one full audit per scanId, kept for the life of its link.
+ * Stored screener reports: one full audit per scanId, kept on our server for three years.
  *
  * A completed scan used to live only in the route's in-memory Map
  * (backend/src/routes/screener.ts), capped at 500 entries and lost on restart, so a
  * shared report link stopped resolving whenever the process recycled or the cache
- * evicted it — the page called that "expired". T-080 (11 Dec 2026) makes report
- * links non-expiring: every completed scan also persists its whole audit here, and
- * `GET /api/screener/report/:id` falls back to this collection on a cache miss.
- *
- * The retention rule is deliberate and total:
+ * evicted it — the page called that "expired". T-080 (11 Dec 2026) made every
+ * completed scan persist its whole audit here so `GET /api/screener/report/:id`
+ * falls back to this collection on a cache miss. The retention limit now enforces
+ * the three-year promise on the privacy page:
  *
  * - one row per scanId (unique index, backend/src/utils/mongo.ts);
- * - **no TTL index and no deletion path** — nothing removes a report by age, ever.
- *   Growth is bounded only by the scan rate limit (10 scans / 5 minutes / IP in
- *   routes/screener.ts); each row is one small JSON audit. If retention ever needs
- *   to change, that is a separate, deliberate decision, not an index accident;
+ * - a MongoDB TTL index on `scannedAt` removes a report three years after the scan
+ *   (`expireAfterSeconds`, created where mongo.ts creates its indexes);
  * - a load answers the audit only when the stored document is whole and belongs to
  *   the asked scanId. A corrupt row reads as no report, never as half a report.
  *
@@ -27,6 +24,38 @@
 import type { ScreenerAuditResult } from './screener'
 
 export const SCREENER_REPORTS_COLLECTION = 'screener_reports'
+
+/** Three years in seconds: the privacy page's retention limit for screener reports. */
+export const SCREENER_REPORT_TTL_SECONDS = 3 * 365 * 24 * 60 * 60
+
+/** Mongo removes a report when its scan time is older than this index's TTL. */
+export const SCREENER_REPORT_TTL_INDEX: Record<string, 1 | -1> = { scannedAt: 1 }
+
+/** The slice of the driver needed to ask for the TTL index. */
+export interface ScreenerReportsIndexCollection {
+    createIndex?(
+        keys: Record<string, 1 | -1>,
+        options?: Record<string, unknown>
+    ): Promise<unknown>
+}
+
+/**
+ * Ask the store for the three-year TTL index on scannedAt. A test fake without
+ * createIndex reports ready; a refused index reports false, never a throw.
+ */
+export async function ensureScreenerReportTtl(collection: ScreenerReportsIndexCollection): Promise<boolean> {
+    if (typeof collection.createIndex !== 'function') return true
+    try {
+        await collection.createIndex(SCREENER_REPORT_TTL_INDEX, {
+            expireAfterSeconds: SCREENER_REPORT_TTL_SECONDS,
+            background: true,
+            name: 'screener_reports_scannedAt_ttl',
+        })
+        return true
+    } catch {
+        return false
+    }
+}
 
 export interface ScreenerReportDocument {
     scanId: string

@@ -56,7 +56,7 @@ describe('planCta', () => {
         for (const plan of ['verified', 'pro', 'team'] as const) {
             const cta = planCta(plan, false)
             assert.strictEqual(cta.kind, 'updates')
-            assert.strictEqual(cta.href, '/newsletter#subscribe')
+            assert.strictEqual(cta.href, '/newsletter/#subscribe')
             assert.strictEqual(cta.label, 'Follow launch updates')
             assert.strictEqual(cta.plan, undefined)
         }
@@ -96,7 +96,7 @@ describe('checkoutNote', () => {
 
 describe('SPONSOR_LINK', () => {
     it('points at the sponsor page, which is where a slot is bought', () => {
-        assert.strictEqual(SPONSOR_LINK.href, '/sponsor')
+        assert.strictEqual(SPONSOR_LINK.href, '/sponsor/')
         assert.match(SPONSOR_LINK.label, /[Ss]ponsor/)
     })
 })
@@ -132,7 +132,7 @@ describe('the pricing page', () => {
 
     it('negative control: dropping money-bar copy or checkout import fails the pricing guard', () => {
         assert.strictEqual(
-            hasPricingCheckoutContract(src.replace('Money never buys a score, a rank, or a badge', 'Pay to rank higher')),
+            hasPricingCheckoutContract(src.replaceAll('Money never buys a score, a rank, or a badge', 'Pay to rank higher')),
             false,
         )
     })

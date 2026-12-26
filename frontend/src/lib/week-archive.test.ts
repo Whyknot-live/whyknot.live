@@ -126,9 +126,9 @@ describe('the week archive page source', () => {
         const clean = stripAstroComments(source)
         return (
             /<LaunchRow launch=\{launch\} rank=\{index \+ 1\} \/>/.test(clean) &&
-            /href=\{`\/launches\/winners\/\$\{week\}`\}/.test(clean) &&
-            /href=\{`\/launches\/week\/\$\{prev\}`\}/.test(clean) &&
-            /href=\{`\/launches\/week\/\$\{next\}`\}/.test(clean) &&
+            /href=\{`\/launches\/winners\/\$\{week\}\/`\}/.test(clean) &&
+            /href=\{`\/launches\/week\/\$\{prev\}\/`\}/.test(clean) &&
+            /href=\{`\/launches\/week\/\$\{next\}\/`\}/.test(clean) &&
             /aria-label=\{`Previous week \$\{prev\}`\}/.test(clean) &&
             /aria-label=\{`Next week \$\{next\}`\}/.test(clean)
         )
@@ -148,7 +148,7 @@ describe('the week archive page source', () => {
 
     it('negative control: dropping the winner link fails the week archive chrome guard', () => {
         assert.strictEqual(
-            rendersWeekArchiveChrome(src.replace('/launches/winners/${week}', '/launches/winners')),
+            rendersWeekArchiveChrome(src.replace('/launches/winners/${week}/', '/launches/winners/')),
             false,
         )
     })

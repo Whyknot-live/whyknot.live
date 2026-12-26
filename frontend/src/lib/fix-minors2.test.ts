@@ -44,7 +44,7 @@ const hasBlogLinksInsideEmptyPanel = (blogSrc: string): boolean => {
     const after = clean.slice(clean.indexOf('</EmptyState>'))
     return (
         /actionLabel="Read the methodology"/.test(panel) &&
-        /<a href="\/newsletter#subscribe">Subscribe to the newsletter<\/a>/.test(panel) &&
+        /<a href="\/newsletter\/#subscribe">Subscribe to the newsletter<\/a>/.test(panel) &&
         /<a href="\/rss\.xml">follow the RSS feed<\/a>/.test(panel) &&
         !/Subscribe to the newsletter/.test(after)
     )
@@ -73,8 +73,8 @@ const hasAccessibleChipTokens = (tokensSrc: string): boolean => {
 
 const hasSplitLaunchStatusActions = (src: string): boolean => {
     const clean = stripAstroComments(src)
-    const board = clean.match(/<a class="([^"]*)" href="\/launches">See the board<\/a>/)
-    const submit = clean.match(/<a class="([^"]*)" href="\/submit">Submit a launch<\/a>/)
+    const board = clean.match(/<a class="([^"]*)" href="\/launches\/">See the board<\/a>/)
+    const submit = clean.match(/<a class="([^"]*)" href="\/submit\/">Submit a launch<\/a>/)
     return board?.[1] === 'btn' && submit?.[1] === 'btn btn-ghost'
 }
 
@@ -119,7 +119,7 @@ describe('SCR-54: blog Subscribe/RSS links sit inside the empty panel', () => {
 
     it('negative control: detaching the Subscribe link below </EmptyState> fails the guard', () => {
         const blog = readPage('blog.astro')
-        const detached = blog + '\n<p><a href="/newsletter#subscribe">Subscribe to the newsletter</a></p>'
+        const detached = blog + '\n<p><a href="/newsletter/#subscribe">Subscribe to the newsletter</a></p>'
         assert.strictEqual(hasBlogLinksInsideEmptyPanel(detached), false)
     })
 })
@@ -158,7 +158,7 @@ describe('SCR-34: launch-status actions split primary vs quiet ghost', () => {
     it('negative control: making both actions solid primary fails the weighting guard', () => {
         assert.strictEqual(
             hasSplitLaunchStatusActions(
-                '<a class="btn" href="/launches">See the board</a><a class="btn" href="/submit">Submit a launch</a>',
+                '<a class="btn" href="/launches/">See the board</a><a class="btn" href="/submit/">Submit a launch</a>',
             ),
             false,
         )

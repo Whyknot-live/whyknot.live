@@ -1,4 +1,5 @@
 ---
+import { isCheckoutOpen } from '../lib/checkout';
 /* SubmitForm: 3-step launch submit (P1).
    1: paste URL → POST /api/scrape-preview (title/meta/stack hints).
    2: details: name, tagline (≤60ch live counter), topics, maker handle,
@@ -8,6 +9,7 @@
    API base resolves like Waitlist.astro: PUBLIC_API_BASE_URL, localhost
    fallback in dev, hard error otherwise. No style blocks: global CSS. */
 import SlotPicker from './SlotPicker.astro';
+const checkoutOpen = isCheckoutOpen(import.meta.env);
 ---
 <form class="submit-form" id="submit-form" novalidate>
     <ol class="submit-steps form-steps">
@@ -108,6 +110,7 @@ import SlotPicker from './SlotPicker.astro';
     <fieldset class="form-step" data-step-panel="3" hidden>
         <legend>Pick your launch day</legend>
         <SlotPicker days={14} />
+        {checkoutOpen && (
         <div class="card spot-card" data-tone="accent">
             <h3>In a hurry?</h3>
             <p class="card-tagline">
@@ -118,6 +121,7 @@ import SlotPicker from './SlotPicker.astro';
                 <a class="btn btn-ghost" href="/pricing/">See skip-the-queue pricing</a>
             </div>
         </div>
+        )}
         <p class="form-note" data-form-error hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
@@ -132,7 +136,7 @@ import SlotPicker from './SlotPicker.astro';
         <div class="cluster">
             <a class="btn btn-primary" data-success-link href="/launches/">View your launch page</a>
             <a class="btn btn-ghost" data-edit-link href="/edit/" hidden>Edit your listing</a>
-            <a class="btn btn-ghost" href="/pricing/">Skip the queue instead</a>
+            {checkoutOpen && <a class="btn btn-ghost" href="/pricing/">Skip the queue instead</a>}
         </div>
     </div>
 </form>
@@ -376,7 +380,7 @@ import SlotPicker from './SlotPicker.astro';
             if (data.editToken && data.slug) {
                 saveMakerSession(data.slug, data.editToken);
                 if (editLink) {
-                    editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(data.slug)}`);
+                    editLink.setAttribute('href', `/edit/?slug=${encodeURIComponent(data.slug)}`);
                     editLink.removeAttribute('hidden');
                 }
             } else if (text) {

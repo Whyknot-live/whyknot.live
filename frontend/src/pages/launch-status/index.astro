@@ -133,7 +133,7 @@ const description = 'Where this listing sits in review.';
             // The maker key lives only in the browser that submitted the listing, so the
             // edit link appears only there. Anyone else reads the status, not the form.
             if (editLink && makerSession) {
-                editLink.setAttribute('href', `/edit?slug=${encodeURIComponent(slug)}`);
+                editLink.setAttribute('href', `/edit/?slug=${encodeURIComponent(slug)}`);
                 editLink.hidden = false;
             }
             document.title = `${outcome.copy.headline} | WhyKnot`;

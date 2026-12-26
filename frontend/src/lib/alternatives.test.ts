@@ -203,7 +203,7 @@ describe('stack links agree in both directions', () => {
     it('every tool on a profile resolves to a stack page that lists that profile', () => {
         for (const site of library) {
             for (const tech of site.stack ?? []) {
-                const slug = stackHref(tech).replace('/stack/', '')
+                const slug = stackHref(tech).replace('/stack/', '').replace(/\/$/, '')
                 const members = stackMembers(slug)
                 assert.ok(
                     members.includes(site.slug),
@@ -225,8 +225,8 @@ describe('stack links agree in both directions', () => {
 
     it('slugifies the tech, so a hand-typed slug cannot drift from the page', () => {
         // The negative control for this guard: a profile that wrote "/stack/Next.js" would 404.
-        assert.strictEqual(stackHref('Next.js'), '/stack/next-js')
-        assert.strictEqual(stackHref('  Next.js  '), '/stack/next-js')
-        assert.strictEqual(stackHref('Next.js'), `/stack/${slugify('Next.js')}`)
+        assert.strictEqual(stackHref('Next.js'), '/stack/next-js/')
+        assert.strictEqual(stackHref('  Next.js  '), '/stack/next-js/')
+        assert.strictEqual(stackHref('Next.js'), `/stack/${slugify('Next.js')}/`)
     })
 })

@@ -397,9 +397,9 @@ describe('payment success copy derives from purchase kind (J-19)', () => {
         assert.doesNotMatch(copy, /Entitlement is active|Claim your site/, 'slot copy must not claim a Claim plan/entitlement (J-19)')
     })
 
-    it('plan success copy is unchanged: server default still names the Claim plan + entitlement', () => {
-        assert.match(successPage, /const plan = Astro\.url\.searchParams\.get\('plan'\) \?\? 'Claim your site'/)
-        assert.match(successPage, /Entitlement is active/)
+    it('neither copy promises a receipt, an invoice or an entitlement nothing sends', () => {
+        assert.doesNotMatch(successPage, /Receipt sent|GST invoice|Entitlement is active/)
+        assert.match(successPage, /write to hello@whyknot\.live with your payment ID/)
     })
 
     it('negative control: the pre-fix success page (no sponsor branch) fails the same check', () => {

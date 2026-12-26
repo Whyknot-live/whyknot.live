@@ -1,7 +1,8 @@
 ---
+import { policyUpdatedLabel } from '../lib/policy-date';
 import Layout from '../layouts/Layout.astro';
 
-const lastUpdated = "September 15, 2025";
+const lastUpdated = policyUpdatedLabel;
 const schema = {
  "@context": "https://schema.org",
  "@type": "WebPage",
@@ -437,7 +438,6 @@ const schema = {
 
  <ul>
  <li>Updating the "Last updated" date at the top of these Terms</li>
- <li>Sending an email notification to registered users</li>
  <li>Displaying a prominent notice on our website</li>
  <li>Requiring acceptance of new Terms upon login (for significant changes)</li>
  </ul>

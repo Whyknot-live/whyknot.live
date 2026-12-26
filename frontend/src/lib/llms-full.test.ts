@@ -63,7 +63,7 @@ describe('buildLlmsFullTxt', () => {
         ]);
 
         assert.ok(body.includes('# WhyKnot: full library'));
-        assert.ok(body.includes('# Linear (https://www.whyknot.live/sites/linear)'));
+        assert.ok(body.includes('# Linear (https://www.whyknot.live/sites/linear/)'));
         assert.ok(body.includes('- Verification: verified domain ownership'));
         assert.ok(body.includes('- Audience: Product teams'));
         assert.ok(body.includes('- Business model: SaaS'));
@@ -71,7 +71,7 @@ describe('buildLlmsFullTxt', () => {
         assert.ok(body.includes('- Added: 2026-11-10'));
         assert.ok(body.includes("Editor's note: Fast keyboard navigation."));
 
-        assert.ok(body.includes('# Lapsed Site (https://www.whyknot.live/sites/lapsed)'));
+        assert.ok(body.includes('# Lapsed Site (https://www.whyknot.live/sites/lapsed/)'));
         assert.ok(body.includes('- Accessibility: awaiting scan'));
         assert.ok(body.includes('- SEO: awaiting scan'));
         assert.ok(body.includes('- Best practices: awaiting scan'));

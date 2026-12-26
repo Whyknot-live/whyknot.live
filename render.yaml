@@ -9,7 +9,7 @@ services:
     autoDeployTrigger: off
     envVars:
       - key: BUN_VERSION
-        value: "1.4.2"
+        value: "1.4.4"
       - key: SKIP_INSTALL_DEPS
         value: "true"
       # The catalog is read at BUILD time, not in the browser. With this unset the build never calls
@@ -18,6 +18,14 @@ services:
       # store outage then degrades to the seed instead of breaking the reader's page.
       - key: PUBLIC_API_BASE_URL
         value: https://api.whyknot.live
+      # PostHog project token for visitor numbers and crash reports (frontend/src/lib/visits.ts). It is
+      # public by design: it can only send events. Set in the dashboard; unset, nothing is sent.
+      - key: PUBLIC_POSTHOG_KEY
+        sync: false
+      # One page load in how many also sends clicks, scroll and speed. "1" is every one. PostHog's free
+      # month is shared by all sites: at 250,000 events in a month use "5", at 400,000 use "30".
+      - key: PUBLIC_POSTHOG_EXTRAS_ONE_IN
+        value: "1"
       # Whether money is for sale. Jay's pick, 5 Dec 2026: the plans point at checkout and link the
       # sponsor page on deploy day, built now behind this switch. False here, so a build that forgets
       # the variable sells nothing; the deploy that opens checkout changes this one value to "true".

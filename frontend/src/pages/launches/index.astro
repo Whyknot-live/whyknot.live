@@ -40,7 +40,7 @@ const railWeek = rail?.week ?? '';
 const railPlaces = rail?.places ?? [];
 ---
 
-<Layout title={title} description={description} noindex={board.length === 0 && !fallback} constrainContent>
+<Layout title={title} description={description} noindex={!fallback && board.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Launches' }]} />
         <SectionHeader level={1}
@@ -88,8 +88,7 @@ const railPlaces = rail?.places ?? [];
           />
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ordered by backing velocity (backings plus triple-weighted discussion, per day live).
-            Points-weighted ranking with trust signals ships with maker accounts. <a href="/legal/methodology/">How ranking works</a>
+            Ordered by backing velocity (backings plus triple-weighted discussion, per day live). <a href="/legal/methodology/">How ranking works</a>
         </p>
     </div>
 </Layout>

@@ -8,7 +8,7 @@ const description = 'A transparent technical audit with the evidence behind ever
 // Static-only (owner: "keep it static or ssg but not ssr"). Report ids are
 // minted live at scan time and never known at build, so this route ships a
 // single prerendered shell; the real audit is fetched by id client-side and
-// unknown ids show the empty state. A persisted report link does not expire
+// unknown ids show the empty state. A persisted report link works for three years (the server removes it then)
 // (T-080): the backend persists each completed audit per scanId with no TTL, a
 // scan that could not persist is flagged as such, and a store outage at read
 // time answers temporarily-unavailable rather than the empty state. This page
@@ -73,7 +73,7 @@ export async function getStaticPaths() {
                     <h2 id="report-receipt-heading" class="report-section-title">Receipt</h2>
                     <p class="report-receipt-desc" id="report-receipt-desc">
                         A screenshot-ready card drawn from this scan, in your browser. This report link
-                        does not expire — share the link, or download the card and post the PNG.
+                        works for three years — share the link, or download the card and post the PNG.
                     </p>
                     <canvas
                         class="report-receipt-canvas"
@@ -205,7 +205,7 @@ export async function getStaticPaths() {
         // M1: the non-expiring promise is only made for a scan the backend
         // actually persisted; anything else says plainly that it may vanish.
         if (receiptDescEl) {
-            receiptDescEl.textContent = persisted ? 'A screenshot-ready card drawn from this scan, in your browser. This report link does not expire — share the link, or download the card and post the PNG.' : 'A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish — download the card or copy these results to keep them.';
+            receiptDescEl.textContent = persisted ? 'A screenshot-ready card drawn from this scan, in your browser. This report link works for three years — share the link, or download the card and post the PNG.' : 'A screenshot-ready card drawn from this scan, in your browser. This report was not saved to its link, so it may vanish — download the card or copy these results to keep them.';
         }
 
         if (domainEl) domainEl.textContent = audit.domain;

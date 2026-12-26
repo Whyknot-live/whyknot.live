@@ -124,6 +124,10 @@ describe('SCR-37 search: excerpt chrome strip', () => {
             'Cookie and storage settings. No analytics or advertising tracking is enabled. Acme <mark>Studio</mark> launches'
         assert.ok(!painted(excerptSegments(raw)).includes('Cookie and storage settings'), 'chrome copy must not paint')
         assert.ok(painted(excerptSegments(raw)).includes('Acme'), 'real content after the chrome survives')
+        assert.equal(
+            painted(excerptSegments('Cookie and storage settings. No cookies and no advertising. <mark>Acme</mark> launches')),
+            'Acme launches',
+        )
     })
 
     it('leaves ordinary leading content words untouched', () => {
@@ -167,7 +171,7 @@ describe('SCR-40 screener report: breadcrumb clearance and unbroken domain', () 
     it('gives the empty state a companion route beside the one button', () => {
         const emptyAt = report.indexOf('id="report-empty"')
         const region = report.slice(emptyAt, report.indexOf('id="report-unavailable"'))
-        assert.match(region, /href="\/discover"|href="\/trending"|href="\/"/, 'empty state offers a companion way onward')
+        assert.match(region, /href="\/discover\/"|href="\/trending\/"|href="\/"/, 'empty state offers a companion way onward')
     })
 })
 

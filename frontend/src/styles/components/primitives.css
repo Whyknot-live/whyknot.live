@@ -1953,8 +1953,6 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 }
 /* The tall stage belongs to the hero: a small knot (empty states) is only as tall as its mark. */
 .hero-knot:not([data-size="hero"]) { min-height: 0; }
-/* A hidden card stays hidden: the submit form's "You're in the queue" box must not show before anything is sent. */
-.card[hidden] { display: none; }
 .hero-knot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero-knot .knot-fallback {
     position: absolute;
@@ -2257,8 +2255,14 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
     background: var(--color-surface);
 }
 @media (max-width: 560px) {
-    .scan-bar { flex-direction: column; align-items: stretch; border-radius: var(--radius-md); padding: 0.5rem; gap: 0.5rem; }
-    .scan-bar .btn { justify-content: center; }
+    /* One line on a phone. Stacked, the button fell under the field and the "/" key
+       stretched into a full-width bar across the search box (24 Dec 2026). */
+    .scan-bar { flex-wrap: nowrap; padding: 0.25rem 0.25rem 0.25rem 0.75rem; gap: var(--space-1); }
+    .scan-bar .btn { justify-content: center; flex: none; padding-inline: var(--space-4); }
+}
+/* A touch screen has no "/" key, so the hint has nothing to teach there. */
+@media (hover: none), (pointer: coarse) {
+    .scan-kbd { display: none; }
 }
 
 /* Stat band (confident numbers, mono labels). */

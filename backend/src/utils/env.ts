@@ -56,6 +56,13 @@ const envSchema = z.object({
   BREVO_SENDER_NAME: z.string().optional()
 })
 
+// The public API origin for links inside emails. render.yaml sets the public site's
+// PUBLIC_API_BASE_URL to the api host; a stage or local run can point it elsewhere.
+export function getApiBase(): string {
+  const raw = process.env.PUBLIC_API_BASE_URL ?? 'https://api.whyknot.live'
+  return raw.replace(/\/+$/, '')
+}
+
 export function validateEnv(source: NodeJS.ProcessEnv = process.env) {
   const result = envSchema.safeParse(source)
   if (!result.success) {

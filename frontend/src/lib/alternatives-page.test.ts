@@ -146,7 +146,7 @@ describe('alternativesPageSubjects (which slugs get a page)', () => {
     })
 
     it('builds the URL through one href function', () => {
-        assert.strictEqual(alternativesHref('subject'), '/alternatives/subject')
+        assert.strictEqual(alternativesHref('subject'), '/alternatives/subject/')
     })
 })
 
@@ -223,7 +223,6 @@ describe('derived labelling (pinned honest wording)', () => {
 describe('sitemap wiring for /alternatives/<slug>', () => {
     function input(overrides: Partial<SitemapInput> = {}): SitemapInput {
         return {
-            today: '2026-12-11',
             sites: library.map((s) => ({ slug: s.slug, origin: s.origin, reviewed: s.reviewed })),
             categories: [],
             stacks: [],
@@ -242,15 +241,15 @@ describe('sitemap wiring for /alternatives/<slug>', () => {
         const altUrls = urls.filter((u) => u.startsWith('/alternatives/'))
         // Exact sorted set, identical to the subjects set above.
         assert.deepStrictEqual([...altUrls].sort(), [
-            '/alternatives/one-high',
-            '/alternatives/one-low',
-            '/alternatives/one-same-cat',
-            '/alternatives/scan-reviewed',
-            '/alternatives/subject',
-            '/alternatives/three-shared',
-            '/alternatives/tie-a',
-            '/alternatives/tie-b',
-            '/alternatives/two-shared',
+            '/alternatives/one-high/',
+            '/alternatives/one-low/',
+            '/alternatives/one-same-cat/',
+            '/alternatives/scan-reviewed/',
+            '/alternatives/subject/',
+            '/alternatives/three-shared/',
+            '/alternatives/tie-a/',
+            '/alternatives/tie-b/',
+            '/alternatives/two-shared/',
         ])
         assert.strictEqual(new Set(urls).size, urls.length, 'no URL is listed twice')
     })

@@ -47,7 +47,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         <p class="eyebrow">Sponsor slots</p>
         <p class="board-rail-chip" data-slot-chip="launch-boost">Launch boost: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
         <p class="board-rail-chip" data-slot-chip="newsletter">Newsletter: {sponsorSlotAvailabilityLabel({ checkoutOpen, summary: null })}</p>
-        <p class="method-note">Sponsored — labelled, never affects ranking. <a href="/sponsor/">Book a slot</a></p>
+        <p class="method-note">Sponsored — labelled, never affects ranking. {checkoutOpen && <a href="/sponsor/">Book a slot</a>}</p>
     </section>
 </aside>
 

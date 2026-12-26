@@ -1,14 +1,14 @@
 ---
 /* /maker/claim — claim a maker profile with zero third-party verification.
    DNS TXT, HTML file, or meta tag (same 3 methods as /verify) + owner email,
-   then manual review with a published 48h SLA. */
+   then manual review. */
 import Layout from '../../../layouts/Layout.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
 import ClaimForm from '../../../components/ClaimForm.astro';
 
 const title = 'Claim your maker profile | WhyKnot';
-const description = 'Prove you control the domain with DNS, file upload, or meta tag, and take ownership of your maker profile. Manual review within 48 hours.';
+const description = 'Prove you control the domain with DNS, file upload, or meta tag, and take ownership of your maker profile. A person reviews each claim.';
 const handle = Astro.url.searchParams.get('handle') ?? '';
 ---
 
@@ -27,7 +27,7 @@ const handle = Astro.url.searchParams.get('handle') ?? '';
             <h2>What happens next</h2>
             <p>
                 Once your token resolves, the claim enters the manual review queue.
-                Reviews complete <strong>within 48 hours</strong>: we check that the
+                A person reviews it: we check that the
                 domain genuinely belongs to the maker's project before handing over the profile.
             </p>
             <p class="method-note">

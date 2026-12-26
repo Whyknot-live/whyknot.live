@@ -69,12 +69,12 @@ const hasEmailLinkLabels = (
     const cleanSitemap = stripJsComments(sitemapSrc)
     const cleanFeedback = stripAstroComments(feedbackSrc)
     return (
-        /<a href="\/feedback" class="footer-link">Email us<\/a>/.test(cleanLayout) &&
-        !/href="\/feedback"[^>]*>Feedback</.test(cleanLayout) &&
-        /<a href="\/feedback">Email us about a problem or an idea<\/a>/.test(cleanContact) &&
+        /<a href="\/feedback\/" class="footer-link">Email us<\/a>/.test(cleanLayout) &&
+        !/href="\/feedback\/"[^>]*>Feedback</.test(cleanLayout) &&
+        /<a href="\/feedback\/">Email us about a problem or an idea<\/a>/.test(cleanContact) &&
         !/Share product feedback/.test(cleanContact) &&
-        /<a href="\/feedback">Email us about a problem<\/a>/.test(cleanStatus) &&
-        /\{ url: '\/feedback', changefreq: 'monthly', priority: '0\.4' \}/.test(cleanSitemap) &&
+        /<a href="\/feedback\/">Email us about a problem<\/a>/.test(cleanStatus) &&
+        /\{ url: '\/feedback\/', changefreq: 'monthly', priority: '0\.4' \}/.test(cleanSitemap) &&
         !/Astro\.redirect/.test(cleanFeedback)
     )
 }
@@ -99,7 +99,7 @@ describe('M22: every link to /feedback labels it as email, and the route stays c
     it('negative control: reverting footer or contact link labels fails the link guard', () => {
         assert.strictEqual(
             hasEmailLinkLabels(
-                layout.replace('<a href="/feedback" class="footer-link">Email us</a>', '<a href="/feedback" class="footer-link">Feedback</a>'),
+                layout.replace('<a href="/feedback/" class="footer-link">Email us</a>', '<a href="/feedback/" class="footer-link">Feedback</a>'),
                 contact,
                 status,
                 sitemapPages,

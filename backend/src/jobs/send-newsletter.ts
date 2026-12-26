@@ -11,7 +11,7 @@
  */
 import type { NewsletterEntry, NewsletterIssue, NewsletterSponsorSlot } from '../templates/newsletter-531'
 import { buildNewsletterHtml, buildNewsletterText } from '../templates/newsletter-531'
-import { validateEnv } from '../utils/env'
+import { getApiBase, validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { logger } from '../utils/logger'
 
@@ -104,9 +104,11 @@ export async function sendIssueToSubscribers(args: {
     issue: NewsletterIssue
     recipients: NewsletterSendRecipient[]
     send: (email: string, subject: string, html: string, text: string) => Promise<boolean>
+    /** Kept for existing callers; unsubscribe links now use the API host (getApiBase / apiBase). */
     siteBase?: string
+    apiBase?: string
 }): Promise<NewsletterSendRun> {
-    const base = args.siteBase ?? 'https://www.whyknot.live'
+    const apiBase = args.apiBase ?? getApiBase()
     const sponsor = Boolean(args.issue.sponsor?.sponsored)
     const attempts: NewsletterSendAttempt[] = []
     const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN)
@@ -120,7 +122,7 @@ export async function sendIssueToSubscribers(args: {
     }
 
     for (const recipient of recipients) {
-        const unsubscribeUrl = `${base}/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
+        const unsubscribeUrl = `${apiBase}/api/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
         const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
         const text = buildNewsletterText(args.issue, { unsubscribeUrl })
         try {
