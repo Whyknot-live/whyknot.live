@@ -23,7 +23,7 @@ function submitAt(now: Date) {
             makerHandle: `maker${serial}`,
         }
         if (slotDate !== undefined) body.slotDate = slotDate
-        const res = await router.request('/api/submit', {
+        const res = await router.request('/submit', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(body),

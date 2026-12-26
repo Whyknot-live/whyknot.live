@@ -230,7 +230,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         const orig = previewBtn.textContent;
         previewBtn.textContent = 'Fetching preview…';
         try {
-            const res = await fetch(`${apiBase}/api/scrape-preview`, {
+            const res = await fetch(`${apiBaseUrl}/api/scrape-preview`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url })
@@ -308,7 +308,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         const own = readMakerSignIn()?.handle.toLowerCase() === handle.toLowerCase();
         if (own) return;
         try {
-            const res = await fetch(`${apiBase}/api/submit/handle/${encodeURIComponent(handle)}`);
+            const res = await fetch(`${apiBaseUrl}/api/submit/handle/${encodeURIComponent(handle)}`);
             const data = await res.json().catch(() => ({}));
             if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
             else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.');
@@ -346,7 +346,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         finalBtn.textContent = 'Submitting…';
         const signIn = readMakerSignIn();
         try {
-            const res = await fetch(`${apiBase}/api/submit`, {
+            const res = await fetch(`${apiBaseUrl}/api/submit`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

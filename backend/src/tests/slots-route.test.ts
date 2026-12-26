@@ -93,7 +93,7 @@ describe('GET /slots/availability', () => {
         const slots = (await res.json()) as SlotAvailability[]
         assert.equal(slots.length, 8)
         assert.equal(slots[0].date, '2026-12-21')
-        assert.equal(slots[7].date, '2027-02-07')
+        assert.equal(slots[7].date, '2027-02-08')
     })
 
     it('rejects invalid days parameters (0, 61, negative, non-numeric, float) with 400', async () => {

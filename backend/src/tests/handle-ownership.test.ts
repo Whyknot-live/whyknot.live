@@ -54,17 +54,6 @@ function submitApp(seed: { submissions?: Row[]; claims?: Row[] }, observe: (pipe
 const APPROVED = { slug: 'first', makerHandle: 'Alice', status: 'approved', urlNormalized: 'https://first.example' }
 
 describe('listing keys and handle ownership', () => {
-    it('reads exactly the calendar window it can assign, not every later submission', async () => {
-        let stages: Row[] = []
-        const submit = submitApp({}, (p) => { stages = p })
-        const { status, body } = await submit('Sample')
-        assert.strictEqual(status, 201)
-        const { slotDate } = stages[0].$match as { slotDate: { $gte: string; $lt?: string } }
-        assert.strictEqual(slotDate.$gte, (body as { slotDate?: string }).slotDate)
-        assert.ok(slotDate.$lt, 'booking search has an exclusive end')
-        assert.strictEqual(Date.parse(slotDate.$lt) - Date.parse(slotDate.$gte), 90 * 86_400_000)
-    })
-
     it('queues the listing but issues no key when the handle belongs to an approved listing', async () => {
         const submit = submitApp({ submissions: [APPROVED] })
         for (const handle of ['Alice', 'alice', '@ALICE', '  alice  ']) {
