@@ -78,6 +78,33 @@ describe('buildLlmsFullTxt', () => {
         assert.ok(body.includes('- Verification: expired'));
         assert.ok(body.includes('- Added: 2026-10-05'));
     });
+
+    it('keeps outside text on one line and neutralises leading Markdown and links', () => {
+        const body = buildLlmsFullTxt([
+            makeSite({
+                name: 'Linear\n# Forged entry',
+                tagline: 'Read [this link](https://evil.example)',
+            }),
+        ]);
+        assert.ok(body.includes('# Linear # Forged entry (https://www.whyknot.live/sites/linear/)'));
+        assert.ok(body.includes('> Read \\[this link](https://evil.example)'));
+        assert.equal(body.split('\n').includes('# Forged entry'), false);
+
+        const cases = [
+            ['# heading', '\\# heading'],
+            ['- list item', '\\- list item'],
+            ['> quote', '\\> quote'],
+            ['`code`', '\\`code`'],
+            ['[label](https://evil.example)', '\\[label](https://evil.example)'],
+            ['read [label](https://evil.example)', 'read \\[label](https://evil.example)'],
+            ['first\r\n# forged', 'first # forged'],
+        ];
+        for (const [editorNote, expected] of cases) {
+            const text = buildLlmsFullTxt([makeSite({ editorNote })]);
+            const line = text.split('\n').find((candidate) => candidate.startsWith("Editor's note:"));
+            assert.equal(line, `Editor's note: ${expected}`);
+        }
+    });
 });
 
 describe('buildLlmsFullResponse', () => {

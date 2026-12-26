@@ -288,12 +288,58 @@ describe('fetchCatalogLaunches build safety', () => {
         assert.strictEqual(lines.length, 1)
     })
 
-    it('says when a full page may have dropped an older launch', async () => {
+    it('reads until a short page with one shared timeout signal', async () => {
+        const seen: string[] = []
+        const signals = new Set<AbortSignal>()
         const lines: string[] = []
         const full = Array.from({ length: 60 }, (_, i) => row({ slug: `launch-${i}`, name: `Launch ${i}` }))
-        const stub = (async () => new Response(JSON.stringify({ launches: full }), { status: 200 })) as unknown as typeof fetch
-        const rows = await fetchCatalogLaunches('https://full.example', stub, (line) => lines.push(line))
+        const stub = (async (url: string, init?: RequestInit) => {
+            seen.push(url)
+            if (init?.signal) signals.add(init.signal)
+            const offset = Number(new URL(url).searchParams.get('offset') ?? 0)
+            const launches = offset === 0 ? full : [row({ slug: 'older-launch' })]
+            return new Response(JSON.stringify({ launches }), { status: 200 })
+        }) as unknown as typeof fetch
+        const rows = await fetchCatalogLaunches('https://paged.example', stub, (line) => lines.push(line))
+        assert.strictEqual(rows?.length, 61)
+        assert.deepStrictEqual(seen, [
+            'https://paged.example/api/launches?limit=60',
+            'https://paged.example/api/launches?limit=60&offset=60',
+        ])
+        assert.strictEqual(signals.size, 1)
+        assert.deepStrictEqual(lines, [])
+    })
+
+    it('keeps earlier pages and prints one line when a later page fails', async () => {
+        const lines: string[] = []
+        let calls = 0
+        const full = Array.from({ length: 60 }, (_, i) => row({ slug: `launch-${i}` }))
+        const stub = (async () => {
+            calls += 1
+            return calls === 1
+                ? new Response(JSON.stringify({ launches: full }), { status: 200 })
+                : new Response('unavailable', { status: 503 })
+        }) as unknown as typeof fetch
+        const rows = await fetchCatalogLaunches('https://partial.example', stub, (line) => lines.push(line))
         assert.strictEqual(rows?.length, 60)
-        assert.ok(lines.some((line) => /older launch/i.test(line)), `no truncation line in ${JSON.stringify(lines)}`)
+        assert.strictEqual(calls, 2)
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /keeping 60 launches already read/)
+    })
+
+    it('stops after fifty full pages and warns once about possible truncation', async () => {
+        const lines: string[] = []
+        let calls = 0
+        const stub = (async (url: string) => {
+            calls += 1
+            const offset = Number(new URL(url).searchParams.get('offset') ?? 0)
+            const launches = Array.from({ length: 60 }, (_, i) => row({ slug: `launch-${offset + i}` }))
+            return new Response(JSON.stringify({ launches }), { status: 200 })
+        }) as unknown as typeof fetch
+        const rows = await fetchCatalogLaunches('https://capped.example', stub, (line) => lines.push(line))
+        assert.strictEqual(rows?.length, 3000)
+        assert.strictEqual(calls, 50)
+        assert.strictEqual(lines.length, 1)
+        assert.match(lines[0], /older launch/)
     })
 })

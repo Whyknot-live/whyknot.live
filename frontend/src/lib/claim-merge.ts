@@ -34,8 +34,8 @@ export interface ApprovedClaim {
     domain: string
     method: 'dns' | 'file' | 'meta'
     reviewedAt: Date
-    /** Derived server-side at read time (`claimBadgeState` in the backend). */
-    badgeState: ClaimBadgeState
+    /** Derived server-side at read time; a missing or unknown value stays unverified. */
+    badgeState: ClaimVerifyState
     /** The last passing check instant; falls back to `reviewedAt` on pre-recheck rows. */
     lastPassAt: Date
 }
@@ -143,12 +143,12 @@ export function parseApprovedClaim(raw: unknown): ApprovedClaim | null {
     const stamp = row.reviewedAt
     const reviewedAt = stamp instanceof Date ? stamp : new Date(String(stamp ?? ''))
     if (Number.isNaN(reviewedAt.valueOf())) return null
-    // GOAL-14 recheck fields are additive: an older row without them derives
-    // `verified` from its approval day. An unknown state never guesses a
-    // lapsed badge — it derives the same safe default.
+    // A missing or unknown state cannot invent a current badge: fail closed.
     const badgeRaw = typeof row.badgeState === 'string' ? row.badgeState.trim().toLowerCase() : ''
-    const badgeState: ClaimBadgeState =
-        badgeRaw === 'stale' || badgeRaw === 'expired' || badgeRaw === 'failed' ? badgeRaw : 'verified'
+    const badgeState: ClaimVerifyState =
+        badgeRaw === 'verified' || badgeRaw === 'stale' || badgeRaw === 'expired' || badgeRaw === 'failed'
+            ? badgeRaw
+            : 'unverified'
     const passStamp = row.lastPassAt
     const parsedPass = passStamp instanceof Date ? passStamp : new Date(String(passStamp ?? ''))
     const lastPassAt = Number.isNaN(parsedPass.valueOf()) ? reviewedAt : parsedPass

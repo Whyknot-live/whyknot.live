@@ -495,9 +495,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         const response = await window.adminAPI.fetch(`/mail/${encodeURIComponent(id)}`);
         if (!response.ok) throw new Error(`status ${response.status}`);
         const data = await response.json();
+        if (id !== selectedId) return;
         if (!data.ok) throw new Error(data.error || 'read_failed');
         renderMessage(data.message as MailMessage);
       } catch {
+        if (id !== selectedId) return;
         showNotice('That message could not be opened. Try again.', 'error');
       }
     }

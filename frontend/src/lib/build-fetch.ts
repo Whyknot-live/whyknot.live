@@ -24,6 +24,11 @@ export interface JsonArrayLoadOptions {
     path: string
     field: string
     pageSize: number
+    offset?: number
+    /** A paged caller shares one signal so its timeout covers the whole read. */
+    signal?: AbortSignal
+    /** A paged caller reports truncation once at its page cap instead of on every full page. */
+    warnOnFullPage?: boolean
     rejectOkFalse?: boolean
     messages: JsonArrayMessages
 }
@@ -81,11 +86,11 @@ export async function loadJsonArrayPage(
     log: BuildFetchLog,
     options: JsonArrayLoadOptions
 ): Promise<unknown[] | null> {
-    const { path, field, pageSize, rejectOkFalse = false, messages } = options
+    const { path, field, pageSize, offset = 0, signal, warnOnFullPage = true, rejectOkFalse = false, messages } = options
     try {
-        const response = await fetchImpl(`${base}${path}?limit=${pageSize}`, {
+        const response = await fetchImpl(`${base}${path}?limit=${pageSize}${offset ? `&offset=${offset}` : ''}`, {
             headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS),
+            signal: signal ?? AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS),
         })
         if (!response.ok) {
             log(messages.httpError(response.status))
@@ -102,7 +107,7 @@ export async function loadJsonArrayPage(
             log(messages.invalidBody)
             return null
         }
-        if (rows.length >= pageSize) {
+        if (warnOnFullPage && rows.length >= pageSize) {
             log(messages.pageFull(pageSize))
         }
         return rows
