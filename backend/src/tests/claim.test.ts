@@ -1,4 +1,5 @@
-import { describe, it } from 'node:test'
+import { beforeEach, describe, it } from 'node:test'
+import { resetLocalRateLimiter } from '../utils/rate-limit'
 import assert from 'node:assert'
 import { z } from 'zod'
 import * as emailUtils from '../utils/email'
@@ -358,6 +359,7 @@ function makeClaimDoc(overrides: Partial<ClaimDoc> = {}): ClaimDoc {
 }
 
 describe('Claim route protections', () => {
+  beforeEach(() => resetLocalRateLimiter())
   const TEST_SECRET = 'claim-route-test-secret-at-least-32-chars'
   const ENV_FIXTURES = {
     MONGODB_URI: 'mongodb://127.0.0.1:1',
