@@ -18,6 +18,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { isCheckoutOpen } from './checkout'
+import { isSellerComplete } from './seller'
 
 const stylesDir = new URL('../styles/', import.meta.url)
 const compDir = new URL('../components/', import.meta.url)
@@ -257,7 +258,7 @@ describe('fault 6: the rail offers booking only while booking is open', () => {
     it('reads the same closed/open lever the rest of the site uses', () => {
         assert.match(rail, /const checkoutOpen = isCheckoutOpen\(import\.meta\.env\)/)
         assert.equal(isCheckoutOpen({}), false, 'closed unless the deploy says open')
-        assert.equal(isCheckoutOpen({ PUBLIC_CHECKOUT_OPEN: 'true' }), true)
+        assert.equal(isCheckoutOpen({ PUBLIC_CHECKOUT_OPEN: 'true' }), isSellerComplete(), 'and closed while a seller detail is missing')
     })
 
     it('keeps the sponsored label whatever the state', () => {
