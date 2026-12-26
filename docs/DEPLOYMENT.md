@@ -133,6 +133,8 @@ Service ids (as of 2026-10-21): public `srv-d3ti4gfdiees73diqvig`, admin
 - **`POLICY_UPDATED`** in `frontend/src/lib/policy-date.ts`: set it to the release day if a policy page changed; needs Jay's yes, nothing changed at Cloudflare or live.
 - **`release-check`**: run `bun run release-check` in `frontend/` after setting the policy date; needs Jay's yes, nothing changed at Cloudflare or live.
 
+**Before checkout opens:** the paid plans promise seats, API access, analytics and exports that were not found working on 23 Dec 2026. Each must be made true or removed before anyone opens checkout. Until then checkout stays closed. It also stays closed while a seller detail is missing (`data/seller.json`).
+
 **Before any deploy:** the gates must be green on the build box, never on the Mac. The smallest
 proof is typecheck and lint in the touched package, plus a frontend build for any page or CSS
 change, plus `bun test` for backend changes.

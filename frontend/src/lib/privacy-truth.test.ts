@@ -10,7 +10,6 @@ const privacy = stripAstroComments(readSource(import.meta.url, '../pages/privacy
 const cookies = stripAstroComments(readSource(import.meta.url, '../pages/cookie-policy.astro')).replace(/\s+/g, ' ')
 const renderYaml = readSource(import.meta.url, '../../../render.yaml')
 const deployment = readSource(import.meta.url, '../../../docs/DEPLOYMENT.md')
-const roadmapStatus = readSource(import.meta.url, '../../../docs/roadmap/STATUS.md')
 
 describe('privacy page says what the code does', () => {
     it('names watch alerts in the Resend line', () => {
@@ -66,7 +65,7 @@ describe('config and release docs are true', () => {
     })
 
     it('records the open-state pricing promises that must be made true or removed', () => {
-        const flat = roadmapStatus.replace(/\s+/g, ' ')
+        const flat = deployment.replace(/\s+/g, ' ')
         assert.match(flat, /seats/i)
         assert.match(flat, /\bAPI\b/)
         assert.match(flat, /analytics/i)
