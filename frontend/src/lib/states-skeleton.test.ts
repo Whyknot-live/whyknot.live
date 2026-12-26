@@ -199,7 +199,7 @@ const wiresLaunchStatusSkeleton = (statusSrc: string, statusLibSrc: string, prim
         (loadBlock.match(/show\(/g) ?? []).length >= 4 &&
         tryAt > -1 && makerAt > tryAt && fetchAt > makerAt &&
         /doFetch\(url, \{ headers, signal: AbortSignal\.timeout\(10000\) \}\)/.test(statusLibSrc) &&
-        /<noscript><style>#listing-skeleton\{display:none\}#listing-loading\{display:none\}<\/style><\/noscript>/.test(clean) &&
+        /<noscript><style>#listing-skeleton\{display:none\}#listing-loading\{display:none\}<\/style>[\s\S]*?<\/noscript>/.test(clean) &&
         !/#listing-skeleton/.test(stripCssComments(primitivesCss)) &&
         !/id="listing-skeleton"[^>]*style=/.test(clean)
     )

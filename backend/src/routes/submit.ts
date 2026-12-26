@@ -17,7 +17,7 @@ import {
     TAGLINE_MAX_LENGTH,
 } from '../utils/submit'
 import { nextMondays } from '../utils/vote-rules'
-import { approvedClaimFilter, isApprovedClaim } from '../utils/votes'
+import { isApprovedClaim } from '../utils/votes'
 import { normalizeDomain } from '../utils/verify-checks'
 import {
     MAKER_HANDLE_RE,
@@ -272,7 +272,8 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 : null
             const approvedOwner = ownerIdentity
                 ? await db.collection('claims').findOne({
-                      ...approvedClaimFilter(ownerIdentity),
+                      status: 'approved',
+                      $or: [{ makerId: ownerIdentity.makerId }, { ownerEmail: ownerIdentity.email }],
                       domain: normalizeDomain(normalized)
                   })
                 : null
