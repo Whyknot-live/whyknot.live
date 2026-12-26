@@ -7,9 +7,10 @@ export type Sale = {
     order: string;
     name: string;
     price: string;
-    paidAt: string;
-    verdict: 'ok' | 'refunded' | 'late' | 'slot_started' | 'stopped' | 'ended';
-    refundEnds: string;
+    /** Missing for an old sale whose date nobody kept. */
+    paidAt?: string;
+    verdict: 'ok' | 'refunded' | 'late' | 'slot_started' | 'stopped' | 'ended' | 'person';
+    refundEnds?: string;
     endsOn?: string;
 };
 
@@ -24,6 +25,8 @@ export function saleText(want: Want, sale: Sale): string {
             return want === 'stop'
                 ? `You are cancelling ${sale.name}. It stays on until ${day(sale.endsOn ?? '')} and you won't be charged again.`
                 : `You are asking for a full refund of ${sale.price} for ${sale.name}. Your paid features will stop.`;
+        case 'person':
+            return `We can see your payment for ${sale.name}, but not its date. Press the button and a person will look at it.`;
         case 'stopped':
             return `${sale.name} is already cancelled. It stays on until ${day(sale.endsOn ?? '')}.`;
         case 'ended':
@@ -31,7 +34,7 @@ export function saleText(want: Want, sale: Sale): string {
         case 'refunded':
             return `Your payment for ${sale.name} was already refunded.`;
         case 'late':
-            return `The 14 days for ${sale.name} ended on ${day(sale.refundEnds)}. If something is wrong with it, go back and report a problem: we will fix it or refund you.`;
+            return `The 14 days for ${sale.name} ended on ${day(sale.refundEnds ?? '')}. If something is wrong with it, go back and report a problem: we will fix it or refund you.`;
         case 'slot_started':
             return `Your ${sale.name} had already started when you asked. If something went wrong with it, go back and report a problem: we will fix it or refund you.`;
     }
@@ -135,6 +138,7 @@ export function initCancelPage(): void {
         const { status, data } = await post('confirm', { token, order: sale.order });
         const reference = `Reference: ${String(data.reference)}.`;
         if (data.state === 'done') return show('confirmed', 'Done', 'We emailed you a receipt with the date and time.', reference);
+        if (data.state === 'sent') return show('confirmed', 'Your refund is on its way', 'The payment company is sending it. We will email you when it is finished, usually within 7 working days.', reference);
         if (data.state === 'waiting') return show('already', 'We have your request', 'It is recorded with the time you asked. We will email you when it is finished; a refund is sent within 7 working days.', reference);
         if (status === 409 || status === 401) return look(token);
         return show('server_error', 'That did not go through', `Open the link in the email again in a few minutes. Your request keeps its time. Or write to ${support}.`);
@@ -158,9 +162,9 @@ export function initCancelPage(): void {
             item.append(line(saleText(want, sale)));
             const facts = document.createElement('p');
             facts.className = 'field-hint';
-            facts.textContent = `Paid on ${day(sale.paidAt)}. Order ${sale.order}.`;
+            facts.textContent = `${sale.paidAt ? `Paid on ${day(sale.paidAt)}. ` : ''}Order ${sale.order}.`;
             item.append(facts);
-            if (sale.verdict === 'ok') {
+            if (sale.verdict === 'ok' || sale.verdict === 'person') {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'btn';

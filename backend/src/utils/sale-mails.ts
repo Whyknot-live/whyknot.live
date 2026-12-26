@@ -1,7 +1,7 @@
 /** The emails about money. Every one says how to cancel or get a refund. */
 import { escapeHtml } from '../templates/newsletter-531'
 import { getSiteBase, sendNewsletterEmail, type NewsletterEmailResult } from './email'
-import { SELLER_NAME, isMonthly, priceOf, productLabel } from './sale-words'
+import { SELLER_NAME, isMonthly, priceOf, productLabel, rupees } from './sale-words'
 import { monthEnd, refundEnds, type Purchase } from './sales'
 import { SELLER, sellerForPrint } from './seller'
 
@@ -27,6 +27,10 @@ export const sendSaleMail: SendSaleMail = ({ to, subject, lines }) =>
         tags: [{ name: 'category', value: 'sale' }],
     })
 
+/** What was really paid; the list price only when no amount was kept. */
+export const paidPrice = (sale: Pick<Purchase, 'amount' | 'product'>): string =>
+    typeof sale.amount === 'number' ? rupees(sale.amount) : priceOf(sale.product)
+
 const questions = () => `Questions: ${sellerForPrint(SELLER).supportEmail}.`
 const said = (...parts: (string | null)[]) => parts.filter(Boolean).join(', ')
 const seller = () => said(SELLER_NAME, sellerForPrint(SELLER).address)
@@ -38,10 +42,12 @@ const officer = () => {
 }
 
 export function paidMail(sale: Purchase): SaleMail {
+    const { paidAt } = sale
+    if (!paidAt) throw new Error('no payment date on record')
     const name = productLabel(sale.product)
-    const price = priceOf(sale.product)
-    const back = `You can get all of this payment back until the end of ${day(refundEnds(sale.paidAt))} (UTC)`
-    const lines = [`You paid ${price} to ${SELLER_NAME} for ${name} on ${day(sale.paidAt)}.`]
+    const price = paidPrice(sale)
+    const back = `You can get all of this payment back until the end of ${day(refundEnds(paidAt))} (UTC)`
+    const lines = [`You paid ${price} to ${SELLER_NAME} for ${name} on ${day(paidAt)}.`]
     if (isMonthly(sale.product)) {
         lines.push(`Your plan renews on ${day(monthEnd(sale))} for ${price}, and each month after, until you cancel or it has run for 12 months.`)
     }
@@ -61,7 +67,7 @@ export function slotConflictMail(sale: Purchase, reference: string): SaleMail {
         to: sale.email,
         subject: `Your ${name} day was already taken`,
         lines: [
-            `You paid ${priceOf(sale.product)} for ${name}, but that day was taken a moment before your payment arrived.`,
+            `You paid ${paidPrice(sale)} for ${name}, but that day was taken a moment before your payment arrived.`,
             `The full amount comes back to the way you paid. Questions: ${sellerForPrint(SELLER).supportEmail}.`,
             `Order number: ${sale.order}. Reference: ${reference}.`,
         ],
@@ -74,21 +80,21 @@ export function reminderMail(sale: Purchase): SaleMail {
         to: sale.email,
         subject: `Your ${name} plan is still running`,
         lines: [
-            `You pay ${priceOf(sale.product)} a month. The next charge is on ${day(monthEnd(sale))}. Keep it and do nothing, or cancel here: ${cancelPageUrl()}`,
+            `You pay ${paidPrice(sale)} a month. The next charge is on ${day(monthEnd(sale))}. Keep it and do nothing, or cancel here: ${cancelPageUrl()}`,
             `Order number: ${sale.order}. ${questions()}`,
         ],
     }
 }
 
 /** Sent to every address that is typed in, whether or not it ever paid: the page behind the link knows. */
-export function linkMail(ask: { email: string; want: 'stop' | 'refund'; reference: string; askedAt: Date }, url: string): SaleMail {
+export function linkMail(ask: { email: string; want: 'stop' | 'refund'; reference: string; askedAt: Date; pressedAt?: Date }, url: string): SaleMail {
     const what = ask.want === 'stop' ? 'stop a WhyKnot plan' : 'get a refund from WhyKnot'
     return {
         to: ask.email,
         subject: ask.want === 'stop' ? 'Confirm: stop your WhyKnot plan' : 'Confirm: your WhyKnot refund',
         lines: [
             `Someone used this address to ${what}. If it was you, open this link and confirm:\n${url}`,
-            `We count your request from ${moment(ask.askedAt)}, when the button was pressed. The link works for 7 days.`,
+            `We count your request from ${moment(ask.askedAt)}, when the button was ${ask.pressedAt ? 'first ' : ''}pressed. The link works for 7 days.`,
             `Reference: ${ask.reference}. If it was not you, ignore this email and nothing happens. ${questions()}`,
         ],
     }

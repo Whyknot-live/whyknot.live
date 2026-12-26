@@ -34,9 +34,16 @@ describe('a sponsor who paid for a day already taken', () => {
             },
         }
         const refunds: Array<[string, number]> = []
+        const made: Array<{ id: string; payment_id: string; amount: number; status: string }> = []
         const pay: PayBack = {
             fetchPayment: async (id) => ({ id, status: 'captured', amount: 250000, amount_refunded: 0 }),
-            refund: async (id, amount) => { refunds.push([id, amount]) },
+            fetchRefunds: async () => made,
+            refund: async (id, amount) => {
+                refunds.push([id, amount])
+                const one = { id: `rfnd_${id}`, payment_id: id, amount, status: 'processed' }
+                made.push(one)
+                return one
+            },
             cancel: async () => { throw new Error('a slot has no subscription') },
         }
         const mails: SaleMail[] = []

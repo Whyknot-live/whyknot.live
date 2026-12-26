@@ -1,5 +1,6 @@
 /**
  * The money emails nobody presses a button for. Run it once a day: `bun src/jobs/send-sale-mails.ts`.
+ * - refunds that broke off or were still on their way, and their letters;
  * - "you paid" emails that did not leave the first time;
  * - the six-month reminder of a running monthly plan;
  * - a warning to the grievance officer before a report's 48 hours, and its month, run out.
@@ -8,7 +9,7 @@
 import { validateEnv } from '../utils/env'
 import { closeMongo, connectMongo, getDb } from '../utils/mongo'
 import { mailPaid } from '../routes/payments'
-import { REFUND_REQUESTS_COLLECTION } from '../routes/refunds'
+import { REFUND_REQUESTS_COLLECTION, razorpayBack, resumeDueRefunds } from '../routes/refunds'
 import { moment, officerMail, reminderMail, sendSaleMail, type SaleMail, type SendSaleMail } from '../utils/sale-mails'
 import { asPurchase, isRunning, orderKey, type Purchase, type SalesDb } from '../utils/sales'
 
@@ -35,15 +36,15 @@ export async function sendDueSaleMails(db: SalesDb, now: Date, send: SendSaleMai
     }
 
     const missed = { paidAt: { $gte: new Date(now.getTime() - 60 * DAY_MS) }, paidMailAt: { $exists: false } }
-    const receipts: Array<{ store: Purchase['store']; sale: Purchase }> = []
+    const receipts: Array<{ store: Purchase['store']; sale: Purchase; paidAt: Date }> = []
     for (const store of ['payment_orders', 'subscriptions', 'slot_orders'] as const) {
         for (const row of await db.collection(store).find(missed).toArray()) {
             const sale = asPurchase(store, row)
-            if (!sale || sale.refundedAt) continue
-            receipts.push({ store, sale })
+            if (!sale?.paidAt || sale.refundedAt) continue
+            receipts.push({ store, sale, paidAt: sale.paidAt })
         }
     }
-    receipts.sort((a, b) => a.sale.paidAt.getTime() - b.sale.paidAt.getTime())
+    receipts.sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime())
     for (const { store, sale } of receipts.slice(0, 100)) {
         await mailPaid(store, orderKey(sale) as { orderId: string }, db, send)
         sent += 1
@@ -73,6 +74,7 @@ export async function sendDueSaleMails(db: SalesDb, now: Date, send: SendSaleMai
 if (import.meta.main) {
     const env = validateEnv()
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
+    await resumeDueRefunds(getDb() as unknown as SalesDb, razorpayBack())
     console.info(`sale emails sent: ${await sendDueSaleMails(getDb() as unknown as SalesDb, new Date())}`)
     await closeMongo()
 }

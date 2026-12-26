@@ -6,12 +6,14 @@ import crypto from 'node:crypto'
 import { Hono } from 'hono'
 import { sign } from 'hono/jwt'
 import { verifyAdminToken } from '../routes/admin'
+import { PaymentEventBusyError } from '../utils/entitlements'
 import paymentsRouter, {
     createPaymentStatusHandler,
     createOnceIdempotent,
     ORDER_CREATE_LIMIT_PER_HOUR,
     ORDER_DEDUPE_WINDOW_MS,
     processWebhook,
+    processVerifyPayment as runVerifyPayment,
     verifyOrderSignature,
     verifyWebhookSignature,
     type WebhookEffects
@@ -427,7 +429,7 @@ describe('payment bar — captured, nothing refunded, matching amount and curren
         const raw = JSON.stringify({
             event: 'subscription.charged',
             payload: {
-                payment: { entity: { id: 'pay_SUB2', email: 'pro@example.com', status: 'captured', amount_refunded: 0 } },
+                payment: { entity: { id: 'pay_SUB2', status: 'captured', amount_refunded: 0 } },
                 subscription: { entity: { id: 'sub_2', notes: { plan: 'pro' }, status: 'active' } }
             }
         })
@@ -1174,10 +1176,13 @@ const fullRefundPayload = {
     },
 }
 
+/** Whether a refund was full is read from the payment as it is now, never from the message. */
+const livePayment = { fetchPayment: async () => fullRefundPayload.payment.entity }
+
 describe('refund, cancellation and the grant that must not come back', () => {
     it('revokes the tier a full refund returned', async () => {
-        const { effects, revokes } = revokeEffects()
-        const { raw, sig } = signedEvent('refund.processed', fullRefundPayload)
+        const { effects, revokes } = revokeEffects(undefined, livePayment)
+        const { raw, sig } = signedEvent('refund.processed', { refund: fullRefundPayload.refund })
         const res = await processWebhook({
             rawBody: raw,
             signature: sig,
@@ -1195,7 +1200,7 @@ describe('refund, cancellation and the grant that must not come back', () => {
     })
 
     it('revokes on refund.created only once the refund is processed', async () => {
-        const { effects, revokes } = revokeEffects()
+        const { effects, revokes } = revokeEffects(undefined, livePayment)
         const processed = signedEvent('refund.created', fullRefundPayload)
         const first = await processWebhook({
             rawBody: processed.raw,
@@ -1224,7 +1229,11 @@ describe('refund, cancellation and the grant that must not come back', () => {
     })
 
     it('keeps the tier on a partial refund', async () => {
-        const { effects, revokes, calls } = revokeEffects()
+        const { effects, revokes, calls } = revokeEffects(undefined, {
+            fetchPayment: async () => ({
+                id: 'pay_TEAM1', status: 'captured', amount: 149900, amount_refunded: 50000, refund_status: 'partial',
+            }),
+        })
         const partial = {
             refund: { entity: { id: 'rfnd_PART1', payment_id: 'pay_TEAM1', amount: 50000, status: 'processed' } },
             payment: {
@@ -1251,7 +1260,7 @@ describe('refund, cancellation and the grant that must not come back', () => {
     })
 
     it('does nothing for a failed refund', async () => {
-        const { effects, revokes } = revokeEffects()
+        const { effects, revokes } = revokeEffects(undefined, livePayment)
         const { raw, sig } = signedEvent('refund.failed', {
             refund: { entity: { id: 'rfnd_BAD', payment_id: 'pay_TEAM1', amount: 149900, status: 'failed' } },
             payment: { entity: { id: 'pay_TEAM1', amount: 149900, status: 'captured' } },
@@ -1268,7 +1277,7 @@ describe('refund, cancellation and the grant that must not come back', () => {
     })
 
     it('logs and settles when a refund finds no entitlement', async () => {
-        const { effects, revokes, calls } = revokeEffects(null)
+        const { effects, revokes, calls } = revokeEffects(null, livePayment)
         const { raw, sig } = signedEvent('refund.processed', fullRefundPayload)
         const res = await processWebhook({
             rawBody: raw,
@@ -1852,5 +1861,68 @@ describe('only rupees are taken', () => {
                 }
             }
         })
+    })
+})
+
+describe('interrupted event work and live refund decisions', () => {
+    it('a young working event asks Razorpay to retry instead of saying deduped', async () => {
+        const { effects } = makeEffects()
+        effects.recordPaymentEvent = async () => { throw new PaymentEventBusyError() }
+        const res = await processWebhook({
+            rawBody: capturedRaw, signature: capturedSig, eventId: 'evt_working', secret: WEBHOOK_SECRET, effects,
+        })
+        assert.strictEqual(res.status, 503)
+        assert.strictEqual(res.body.error, 'payment_event_working')
+
+        const order = { ...storedVerified, orderId: 'order_CHEAP', amount: 99900 }
+        const signature = crypto.createHmac('sha256', CONFIRM_SECRET).update('order_CHEAP|pay_CHEAP1').digest('hex')
+        const verify = await runVerifyPayment({
+            orderId: 'order_CHEAP', paymentId: 'pay_CHEAP1', signature,
+            requestedEmail: 'buyer@example.com', requestedPlan: 'verified', secret: CONFIRM_SECRET,
+            effects: {
+                connectDb: async () => undefined,
+                findPaymentOrder: async () => order,
+                findSubscription: async () => null,
+                fetchPayment: async () => ({
+                    id: 'pay_CHEAP1', order_id: 'order_CHEAP', status: 'captured', amount: 99900, currency: 'INR',
+                }),
+                recordPaymentEvent: effects.recordPaymentEvent,
+                deletePaymentEvent: async () => undefined,
+                grantEntitlement: async () => { assert.fail('a busy key must not grant') },
+                logWarn: () => undefined,
+            },
+        })
+        assert.strictEqual(verify.status, 503)
+    })
+
+    it('a stale partial payment body cannot defeat a full refund proven by the live payment', async () => {
+        const finished: unknown[] = []
+        const { effects, revokes } = revokeEffects(undefined, {
+            fetchPayment: async () => ({
+                id: 'pay_TEAM1', status: 'refunded', amount: 149900, amount_refunded: 149900, refund_status: 'full',
+            }),
+            finishRefund: async (input) => { finished.push(input); return true },
+        })
+        const stalePartial = {
+            refund: fullRefundPayload.refund,
+            payment: { entity: { id: 'pay_TEAM1', amount: 149900, amount_refunded: 0, status: 'captured' } },
+        }
+        const { raw, sig } = signedEvent('refund.processed', stalePartial)
+        const res = await processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_live_full', secret: WEBHOOK_SECRET, effects })
+        assert.strictEqual(res.status, 200)
+        assert.deepStrictEqual(finished, [{ paymentId: 'pay_TEAM1', refundId: 'rfnd_TEAM1', amount: 149900 }])
+        assert.strictEqual(revokes.length, 0, 'the finisher owns row, claim, tier and letter together')
+    })
+
+    it('a missing live payment is retried, not silently treated as a partial refund', async () => {
+        const { effects } = revokeEffects(undefined, { fetchPayment: async () => null })
+        const { raw, sig } = signedEvent('refund.processed', fullRefundPayload)
+        await assert.rejects(processWebhook({ rawBody: raw, signature: sig, eventId: 'evt_live_missing', secret: WEBHOOK_SECRET, effects }), /could not be read/)
+    })
+
+    it('the stored order grants even when neither the payment nor its notes carries an email', async () => {
+        const { calls } = await runWith('payment.captured', { email: undefined, notes: undefined })
+        assert.strictEqual(calls.grant.length, 1)
+        assert.strictEqual((calls.grant[0] as { email: string }).email, 'buyer@example.com')
     })
 })

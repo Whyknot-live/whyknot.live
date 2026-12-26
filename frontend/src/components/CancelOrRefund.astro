@@ -5,7 +5,10 @@ import Breadcrumbs from './Breadcrumbs.astro';
 import FormField from './FormField.astro';
 import SectionHeader from './SectionHeader.astro';
 import { REFUND_DAYS } from '../lib/sale-words';
-import { SELLER } from '../lib/seller';
+import { SELLER, isSellerComplete, sellerForPrint } from '../lib/seller';
+
+// Open even while seller details are missing: whoever paid can always cancel. It never opens checkout.
+const { supportEmail } = sellerForPrint(SELLER);
 ---
 
 <div class="container section">
@@ -35,7 +38,7 @@ import { SELLER } from '../lib/seller';
             </section>
             <section class="card cancel-choice">
                 <h3>Get a refund within {REFUND_DAYS} days</h3>
-                <p>All of your first payment back. <a href="/refund-policy/">Refund Policy</a></p>
+                <p>All of your first payment back. {isSellerComplete() && <a href="/refund-policy/">Refund Policy</a>}</p>
                 <button type="button" class="btn" data-want="refund">Withdraw from contract here</button>
             </section>
             <section class="card cancel-choice">
@@ -49,8 +52,8 @@ import { SELLER } from '../lib/seller';
 
     <div class="confirm-panel" data-cancel-panel role="status" aria-live="polite" tabindex="-1" hidden></div>
 
-    <noscript><p class="confirm-note">This page needs JavaScript. You can also email {SELLER.supportEmail} with your order number.</p></noscript>
-    <p class="confirm-note">Rather write? Email <a href={`mailto:${SELLER.supportEmail}`} data-cancel-support>{SELLER.supportEmail}</a> with your order number.</p>
+    <noscript><p class="confirm-note">This page needs JavaScript. You can also email {supportEmail} with your order number.</p></noscript>
+    <p class="confirm-note">Rather write? Email <a href={`mailto:${supportEmail}`} data-cancel-support>{supportEmail}</a> with your order number.</p>
 </div>
 
 <script>

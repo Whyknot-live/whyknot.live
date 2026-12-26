@@ -61,7 +61,10 @@ export type Purchase = {
     product: Product
     email: string
     status: string
-    paidAt: Date
+    /** Undefined when an old entitlement proves payment but no trustworthy payment date survives. */
+    paidAt?: Date
+    /** Paise actually paid. Undefined means that no stored row or event supplies an amount. */
+    amount?: number
     paymentId?: string
     /** The latest monthly charge, and the end of the month it paid for. */
     lastPaymentId?: string
@@ -77,10 +80,61 @@ export const orderKey = (purchase: Pick<Purchase, 'store' | 'order'>): Row =>
 
 const PRODUCTS = new Set(['verified', 'pro', 'team', 'launch-boost', 'newsletter'])
 
-export function asPurchase(store: Purchase['store'], row: Row): Purchase | null {
+type PaymentProof = {
+    paymentId?: string
+    amount?: number
+    paidAt?: Date
+}
+
+type PaymentEventRow = {
+    type?: unknown
+    orderId?: unknown
+    subscriptionId?: unknown
+    raw?: unknown
+}
+
+function eventProof(event: PaymentEventRow): Required<Pick<PaymentProof, 'paymentId'>> & PaymentProof | null {
+    const raw = event.raw as {
+        payload?: { payment?: { entity?: { id?: unknown; amount?: unknown; created_at?: unknown } } }
+    } | undefined
+    const entity = raw?.payload?.payment?.entity
+    if (typeof entity?.id !== 'string') return null
+    return {
+        paymentId: entity.id,
+        amount: typeof entity.amount === 'number' ? entity.amount : undefined,
+        paidAt: typeof entity.created_at === 'number' && entity.created_at > 0
+            ? new Date(entity.created_at * 1000) : undefined,
+    }
+}
+
+/** A read-only reconstruction for rows written before paidAt was recorded. Nothing is written back. */
+function oldProof(store: Purchase['store'], row: Row, events: PaymentEventRow[], entitlement: Row | null): PaymentProof {
+    const id = String(row.subscriptionId ?? row.orderId)
+    // The first charge is the sale; a later month of the same plan is not.
+    const event = [...events].sort((a, b) => (eventProof(a)?.paidAt?.getTime() ?? Infinity) - (eventProof(b)?.paidAt?.getTime() ?? Infinity)).find((one) => {
+        if (!['payment.captured', 'order.paid', 'subscription.charged'].includes(String(one.type))) return false
+        return store === 'subscriptions'
+            ? one.subscriptionId === id
+            : store === 'payment_orders' && one.orderId === id
+    })
+    const fromEvent = event && eventProof(event)
+    if (fromEvent) {
+        return {
+            paymentId: fromEvent.paymentId,
+            amount: typeof row.amount === 'number' ? row.amount : fromEvent.amount,
+            paidAt: fromEvent.paidAt,
+        }
+    }
+    const matches = store === 'subscriptions'
+        ? entitlement?.razorpaySubscriptionId === id
+        : store === 'payment_orders' && entitlement?.razorpayOrderId === id
+    return matches ? { paymentId: typeof entitlement?.razorpayPaymentId === 'string' ? entitlement.razorpayPaymentId : undefined } : {}
+}
+
+export function asPurchase(store: Purchase['store'], row: Row, proof: PaymentProof = {}): Purchase | null {
     const product = String(row.plan ?? row.slot ?? '')
-    const paidAt = row.paidAt ?? row.conflictAt
-    if (!PRODUCTS.has(product) || !(paidAt instanceof Date)) return null
+    if (!PRODUCTS.has(product)) return null
+    const paidAt = row.paidAt ?? row.conflictAt ?? proof.paidAt
     const date = (value: unknown) => (value instanceof Date ? value : undefined)
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
     return {
@@ -89,8 +143,9 @@ export function asPurchase(store: Purchase['store'], row: Row): Purchase | null 
         product: product as Product,
         email: String(row.email),
         status: String(row.status ?? ''),
-        paidAt,
-        paymentId: text(row.paymentId),
+        paidAt: date(paidAt),
+        amount: typeof row.amount === 'number' ? row.amount : proof.amount,
+        paymentId: text(row.paymentId) ?? proof.paymentId,
         lastPaymentId: text(row.lastPaymentId),
         lastPaidAt: date(row.lastPaidAt),
         currentEnd: date(row.currentEnd),
@@ -100,19 +155,28 @@ export function asPurchase(store: Purchase['store'], row: Row): Purchase | null 
     }
 }
 
-/** Everything one address has paid for, newest first. */
+/** Everything one address has paid for, newest first; undated person-review purchases come last. */
 export async function purchasesOf(db: SalesDb, email: string): Promise<Purchase[]> {
     const stores = ['payment_orders', 'subscriptions', 'slot_orders'] as const
-    const found = await Promise.all(
-        stores.map(async (store) => {
-            const rows = await db.collection(store).find({ email }).toArray()
-            return rows.map((row) => asPurchase(store, row))
-        }),
-    )
-    return found
-        .flat()
-        .filter((purchase) => purchase !== null)
-        .sort((a, b) => b.paidAt.getTime() - a.paidAt.getTime())
+    const rows = await Promise.all(stores.map(async (store) =>
+        (await db.collection(store).find({ email }).toArray()).map((row) => ({ store, row }))))
+    const flat = rows.flat()
+    const undated = flat.filter(({ store, row }) => store !== 'slot_orders' && !((row.paidAt ?? row.conflictAt) instanceof Date))
+    const idsOf = (field: 'orderId' | 'subscriptionId') => undated.map(({ row }) => row[field]).filter((id) => typeof id === 'string')
+    const eventsOf = async (field: 'orderId' | 'subscriptionId') =>
+        idsOf(field).length ? db.collection('payment_events').find({ [field]: { $in: idsOf(field) } }).toArray() : []
+    const events = (await Promise.all([eventsOf('orderId'), eventsOf('subscriptionId')])).flat()
+    const entitlement = undated.length ? await db.collection('entitlements').findOne({ email: email.toLowerCase() }) : null
+    return flat.map(({ store, row }) => {
+        const proof = !((row.paidAt ?? row.conflictAt) instanceof Date) && store !== 'slot_orders'
+            ? oldProof(store, row, events, entitlement) : {}
+        const rebuilt = asPurchase(store, row, proof)
+        if (!rebuilt) return null
+        // A date belongs in the result only when an event supplies it or the row already had it.
+        const hasProof = Boolean(rebuilt.paymentId || (rebuilt.paidAt ?? proof.paidAt))
+        return (row.paidAt ?? row.conflictAt) instanceof Date || hasProof ? rebuilt : null
+    }).filter((purchase) => purchase !== null)
+        .sort((a, b) => (b.paidAt?.getTime() ?? 0) - (a.paidAt?.getTime() ?? 0))
 }
 
 /** The last moment to ask: the end, in UTC, of the fourteenth day after paying. */
@@ -121,11 +185,12 @@ export function refundEnds(paidAt: Date): Date {
     return new Date(`${day}T23:59:59.999Z`)
 }
 
-export type RefundVerdict = 'ok' | 'refunded' | 'late' | 'slot_started'
+export type RefundVerdict = 'ok' | 'refunded' | 'late' | 'slot_started' | 'person'
 
 /** `askedAt` is when the buyer pressed the button, not when they opened the email. */
 export function refundVerdict(purchase: Purchase, askedAt: Date): RefundVerdict {
     if (purchase.refundedAt) return 'refunded'
+    if (!purchase.paidAt) return 'person'
     // Paid for a day that was already sold: they got nothing, so there is no deadline.
     if (purchase.status === 'conflict') return 'ok'
     if (askedAt > refundEnds(purchase.paidAt)) return 'late'
@@ -145,9 +210,10 @@ export function stopVerdict(purchase: Purchase): StopVerdict {
     return purchase.stopAskedAt ? 'stopped' : 'ok'
 }
 
-/** The next charge, or the end of the paid month: one month on when the payment company has not said. */
+/** The next charge, or the end of the paid month; an unknown payment date is never replaced by now. */
 export function monthEnd(purchase: Purchase): Date {
     if (purchase.currentEnd) return purchase.currentEnd
+    if (!purchase.paidAt) throw new Error('the payment date is not on record')
     const end = new Date(purchase.paidAt)
     end.setUTCMonth(end.getUTCMonth() + 1)
     return end

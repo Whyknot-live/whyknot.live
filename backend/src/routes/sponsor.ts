@@ -308,11 +308,15 @@ export async function markSponsorOrderPaid(
     // slot and do not hide it either — mark the order as a conflict so it is
     // counted in the admin metrics and a human can decide on a refund.
     // Kept for a refund: which payment to send back, and when it was made.
-    const paidWith = input.paymentId ? { paymentId: input.paymentId } : {}
+    const paidWith = {
+        ...(input.paymentId ? { paymentId: input.paymentId } : {}),
+        // A captured payment proves the sale, but a missing provider timestamp is not today's date.
+        ...(input.paidAt ? { paidAt: input.paidAt } : {}),
+    }
     try {
         const res = await store.updateOne(
             { orderId: input.orderId, status: 'created' },
-            { $set: { status: 'paid', paidAt: input.paidAt ?? new Date(), ...paidWith } }
+            { $set: { status: 'paid', ...paidWith } }
         )
         return res.matchedCount === 1
     } catch (err) {

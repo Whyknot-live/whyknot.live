@@ -73,7 +73,33 @@ describe('cancel or refund page', () => {
     })
 
     it('has words for every verdict', () => {
-        for (const verdict of ['ok', 'refunded', 'late', 'slot_started', 'stopped', 'ended'] as const)
+        for (const verdict of ['ok', 'refunded', 'late', 'slot_started', 'stopped', 'ended', 'person'] as const)
             assert.ok(saleText('stop', { ...SALE, verdict }).length > 20)
+    })
+
+    it('a pending provider refund is on its way, never already done', async () => {
+        const { panel } = open({
+            look: { body: { want: 'refund', askedAt: '2026-12-10T10:00:00Z', reference: 'WK-1', purchases: [SALE] } },
+            confirm: { body: { state: 'sent', reference: 'WK-1' } },
+        }, 'f'.repeat(64))
+        await flushMicrotasks()
+        panel.querySelector('button')!.click()
+        await flushMicrotasks()
+        assert.match(panel.textContent!, /Your refund is on its way/)
+        assert.match(panel.textContent!, /payment company is sending it.*usually within 7 working days/s)
+        assert.doesNotMatch(panel.textContent!, />Done</)
+    })
+
+    it('an entitlement-only payment gets a person button and no invented date line', async () => {
+        const undated = { ...SALE, paidAt: undefined, verdict: 'person' as const }
+        const { panel } = open({
+            look: { body: { want: 'refund', askedAt: '2026-12-10T10:00:00Z', reference: 'WK-1', purchases: [undated] } },
+            confirm: { body: { state: 'waiting', reference: 'WK-1' } },
+        }, 'f'.repeat(64))
+        await flushMicrotasks()
+        assert.match(panel.textContent!, /We can see your payment for WhyKnot Pro, but not its date/)
+        assert.doesNotMatch(panel.textContent!, /Paid on/)
+        assert.ok(panel.querySelector('button'))
+        assert.match(panel.textContent!, /Order sub_1/)
     })
 })

@@ -12,6 +12,8 @@ export type EntitlementGrantInput = {
     razorpayPaymentId?: string
     razorpayOrderId?: string
     razorpaySubscriptionId?: string
+    /** The provider's charge time, used to reject a late event from an older subscription. */
+    razorpayChargedAt?: Date
 }
 
 export type EntitlementTierState = {
@@ -20,6 +22,7 @@ export type EntitlementTierState = {
     razorpayOrderId?: string | null
     razorpaySubscriptionId?: string | null
     razorpayRefundId?: string | null
+    razorpayChargedAt?: Date
     updatedAt?: Date
 }
 
@@ -36,7 +39,7 @@ export type EntitlementDoc = {
 }
 
 export type EntitlementWrite = {
-    filter: { email: string }
+    filter: { email: string } & Record<string, unknown>
     update: {
         $set: Record<string, unknown>
         /** Empty for a revoke: it must never create a row. */
@@ -51,6 +54,7 @@ export type EntitlementRevokeInput = {
     tier: Tier
     reason: 'refunded' | 'cancelled'
     razorpayPaymentId?: string
+    razorpayOrderId?: string
     razorpayRefundId?: string
     razorpaySubscriptionId?: string
 }
@@ -81,34 +85,65 @@ function isTier(value: unknown): value is Tier {
  * outright — including when it says refunded or cancelled. Otherwise a flat `status: 'active'` left
  * behind by the old writer would outrank a refund forever and the buyer would keep a paid tier.
  */
+type TierStates = Partial<Record<Tier, EntitlementTierState>>
+
+/** Roll an older flat schema forward for this tier; a later old-version write wins that tier. */
+function effectiveStates(doc: EntitlementDoc): TierStates {
+    const states: TierStates = { ...doc.tiers }
+    if (isTier(doc.tier)) {
+        const own = states[doc.tier]
+        const flatIsNewer = Boolean(doc.updatedAt && (!own?.updatedAt || doc.updatedAt > own.updatedAt))
+        if (!own || flatIsNewer) {
+            states[doc.tier] = {
+                status: doc.status,
+                razorpayPaymentId: doc.razorpayPaymentId,
+                razorpayOrderId: doc.razorpayOrderId,
+                razorpaySubscriptionId: doc.razorpaySubscriptionId,
+                updatedAt: doc.updatedAt,
+            }
+        }
+    }
+    return states
+}
+
+const flatIsNewer = (doc: EntitlementDoc, tier: Tier): boolean =>
+    doc.tier === tier && Boolean(doc.updatedAt &&
+        (!doc.tiers?.[tier]?.updatedAt || doc.updatedAt > doc.tiers[tier]!.updatedAt!))
+
+function withState(doc: EntitlementDoc, tier: Tier, state: EntitlementTierState): EntitlementDoc {
+    return {
+        ...doc,
+        tier,
+        status: state.status,
+        razorpayPaymentId: state.razorpayPaymentId ?? null,
+        razorpayOrderId: state.razorpayOrderId ?? null,
+        razorpaySubscriptionId: state.razorpaySubscriptionId ?? null,
+        updatedAt: state.updatedAt ?? doc.updatedAt,
+    }
+}
+
 export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | null {
     if (!doc) return null
-    let bestTier: Tier | null = null
-    let bestState: EntitlementTierState | undefined
-    const consider = (tier: unknown, state: EntitlementTierState | undefined) => {
-        if (!isTier(tier) || state?.status !== 'active') return
-        if (bestTier === null || TIER_RANK[tier] > TIER_RANK[bestTier]) {
-            bestTier = tier
-            bestState = state
-        }
+    const states = effectiveStates(doc)
+    let active: Tier | null = null
+    for (const tier of ['verified', 'pro', 'team'] as const) {
+        const state = states[tier]
+        // A legacy row with no status was readable before; rolling it forward cannot remove access.
+        if (state && (state.status === 'active' || state.status === undefined) && (!active || TIER_RANK[tier] > TIER_RANK[active])) active = tier
     }
-    for (const tier of ['verified', 'pro', 'team'] as const) consider(tier, doc.tiers?.[tier])
-    const legacyOwnState = isTier(doc.tier) ? doc.tiers?.[doc.tier] : undefined
-    consider(doc.tier, legacyOwnState ?? { status: doc.status, updatedAt: doc.updatedAt })
-    if (bestTier !== null) {
-        return {
-            ...doc,
-            tier: bestTier,
-            status: bestState?.status ?? doc.status,
-            updatedAt: bestState?.updatedAt ?? doc.updatedAt,
-        }
-    }
-    // No active state anywhere. A legacy row that never recorded a status is still readable, but a
-    // row whose status says refunded or cancelled is not a paid tier and must not read as one — and
-    // a per-tier record that already says so settles its own tier whatever the flat field claims.
-    if (!isTier(doc.tier)) return null
-    if (legacyOwnState?.status !== undefined) return null
-    return doc.status === undefined || doc.status === 'active' ? doc : null
+    if (active) return withState(doc, active, states[active]!)
+
+    // Keep an explicit ended pointer for both the new reader and the old flat-only reader. Merely
+    // returning null here would let the old schema retain 'active' after a refund.
+    const ended = (['verified', 'pro', 'team'] as const).filter((tier) => states[tier]?.status !== undefined)
+    if (!ended.length) return null
+    ended.sort((a, b) => {
+        if (a === doc.tier) return -1
+        if (b === doc.tier) return 1
+        const time = (states[b]?.updatedAt?.getTime() ?? 0) - (states[a]?.updatedAt?.getTime() ?? 0)
+        return time || TIER_RANK[b] - TIER_RANK[a]
+    })
+    return withState(doc, ended[0], states[ended[0]]!)
 }
 
 /**
@@ -117,25 +152,67 @@ export function selectEntitlement(doc: EntitlementDoc | null): EntitlementDoc | 
  * keeps `tiers.pro` active, and the reader chooses the highest active tier. Payment references are
  * only written when the caller supplies them, so a badge purchase cannot erase a subscription id.
  */
-export function buildEntitlementGrant(input: EntitlementGrantInput, now = new Date()): EntitlementWrite {
-    const email = input.email.toLowerCase()
-    const tierPath = `tiers.${input.tier}`
-    const set: Record<string, unknown> = {
-        email,
-        [`${tierPath}.status`]: 'active',
-        [`${tierPath}.updatedAt`]: now,
-        updatedAt: now,
+function stateSets(states: TierStates, target?: Tier): Record<string, unknown> {
+    const set: Record<string, unknown> = {}
+    for (const tier of ['verified', 'pro', 'team'] as const) {
+        const state = states[tier]
+        if (!state || (target && tier !== target && Object.keys(state).length === 0)) continue
+        for (const field of ['status', 'razorpayPaymentId', 'razorpayOrderId', 'razorpaySubscriptionId',
+            'razorpayRefundId', 'razorpayChargedAt', 'updatedAt'] as const) {
+            if (state[field] !== undefined) set[`tiers.${tier}.${field}`] = state[field]
+        }
     }
-    if (input.razorpayPaymentId) set[`${tierPath}.razorpayPaymentId`] = input.razorpayPaymentId
-    if (input.razorpayOrderId) set[`${tierPath}.razorpayOrderId`] = input.razorpayOrderId
-    if (input.razorpaySubscriptionId) set[`${tierPath}.razorpaySubscriptionId`] = input.razorpaySubscriptionId
+    return set
+}
+
+/** Write the exact active (or last ended) selection into every field the old version reads. */
+function flatSets(doc: EntitlementDoc, now: Date): Record<string, unknown> {
+    const selected = selectEntitlement(doc)
+    return {
+        email: doc.email,
+        tier: selected?.tier ?? null,
+        status: selected?.status ?? null,
+        razorpayPaymentId: selected?.razorpayPaymentId ?? null,
+        razorpayOrderId: selected?.razorpayOrderId ?? null,
+        razorpaySubscriptionId: selected?.razorpaySubscriptionId ?? null,
+        // The same time as the tier it copies, so only a later write by the old version looks newer.
+        updatedAt: selected?.updatedAt ?? now,
+    }
+}
+
+function lateOldCharge(doc: EntitlementDoc | null, input: EntitlementGrantInput): boolean {
+    if (!doc || !input.razorpaySubscriptionId || !input.razorpayChargedAt) return false
+    const selected = selectEntitlement(doc)
+    if (selected?.status !== 'active' || !selected.tier ||
+        selected.razorpaySubscriptionId === input.razorpaySubscriptionId) return false
+    const current = effectiveStates(doc)[selected.tier]
+    if (!current?.razorpaySubscriptionId) return false
+    const currentAt = current.razorpayChargedAt ?? current.updatedAt
+    return Boolean(currentAt && currentAt > input.razorpayChargedAt)
+}
+
+export function buildEntitlementGrant(input: EntitlementGrantInput, now = new Date(), doc: EntitlementDoc | null = null): EntitlementWrite {
+    const email = input.email.toLowerCase()
+    const tiers = doc ? effectiveStates(doc) : {}
+    tiers[input.tier] = {
+        ...tiers[input.tier],
+        status: 'active',
+        updatedAt: now,
+        ...(input.razorpayPaymentId ? { razorpayPaymentId: input.razorpayPaymentId } : {}),
+        ...(input.razorpayOrderId ? { razorpayOrderId: input.razorpayOrderId } : {}),
+        ...(input.razorpaySubscriptionId ? { razorpaySubscriptionId: input.razorpaySubscriptionId } : {}),
+        ...(input.razorpayChargedAt ? { razorpayChargedAt: input.razorpayChargedAt } : {}),
+    }
+    const next: EntitlementDoc = { ...doc, email, tiers }
+    if (lateOldCharge(doc, input)) {
+        // The newer active subscription stays as it is; the old charge only shows in payment_events.
+        next.tiers = effectiveStates(doc!)
+    }
     return {
         filter: { email },
-        update: {
-            $set: set,
-            $setOnInsert: { createdAt: now },
-        },
-        options: { upsert: true },
+        update: { $set: { ...stateSets(next.tiers ?? {}), ...flatSets(next, now) }, $setOnInsert: { createdAt: now } },
+        // Only a first grant may create the row: a lost race must read again, never insert.
+        options: { upsert: !doc },
     }
 }
 
@@ -143,22 +220,43 @@ function isDuplicateKeyError(err: unknown): boolean {
     return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 11000)
 }
 
-/** Apply a grant to a collection. Split out so a test can drive it with an in-memory store. */
+function snapshot(doc: EntitlementDoc | null): Record<string, unknown> {
+    if (!doc) return { updatedAt: { $exists: false } }
+    // Flat fields and the whole tier map are the inputs to the flat mirror. If either changes,
+    // Mongo rejects this write and the next attempt recomputes from the newer document.
+    return {
+        updatedAt: doc.updatedAt ?? null,
+        tier: doc.tier ?? null,
+        status: doc.status ?? null,
+        razorpayPaymentId: doc.razorpayPaymentId ?? null,
+        razorpayOrderId: doc.razorpayOrderId ?? null,
+        razorpaySubscriptionId: doc.razorpaySubscriptionId ?? null,
+        tiers: doc.tiers ?? null,
+    }
+}
+
+const changed = (result: unknown): boolean => {
+    const counts = result as { matchedCount?: number; upsertedCount?: number } | undefined
+    return counts?.matchedCount === 1 || counts?.upsertedCount === 1
+}
+
+/** Serialize the read/mirror/write cycle with a compare-and-set, never with a stale blind update. */
 export async function applyEntitlementGrant(
     collection: EntitlementsCollection,
     input: EntitlementGrantInput,
     now = new Date(),
 ): Promise<EntitlementWrite> {
-    const write = buildEntitlementGrant(input, now)
-    try {
-        await collection.updateOne(write.filter, write.update, write.options)
-    } catch (err) {
-        if (!isDuplicateKeyError(err)) throw err
-        // Two first upserts can race the unique email insert. Once the other writer's row exists,
-        // the same dotted update applies to that row instead of inserting a duplicate.
-        await collection.updateOne(write.filter, write.update, write.options)
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        const doc = await collection.findOne({ email: input.email.toLowerCase() })
+        const write = buildEntitlementGrant(input, now, doc)
+        try {
+            const result = await collection.updateOne({ ...write.filter, ...snapshot(doc) }, write.update, write.options)
+            if (changed(result)) return write
+        } catch (err) {
+            if (!isDuplicateKeyError(err)) throw err
+        }
     }
-    return write
+    throw new Error('entitlement grant changed five times while it was being written')
 }
 
 export async function grantEntitlement(input: EntitlementGrantInput) {
@@ -173,32 +271,75 @@ export async function grantEntitlement(input: EntitlementGrantInput) {
  * a refunded or cancelled tier as no longer paid (`selectEntitlement`), and a later successful
  * charge writes `active` again through the ordinary grant.
  */
-export function buildEntitlementRevoke(input: EntitlementRevokeInput, now = new Date()): EntitlementWrite {
-    const email = input.email.toLowerCase()
+function revokeScope(input: EntitlementRevokeInput, doc: EntitlementDoc | null): Record<string, unknown> {
+    if (!doc) return { _id: { $exists: false } }
     const tierPath = `tiers.${input.tier}`
-    const set: Record<string, unknown> = {
-        [`${tierPath}.status`]: input.reason,
-        [`${tierPath}.updatedAt`]: now,
+    const legacy = doc.tier === input.tier && (!doc.tiers?.[input.tier] || flatIsNewer(doc, input.tier))
+    const prefix = legacy ? '' : `${tierPath}.`
+    const base: Record<string, unknown> = legacy ? { tier: input.tier } : {}
+    const state = effectiveStates(doc)[input.tier]
+    if (input.reason === 'cancelled') {
+        return input.razorpaySubscriptionId && state?.razorpaySubscriptionId === input.razorpaySubscriptionId
+            ? { ...base, [`${prefix}razorpaySubscriptionId`]: input.razorpaySubscriptionId }
+            : { _id: { $exists: false } }
     }
-    if (input.razorpayPaymentId) set[`${tierPath}.razorpayPaymentId`] = input.razorpayPaymentId
-    if (input.razorpayRefundId) set[`${tierPath}.razorpayRefundId`] = input.razorpayRefundId
-    if (input.razorpaySubscriptionId) set[`${tierPath}.razorpaySubscriptionId`] = input.razorpaySubscriptionId
+    if (input.razorpayPaymentId && state?.razorpayPaymentId === input.razorpayPaymentId) {
+        return { ...base, [`${prefix}razorpayPaymentId`]: input.razorpayPaymentId }
+    }
+    if (input.razorpaySubscriptionId && state?.razorpaySubscriptionId === input.razorpaySubscriptionId) {
+        return { ...base, [`${prefix}razorpaySubscriptionId`]: input.razorpaySubscriptionId }
+    }
+    const noIds = !state?.razorpayPaymentId && !state?.razorpaySubscriptionId && !state?.razorpayOrderId
+    // The stored order lookup proves the buyer and product. The update itself also asserts that
+    // this is legacy id-less data; cancellation never gets this fallback.
+    if (input.razorpayOrderId && noIds) {
+        return {
+            ...base,
+            [`${prefix}razorpayPaymentId`]: null,
+            [`${prefix}razorpaySubscriptionId`]: null,
+            [`${prefix}razorpayOrderId`]: null,
+        }
+    }
+    return { _id: { $exists: false } }
+}
+
+export function buildEntitlementRevoke(input: EntitlementRevokeInput, now = new Date(), doc: EntitlementDoc | null = null): EntitlementWrite {
+    const email = input.email.toLowerCase()
+    const tiers = doc ? effectiveStates(doc) : {}
+    tiers[input.tier] = {
+        ...tiers[input.tier],
+        status: input.reason,
+        updatedAt: now,
+        ...(input.razorpayPaymentId ? { razorpayPaymentId: input.razorpayPaymentId } : {}),
+        ...(input.razorpayOrderId ? { razorpayOrderId: input.razorpayOrderId } : {}),
+        ...(input.razorpayRefundId ? { razorpayRefundId: input.razorpayRefundId } : {}),
+        ...(input.razorpaySubscriptionId ? { razorpaySubscriptionId: input.razorpaySubscriptionId } : {}),
+    }
+    const next: EntitlementDoc = { ...doc, email, tiers }
     return {
-        filter: { email },
-        update: { $set: set, $setOnInsert: {} },
+        // Ownership is a Mongo predicate, and snapshot(doc) below makes the read used to choose
+        // this predicate part of the same compare-and-set rather than a racy pre-check.
+        filter: { email, ...revokeScope(input, doc) },
+        update: { $set: { ...stateSets(tiers), ...flatSets(next, now) }, $setOnInsert: {} },
         options: { upsert: false },
     }
 }
 
-/** Apply a revoke. Split out so a test can drive it with an in-memory store. */
+/** Apply a revoke without ever creating a row; a stale subscription simply matches nothing. */
 export async function applyEntitlementRevoke(
     collection: EntitlementsCollection,
     input: EntitlementRevokeInput,
     now = new Date(),
 ): Promise<EntitlementWrite> {
-    const write = buildEntitlementRevoke(input, now)
-    await collection.updateOne(write.filter, write.update, write.options)
-    return write
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        const doc = await collection.findOne({ email: input.email.toLowerCase() })
+        const write = buildEntitlementRevoke(input, now, doc)
+        // Nobody's record, or one that another payment pays for: nothing to take back.
+        if (!doc || write.filter._id !== undefined) return write
+        const result = await collection.updateOne({ ...write.filter, ...snapshot(doc) }, write.update, write.options)
+        if (changed(result)) return write
+    }
+    throw new Error('entitlement revoke changed five times while it was being written')
 }
 
 export async function revokeEntitlement(input: EntitlementRevokeInput) {
@@ -240,6 +381,13 @@ export async function getEntitlement(email: string) {
     return selectEntitlement(doc)
 }
 
+export class PaymentEventBusyError extends Error {
+    constructor() {
+        super('this payment event is already being worked on')
+        this.name = 'PaymentEventBusyError'
+    }
+}
+
 export async function recordPaymentEvent(input: {
     eventId?: string
     paymentId?: string
@@ -249,22 +397,43 @@ export async function recordPaymentEvent(input: {
     status?: string
     raw: unknown
 }): Promise<boolean> {
-    // Returns false if duplicate (idempotent), true if newly recorded.
     const db = getDb()
     const key = input.eventId ?? `${input.type}:${input.paymentId ?? input.orderId ?? input.subscriptionId ?? Date.now()}`
-    try {
-        await db.collection('payment_events').insertOne({
-            key,
-            ...input,
-            createdAt: new Date()
-        })
-        return true
-    } catch (err: unknown) {
-        if (err && typeof err === 'object' && 'code' in err && err.code === 11000) {
-            return false
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        const at = new Date()
+        try {
+            await db.collection('payment_events').insertOne({
+                key,
+                ...input,
+                state: 'working',
+                workingAt: at,
+                createdAt: at,
+            })
+            return true
+        } catch (err: unknown) {
+            if (!(err && typeof err === 'object' && 'code' in err && err.code === 11000)) throw err
         }
-        throw err
+        const held = await db.collection('payment_events').findOne({ key })
+        // Rows written before state existed are completed events, never fresh work to repeat.
+        if (!held || held.state !== 'working') return false
+        const workingAt = held.workingAt instanceof Date ? held.workingAt : null
+        if (workingAt && at.getTime() - workingAt.getTime() < 2 * 60 * 1000) throw new PaymentEventBusyError()
+        const fence = workingAt ? { workingAt } : { workingAt: { $exists: false } }
+        const took = await db.collection('payment_events').updateOne(
+            { key, state: 'working', ...fence },
+            { $set: { ...input, state: 'working', workingAt: at } },
+        )
+        if (took.modifiedCount === 1) return true
     }
+    throw new PaymentEventBusyError()
+}
+
+/** Completion stays with the key: a process crash cannot turn a successful grant into a new one. */
+export async function completePaymentEvent(key: string): Promise<void> {
+    await getDb().collection('payment_events').updateOne(
+        { key, state: 'working' },
+        { $set: { state: 'done', doneAt: new Date() }, $unset: { workingAt: '' } },
+    )
 }
 
 // Removes a dedupe key so a webhook whose side effect failed can be

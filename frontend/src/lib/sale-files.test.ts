@@ -56,8 +56,10 @@ describe('a missing seller detail keeps the old pages up', () => {
         assert.equal(isCheckoutOpen(open, filled), true)
         for (const field of Object.keys(filled)) assert.equal(isCheckoutOpen(open, { ...filled, [field]: null }), false, field)
     })
-    it('gates the new pages, terms and links on the same rule', () => {
-        assert.match(file('../pages/[selling].astro'), /if \(!isSellerComplete\(\)\) return \[\]/)
+    it('always builds the cancel page; only the policy, terms and links wait for the details', () => {
+        const paths = /return \[([\s\S]*?)\n    \];/.exec(file('../pages/[selling].astro'))?.[1] ?? ''
+        assert.match(paths, /^\s*\{ params: \{ selling: 'cancel-or-refund' \} \},/)
+        assert.match(paths, /isSellerComplete\(\) \? \[\{ params: \{ selling: 'refund-policy'/)
         for (const page of ['../pages/terms-of-service.astro', '../layouts/Layout.astro'])
             assert.match(file(page), /const selling = isSellerComplete\(\)/)
         assert.equal(isSellerComplete({ ...filled, address: '[full address]' }), false)
