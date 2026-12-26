@@ -21,7 +21,7 @@
       "literal-font-size": 10,
       "off-grid-spacing": 3,
       "raw-border-radius": 6,
-      "raw-color-function": 26
+      "raw-color-function": 25
     },
     "src/styles/components/footer.css": {
       "literal-font-size": 5,

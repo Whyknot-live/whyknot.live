@@ -630,24 +630,3 @@
 .tab-panel { display: block; }
 .tab-panel:not(.is-active) { display: none; }
 
-/* Modal (checkbox hack) */
-.modal-toggle { position: absolute; opacity: 0; pointer-events: none; }
-.modal {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity .25s ease, visibility .25s ease;
-}
-.modal-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(13, 47, 43, .35);
-}
-.modal-content {
-  max-width: 560px;
-  width: calc(100% - 2rem);
-}
-.modal-toggle:checked ~ .modal { opacity: 1; visibility: visible; }

@@ -18,7 +18,7 @@
     "test": "bun test",
     "release-check": "bun scripts/release-check.mjs",
     "sales-check": "bun scripts/sales-check.mjs",
-    "lint": "oxlint && bun scripts/check-tokens.mjs && bun test",
+    "lint": "oxlint && bun scripts/check-tokens.mjs",
     "lint:fix": "oxlint --fix",
     "lint:type-aware": "oxlint --type-aware",
     "analyze": "bun --bun astro build --verbose"

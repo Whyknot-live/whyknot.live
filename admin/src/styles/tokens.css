@@ -1230,6 +1230,15 @@ select {
     border-radius: var(--radius-sm);
 }
 
+@media (max-width: 639px) {
+    .btn,
+    a.chip {
+        /* A thumb needs 44px; the text keeps its size. */
+        min-height: 44px;
+        height: auto;
+    }
+}
+
 /* Large / Choice chip (e.g. Waitlist interest selector, option tiles) */
 .chip[data-size="lg"],
 .chip[data-variant="choice"],

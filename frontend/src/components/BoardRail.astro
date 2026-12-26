@@ -6,9 +6,8 @@
    input: sponsored chips are neutral text (C3), and a failed availability
    read says so instead of inventing availability. Renders after the rows in DOM
    order, so under 1024px it simply stacks below them. */
-import { getApiBaseUrl } from '../lib/api-base';
 import { isCheckoutOpen } from '../lib/checkout';
-import { sponsorSlotAvailabilityLabel, summariseSponsorAvailability, type SponsorSlotId } from '../lib/sponsor-availability';
+import { sponsorSlotAvailabilityLabel } from '../lib/sponsor-availability';
 
 export interface RailPlace {
     name: string;
