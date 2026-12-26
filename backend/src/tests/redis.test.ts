@@ -6,15 +6,16 @@ import {
     cacheGet,
     cacheSet,
     checkRedisHealth,
-    connectRedis,
+    countInRedis,
     disconnectRedis,
     getRedisClient,
-    rateLimitCheck,
+    redisStatus,
     resetRedisStateForTests,
     sessionDelete,
     sessionGet,
     sessionSet,
     setRedisClientFactoryForTests,
+    startRedis,
     type RedisClientFactory
 } from '../utils/redis'
 
@@ -32,13 +33,14 @@ interface FakeRedisClient {
     multiTtlKeys: string[]
     multiExecResult: [number, number]
     connectCalls: number
-    quitCalls: number
+    destroyCalls: number
     pingCalls: number
     onConnect?: () => Promise<void>
+    onExec?: () => Promise<[number, number]>
     onPing?: () => Promise<string>
     on: (event: string, listener: (...args: unknown[]) => void) => FakeRedisClient
     connect: () => Promise<FakeRedisClient>
-    quit: () => Promise<void>
+    destroy: () => void
     multi: () => {
         incr: (key: string) => unknown
         ttl: (key: string) => unknown
@@ -54,6 +56,7 @@ interface FakeRedisClient {
 
 function createFakeRedisClient(overrides: {
     onConnect?: () => Promise<void>
+    onExec?: () => Promise<[number, number]>
     onPing?: () => Promise<string>
     multiExecResult?: [number, number]
 } = {}): FakeRedisClient {
@@ -68,9 +71,10 @@ function createFakeRedisClient(overrides: {
         multiTtlKeys: [],
         multiExecResult: overrides.multiExecResult ?? [1, -1],
         connectCalls: 0,
-        quitCalls: 0,
+        destroyCalls: 0,
         pingCalls: 0,
         onConnect: overrides.onConnect,
+        onExec: overrides.onExec,
         onPing: overrides.onPing,
         on(event, listener) {
             const list = client.listeners.get(event) ?? []
@@ -80,14 +84,12 @@ function createFakeRedisClient(overrides: {
         },
         async connect() {
             client.connectCalls++
-            if (client.onConnect) {
-                await client.onConnect()
-            }
+            if (client.onConnect) await client.onConnect()
             client.isOpen = true
             return client
         },
-        async quit() {
-            client.quitCalls++
+        destroy() {
+            client.destroyCalls++
             client.isOpen = false
         },
         multi() {
@@ -101,6 +103,7 @@ function createFakeRedisClient(overrides: {
                     return pipeline
                 },
                 async exec() {
+                    if (client.onExec) return client.onExec()
                     return client.multiExecResult
                 }
             }
@@ -127,9 +130,7 @@ function createFakeRedisClient(overrides: {
         },
         async ping() {
             client.pingCalls++
-            if (client.onPing) {
-                return await client.onPing()
-            }
+            if (client.onPing) return client.onPing()
             return 'PONG'
         }
     }
@@ -138,6 +139,21 @@ function createFakeRedisClient(overrides: {
 
 function asPinnedClient(fake: FakeRedisClient): PinnedRedisClient {
     return fake as unknown as PinnedRedisClient
+}
+
+async function until(check: () => boolean, ms = 1000): Promise<void> {
+    const end = Date.now() + ms
+    while (!check()) {
+        if (Date.now() >= end) assert.fail('condition was not met')
+        await new Promise((resolve) => setTimeout(resolve, 2))
+    }
+}
+
+async function startFake(fake: FakeRedisClient, url = 'redis://127.0.0.1:6379'): Promise<PinnedRedisClient> {
+    setRedisClientFactoryForTests(() => asPinnedClient(fake))
+    startRedis(url)
+    await until(() => redisStatus() === 'up')
+    return asPinnedClient(fake)
 }
 
 let originalRedisUrl: string | undefined
@@ -158,205 +174,147 @@ afterEach(() => {
 })
 
 describe('redis utility', () => {
-    describe('connectRedis', () => {
-        it('throws when REDIS_URL is missing and resets isConnecting for retries', async () => {
-            await assert.rejects(
-                () => connectRedis(),
-                { message: 'REDIS_URL environment variable is required' }
-            )
-
-            const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            const client = await connectRedis('redis://127.0.0.1:6379')
-            assert.equal(client, asPinnedClient(fake))
+    describe('background startup', () => {
+        it('is off until configured', () => {
+            assert.equal(redisStatus(), 'off')
+            assert.throws(() => getRedisClient(), { message: 'Redis is not connected' })
         })
 
-        it('pins RESP: 2, configures reconnectStrategy backoff and 5-retry cap, and registers listeners', async () => {
+        it('pins RESP2, disables the offline queue and registers error/end listeners', async () => {
             const fake = createFakeRedisClient()
             let capturedOptions: RedisClientOptions | undefined
-
             setRedisClientFactoryForTests((options) => {
                 capturedOptions = options
                 return asPinnedClient(fake)
             })
 
-            process.env.REDIS_URL = 'redis://env-host:6379'
-            const client = await connectRedis()
-            assert.equal(client, asPinnedClient(fake))
-            assert.equal(fake.connectCalls, 1)
+            startRedis('redis://env-host:6379')
+            await until(() => redisStatus() === 'up')
 
             assert.ok(capturedOptions)
             assert.equal(capturedOptions.url, 'redis://env-host:6379')
             assert.equal(capturedOptions.RESP, 2)
+            assert.equal(capturedOptions.disableOfflineQueue, true)
             assert.equal(capturedOptions.socket?.connectTimeout, 5000)
-
-            const strategy = capturedOptions.socket?.reconnectStrategy
-            assert.equal(typeof strategy, 'function')
-            if (typeof strategy === 'function') {
-                assert.equal(strategy(1, new Error('retry')), 200)
-                assert.equal(strategy(2, new Error('retry')), 400)
-                assert.equal(strategy(3, new Error('retry')), 600)
-                assert.equal(strategy(5, new Error('retry')), 1000)
-                const exceeded = strategy(6, new Error('retry'))
-                assert.ok(exceeded instanceof Error)
-                assert.equal(exceeded.message, 'Max reconnection attempts reached')
-            }
-
-            assert.equal(fake.listeners.has('error'), true)
-            assert.equal(fake.listeners.has('connect'), true)
-            assert.equal(fake.listeners.has('reconnecting'), true)
-            assert.equal(fake.listeners.has('end'), true)
-
-            // Invoking registered lifecycle listeners should not throw
-            fake.listeners.get('error')?.forEach((fn) => fn(new Error('transient')))
-            fake.listeners.get('connect')?.forEach((fn) => fn())
-            fake.listeners.get('reconnecting')?.forEach((fn) => fn())
-            fake.listeners.get('end')?.forEach((fn) => fn())
-        })
-
-        it('reuses existing open connection without invoking factory again', async () => {
-            let factoryCalls = 0
-            const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => {
-                factoryCalls++
-                return asPinnedClient(fake)
-            })
-
-            const first = await connectRedis('redis://127.0.0.1:6379')
-            const second = await connectRedis('redis://127.0.0.1:6379')
-
-            assert.equal(first, second)
-            assert.equal(factoryCalls, 1)
+            assert.equal(capturedOptions.socket?.reconnectStrategy, false)
             assert.equal(fake.connectCalls, 1)
+            assert.equal(fake.listeners.has('error'), true)
+            assert.equal(fake.listeners.has('end'), true)
         })
 
-        it('coalesces concurrent connectRedis calls while connection is in progress', async () => {
+        it('coalesces repeated starts while a connection is in progress', async () => {
             let factoryCalls = 0
             let releaseConnect: (() => void) | undefined
-            const connectGate = new Promise<void>((resolve) => {
-                releaseConnect = resolve
-            })
-
-            const fake = createFakeRedisClient({
-                onConnect: async () => {
-                    await connectGate
-                }
-            })
+            const connectGate = new Promise<void>((resolve) => { releaseConnect = resolve })
+            const fake = createFakeRedisClient({ onConnect: async () => { await connectGate } })
 
             setRedisClientFactoryForTests(() => {
                 factoryCalls++
                 return asPinnedClient(fake)
             })
+            startRedis('redis://127.0.0.1:6379')
+            startRedis('redis://127.0.0.1:6379')
 
-            const p1 = connectRedis('redis://127.0.0.1:6379')
-            const p2 = connectRedis('redis://127.0.0.1:6379')
-
-            // Allow the second caller to enter the isConnecting wait loop, then finish connecting
-            setTimeout(() => {
-                releaseConnect?.()
-            }, 25)
-
-            const [c1, c2] = await Promise.all([p1, p2])
-            assert.equal(c1, asPinnedClient(fake))
-            assert.equal(c2, asPinnedClient(fake))
             assert.equal(factoryCalls, 1)
+            releaseConnect?.()
+            await until(() => redisStatus() === 'up')
             assert.equal(fake.connectCalls, 1)
         })
-    })
 
-    describe('getRedisClient and disconnectRedis', () => {
-        it('throws when not connected and returns client when open', async () => {
-            assert.throws(
-                () => getRedisClient(),
-                { message: 'Redis client is not connected. Call connectRedis() first.' }
-            )
-
-            const fake = createFakeRedisClient()
+        it('drops a failed startup without throwing or exposing a client', async () => {
+            const fake = createFakeRedisClient({
+                onConnect: async () => { throw new Error('ECONNREFUSED') }
+            })
             setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
 
-            assert.equal(getRedisClient(), asPinnedClient(fake))
-
-            fake.isOpen = false
-            assert.throws(
-                () => getRedisClient(),
-                { message: 'Redis client is not connected. Call connectRedis() first.' }
-            )
+            startRedis('redis://127.0.0.1:6379')
+            await until(() => fake.connectCalls === 1)
+            assert.equal(redisStatus(), 'down')
+            assert.equal(await countInRedis('ip:1', 60), null)
+            assert.equal(await checkRedisHealth(), false)
         })
 
-        it('disconnects open client and no-ops when already disconnected', async () => {
-            // No-op when never connected
-            await disconnectRedis()
-
+        it('drops a connected client when an error event arrives', async () => {
             const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
+
+            fake.listeners.get('error')?.forEach((fn) => fn(new Error('ECONNRESET')))
+            assert.equal(redisStatus(), 'down')
+            assert.equal(fake.destroyCalls, 1)
+            assert.throws(() => getRedisClient(), { message: 'Redis is not connected' })
+        })
+    })
+
+    describe('disconnectRedis', () => {
+        it('destroys the client, clears configuration and no-ops when repeated', async () => {
+            await disconnectRedis()
+            const fake = createFakeRedisClient()
+            await startFake(fake)
 
             await disconnectRedis()
-            assert.equal(fake.quitCalls, 1)
+            assert.equal(fake.destroyCalls, 1)
             assert.equal(fake.isOpen, false)
-            assert.throws(
-                () => getRedisClient(),
-                { message: 'Redis client is not connected. Call connectRedis() first.' }
-            )
+            assert.equal(redisStatus(), 'off')
+            assert.throws(() => getRedisClient(), { message: 'Redis is not connected' })
 
-            // Second disconnect is a no-op
             await disconnectRedis()
-            assert.equal(fake.quitCalls, 1)
+            assert.equal(fake.destroyCalls, 1)
         })
     })
 
-    describe('rateLimitCheck', () => {
-        it('sets TTL when current === 1 and returns allowed with remaining count', async () => {
+    describe('countInRedis', () => {
+        it('sets a missing TTL and returns the raw count and reset instant', async () => {
             const fake = createFakeRedisClient({ multiExecResult: [1, -1] })
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             const before = Date.now()
-            const result = await rateLimitCheck('ip:1.2.3.4', 5, 60)
+            const result = await countInRedis('ip:1.2.3.4', 60)
             const after = Date.now()
 
             assert.deepEqual(fake.multiIncrKeys, ['rl:ip:1.2.3.4'])
             assert.deepEqual(fake.multiTtlKeys, ['rl:ip:1.2.3.4'])
             assert.deepEqual(fake.expireCalls, [{ key: 'rl:ip:1.2.3.4', ttl: 60 }])
-            assert.equal(result.allowed, true)
-            assert.equal(result.remaining, 4)
-            assert.ok(result.resetAt >= before + 60_000 && result.resetAt <= after + 60_000)
+            assert.equal(result?.count, 1)
+            assert.ok(result && result.resetAt >= before + 60_000 && result.resetAt <= after + 60_000)
         })
 
-        it('recovers missing TTL when ttl === -1 even if current > 1', async () => {
+        it('recovers a missing TTL even when the count is above one', async () => {
             const fake = createFakeRedisClient({ multiExecResult: [3, -1] })
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
-            const result = await rateLimitCheck('ip:5.6.7.8', 5, 120)
-
+            const result = await countInRedis('ip:5.6.7.8', 120)
+            assert.equal(result?.count, 3)
             assert.deepEqual(fake.expireCalls, [{ key: 'rl:ip:5.6.7.8', ttl: 120 }])
-            assert.equal(result.allowed, true)
-            assert.equal(result.remaining, 2)
         })
 
-        it('skips expire when current > 1 and ttl > 0, and blocks when exceeding maxRequests', async () => {
+        it('skips expire when TTL is positive', async () => {
             const fake = createFakeRedisClient({ multiExecResult: [11, 42] })
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             const before = Date.now()
-            const result = await rateLimitCheck('user:99', 10, 60)
+            const result = await countInRedis('user:99', 60)
             const after = Date.now()
-
+            assert.equal(result?.count, 11)
             assert.deepEqual(fake.expireCalls, [])
-            assert.equal(result.allowed, false)
-            assert.equal(result.remaining, 0)
-            assert.ok(result.resetAt >= before + 42_000 && result.resetAt <= after + 42_000)
+            assert.ok(result && result.resetAt >= before + 42_000 && result.resetAt <= after + 42_000)
+        })
+
+        it('returns null and drops the client when a command fails', async () => {
+            const fake = createFakeRedisClient({
+                onExec: async () => { throw new Error('command failed') }
+            })
+            await startFake(fake)
+
+            assert.equal(await countInRedis('ip:failure', 60), null)
+            assert.equal(redisStatus(), 'down')
+            assert.equal(fake.destroyCalls, 1)
         })
     })
 
     describe('cache helpers', () => {
         it('sets, gets, checks existence, and deletes values with c: prefix and default/custom TTL', async () => {
             const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             assert.equal(await cacheGet('missing'), null)
             assert.equal(await cacheExists('missing'), false)
@@ -381,8 +339,7 @@ describe('redis utility', () => {
     describe('session helpers', () => {
         it('stores, retrieves, deletes sessions and returns null on malformed JSON', async () => {
             const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             assert.equal(await sessionGet('unknown'), null)
 
@@ -395,7 +352,6 @@ describe('redis utility', () => {
             ])
             assert.deepEqual(await sessionGet('sess-1'), { userId: 'u1', role: 'maker' })
 
-            // Malformed JSON should fall back to null instead of throwing
             fake.store.set('s:corrupt', '{not-valid-json')
             assert.equal(await sessionGet('corrupt'), null)
 
@@ -406,38 +362,34 @@ describe('redis utility', () => {
     })
 
     describe('checkRedisHealth', () => {
-        it('returns false when disconnected or closed', async () => {
+        it('returns false without a client or when the client has closed', async () => {
             assert.equal(await checkRedisHealth(), false)
-
             const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
             fake.isOpen = false
 
             assert.equal(await checkRedisHealth(), false)
             assert.equal(fake.pingCalls, 0)
+            assert.equal(redisStatus(), 'down')
         })
 
-        it('returns true when open and ping succeeds', async () => {
+        it('returns true when ping succeeds', async () => {
             const fake = createFakeRedisClient()
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             assert.equal(await checkRedisHealth(), true)
             assert.equal(fake.pingCalls, 1)
         })
 
-        it('returns false when ping throws', async () => {
+        it('returns false and drops the client when ping throws', async () => {
             const fake = createFakeRedisClient({
-                onPing: async () => {
-                    throw new Error('ECONNRESET')
-                }
+                onPing: async () => { throw new Error('ECONNRESET') }
             })
-            setRedisClientFactoryForTests(() => asPinnedClient(fake))
-            await connectRedis('redis://127.0.0.1:6379')
+            await startFake(fake)
 
             assert.equal(await checkRedisHealth(), false)
             assert.equal(fake.pingCalls, 1)
+            assert.equal(redisStatus(), 'down')
         })
     })
 })

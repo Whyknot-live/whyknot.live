@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
+import { checkRateLimit, routesUseRedis, setRateLimitHeaders } from '../utils/rate-limit'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 import { SsrfError, safeFetch } from '../utils/ssrf'
@@ -19,48 +20,9 @@ const schema = z.object({
     url: z.string().trim().min(1).max(2048)
 })
 
-// Local in-memory rate limit state (mirrors waitlist.ts fallback)
-type LocalRateEntry = { count: number; expiresAt: number }
-const recent = new Map<string, LocalRateEntry>()
-const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
-const MAX_TRACKED_IPS = 1000
 
 router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
-function pruneRecent(now: number) {
-    for (const [ip, entry] of recent) {
-        if (entry.expiresAt <= now) {
-            recent.delete(ip)
-        }
-    }
-    if (recent.size <= MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recent.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [ip] of entries) {
-        recent.delete(ip)
-        if (recent.size <= MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
-
-function applyLocalRateLimit(ip: string, now: number) {
-    pruneRecent(now)
-    const entry = recent.get(ip)
-    if (!entry || entry.expiresAt <= now) {
-        recent.set(ip, { count: 1, expiresAt: now + WINDOW })
-        return { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: now + WINDOW }
-    }
-    entry.count += 1
-    return {
-        allowed: entry.count <= MAX_PER_WINDOW,
-        remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
-        resetAt: entry.expiresAt
-    }
-}
 
 router.post('/scrape-preview', async (c) => {
     const body = await c.req.json().catch(() => null)
@@ -70,13 +32,10 @@ router.post('/scrape-preview', async (c) => {
     }
 
     const ip = getClientAddress(c)
-    const now = Date.now()
-    const localResult = applyLocalRateLimit(ip, now)
-    c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(localResult.remaining))
-    c.header('X-RateLimit-Reset', String(localResult.resetAt))
-    if (!localResult.allowed) {
-        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'scrape-preview' })
+    const rateLimit = await checkRateLimit(ip, MAX_PER_WINDOW, 60, routesUseRedis(process.env))
+    setRateLimitHeaders(c, MAX_PER_WINDOW, rateLimit)
+    if (!rateLimit.allowed) {
+        apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'scrape-preview' })
         return c.json({ error: 'rate_limited' }, 429)
     }
 

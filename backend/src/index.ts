@@ -34,7 +34,7 @@ import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { allowedOrigins } from './utils/origins'
 import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
-import { connectRedis, disconnectRedis, checkRedisHealth } from './utils/redis'
+import { startRedis, disconnectRedis, checkRedisHealth, redisStatus } from './utils/redis'
 import { logger, apiLogger, createRequestTimer } from './utils/logger'
 
 const env = validateEnv()
@@ -150,23 +150,22 @@ app.get('/', (c) => c.json({
 // Detailed health check endpoint for Render
 app.get('/health', async (c) => {
     try {
-        const isRedisEnabled = env.USE_REDIS_RATE_LIMIT === '1' && Boolean(env.REDIS_URL)
+        // Redis is asked first: a hung one is dropped here and reported as down.
+        await checkRedisHealth()
+        const redis = redisStatus()
         const mongoHealthy = await checkMongoHealth()
-        const redisHealthy = isRedisEnabled ? await checkRedisHealth() : true
 
-        const checks = {
-            mongodb: mongoHealthy,
-            redis: isRedisEnabled ? (redisHealthy ? 'healthy' : 'unhealthy') : 'disabled (in-memory rate limiting)',
-            timestamp: new Date().toISOString()
-        }
-
-        const allHealthy = mongoHealthy && redisHealthy
-
+        // Redis only keeps rate-limit counts. While it is missing the service still works, so the
+        // answer stays 200; anything else would make the host restart a server that is fine.
         return c.json({
-            ok: allHealthy,
-            status: allHealthy ? 'healthy' : 'degraded',
-            checks
-        }, allHealthy ? 200 : 503)
+            ok: mongoHealthy,
+            status: mongoHealthy && redis !== 'down' ? 'healthy' : 'degraded',
+            checks: {
+                mongodb: mongoHealthy,
+                redis: { up: 'up', down: 'down (limits in memory)', off: 'not configured (limits in memory)' }[redis],
+                timestamp: new Date().toISOString()
+            }
+        }, mongoHealthy ? 200 : 503)
     } catch (error) {
         return c.json({
             ok: false,
@@ -178,6 +177,13 @@ app.get('/health', async (c) => {
 
 // Startup function with retry logic
 async function startup() {
+    // In the background: the server starts, and keeps running, with or without Redis.
+    if (env.REDIS_URL) {
+        startRedis(env.REDIS_URL)
+    } else {
+        logger.info('Redis not configured, rate limits are counted in memory')
+    }
+
     const maxRetries = 3
     let retries = 0
 
@@ -187,14 +193,6 @@ async function startup() {
             logger.info(`Attempting MongoDB connection`, { attempt: retries + 1, maxRetries })
             await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
             logger.info('MongoDB connected successfully')
-
-            // Connect to Redis if configured
-            if (env.REDIS_URL) {
-                await connectRedis(env.REDIS_URL)
-                logger.info('Redis connected')
-            } else {
-                logger.warn('Redis not configured - using in-memory rate limiting')
-            }
 
             return // Success
         } catch (error) {

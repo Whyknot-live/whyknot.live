@@ -1,74 +1,19 @@
 import { createMiddleware } from 'hono/factory'
-import { rateLimitCheck, connectRedis } from '../utils/redis'
+import {
+   checkRateLimit,
+   routesUseRedis,
+   setRateLimitHeaders,
+   type RateLimit
+} from '../utils/rate-limit'
 import { getClientAddress } from '../utils/request'
 import { securityLogger } from '../utils/logger'
 
-type LocalRateLimitEntry = {
-   count: number
-   expiresAt: number
-   limit: number
-}
-
-const localRateLimitMap = new Map<string, LocalRateLimitEntry>()
-export const MAX_LOCAL_RATE_KEYS = 2000
-// Finished entries already count as finished when read, so clearing them can wait.
-const SWEEP_INTERVAL_MS = 10_000
-let nextSweepAt = 0
-
-export function resetLocalRateLimiter(): void {
-   localRateLimitMap.clear()
-   nextSweepAt = 0
-}
-
-export function getLocalRateLimiterSize(): number {
-   return localRateLimitMap.size
-}
-
-function pruneLocalRateLimiter(now: number) {
-   if (now < nextSweepAt && localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-      return
-   }
-   nextSweepAt = now + SWEEP_INTERVAL_MS
-   for (const [key, entry] of localRateLimitMap) {
-      if (entry.expiresAt <= now) {
-         localRateLimitMap.delete(key)
-      }
-   }
-   if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-      return
-   }
-   const snapshot = Array.from(localRateLimitMap.entries())
-   snapshot.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-   for (const [key] of snapshot) {
-      localRateLimitMap.delete(key)
-      if (localRateLimitMap.size <= MAX_LOCAL_RATE_KEYS) {
-         break
-      }
-   }
-}
-
-export function applyLocalRateLimit(
-   key: string,
-   maxRequests: number,
-   windowSeconds: number,
-   nowFn: () => number = Date.now
-) {
-   const now = nowFn()
-   pruneLocalRateLimiter(now)
-   const entry = localRateLimitMap.get(key)
-   const windowMs = windowSeconds * 1000
-   if (!entry || entry.expiresAt <= now) {
-      const expiresAt = now + windowMs
-      localRateLimitMap.set(key, { count: 1, expiresAt, limit: maxRequests })
-      return { allowed: true, remaining: maxRequests - 1, resetAt: expiresAt }
-   }
-   entry.count += 1
-   return {
-      allowed: entry.count <= maxRequests,
-      remaining: Math.max(0, maxRequests - entry.count),
-      resetAt: entry.expiresAt
-   }
-}
+export {
+   MAX_LOCAL_RATE_KEYS,
+   applyLocalRateLimit,
+   getLocalRateLimiterSize,
+   resetLocalRateLimiter
+} from '../utils/rate-limit'
 
 export const securityHeaders = createMiddleware(async (c, next) => {
    await next()
@@ -100,7 +45,7 @@ export type RateLimitRedisDeps = {
       key: string,
       maxRequests?: number,
       windowSeconds?: number
-   ) => Promise<{ allowed: boolean; remaining: number; resetAt: number }>
+   ) => Promise<RateLimit>
 }
 
 export type RateLimitOptions = {
@@ -120,8 +65,8 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
       now = Date.now,
       redis
    } = options
-   const connectRedisFn = redis?.connectRedis ?? connectRedis
-   const rateLimitCheckFn = redis?.rateLimitCheck ?? rateLimitCheck
+   const injectedConnectRedis = redis?.connectRedis
+   const injectedRateLimitCheck = redis?.rateLimitCheck
 
    return createMiddleware(async (c, next) => {
       // Skip rate limiting for health checks
@@ -131,57 +76,39 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}) {
 
       const ip = getClientAddress(c)
       const rateLimitKey = `${keyPrefix}:${ip}`
-      let handledByRedis = false
 
       securityLogger.debug('Rate limit check', { ip, path: c.req.path, keyPrefix })
 
-      // Use Redis rate limiting only when explicitly opted in and configured
-      const redisUrl = process.env.REDIS_URL
-      if (process.env.USE_REDIS_RATE_LIMIT === '1' && Boolean(redisUrl)) {
-         try {
-            await connectRedisFn(redisUrl)
-            const rateLimit = await rateLimitCheckFn(
-               rateLimitKey,
-               maxRequests,
-               windowSeconds
-            )
-
-            // Add rate limit headers
-            c.header('X-RateLimit-Limit', String(maxRequests))
-            c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-            c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-
-            handledByRedis = true
-
-            if (!rateLimit.allowed) {
-               securityLogger.warn('Rate limit exceeded (Redis)', { ip, path: c.req.path, keyPrefix })
-               return c.json({
-                  error: 'rate_limited',
-                  message: 'Too many requests, please try again later',
-                  retryAfter: Math.ceil((rateLimit.resetAt - now()) / 1000)
-               }, 429)
+      let rateLimit: RateLimit
+      try {
+         if (injectedRateLimitCheck) {
+            // Preserve the existing test seam. Production never connects in the request path.
+            const redisUrl = process.env.REDIS_URL
+            if (routesUseRedis(process.env) && redisUrl) {
+               await injectedConnectRedis?.(redisUrl)
+               rateLimit = await injectedRateLimitCheck(rateLimitKey, maxRequests, windowSeconds)
+            } else {
+               rateLimit = await checkRateLimit(rateLimitKey, maxRequests, windowSeconds, false, now)
             }
-         } catch (error) {
-            // Log but don't block on Redis errors
-            securityLogger.error('Rate limit check failed', {
-               error: error instanceof Error ? error.message : 'Unknown error'
-            })
+         } else {
+            // The global limit uses the shared background connection whenever one is configured.
+            rateLimit = await checkRateLimit(rateLimitKey, maxRequests, windowSeconds, true, now)
          }
+      } catch (error) {
+         securityLogger.error('Rate limit check failed', {
+            error: error instanceof Error ? error.message : 'Unknown error'
+         })
+         rateLimit = await checkRateLimit(rateLimitKey, maxRequests, windowSeconds, false, now)
       }
 
-      if (!handledByRedis) {
-         const fallback = applyLocalRateLimit(rateLimitKey, maxRequests, windowSeconds, now)
-         c.header('X-RateLimit-Limit', String(maxRequests))
-         c.header('X-RateLimit-Remaining', String(fallback.remaining))
-         c.header('X-RateLimit-Reset', String(fallback.resetAt))
-         if (!fallback.allowed) {
-            securityLogger.warn('Rate limit exceeded (in-memory)', { ip, path: c.req.path, keyPrefix })
-            return c.json({
-               error: 'rate_limited',
-               message: 'Too many requests, please try again later',
-               retryAfter: Math.ceil((fallback.resetAt - now()) / 1000)
-            }, 429)
-         }
+      setRateLimitHeaders(c, maxRequests, rateLimit)
+      if (!rateLimit.allowed) {
+         securityLogger.warn('Rate limit exceeded', { ip, path: c.req.path, keyPrefix })
+         return c.json({
+            error: 'rate_limited',
+            message: 'Too many requests, please try again later',
+            retryAfter: Math.ceil((rateLimit.resetAt - now()) / 1000)
+         }, 429)
       }
 
       return next()

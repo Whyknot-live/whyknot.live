@@ -8,8 +8,8 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { isMonday, nextMonday } from '../utils/vote-rules'
 import { allowedOrigins } from '../utils/origins'
+import { applyLocalRateLimit, checkRateLimit } from '../utils/rate-limit'
 import { getClientAddress } from '../utils/request'
-import { applyLocalRateLimit } from '../middleware/security'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
@@ -176,14 +176,12 @@ async function defaultDb(): Promise<AdminDb> {
 }
 
 async function defaultRedisRateLimit(
-  redisUrl: string,
+  _redisUrl: string,
   key: string,
   maxRequests: number,
   windowSeconds: number,
 ): Promise<AdminRateLimitResult> {
-  const { rateLimitCheck, connectRedis } = await import('../utils/redis')
-  await connectRedis(redisUrl)
-  return rateLimitCheck(key, maxRequests, windowSeconds)
+  return checkRateLimit(key, maxRequests, windowSeconds, true)
 }
 
 async function defaultSendNewsletterEmail(input: AdminNewsletterEmailInput): Promise<{ ok: boolean }> {
