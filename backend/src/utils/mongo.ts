@@ -126,20 +126,6 @@ async function ensureIndexes(db: Db): Promise<void> {
             { dedupeKey: 1 },
             { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
         )
-        const submissions = db.collection('submissions')
-        // A rejected pitch releases its URL; simultaneous live pitches still meet a unique fence.
-        const submissionIndexes = await submissions.indexes()
-        if (submissionIndexes.some((index) => index.name === 'urlNormalized_1' && !index.partialFilterExpression)) {
-            await submissions.dropIndex('urlNormalized_1')
-        }
-        await submissions.createIndex(
-            { urlNormalized: 1 },
-            {
-                unique: true,
-                background: true,
-                partialFilterExpression: { status: { $in: ['queued', 'changes_requested', 'approved'] } }
-            }
-        )
         await db.collection('submissions').createIndex(
             { slug: 1 },
             { unique: true, background: true }
@@ -189,6 +175,28 @@ async function ensureIndexes(db: Db): Promise<void> {
                     error: error instanceof Error ? error.message : 'Unknown error'
                 })
             }
+        }
+        // A rejected pitch releases its address; two waiting or live ones still meet a unique fence.
+        // As above: the new fence stands before the old, stricter one goes.
+        const submissions = db.collection('submissions')
+        try {
+            await submissions.createIndex(
+                { urlNormalized: 1 },
+                {
+                    unique: true,
+                    background: true,
+                    partialFilterExpression: { status: { $in: ['queued', 'changes_requested', 'approved'] } },
+                    name: 'submissions_url_not_rejected'
+                }
+            )
+            const existing = await submissions.indexes()
+            if (existing.some((index) => index.name === 'urlNormalized_1')) {
+                await submissions.dropIndex('urlNormalized_1')
+            }
+        } catch (error) {
+            dbLogger.warn('submissions address index not swapped, the stricter one stays', {
+                error: error instanceof Error ? error.message : 'Unknown error'
+            })
         }
         await db.collection('slot_orders').createIndex(
             { orderId: 1 },
