@@ -16,6 +16,7 @@
  * `routes/sites.ts`, so the caller can fall back without an exception.
  */
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { apiLogger } from '../utils/logger'
@@ -63,6 +64,9 @@ export const VIEW_SUM_MAX_DAYS = 3650
 
 export function createViewsRouter(deps: ViewsDeps): Hono {
     const router = new Hono()
+
+    // A view names a path; an unbounded request body would make a free counter an abuse vector.
+    router.use('/views', bodyLimit({ maxSize: 2 * 1024 }))
 
     // POST /views - record one view. Validated before any write, so a bad path is a 400 that
     // stores nothing rather than a row with a key a stranger chose.

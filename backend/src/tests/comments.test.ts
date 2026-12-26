@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test'
+import { describe, it } from 'bun:test'
 import assert from 'node:assert'
 
 import { createCommentsRouter, type CommentsCollection, type CommentsDb } from '../routes/comments'
@@ -6,6 +6,7 @@ import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
 import {
     COMMENTS_COLLECTION,
     COMMENT_REPORTS_COLLECTION,
+    COMMENT_UNIQUE_INDEX,
     MAX_COMMENT_BODY,
     buildCommentDocument,
     cleanBody,
@@ -51,6 +52,7 @@ function fakeDb(options: FakeOptions = {}) {
     /** Every count the route moved, and every sort it asked for, so a test reads what it did. */
     const increments: Array<{ slug: unknown; update: Row }> = []
     const sorts: Row[] = []
+    const indexes: Array<{ keys: Row; options?: Row }> = []
 
     function collection(name: string): CommentsCollection {
         if (options.throwOnUse) throw new Error('the database must not be touched')
@@ -100,6 +102,10 @@ function fakeDb(options: FakeOptions = {}) {
 
         if (name === COMMENTS_COLLECTION) {
             return makeCollection({
+                createIndex: async (keys, options) => {
+                    indexes.push({ keys, options })
+                    return 'comments_commentId_unique'
+                },
                 findOne: async (filter) =>
                     rows.find(
                         (row) =>
@@ -151,7 +157,7 @@ function fakeDb(options: FakeOptions = {}) {
         throw new Error(`unexpected collection ${name}`)
     }
 
-    return { db: { collection } as CommentsDb, launches, rows, reports, increments, sorts }
+    return { db: { collection } as CommentsDb, launches, rows, reports, increments, sorts, indexes }
 }
 
 function launch(overrides: Row = {}): Row {
@@ -422,6 +428,19 @@ describe('POST /api/launches/:slug/comments', () => {
         assert.strictEqual(body.comment.time, NOW.toISOString())
         assert.strictEqual(rows.length, 1)
         assert.strictEqual(rows[0].slug, 'quiet-mail')
+    })
+
+    it('gives same-second comments distinct ids behind one unique index per database', async () => {
+        const { db, rows, indexes } = fakeDb({ launches: [launch()] })
+        const router = routerFor(db)
+        assert.strictEqual((await post(router, 'quiet-mail', { body: 'First question.' })).status, 200)
+        assert.strictEqual((await post(router, 'quiet-mail', { body: 'Second question.' })).status, 200)
+        assert.strictEqual(rows.length, 2)
+        assert.notStrictEqual(rows[0].commentId, rows[1].commentId)
+        assert.match(String(rows[0].commentId), /^20261205100000jay-[0-9a-f]{16}$/)
+        assert.deepStrictEqual(indexes, [
+            { keys: COMMENT_UNIQUE_INDEX, options: { unique: true } },
+        ])
     })
 
     it('moves the board count in the same request that stores the comment', async () => {
