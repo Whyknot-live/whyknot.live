@@ -1,5 +1,6 @@
-import { describe, it } from 'node:test'
+import { describe, it } from 'bun:test'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import {
     createScreenerRouter,
     MAX_REPORT_MISSES_PER_WINDOW,
@@ -223,6 +224,13 @@ describe('screener route | prune on fallback insert (m6)', () => {
         // scan_c survived (newest side): still a cache hit, no store read.
         assert.strictEqual((await h.report('scan_c')).status, 200)
         assert.strictEqual(h.reports.findCalls, 4, 'scan_c still cached after scan_a re-seed')
+    })
+
+    it('drops a domain latest pointer only when its own scan is evicted', () => {
+        const source = readFileSync(new URL('../routes/screener.ts', import.meta.url), 'utf8')
+        const prune = /function pruneScanCache\(\) \{[\s\S]*?\n    \}/.exec(source)?.[0] ?? ''
+        assert.match(prune, /domainLatestScan\.get\(evicted\.domain\) === firstKey/)
+        assert.match(prune, /domainLatestScan\.delete\(evicted\.domain\)/)
     })
 })
 

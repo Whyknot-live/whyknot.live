@@ -65,10 +65,10 @@ export async function buildIssueFromContent(
 /**
  * Send one assembled issue to confirmed subscribers.
  *
- * Pure orchestration: rendering + per-recipient send, no DB. The sender is
- * injected so tests prove rendering and failure handling without Resend.
- * Sends are sequential on purpose — the Resend free tier is 100/day and a
- * weekly roundup must never race a burst limit.
+ * Pure orchestration: rendering + per-recipient send, no DB. The sender and
+ * optional delivery-record hooks are injected so tests prove rendering and
+ * failure handling without Resend. Sends are sequential on purpose — the
+ * Resend free tier is 100/day and a weekly roundup must never race a burst limit.
  */
 export interface NewsletterSendRecipient {
     email: string
@@ -85,7 +85,7 @@ export interface NewsletterSendRun {
     attempts: NewsletterSendAttempt[]
     sent: number
     failed: number
-    /** Recipients a capped run left untouched; they are not failures and no mail was attempted. */
+    /** Recipients left for a later run because of the cap or a competing claim. */
     skipped: number
     /** True when the rendered issue carried a paid sponsor slot. */
     sponsor: boolean
@@ -104,6 +104,12 @@ export async function sendIssueToSubscribers(args: {
     issue: NewsletterIssue
     recipients: NewsletterSendRecipient[]
     send: (email: string, subject: string, html: string, text: string) => Promise<boolean>
+    /** Successful prior deliveries; failed recipients stay eligible for a retry. */
+    alreadySent?: ReadonlySet<string>
+    /** Reserve the address before rendering or sending; false belongs to another run. */
+    claimRecipient?: (email: string) => Promise<boolean>
+    /** Mark a reserved address sent or failed after the provider answers. */
+    recordAttempt?: (attempt: NewsletterSendAttempt) => Promise<void>
     /** Kept for existing callers; unsubscribe links now use the API host (getApiBase / apiBase). */
     siteBase?: string
     apiBase?: string
@@ -111,30 +117,38 @@ export async function sendIssueToSubscribers(args: {
     const apiBase = args.apiBase ?? getApiBase()
     const sponsor = Boolean(args.issue.sponsor?.sponsored)
     const attempts: NewsletterSendAttempt[] = []
-    const recipients = args.recipients.slice(0, MAX_NEWSLETTER_SENDS_PER_RUN)
-    const skipped = args.recipients.length - recipients.length
+    const alreadySent = args.alreadySent ?? new Set<string>()
+    const eligibleRecipients = args.recipients.filter((recipient) => !alreadySent.has(recipient.email))
 
-    if (skipped > 0) {
-        logger.warn(`newsletter run capped at ${MAX_NEWSLETTER_SENDS_PER_RUN}; ${skipped} recipients left for a later run`, {
-            job: 'send-newsletter',
-            skipped,
-        })
-    }
+    for (const recipient of eligibleRecipients) {
+        if (attempts.length >= MAX_NEWSLETTER_SENDS_PER_RUN) break
+        // A lost atomic claim is not a failure: another run owns this address.
+        if (args.claimRecipient && !(await args.claimRecipient(recipient.email))) continue
 
-    for (const recipient of recipients) {
         const unsubscribeUrl = `${apiBase}/api/newsletter/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`
         const html = buildNewsletterHtml(args.issue, { unsubscribeUrl })
         const text = buildNewsletterText(args.issue, { unsubscribeUrl })
+        let attempt: NewsletterSendAttempt
         try {
             const ok = await args.send(recipient.email, args.issue.subject, html, text)
-            attempts.push({ email: recipient.email, ok })
+            attempt = { email: recipient.email, ok }
         } catch (err) {
-            attempts.push({
+            attempt = {
                 email: recipient.email,
                 ok: false,
                 error: err instanceof Error ? err.message : 'Unknown error',
-            })
+            }
         }
+        if (args.recordAttempt) await args.recordAttempt(attempt)
+        attempts.push(attempt)
+    }
+
+    const skipped = eligibleRecipients.length - attempts.length
+    if (skipped > 0) {
+        logger.warn(`newsletter run left ${skipped} recipients for a later run`, {
+            job: 'send-newsletter',
+            skipped,
+        })
     }
 
     return {
@@ -147,17 +161,18 @@ export async function sendIssueToSubscribers(args: {
 }
 
 /**
- * The archive document for a sent issue.
+ * The archive document for a sent issue, or null when no letter was sent.
  *
  * The archive (`GET /api/newsletter/issues`) reads `newsletter_issues`, so the send path has to
  * leave the issue there or no issue is ever published. Pure: the caller supplies the run and the
- * clock, so the shape is testable without a database.
+ * clock, so the shape is testable without a database. A wholly unsuccessful run has no public
+ * archive record: readers never received that issue.
  *
  * `slug` is the unique key (`utils/mongo.ts:158-161`), so a retried send updates one row instead
- * of adding a second archive card. Delivery counts ride along, but an issue archived after a
- * failed send is still the issue - the archive is the public record, not a delivery receipt.
+ * of adding a second archive card.
  */
-export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<NewsletterSendRun, 'sent' | 'failed'>, at: Date): Record<string, unknown> {
+export function issueArchiveDocument(issue: NewsletterIssue, run: Pick<NewsletterSendRun, 'sent' | 'failed'>, at: Date): Record<string, unknown> | null {
+    if (run.sent === 0) return null
     return {
         number: issue.number,
         slug: issue.slug,

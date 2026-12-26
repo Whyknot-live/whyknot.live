@@ -195,8 +195,14 @@ export function createScreenerRouter(deps: ScreenerDeps = defaultDeps) {
         while (scanCache.size > cacheLimit) {
             const firstKey = scanCache.keys().next().value
             if (!firstKey) break
+            const evicted = scanCache.get(firstKey)
             scanCache.delete(firstKey)
             persistedScanIds.delete(firstKey)
+            // A newer scan of the same domain owns the pointer; an evicted latest
+            // scan must not leave its domain key allocated for the process lifetime.
+            if (evicted && domainLatestScan.get(evicted.domain) === firstKey) {
+                domainLatestScan.delete(evicted.domain)
+            }
         }
     }
 

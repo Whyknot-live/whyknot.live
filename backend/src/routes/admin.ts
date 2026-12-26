@@ -586,10 +586,42 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
       .find({ status: 'confirmed' })
       .toArray()) as unknown as NewsletterSubscriberDoc[]
     const recipients = subs.map((s) => ({ email: s.email, unsubscribeToken: s.unsubscribeToken }))
+    const sends = db.collection('newsletter_sends')
+    // This unique fence is what turns two simultaneous first-time upserts into one claim.
+    await sends.createIndex({ issueSlug: 1, email: 1 }, { unique: true })
+    const previousSends = await sends.find({ issueSlug: issue.slug, status: 'sent' }).toArray()
+    const alreadySent = new Set(
+      previousSends.map((row) => row.email).filter((email): email is string => typeof email === 'string')
+    )
 
     const run = await sendIssueToSubscribers({
       issue,
       recipients,
+      alreadySent,
+      claimRecipient: async (email) => {
+        try {
+          // Only a failed row may be reclaimed. A sent or in-flight row loses the
+          // upsert to the unique index, so a competing run never calls the provider.
+          const claim = await sends.updateOne(
+            { issueSlug: issue.slug, email, status: 'failed' },
+            {
+              $set: {
+                issueSlug: issue.slug,
+                email,
+                sentAt: now(),
+                status: 'sending',
+                sponsor: Boolean(issue.sponsor?.sponsored),
+              },
+              $unset: { error: '' },
+            },
+            { upsert: true }
+          )
+          return claim.upsertedCount === 1 || claim.modifiedCount === 1
+        } catch (error) {
+          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) return false
+          throw error
+        }
+      },
       send: async (to, subject, html, text) => {
         const result = await sendNewsletter({
           to,
@@ -603,31 +635,29 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
         })
         return result.ok
       },
+      recordAttempt: async (attempt) => {
+        await sends.updateOne(
+          { issueSlug: issue.slug, email: attempt.email, status: 'sending' },
+          {
+            $set: {
+              sentAt: now(),
+              status: attempt.ok ? 'sent' : 'failed',
+              ...(attempt.ok ? {} : { error: attempt.error ?? 'send_failed' }),
+            },
+            ...(attempt.ok ? { $unset: { error: '' } } : {}),
+          }
+        )
+      },
       siteBase: resolveSiteBase(),
     })
 
-    // Record every attempt so sponsor-slot CTR can be split later and a
-    // failed send is visible instead of silently dropped.
-    const rows = run.attempts.map((a) => ({
-      issueSlug: issue.slug,
-      email: a.email,
-      sentAt: now(),
-      status: a.ok ? 'sent' : 'failed',
-      sponsor: run.sponsor,
-      ...(a.ok ? {} : { error: a.error ?? 'send_failed' }),
-    }))
-    if (rows.length > 0) {
-      await db.collection('newsletter_sends').insertMany(rows)
-    }
-
-    // Publish the issue to the archive. The unique slug index makes a retried
-    // send update the same row instead of adding a second card. A send that
-    // reached nobody publishes nothing: an issue no subscriber received is not
-    // an issue, and the archive is public.
-    if (recipients.length > 0) {
+    // Publish only an issue at least one reader actually received. The unique
+    // slug index makes a later partial retry update the same archive card.
+    const archive = issueArchiveDocument(issue, run, now())
+    if (archive) {
       await db.collection('newsletter_issues').updateOne(
         { slug: issue.slug },
-        { $set: issueArchiveDocument(issue, run, now()) },
+        { $set: archive },
         { upsert: true }
       )
     }

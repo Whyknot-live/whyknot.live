@@ -23,6 +23,7 @@ import {
     COMMENT_PAGE_SIZE,
     COMMENTS_COLLECTION,
     COMMENT_REPORTS_COLLECTION,
+    COMMENT_UNIQUE_INDEX,
     PUBLIC_LAUNCH_STATUS,
     buildCommentDocument,
     buildCommentReportDocument,
@@ -38,6 +39,7 @@ export interface CommentsCollection {
     insertOne(doc: Record<string, unknown>): Promise<{ insertedId?: unknown }>
     deleteOne(filter: Record<string, unknown>): Promise<unknown>
     updateOne(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<unknown>
+    createIndex?(keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<unknown>
     find(filter: Record<string, unknown>): {
         sort(order: Record<string, 1 | -1>): {
             limit(count: number): { toArray(): Promise<Array<Record<string, unknown>>> }
@@ -66,6 +68,15 @@ async function defaultDb(): Promise<CommentsDb> {
 
 function defaultSecret(): string {
     return makerSessionSecret(validateEnv())
+}
+
+const commentIndexesReady = new WeakSet<CommentsDb>()
+
+/** Build the fence once per database, so a duplicate id never becomes a second stored comment. */
+async function ensureCommentIndex(db: CommentsDb): Promise<void> {
+    if (commentIndexesReady.has(db)) return
+    await db.collection(COMMENTS_COLLECTION).createIndex?.(COMMENT_UNIQUE_INDEX, { unique: true })
+    commentIndexesReady.add(db)
 }
 
 export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
@@ -232,6 +243,7 @@ export function createCommentsRouter(deps: CommentsDeps = {}): Hono {
                 }
             }
 
+            await ensureCommentIndex(db)
             const doc = buildCommentDocument({
                 slug,
                 body,
