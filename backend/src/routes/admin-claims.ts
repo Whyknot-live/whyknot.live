@@ -369,13 +369,11 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
       if (held && held.email !== email && !parsed.data.replace) {
         return c.json({ error: 'handle_has_account' }, 409)
       }
+      // Give no approval away before the account write exists: a failed insert or
+      // update must leave the old owner's claim untouched. If the process stops
+      // after the account write, a retry repeats these conditional withdrawals.
+      const rivalClaims = await handleClaims(db, handle)
       const now = new Date()
-      // Giving the handle settles it: nobody else keeps an approval for it.
-      for (const claim of await handleClaims(db, handle)) {
-        if (claim.status === 'approved' && emailOf(claim) !== email) {
-          await withdrawApproval(db, claim.claimId, 'The handle was given to another email')
-        }
-      }
       // Keys of listings made before this moment prove, show, edit and sponsor nothing.
       if (!held) {
         const makerId = crypto.randomBytes(12).toString('hex')
@@ -403,6 +401,12 @@ export function createAdminClaimsRouter(deps: AdminClaimsDeps = {}): Hono {
             },
           },
         )
+      }
+      // Giving the handle settles it only after its account row is safely stored.
+      for (const claim of rivalClaims) {
+        if (claim.status === 'approved' && emailOf(claim) !== email) {
+          await withdrawApproval(db, claim.claimId, 'The handle was given to another email')
+        }
       }
       // Sponsor orders still open on this handle, for the editor to look at.
       const orders = await db

@@ -95,7 +95,7 @@ describe('Redis is missing when the server starts', () => {
         assert.equal(health.status, 200)
         assert.deepEqual(
             { ...JSON.parse(health.body), checks: { ...JSON.parse(health.body).checks, timestamp: '' } },
-            { ok: true, status: 'degraded', checks: { mongodb: true, redis: 'down (limits in memory)', timestamp: '' } },
+            { ok: true, status: 'degraded', checks: { mongodb: true, indexes: 0, redis: 'down (limits in memory)', timestamp: '' } },
         )
         assert.equal(server.redisLines().length, 1, server.redisLines().join('\n'))
     })

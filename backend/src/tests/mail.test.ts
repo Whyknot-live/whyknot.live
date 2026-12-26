@@ -277,9 +277,12 @@ function hasCorrectMailMounts(source: string): boolean {
 }
 
 function hasMailMessagesIndexes(mongoSource: string): boolean {
-  const stmts = extractCollectionStatements(mongoSource, 'mail_messages')
-  const hasUniqueKey = stmts.some((stmt) => stmt.includes('{ messageKey: 1 }') && stmt.includes('unique: true'))
-  const hasReceivedAt = stmts.some((stmt) => stmt.includes('{ receivedAt: -1 }'))
+  const clean = stripJsComments(mongoSource)
+  const stmts = extractCollectionStatements(clean, 'mail_messages')
+  const hasUniqueKey = stmts.some((stmt) => stmt.includes('{ messageKey: 1 }') && stmt.includes('unique: true')) ||
+    /\{\s*collection: 'mail_messages',\s*keys: \{ messageKey: 1 \},\s*options: unique,\s*required: true\s*\}/.test(clean)
+  const hasReceivedAt = stmts.some((stmt) => stmt.includes('{ receivedAt: -1 }')) ||
+    /\{\s*collection: 'mail_messages',\s*keys: \{ receivedAt: -1 \},\s*options: \{ background: true \},\s*required: false\s*\}/.test(clean)
   return hasUniqueKey && hasReceivedAt
 }
 

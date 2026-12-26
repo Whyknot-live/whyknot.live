@@ -621,14 +621,16 @@ describe('slot_orders uniqueness applies to paid orders only', () => {
     })
 
     it('keeps the legacy index when the paid-only index cannot be created', () => {
-        const guardAt = src.indexOf('if (paidOnlyIndexReady)')
-        const dropAt = src.indexOf('dropIndex(')
-        assert.ok(guardAt > -1, 'the legacy drop must be guarded')
-        assert.ok(guardAt < dropAt, 'the legacy drop must be inside the guard')
+        const ensure = src.slice(src.indexOf('async function ensureIndexes'))
+        const createdAt = ensure.indexOf('const created = await createOneIndex')
+        const guardAt = ensure.indexOf('if (created && spec.options.name')
+        const dropAt = ensure.indexOf('await dropLegacySlotIndex(')
+        assert.ok(createdAt > -1 && guardAt > createdAt, 'the legacy drop must be guarded by a successful create')
+        assert.ok(dropAt > guardAt, 'the guarded drop is called only after the paid-only index exists')
     })
 
     it('creates unique and TTL indexes on slot_holds for atomic checkout holds', () => {
-        assert.ok(src.includes("collection('slot_holds')"), 'slot_holds collection indexes must be initialized')
+        assert.ok(src.includes("collection: 'slot_holds'"), 'slot_holds collection indexes must be initialized')
         assert.ok(src.includes('slot_holds_slot_date_unique'), 'slot_holds must have a unique { slot, date } index')
         assert.ok(src.includes('slot_holds_expires_at_ttl'), 'slot_holds must have a TTL index on expiresAt')
     })

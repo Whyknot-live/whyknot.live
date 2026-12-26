@@ -49,7 +49,7 @@ import {
     ensureReviewHelpfulUniqueness,
     ensureReviewReplyUniqueness,
     ensureReviewUniqueness,
-    helpfulCountOf,
+    recountHelpfulVotes,
     isDuplicateReviewError,
     isPublishedReview,
     parseMakerReplyInput,
@@ -65,6 +65,7 @@ export interface ReviewsCollection {
         sort(order: Record<string, 1 | -1>): { toArray(): Promise<Record<string, unknown>[]> }
     }
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    countDocuments(filter: Record<string, unknown>): Promise<number>
     insertOne(doc: Record<string, unknown>): Promise<unknown>
     updateOne(
         filter: Record<string, unknown>,
@@ -574,33 +575,27 @@ export function createReviewsRouter(deps: ReviewsDeps = {}): Hono {
             }
 
             const helpful = db.collection(REVIEW_HELPFUL_COLLECTION)
+            // Capture a legacy count before this request inserts its row, so the
+            // base cannot accidentally absorb the vote being cast now.
+            await recountHelpfulVotes(reviews, helpful, review)
             try {
                 await helpful.insertOne({ ...doc })
             } catch (err) {
                 if (isDuplicateReviewError(err)) {
-                    return c.json({ ok: true, helpfulCount: helpfulCountOf(review), created: false })
+                    return c.json({ ok: true, helpfulCount: await recountHelpfulVotes(reviews, helpful, review), created: false })
                 }
                 throw err
             }
 
-            let bumped: { matchedCount?: number }
             try {
-                bumped = await reviews.updateOne({ _id: review._id }, { $inc: { helpfulCount: 1 } })
+                const count = await recountHelpfulVotes(reviews, helpful, review)
+                return c.json({ ok: true, helpfulCount: count, created: true })
             } catch (err) {
-                // Never count a vote the row cannot show, and never orphan the fence row
-                // where a retry would read created:false against a count that never moved
-                // (votes.ts rollback pattern): take the vote row back, then fail.
+                // If the number cannot be healed now, do not leave a fence row that
+                // would make this attempt's repeat falsely answer created:false.
                 await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
                 throw err
             }
-            if (!bumped.matchedCount) {
-                // Never count a vote the row cannot show: take the vote row back.
-                await helpful.deleteOne({ reviewId: id, voterHandle: doc.voterHandle }).catch(() => undefined)
-                return c.json({ ok: false, error: 'server_error' }, 503)
-            }
-
-            const fresh = await reviews.findOne({ _id: review._id }).catch(() => null)
-            return c.json({ ok: true, helpfulCount: helpfulCountOf(fresh ?? review) + (fresh ? 0 : 1), created: true })
         } catch (err) {
             apiLogger.error('Helpful vote failed', {
                 error: err instanceof Error ? err.message : 'Unknown error',

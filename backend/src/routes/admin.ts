@@ -542,14 +542,25 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
           movedSlot = nextMonday(future ? storedAt : at).toISOString().slice(0, 10)
         }
       }
+      // A rejected pitch gave its address up. To live again it must take it back; when somebody else
+      // has it by now, the unique index refuses and nothing changes.
+      const row = status === 'rejected' ? null : await db.collection('submissions').findOne({ slug: c.req.param('slug') })
+      const takesBack = row?.status === 'rejected' && typeof row.releasedUrl === 'string' ? row.releasedUrl : null
       const res = await db.collection('submissions').updateOne(
         { slug: c.req.param('slug') },
-        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: at, ...(movedSlot ? { slotDate: movedSlot } : {}) } }
+        {
+          $set: {
+            status, reviewReason: parsed.data.reason ?? null, reviewedAt: at, ...(movedSlot ? { slotDate: movedSlot } : {}),
+            ...(takesBack ? { urlNormalized: takesBack } : {}),
+          },
+          ...(takesBack ? { $unset: { releasedUrl: '' } } : {}),
+        }
       )
       if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
       // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).
       return c.json({ ok: true, status })
     } catch (err) {
+      if (err && typeof err === 'object' && 'code' in err && err.code === 11000) return c.json({ error: 'address_taken' }, 409)
       apiLogger.error('Admin submission review error', { error: err instanceof Error ? err.message : 'Unknown error' })
       return c.json({ error: 'server_error' }, 500)
     }

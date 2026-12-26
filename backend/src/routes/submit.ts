@@ -214,6 +214,87 @@ export function submissionVisibility(
     return { visible: false, story: false }
 }
 
+const LIVE_SUBMISSION = ['queued', 'changes_requested', 'approved']
+const releaseMarker = (address: string, slug: unknown) => `${address}#released:${String(slug)}`
+
+function duplicateKey(err: unknown): Record<string, unknown> | null {
+    if (!isDuplicateKey(err)) return null
+    return (err as { keyPattern?: unknown }).keyPattern && typeof (err as { keyPattern?: unknown }).keyPattern === 'object'
+        ? (err as { keyPattern: Record<string, unknown> }).keyPattern
+        : null
+}
+
+function isDuplicateKey(err: unknown): boolean {
+    return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 11000)
+}
+
+/** Restore only the row this attempt moved, and never overwrite a new holder of the address. */
+async function restoreReleased(
+    submissions: SubmitCollection,
+    row: Record<string, unknown>,
+    address: string
+): Promise<boolean> {
+    try {
+        const result = await submissions.updateOne(
+            {
+                slug: row.slug,
+                status: row.status,
+                urlNormalized: releaseMarker(address, row.slug),
+                releasedUrl: address
+            },
+            { $set: { urlNormalized: address }, $unset: { releasedUrl: '' } }
+        ) as { matchedCount?: number }
+        return result.matchedCount === 1
+    } catch (err) {
+        if (isDuplicateKey(err)) return false
+        throw err
+    }
+}
+
+/**
+ * A released live row is the crash window between moving the old address and inserting the new.
+ * A new holder proves the insert finished, so the old one can be rejected. If its editor approval
+ * won meanwhile, the newer row steps aside and the approved address is restored. With no new
+ * holder, the next verified submission resumes the insert; a failed insert restores the old row.
+ */
+async function repairAddress(
+    submissions: SubmitCollection,
+    address: string
+): Promise<{ current: Record<string, unknown> | null; released: Record<string, unknown> | null }> {
+    let current: Record<string, unknown> | null = null
+    let released: Record<string, unknown> | null = null
+    for (let pass = 0; pass < 2; pass++) {
+        current = await submissions.findOne({ urlNormalized: address })
+        released = await submissions.findOne({ releasedUrl: address, status: { $in: LIVE_SUBMISSION } })
+        if (!current && released?.status === 'approved') {
+            await restoreReleased(submissions, released, address)
+            continue
+        }
+        if (!current || !released || current.slug === released.slug) break
+        if (released.status === 'approved') {
+            // Approval wins even if it landed after the old address was moved. The newer
+            // pitch is kept as a rejected row, so neither maker's text is deleted.
+            const moved = await submissions.updateOne(
+                { slug: current.slug, urlNormalized: address },
+                { $set: {
+                    status: 'rejected',
+                    urlNormalized: releaseMarker(address, current.slug),
+                    releasedUrl: address
+                } }
+            ) as { matchedCount?: number }
+            if (moved.matchedCount === 1) await restoreReleased(submissions, released, address)
+        } else {
+            const settled = await submissions.updateOne(
+                { slug: released.slug, urlNormalized: released.urlNormalized, status: released.status },
+                { $set: { status: 'rejected', reviewReason: 'replaced by the verified owner' } }
+            ) as { matchedCount?: number }
+            if (settled.matchedCount === 0 && released.status !== 'approved') break
+        }
+    }
+    return { current, released }
+}
+
+
 export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
     const router = new Hono()
     const recent = new Map<string, LocalRateEntry>()
@@ -280,24 +361,21 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             const verifiedOwner = Boolean(
                 ownerIdentity && approvedOwner && isApprovedClaim(approvedOwner, ownerIdentity)
             )
-            const existing = await db.collection('submissions').findOne({
-                urlNormalized: normalized.toLowerCase(),
-                status: { $in: ['queued', 'changes_requested', 'approved'] }
-            })
+            const submissions = db.collection('submissions')
+            const address = normalized.toLowerCase()
+            const addressState = await repairAddress(submissions, address)
+            const existing = addressState.current ?? addressState.released
             // Rejected pitches release their address. Only a verified owner may replace a live one.
-            if (existing && (existing.status === 'approved' || !verifiedOwner)) {
+            if (existing && existing.status !== 'rejected' && (existing.status === 'approved' || !verifiedOwner)) {
                 return c.json({ error: 'already_submitted' }, 409)
             }
 
             // Reserve a permanent slug (never changes after this — SEO URL from day one).
             const base = slugify(parsed.data.name) || 'launch'
             let slug = base
-            for (let attempt = 2; ; attempt++) {
-                const clash = await db.collection('submissions').findOne({ slug })
-                if (!clash) {
-                    break
-                }
-                slug = `${base}-${attempt}`
+            let slugAttempt = 2
+            while (await submissions.findOne({ slug })) {
+                slug = `${base}-${slugAttempt++}`
             }
 
             const ownsHandle =
@@ -309,39 +387,93 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
 
             const now = new Date()
             if (existing) {
-                const replaced = (await db.collection('submissions').updateOne(
-                    { slug: existing.slug, status: { $in: ['queued', 'changes_requested'] } },
-                    {
-                        $set: {
-                            status: 'rejected',
-                            reviewReason: 'replaced by the verified owner',
-                            updatedAt: now
-                        }
-                    }
-                )) as { matchedCount?: number }
-                // An approval that landed after the read always wins.
-                if (replaced.matchedCount === 0) {
-                    return c.json({ error: 'already_submitted' }, 409)
+                if (existing.urlNormalized !== releaseMarker(address, existing.slug) || existing.releasedUrl !== address) {
+                    const moved = await submissions.updateOne(
+                        // The exact status makes an approval that landed after the read win.
+                        { slug: existing.slug, urlNormalized: address, status: existing.status },
+                        { $set: {
+                            urlNormalized: releaseMarker(address, existing.slug),
+                            releasedUrl: address
+                        } }
+                    ) as { matchedCount?: number }
+                    // A simultaneous request already moved (or an editor decided) this row.
+                    if (moved.matchedCount !== 1) return c.json({ error: 'already_submitted' }, 409)
                 }
             }
-            await db.collection('submissions').insertOne({
-                url: normalized,
-                urlNormalized: normalized.toLowerCase(),
-                name: parsed.data.name,
-                slug,
-                tagline: parsed.data.tagline,
-                topics: parsed.data.topics,
-                makerHandle: parsed.data.makerHandle,
-                story: parsed.data.story ?? '',
-                // The admin queue shows this: nobody proved the handle is theirs.
-                ...(handleTaken ? { handleUnproven: true } : {}),
-                // So this account cannot vote for it, whatever handle it was sent in under.
-                ...(signedIn ? { submittedBy: signedIn.makerId } : {}),
-                status: 'queued',
-                slotDate,
-                createdAt: now,
-                updatedAt: now
-            })
+
+            let inserted = false
+            while (!inserted) {
+                try {
+                    await submissions.insertOne({
+                        url: normalized,
+                        urlNormalized: address,
+                        name: parsed.data.name,
+                        slug,
+                        tagline: parsed.data.tagline,
+                        topics: parsed.data.topics,
+                        makerHandle: parsed.data.makerHandle,
+                        story: parsed.data.story ?? '',
+                        // The admin queue shows this: nobody proved the handle is theirs.
+                        ...(handleTaken ? { handleUnproven: true } : {}),
+                        // So this account cannot vote for it, whatever handle it was sent in under.
+                        ...(signedIn ? { submittedBy: signedIn.makerId } : {}),
+                        status: 'queued',
+                        slotDate,
+                        createdAt: now,
+                        updatedAt: now
+                    })
+                    inserted = true
+                } catch (err) {
+                    if (isDuplicateKey(err)) {
+                        const keys = duplicateKey(err)
+                        const addressHeld = await submissions.findOne({ urlNormalized: address })
+                        const slugHeld = keys?.slug === 1 || (!keys?.urlNormalized && !addressHeld && Boolean(await submissions.findOne({ slug })))
+                        if (slugHeld) {
+                            // Another name claimed our first choice before the insert. Only the
+                            // new slug changes; the old row stays released while we try once more.
+                            do {
+                                slug = `${base}-${slugAttempt++}`
+                            } while (await submissions.findOne({ slug }))
+                            continue
+                        }
+                    }
+                    // Inserting after the release may fail for any reason. Put the old row back
+                    // conditionally; E11000 means a racing request now owns the address instead.
+                    if (existing) await restoreReleased(submissions, existing, address)
+                    if (isDuplicateKey(err)) return c.json({ error: 'already_submitted' }, 409)
+                    throw err
+                }
+            }
+
+            if (existing && existing.status !== 'rejected') {
+                const rejected = await submissions.updateOne(
+                    { slug: existing.slug, urlNormalized: releaseMarker(address, existing.slug), status: existing.status },
+                    { $set: {
+                        status: 'rejected',
+                        reviewReason: 'replaced by the verified owner',
+                        updatedAt: now
+                    } }
+                ) as { matchedCount?: number }
+                if (rejected.matchedCount !== 1) {
+                    const latest = await submissions.findOne({ slug: existing.slug })
+                    if (latest?.status === 'approved') {
+                        // The editor approved the old pitch in the release window. Preserve the
+                        // new pitch as rejected, put the approved address back, and let it win.
+                        const steppedAside = await submissions.updateOne(
+                            { slug, urlNormalized: address },
+                            { $set: {
+                                status: 'rejected',
+                                urlNormalized: releaseMarker(address, slug),
+                                releasedUrl: address
+                            } }
+                        ) as { matchedCount?: number }
+                        if (steppedAside.matchedCount === 1) {
+                            await restoreReleased(submissions, latest, address)
+                        }
+                        return c.json({ error: 'already_submitted' }, 409)
+                    }
+                }
+            }
 
             apiLogger.info('Submission queued', { slug, slotDate, ip })
 

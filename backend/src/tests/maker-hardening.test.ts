@@ -67,7 +67,7 @@ function duplicate(): Error {
     return Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
 }
 
-function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: boolean; duringCheck?: () => void } = {}) {
+function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: boolean | ((name: string, keys: Row) => boolean); failMakerInsert?: boolean; duringCheck?: () => void } = {}) {
     const stores: Record<string, Row[]> = {}
     for (const [name, rows] of Object.entries(seed)) stores[name] = rows.map((row) => ({ ...row }))
     const indexes: Array<{ name: string; keys: Row; options?: Row }> = []
@@ -95,10 +95,14 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
                 countDocuments: async (filter: Row = {}) => found(filter).length,
                 aggregate: () => ({ toArray: async () => [] }),
                 createIndex: async (keys: Row, opts?: Row) => {
-                    if (options.brokenIndexes && name.startsWith('maker')) throw new Error('index build failed')
+                    const broken = typeof options.brokenIndexes === 'function'
+                        ? options.brokenIndexes(name, keys)
+                        : options.brokenIndexes && name.startsWith('maker')
+                    if (broken) throw new Error('index build failed')
                     indexes.push({ name, keys, options: opts })
                 },
                 insertOne: async (doc: Row) => {
+                    if (options.failMakerInsert && name === 'makers') throw new Error('account store unavailable')
                     if (clash(name, doc)) throw duplicate()
                     rows.push({ ...doc })
                     return { acknowledged: true }
@@ -492,6 +496,13 @@ describe('the account and the link', () => {
         const w = world({}, { brokenIndexes: true })
         assert.strictEqual((await w.ask('a@example.com', 'fresh')).status, 503)
         assert.strictEqual((await w.verify('a'.repeat(64))).status, 503)
+        assert.strictEqual(w.mail.length, 0)
+    })
+
+    it('still builds the mail-cap fences when a sign-in index fails', async () => {
+        const w = world({}, { brokenIndexes: (name, keys) => name === 'maker_login_challenges' && keys.tokenHash === 1 })
+        assert.strictEqual((await w.ask('a@example.com', 'fresh')).status, 503)
+        assert.ok(w.indexes.some((index) => index.name === 'maker_mail_slots' && index.keys.key === 1))
         assert.strictEqual(w.mail.length, 0)
     })
 
@@ -914,11 +925,11 @@ describe('the sponsor orders shown when a handle moves', () => {
 })
 
 describe('12. giving a handle that has no account', () => {
-    it('withdraws a rival approval, so the rival cannot open it', async () => {
-        const w = world({ claims: [approved({ ownerEmail: 'rival@example.com' })] })
-        await w.assign({ handle: 'bob', email: 'bob@example.com' })
-        assert.strictEqual(w.stores.claims[0].status, 'rejected')
-        assert.strictEqual(await w.signIn('rival@example.com', 'bob'), false)
+    it('keeps the old owner’s approval when the new account cannot be stored', async () => {
+        const w = world({ claims: [approved({ ownerEmail: 'rival@example.com' })] }, { failMakerInsert: true })
+        assert.strictEqual((await w.assign({ handle: 'bob', email: 'bob@example.com' })).status, 500)
+        assert.strictEqual(w.stores.claims[0].status, 'approved')
+        assert.strictEqual(w.stores.makers?.length ?? 0, 0)
     })
 })
 

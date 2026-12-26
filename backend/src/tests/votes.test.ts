@@ -83,20 +83,44 @@ describe('one equal vote per person per launch', () => {
         assert.strictEqual(t.rows().length, 0)
     })
 
-    it('keeps no vote the board could not count', async () => {
+    it('keeps the vote’s truth row when the count is down, and a repeat heals it', async () => {
         const t = setup([launch()], ['sam'])
         const plain = t.db.collection
+        let down = true
         const broken = {
             ...t.db,
             collection: (name: string) => name === 'submissions'
-                ? { ...plain(name), updateOne: async () => { throw new Error('down') } }
+                ? {
+                    ...plain(name),
+                    updateOne: async (filter: Row, update: Row, options?: { upsert?: boolean }) => {
+                        if (down && (update.$set as Row | undefined)?.votes !== undefined) throw new Error('down')
+                        return plain(name).updateOne(filter, update, options)
+                    },
+                }
                 : plain(name),
         }
         const router = createVotesRouter({ db: async () => broken as unknown as VotesDb, secret: () => SECRET, now: () => new Date('2026-12-23T12:00:00Z') })
         const token = await signMakerAuthSession({ makerId: 'id-sam', makerHandle: 'sam', email: 'sam@example.com' }, SECRET)
         const res = await router.request('/launches/acme/vote', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
         assert.strictEqual(res.status, 500)
-        assert.strictEqual(t.rows().length, 0)
+        assert.strictEqual(t.rows().length, 1)
+        assert.strictEqual(t.count(), 0)
+        down = false
+        const healed = await router.request('/launches/acme/vote', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+        assert.strictEqual(healed.status, 200)
+        assert.deepStrictEqual(await healed.json(), { ok: true, votes: 1, created: false })
+        assert.strictEqual(t.count(), 1)
+    })
+    it('a repeat heals a vote left out of the count and still keeps an older launch’s base', async () => {
+        const crashed = setup([launch({ votes: 0 })], ['sam'], {
+            launch_votes: [{ slug: 'acme', voterHandle: 'sam', makerId: 'id-sam', createdAt: new Date('2026-12-23T11:00:00Z') }]
+        })
+        assert.deepStrictEqual((await crashed.vote('sam')).body, { ok: true, votes: 1, created: false })
+        crashed.db.stores.submissions[0].votes = 4
+        assert.strictEqual((await crashed.vote('sam')).body.votes, 1, 'the rows, not a second increment, heal the total')
+
+        const old = setup([launch({ votes: 7 })], ['sam'])
+        assert.strictEqual((await old.vote('sam')).body.votes, 8, 'the seven pre-row votes are not thrown away')
     })
 })
 
@@ -264,6 +288,8 @@ describe('removing a fake vote', () => {
         assert.strictEqual((await post({ ...fake, reason: ' ' }, editor)).status, 400)
         assert.strictEqual(t.count(), 2)
 
+        // Simulate a crash after a previous count write: the surviving rows still say two.
+        t.db.stores.submissions[0].votes = 8
         const answers = await Promise.all(Array.from({ length: 5 }, () => post(fake, editor)))
         assert.deepStrictEqual(answers.map((answer) => answer.status).sort(), [200, 404, 404, 404, 404])
         assert.strictEqual(t.count(), 1)

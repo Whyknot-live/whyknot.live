@@ -24,7 +24,7 @@ import {
     inboxHash,
     isDuplicateVoteError,
     isOwnLaunch,
-    voteCount,
+    recountLaunchVotes,
     voterKey,
 } from '../utils/votes'
 
@@ -35,7 +35,8 @@ export interface VotesCollection {
     findOne(filter: Row): Promise<Row | null>
     find(filter: Row): { sort(order: Record<string, 1 | -1>): { limit(n: number): { toArray(): Promise<Row[]> } } }
     insertOne(doc: Row): Promise<unknown>
-    updateOne(filter: Row, update: Row): Promise<unknown>
+    updateOne(filter: Row, update: Row): Promise<{ matchedCount?: number; modifiedCount?: number }>
+    countDocuments(filter: Row): Promise<number>
     deleteOne(filter: Row): Promise<{ deletedCount?: number }>
 }
 
@@ -94,20 +95,23 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
         const launchFilter = { slug: (c.req.param('slug') ?? '').trim(), status: 'approved' }
         const launch = await db.collection('submissions').findOne(launchFilter)
         if (!launch) return { refused: c.json({ error: 'not_found' }, 404) }
-        const votesNow = async () => voteCount((await db.collection('submissions').findOne(launchFilter))?.votes)
-        const addToCount = (by: 1 | -1) => db.collection('submissions').updateOne(launchFilter, { $inc: { votes: by } })
+        const votesNow = () => recountLaunchVotes(
+            db.collection('submissions'),
+            db.collection(LAUNCH_VOTES_COLLECTION),
+            launchFilter.slug
+        )
         const slug = launchFilter.slug
         const row = { slug, voterHandle: voter.voterHandle, inboxHash: voter.inboxHash }
         // The handle also finds legacy rows, which have no inbox hash to match.
         const identity = { $or: [{ slug, voterHandle: voter.voterHandle }, { slug, inboxHash: voter.inboxHash }] }
-        return { ...voter, db, launch, votesNow, addToCount, row, identity }
+        return { ...voter, db, launch, votesNow, row, identity }
     }
 
     router.post('/launches/:slug/vote', async (c) => {
         try {
             const open = await openLaunch(c)
             if (open.refused) return open.refused
-            const { db, launch, session, row, identity, votesNow, addToCount } = open
+            const { db, launch, session, row, identity, votesNow } = open
             const votes = db.collection(LAUNCH_VOTES_COLLECTION)
 
             if (await isOwnLaunch(db.collection(CLAIMS_COLLECTION), launch, session)) {
@@ -121,6 +125,8 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
             const state = voteState(launchDayOf(launch), at)
             if (state !== 'open') return c.json({ error: `voting_${state}` }, 409)
 
+            // Capture any pre-row base before this request adds another row.
+            await votesNow()
             const already = async () => {
                 const held = await votes.findOne(identity)
                 if (held?.removedAt) return c.json({ error: 'vote_removed' }, 403)
@@ -135,25 +141,26 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
                 if (!isDuplicateVoteError(err)) throw err
                 return (await already()) ?? c.json({ ok: true, votes: await votesNow(), created: false })
             }
-            /** Drops a vote that did not reach the count. If a take-back got to the row first, it
-             *  already lowered the count for it, and that is put right instead. */
+            /** A refused vote has no row left behind; every other path reconciles
+             *  the cached number from the rows, including a repeat after a crash. */
             const drop = async () => {
-                if ((await votes.deleteOne(row)).deletedCount !== 1) await addToCount(1)
+                await votes.deleteOne(row)
             }
             // The row comes first, so pressing twice at once uses one of the day's votes, not two.
             let counted = false
             try {
                 counted = await withinDailyCaps(db, at, [[`vote:${session.makerId}`, VOTES_PER_DAY]])
-                if (counted) await addToCount(1)
             } catch (err) {
                 await drop()
                 throw err
             }
             if (!counted) {
                 await drop()
+                await votesNow()
                 return c.json({ error: 'daily_limit' }, 429)
             }
-            // The voter's name and address never leave the server: a vote is a number on the board.
+            // Once the daily cap accepts the row, it stays the truth even if the
+            // cached count write fails: this voter's repeat will heal and answer.
             return c.json({ ok: true, votes: await votesNow(), created: true })
         } catch (err) {
             return failed(c, err)
@@ -164,28 +171,22 @@ export function createVotesRouter(deps: VotesDeps = {}): Hono {
         try {
             const open = await openLaunch(c)
             if (open.refused) return open.refused
-            const { db, launch, identity, votesNow, addToCount } = open
+            const { db, launch, identity, votesNow } = open
             const votes = db.collection(LAUNCH_VOTES_COLLECTION)
 
             // A closed week keeps its result, so a vote cannot leave it either.
             const state = voteState(launchDayOf(launch), now())
             if (state !== 'open') return c.json({ error: `voting_${state}` }, 409)
 
+            await votesNow()
             const held = await votes.findOne({ ...identity, ...COUNTED_VOTE })
             // Use the stored handle as an alias may be taking back another account's row.
             const heldRow = held ? { slug: held.slug, voterHandle: held.voterHandle } : null
-            // Of two take-backs at once only one deletes the row, and only that one moves the count.
+            // Of two take-backs at once only one deletes the row. The deleted rows,
+            // not a second compensating write, decide the number returned below.
             const taken = heldRow
                 ? (await votes.deleteOne({ ...heldRow, ...COUNTED_VOTE })).deletedCount === 1
                 : false
-            if (taken) {
-                try {
-                    await addToCount(-1)
-                } catch (err) {
-                    await votes.insertOne(held!)
-                    throw err
-                }
-            }
             return c.json({ ok: true, votes: await votesNow(), takenBack: taken })
         } catch (err) {
             return failed(c, err)

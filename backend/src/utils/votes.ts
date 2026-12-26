@@ -48,6 +48,67 @@ export function voteCount(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
 }
 
+export interface LaunchVoteCountStore {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+}
+
+export interface LaunchVoteRows {
+    countDocuments(filter: Record<string, unknown>): Promise<number>
+}
+
+function storedVoteFilter(launch: Record<string, unknown>): Record<string, unknown> {
+    return launch.votes === undefined ? { votes: { $exists: false } } : { votes: launch.votes }
+}
+
+/**
+ * Rows are the truth; `legacyVoteBase` is the pre-row total on an old launch. It is
+ * claimed once, with compare-and-set, so old launches keep their starting votes without
+ * letting a damaged cached total hide a later crash. Both the claim and every count
+ * write are conditional, and the rows are read again to settle simultaneous voters.
+ */
+export async function recountLaunchVotes(
+    launches: LaunchVoteCountStore,
+    votes: LaunchVoteRows,
+    slug: string
+): Promise<number> {
+    let latest = 0
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const before = await launches.findOne({ slug })
+        if (!before) throw new Error('launch_not_found')
+        const stored = voteCount(before.votes)
+        let base: number
+        if (typeof before.legacyVoteBase === 'number' && Number.isFinite(before.legacyVoteBase) && before.legacyVoteBase >= 0) {
+            base = Math.floor(before.legacyVoteBase)
+        } else {
+            const rows = await votes.countDocuments({ slug, ...COUNTED_VOTE })
+            base = Math.max(0, stored - rows)
+            const claimed = await launches.updateOne(
+                { slug, legacyVoteBase: { $exists: false }, ...storedVoteFilter(before) },
+                { $set: { legacyVoteBase: base } }
+            )
+            if (claimed.matchedCount !== 1) continue
+        }
+        const counted = await votes.countDocuments({ slug, ...COUNTED_VOTE })
+        const target = base + counted
+        latest = target
+        if (stored !== target) {
+            const moved = await launches.updateOne(
+                { slug, legacyVoteBase: base, ...storedVoteFilter(before) },
+                { $set: { votes: target } }
+            )
+            if (moved.matchedCount !== 1) continue
+        }
+        // Another row may have arrived while the count was being written. Spend
+        // another pass on it rather than blessing a stale total (at most five).
+        if ((await votes.countDocuments({ slug, ...COUNTED_VOTE })) === counted) return target
+    }
+    return latest
+}
+
 export type Voter = { makerId: string; makerHandle: string; email: string }
 
 /**

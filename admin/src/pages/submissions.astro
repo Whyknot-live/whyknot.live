@@ -534,7 +534,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         await Promise.all([loadStats(), loadSubmissions(currentPage)]);
       } catch (error) {
         console.error('Submission decision failed:', error);
-        showNotice('Unable to save the decision. Nothing changed. Please try again.', 'error');
+        const taken = error instanceof Error && error.message === 'address_taken';
+        showNotice(taken ? 'Somebody else has sent in this address since. Nothing changed.' : 'Unable to save the decision. Nothing changed. Please try again.', 'error');
         setReasonBusy(false);
         activeReason?.input.focus();
       }

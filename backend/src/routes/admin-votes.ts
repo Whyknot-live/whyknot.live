@@ -10,7 +10,7 @@ import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { MAKERS_COLLECTION } from '../utils/maker-handle'
-import { COUNTED_VOTE, LAUNCH_VOTES_COLLECTION, voteCount } from '../utils/votes'
+import { COUNTED_VOTE, LAUNCH_VOTES_COLLECTION, recountLaunchVotes } from '../utils/votes'
 import { verifyAdminToken } from './admin'
 
 type Row = Record<string, unknown>
@@ -22,7 +22,8 @@ export interface AdminVotesDb {
             sort(order: Record<string, 1 | -1>): { limit(n: number): { toArray(): Promise<Row[]> } }
         }
         findOne(filter: Row): Promise<Row | null>
-        updateOne(filter: Row, update: Row): Promise<{ modifiedCount?: number }>
+        countDocuments(filter: Row): Promise<number>
+        updateOne(filter: Row, update: Row): Promise<{ matchedCount?: number; modifiedCount?: number }>
     }
 }
 
@@ -91,21 +92,21 @@ export function createAdminVotesRouter(deps: AdminVotesDeps = {}): Hono {
         try {
             const db = await resolveDb()
             const votes = db.collection(LAUNCH_VOTES_COLLECTION)
+            const launches = db.collection('submissions')
+            const total = async () => recountLaunchVotes(launches, votes, slug)
+            // Establish a launch's historical base before this removal changes its rows.
+            await total()
             // Marked in one write, so the record and the reason cannot come apart, and a second
             // press finds nothing left to remove.
             const { modifiedCount } = await votes.updateOne(
                 { slug, voterHandle, ...COUNTED_VOTE },
                 { $set: { removedAt: now(), removedReason: reason } }
             )
-            if (!modifiedCount) return c.json({ error: 'not_found' }, 404)
-            const launches = db.collection('submissions')
-            try {
-                await launches.updateOne({ slug }, { $inc: { votes: -1 } })
-            } catch (err) {
-                await votes.updateOne({ slug, voterHandle }, { $unset: { removedAt: '', removedReason: '' } })
-                throw err
+            if (!modifiedCount) {
+                await total()
+                return c.json({ error: 'not_found' }, 404)
             }
-            return c.json({ ok: true, votes: voteCount((await launches.findOne({ slug }))?.votes) })
+            return c.json({ ok: true, votes: await total() })
         } catch (err) {
             apiLogger.error('Admin vote removal failed', { error: err instanceof Error ? err.message : 'Unknown error' })
             return c.json({ error: 'server_error' }, 503)

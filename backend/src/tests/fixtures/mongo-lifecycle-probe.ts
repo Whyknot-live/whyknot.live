@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { MongoClient, type Db } from 'mongodb'
-import { connectMongo, closeMongo, getDb } from '../../utils/mongo'
+import { connectMongo, closeMongo, getDb, checkMongoHealth, missingIndexes } from '../../utils/mongo'
 
 function gate() {
     let release!: () => void
@@ -24,8 +24,9 @@ const events: string[] = []
 const scenario = process.argv[2]
 let failPing = scenario === 'ping-failure'
 let failConnect = scenario === 'connect-failure'
-let failIndex = scenario === 'index-warning'
+let failIndex = scenario === 'index-warning' || scenario === 'index-retry'
 let holdIndexes = scenario === 'concurrent'
+const builtIndexes = new Map<string, Array<Record<string, unknown>>>()
 
 MongoClient.prototype.connect = async function () {
     clients.push(this)
@@ -45,14 +46,33 @@ MongoClient.prototype.db = function () {
                 if (scenario === 'concurrent') await pingGate.promise
             }
         }),
-        collection: (name: string) => ({
-            createIndex: async () => {
-                events.push(`index:${name}`)
-                if (holdIndexes) { holdIndexes = false; await indexGate.promise }
-                if (failIndex) { failIndex = false; throw new Error('fixture index warning') }
-                return 'fixture-index'
+        collection: (name: string) => {
+            const built = builtIndexes.get(name) ?? []
+            builtIndexes.set(name, built)
+            return {
+                createIndex: async (keys: Record<string, 1 | -1>, options: Record<string, unknown> = {}) => {
+                    events.push(`index:${name}`)
+                    if (holdIndexes) { holdIndexes = false; await indexGate.promise }
+                    if (failIndex && name === 'waitlist') {
+                        failIndex = false
+                        throw new Error('fixture index warning')
+                    }
+                    const wrongShape = scenario === 'index-shape' && ((name === 'waitlist' && keys.email === 1) || (name === 'launch_votes' && keys.inboxHash === 1))
+                    built.push({
+                        name: String(options.name ?? `${Object.keys(keys).join('_')}_1`),
+                        key: { ...keys },
+                        unique: wrongShape && name === 'waitlist' ? false : options.unique === true,
+                        ...(options.partialFilterExpression ? { partialFilterExpression: wrongShape && name === 'launch_votes' ? { wrong: true } : options.partialFilterExpression } : {}),
+                    })
+                    return 'fixture-index'
+                },
+                indexes: async () => built.map((index) => ({ ...index })),
+                dropIndex: async (indexName: string) => {
+                    const at = built.findIndex((index) => index.name === indexName)
+                    if (at >= 0) built.splice(at, 1)
+                },
             }
-        })
+        }
     } as unknown as Db
 }
 MongoClient.prototype.close = async function () {
@@ -139,6 +159,29 @@ if (scenario === 'concurrent') {
     assert.ok(events.indexOf('close-end:1') < events.indexOf('connect:2'))
     await closeMongo()
     assert.deepEqual(closed, clients)
+} else if (scenario === 'index-retry') {
+    const connection = await connect()
+    assert.equal(connection.db, getDb(), 'a required-index failure never blocks the reader connection')
+    assert.equal(missingIndexes().length, 1)
+    assert.ok(events.includes('index:newsletter_sends'), 'the first failure does not skip later indexes')
+    assert.equal(await checkMongoHealth(), false)
+    await checkMongoHealth()
+    assert.equal(events.filter(event => event === 'index:waitlist').length, 1, 'no retry inside one minute')
+    const clock = Date.now
+    Date.now = () => clock() + 61_000
+    try {
+        assert.equal(await checkMongoHealth(), true, 'the minute-limited retry restores the fence')
+    } finally {
+        Date.now = clock
+    }
+    assert.equal(events.filter(event => event === 'index:waitlist').length, 2)
+    assert.deepEqual(missingIndexes(), [])
+    await closeMongo()
+} else if (scenario === 'index-shape') {
+    await connect()
+    assert.equal(missingIndexes().length, 2, 'the real unique and partial definitions are checked, not names')
+    assert.equal(await checkMongoHealth(), false)
+    await closeMongo()
 } else if (scenario === 'index-warning') {
     const connection = await connect()
     assert.equal(connection.db, getDb(), 'index warnings remain nonfatal')

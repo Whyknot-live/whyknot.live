@@ -106,6 +106,7 @@ function createSharedFakeDb() {
                     }
                     return found[0] ?? null
                 },
+                countDocuments: async (filter: Row) => rows.filter((row) => matchesFilter(row, filter)).length,
                 insertOne: async (doc: Row) => {
                     if (name === MAKERS_COLLECTION) {
                         const dup = rows.some(

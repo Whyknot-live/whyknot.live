@@ -34,6 +34,7 @@ function fakeDb(votes: Row[], makers: Row[]): AdminVotesDb {
                     }
                 },
                 findOne: async () => null,
+                countDocuments: async () => source.length,
                 updateOne: async () => ({ modifiedCount: 0 }),
             }
         },

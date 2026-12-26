@@ -257,7 +257,11 @@ describe('report route wiring', () => {
     it('creates the reports index where mongo creates indexes and wires the three-year TTL', () => {
         assert.strictEqual(SCREENER_REPORTS_COLLECTION, 'screener_reports')
         const stmts = extractCollectionStatements(mongo, 'screener_reports')
-        assert.ok(stmts.some((stmt) => stmt.includes('scanId: 1') && stmt.includes('unique: true')), 'screener_reports unique scanId index must still exist')
+        assert.ok(
+            stmts.some((stmt) => stmt.includes('scanId: 1') && stmt.includes('unique: true')) ||
+                /\{\s*collection: 'screener_reports',\s*keys: \{ scanId: 1 \},\s*options: unique,\s*required: false\s*\}/.test(mongo),
+            'screener_reports unique scanId index must still exist'
+        )
         assert.ok(stripJsComments(mongo).includes('ensureScreenerReportTtl('), 'mongo index setup must ask for the report TTL index')
         assert.ok(!stripJsComments(mongo).includes('Deliberately no TTL'), 'the old no-TTL rule must be gone')
     })

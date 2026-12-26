@@ -76,13 +76,19 @@ export async function ensureMakerIndexes(db: { collection(name: string): unknown
         [MAKER_MAIL_SLOTS_COLLECTION, 'key'],
     ]
     try {
-        for (const [name, field] of wanted) {
-            const collection = db.collection(name) as IndexStore
-            await collection.createIndex?.({ [field]: 1 }, { unique: true, background: true })
-        }
-        // A mail slot names an email address, so it is deleted when its day is over.
-        const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION) as IndexStore
-        await slots.createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0, background: true })
+        // Launch every fence before awaiting any: one refusal must not hide the
+        // later account, vote and mail-cap guards from startup or health checks.
+        await Promise.all([
+            ...wanted.map(async ([name, field]) => {
+                const collection = db.collection(name) as IndexStore
+                await collection.createIndex?.({ [field]: 1 }, { unique: true, background: true })
+            }),
+            (async () => {
+                // A mail slot names an email address, so it is deleted when its day is over.
+                const slots = db.collection(MAKER_MAIL_SLOTS_COLLECTION) as IndexStore
+                await slots.createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0, background: true })
+            })()
+        ])
     } catch {
         return false
     }

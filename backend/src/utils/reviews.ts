@@ -289,6 +289,53 @@ export function helpfulCountOf(row: Record<string, unknown> | null | undefined):
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
 }
 
+export interface HelpfulReviewStore {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    updateOne(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>
+    ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+}
+
+/** A repeat heals a stranded helpful-vote row, while a legacy pre-row count stays as its base. */
+export async function recountHelpfulVotes(
+    reviews: HelpfulReviewStore,
+    helpful: { countDocuments(filter: Record<string, unknown>): Promise<number> },
+    review: Record<string, unknown>
+): Promise<number> {
+    const id = { _id: review._id }
+    const reviewId = String(review._id)
+    let latest = helpfulCountOf(review)
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const before = await reviews.findOne(id)
+        if (!before) throw new Error('review_not_found')
+        const stored = helpfulCountOf(before)
+        let base: number
+        if (typeof before.legacyHelpfulBase === 'number' && Number.isFinite(before.legacyHelpfulBase) && before.legacyHelpfulBase >= 0) {
+            base = Math.floor(before.legacyHelpfulBase)
+        } else {
+            const rows = await helpful.countDocuments({ reviewId })
+            base = Math.max(0, stored - rows)
+            const claimed = await reviews.updateOne(
+                { ...id, legacyHelpfulBase: { $exists: false }, helpfulCount: before.helpfulCount ?? { $exists: false } },
+                { $set: { legacyHelpfulBase: base } }
+            )
+            if (claimed.matchedCount !== 1) continue
+        }
+        const counted = await helpful.countDocuments({ reviewId })
+        latest = base + counted
+        if (stored !== latest) {
+            const moved = await reviews.updateOne(
+                { ...id, legacyHelpfulBase: base, helpfulCount: before.helpfulCount ?? { $exists: false } },
+                { $set: { helpfulCount: latest } }
+            )
+            if (moved.matchedCount !== 1) continue
+        }
+        if ((await helpful.countDocuments({ reviewId })) === counted) return latest
+    }
+    return latest
+}
+
 // --- Maker replies (FSA-03 remainder, decider ruling 12 Dec 2026) ---
 // The verified product owner replies to a review on THEIR site. The gate that
 // proves ownership lives in routes/reviews.ts (valid maker session AND an

@@ -1,4 +1,5 @@
-import { MongoClient, Db, ServerApiVersion } from 'mongodb'
+import { MongoClient, Db, ServerApiVersion, type CreateIndexesOptions } from 'mongodb'
+import { isDeepStrictEqual } from 'node:util'
 import { dbLogger } from './logger'
 import { ensureScreenerReportTtl } from './screener-reports'
 
@@ -92,282 +93,188 @@ async function openMongo(uri: string, dbName: string, startGeneration: number): 
     }
 }
 
-async function ensureIndexes(db: Db): Promise<void> {
-    // Preserve the index setup order and existing nonfatal warning contract.
+type IndexSpec = {
+    collection: string
+    keys: Record<string, 1 | -1>
+    options: CreateIndexesOptions
+    required: boolean
+}
+
+const unique = { unique: true, background: true }
+
+// Every index gets its own attempt. Required means a missing fence can lose money,
+// repeat a letter, or double-count an identity, an address, a slug or a vote.
+const INDEX_SPECS: IndexSpec[] = [
+    { collection: 'waitlist', keys: { email: 1 }, options: unique, required: true },
+    { collection: 'entitlements', keys: { email: 1 }, options: unique, required: true },
+    { collection: 'payment_orders', keys: { orderId: 1 }, options: unique, required: true },
+    // Partial so pre-dedupe rows (no dedupeKey) are untouched.
+    { collection: 'payment_orders', keys: { dedupeKey: 1 }, options: {
+        ...unique, partialFilterExpression: { dedupeKey: { $exists: true } }
+    }, required: true },
+    { collection: 'payment_events', keys: { key: 1 }, options: unique, required: true },
+    { collection: 'subscriptions', keys: { subscriptionId: 1 }, options: unique, required: true },
+    { collection: 'subscriptions', keys: { dedupeKey: 1 }, options: {
+        ...unique, partialFilterExpression: { dedupeKey: { $exists: true } }
+    }, required: true },
+    // The strict all-status fence is also what the previous release can rebuild.
+    // Rejected rows keep their pitch under a released address, not under another index.
+    { collection: 'submissions', keys: { urlNormalized: 1 }, options: unique, required: true },
+    { collection: 'submissions', keys: { slug: 1 }, options: unique, required: true },
+    { collection: 'submissions', keys: { status: 1, slotDate: 1 }, options: { background: true }, required: false },
+    // Only paid orders own a date; the legacy all-status index is dropped after this exists.
+    { collection: 'slot_orders', keys: { slot: 1, date: 1, status: 1 }, options: {
+        ...unique, partialFilterExpression: { status: 'paid' }, name: 'slot_orders_slot_date_paid'
+    }, required: true },
+    { collection: 'slot_orders', keys: { orderId: 1 }, options: unique, required: true },
+    { collection: 'slot_holds', keys: { slot: 1, date: 1 }, options: {
+        ...unique, name: 'slot_holds_slot_date_unique'
+    }, required: true },
+    { collection: 'slot_holds', keys: { expiresAt: 1 }, options: {
+        expireAfterSeconds: 0, background: true, name: 'slot_holds_expires_at_ttl'
+    }, required: false },
+    { collection: 'slot_holds', keys: { clientIp: 1, expiresAt: 1 }, options: { background: true }, required: false },
+    { collection: 'slot_holds', keys: { email: 1, expiresAt: 1 }, options: { background: true }, required: false },
+    { collection: 'slot_events', keys: { slot: 1, kind: 1 }, options: { background: true }, required: false },
+    { collection: 'claims', keys: { claimId: 1 }, options: unique, required: true },
+    { collection: 'claims', keys: { makerHandle: 1, createdAt: -1 }, options: { background: true }, required: false },
+    { collection: 'claims', keys: { status: 1, createdAt: -1 }, options: { background: true }, required: false },
+    { collection: 'claims', keys: { makerId: 1, status: 1 }, options: { background: true }, required: false },
+    { collection: 'claims', keys: { makerHandle: 1 }, options: {
+        ...unique, partialFilterExpression: { status: 'approved' }, name: 'claims_makerHandle_approved_unique'
+    }, required: true },
+    { collection: 'claims', keys: { approvalHandleKey: 1 }, options: {
+        name: 'approved_handle_key', unique: true,
+        partialFilterExpression: { status: 'approved', approvalHandleKey: { $type: 'string' } }
+    }, required: true },
+    { collection: 'makers', keys: { normalizedHandle: 1 }, options: unique, required: true },
+    { collection: 'makers', keys: { email: 1 }, options: unique, required: true },
+    { collection: 'makers', keys: { makerId: 1 }, options: unique, required: true },
+    { collection: 'maker_login_challenges', keys: { tokenHash: 1 }, options: unique, required: true },
+    { collection: 'maker_login_challenges', keys: { expiresAt: 1 }, options: {
+        expireAfterSeconds: 0, background: true
+    }, required: false },
+    { collection: 'maker_mail_slots', keys: { key: 1 }, options: unique, required: true },
+    { collection: 'maker_mail_slots', keys: { expiresAt: 1 }, options: {
+        expireAfterSeconds: 0, background: true
+    }, required: false },
+    { collection: 'launch_votes', keys: { slug: 1, voterHandle: 1 }, options: unique, required: true },
+    { collection: 'launch_votes', keys: { slug: 1, inboxHash: 1 }, options: {
+        ...unique, partialFilterExpression: { inboxHash: { $exists: true } },
+        name: 'launch_votes_slug_inboxHash_unique'
+    }, required: true },
+    { collection: 'review_helpful_votes', keys: { reviewId: 1, voterHandle: 1 }, options: unique, required: true },
+    { collection: 'newsletter_subscribers', keys: { email: 1 }, options: unique, required: true },
+    { collection: 'newsletter_subscribers', keys: { confirmToken: 1 }, options: { background: true }, required: false },
+    { collection: 'newsletter_subscribers', keys: { unsubscribeToken: 1 }, options: unique, required: true },
+    { collection: 'newsletter_issues', keys: { slug: 1 }, options: unique, required: true },
+    { collection: 'newsletter_issues', keys: { number: -1 }, options: { background: true }, required: false },
+    { collection: 'newsletter_sends', keys: { issueSlug: 1, email: 1 }, options: unique, required: true },
+    { collection: 'newsletter_sends', keys: { issueSlug: 1 }, options: { background: true }, required: false },
+    // A retried delivery stores no second inbound letter.
+    { collection: 'mail_messages', keys: { messageKey: 1 }, options: unique, required: true },
+    { collection: 'mail_messages', keys: { receivedAt: -1 }, options: { background: true }, required: false },
+    { collection: 'site_scans', keys: { host: 1 }, options: unique, required: true },
+    { collection: 'site_scans', keys: { scannedAt: -1 }, options: { background: true }, required: false },
+    { collection: 'screener_reports', keys: { scanId: 1 }, options: unique, required: false },
+    { collection: 'watches', keys: { slug: 1, deviceKey: 1 }, options: unique, required: true },
+    { collection: 'watch_alert_sends', keys: { slug: 1, alertKey: 1, eventId: 1, email: 1 }, options: unique, required: true },
+    { collection: 'watch_alert_sends', keys: { status: 1 }, options: { background: true }, required: false },
+    { collection: 'comment_reports', keys: { commentId: 1, reporterHandle: 1 }, options: unique, required: true },
+]
+
+function indexId(spec: IndexSpec): string {
+    const keys = Object.entries(spec.keys).map(([key, direction]) => `${key}:${direction}`).join(',')
+    return `${spec.collection}:${keys}`
+}
+
+let missingRequired: string[] = []
+let lastIndexAttempt = 0
+let indexRetry: Promise<void> | null = null
+
+export function missingIndexes(): string[] {
+    return [...missingRequired]
+}
+
+async function createOneIndex(db: Db, spec: IndexSpec): Promise<boolean> {
     try {
-        await db.collection('waitlist').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('entitlements').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('payment_orders').createIndex(
-            { orderId: 1 },
-            { unique: true, background: true }
-        )
-        // Gap-4 dedupe fence (votes/sponsor pattern): one pending order per
-        // email|plan|15-minute bucket. Partial so pre-dedupe rows (no dedupeKey) are untouched.
-        await db.collection('payment_orders').createIndex(
-            { dedupeKey: 1 },
-            { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
-        )
-        await db.collection('payment_events').createIndex(
-            { key: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('subscriptions').createIndex(
-            { subscriptionId: 1 },
-            { unique: true, background: true }
-        )
-        // Same gap-4 dedupe fence for subscription creates (partial; legacy rows untouched).
-        await db.collection('subscriptions').createIndex(
-            { dedupeKey: 1 },
-            { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
-        )
-        await db.collection('submissions').createIndex(
-            { slug: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('submissions').createIndex(
-            { status: 1, slotDate: 1 },
-            { background: true }
-        )
-        // Sponsored slot inventory: one PAID order per slot+date.
-        //
-        // The legacy index made {slot, date} unique across EVERY status, so an
-        // abandoned checkout ('created') blocked that date forever while
-        // /sponsor/availability still reported it free. Uniqueness now applies
-        // to paid orders only.
-        //
-        // Order matters: the partial index is created FIRST and the legacy one
-        // is dropped only after it exists. If the partial index cannot be
-        // created (duplicate paid rows), the old stricter index stays in place
-        // rather than leaving the collection with no uniqueness at all.
-        const slotOrders = db.collection('slot_orders')
-        let paidOnlyIndexReady = false
-        try {
-            await slotOrders.createIndex(
-                { slot: 1, date: 1, status: 1 },
-                {
-                    unique: true,
-                    background: true,
-                    partialFilterExpression: { status: 'paid' },
-                    name: 'slot_orders_slot_date_paid'
-                }
-            )
-            paidOnlyIndexReady = true
-        } catch (error) {
-            dbLogger.warn('slot_orders paid-only index not created, legacy index kept', {
-                error: error instanceof Error ? error.message : 'Unknown error'
-            })
-        }
-        if (paidOnlyIndexReady) {
-            try {
-                const existing = await slotOrders.indexes()
-                if (existing.some((index) => index.name === 'slot_orders_slot_1_date_1')) {
-                    await slotOrders.dropIndex('slot_orders_slot_1_date_1')
-                    dbLogger.info('slot_orders legacy all-status index dropped')
-                }
-            } catch (error) {
-                dbLogger.warn('slot_orders legacy index drop failed', {
-                    error: error instanceof Error ? error.message : 'Unknown error'
-                })
-            }
-        }
-        // A rejected pitch releases its address; two waiting or live ones still meet a unique fence.
-        // As above: the new fence stands before the old, stricter one goes.
-        const submissions = db.collection('submissions')
-        try {
-            await submissions.createIndex(
-                { urlNormalized: 1 },
-                {
-                    unique: true,
-                    background: true,
-                    partialFilterExpression: { status: { $in: ['queued', 'changes_requested', 'approved'] } },
-                    name: 'submissions_url_not_rejected'
-                }
-            )
-            const existing = await submissions.indexes()
-            if (existing.some((index) => index.name === 'urlNormalized_1')) {
-                await submissions.dropIndex('urlNormalized_1')
-            }
-        } catch (error) {
-            dbLogger.warn('submissions address index not swapped, the stricter one stays', {
-                error: error instanceof Error ? error.message : 'Unknown error'
-            })
-        }
-        await db.collection('slot_orders').createIndex(
-            { orderId: 1 },
-            { unique: true, background: true }
-        )
-        // Atomic sponsor checkout holds: one hold document per slot+date.
-        // Claims race on this unique index before calling Razorpay; TTL cleans up
-        // expired holds in the background while queries always check expiresAt > now.
-        await db.collection('slot_holds').createIndex(
-            { slot: 1, date: 1 },
-            { unique: true, background: true, name: 'slot_holds_slot_date_unique' }
-        )
-        await db.collection('slot_holds').createIndex(
-            { expiresAt: 1 },
-            { expireAfterSeconds: 0, background: true, name: 'slot_holds_expires_at_ttl' }
-        )
-        await db.collection('slot_holds').createIndex(
-            { clientIp: 1, expiresAt: 1 },
-            { background: true }
-        )
-        await db.collection('slot_holds').createIndex(
-            { email: 1, expiresAt: 1 },
-            { background: true }
-        )
-        await db.collection('slot_events').createIndex(
-            { slot: 1, kind: 1 },
-            { background: true }
-        )
-        await db.collection('claims').createIndex(
-            { claimId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('claims').createIndex(
-            { makerHandle: 1, createdAt: -1 },
-            { background: true }
-        )
-        await db.collection('claims').createIndex(
-            { status: 1, createdAt: -1 },
-            { background: true }
-        )
-        await db.collection('claims').createIndex(
-            { makerId: 1, status: 1 },
-            { background: true }
-        )
-        try {
-            await db.collection('claims').createIndex(
-                { makerHandle: 1 },
-                {
-                    unique: true,
-                    background: true,
-                    partialFilterExpression: { status: 'approved' },
-                    name: 'claims_makerHandle_approved_unique'
-                }
-            )
-        } catch (error) {
-            dbLogger.warn('claims approved-only unique index not created', {
-                error: error instanceof Error ? error.message : 'Unknown error'
-            })
-        }
-        await db.collection('makers').createIndex(
-            { normalizedHandle: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('makers').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('makers').createIndex(
-            { makerId: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('maker_login_challenges').createIndex(
-            { tokenHash: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('maker_login_challenges').createIndex(
-            { expiresAt: 1 },
-            { expireAfterSeconds: 0, background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { confirmToken: 1 },
-            { background: true }
-        )
-        await db.collection('newsletter_subscribers').createIndex(
-            { unsubscribeToken: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_issues').createIndex(
-            { slug: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_issues').createIndex(
-            { number: -1 },
-            { background: true }
-        )
-        await db.collection('newsletter_sends').createIndex(
-            { issueSlug: 1, email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('newsletter_sends').createIndex(
-            { issueSlug: 1 },
-            { background: true }
-        )
-        // Inbound mail: one row per Message-ID + recipient (a retried delivery stores nothing
-        // new), and newest-first reads for the list.
-        await db.collection('mail_messages').createIndex(
-            { messageKey: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('mail_messages').createIndex(
-            { receivedAt: -1 },
-            { background: true }
-        )
-        // Scanned sites: one row per host (a rescan updates), newest first for the public list.
-        await db.collection('site_scans').createIndex(
-            { host: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('site_scans').createIndex(
-            { scannedAt: -1 },
-            { background: true }
-        )
-        // Screener reports: one full audit per scanId (utils/screener-reports.ts),
-        // removed three years after the scan by the TTL index below.
-        await db.collection('screener_reports').createIndex(
-            { scanId: 1 },
-            { unique: true, background: true }
-        )
-        if (!(await ensureScreenerReportTtl(db.collection('screener_reports')))) {
-            dbLogger.warn('screener_reports three-year TTL index not created')
-        }
-        // Watches: one row per (site profile, device key), the fence that stops a double click
-        // becoming two watchers (utils/watches.ts).
-        await db.collection('watches').createIndex(
-            { slug: 1, deviceKey: 1 },
-            { unique: true, background: true }
-        )
-        // Watch alerts outbox: one send per (slug, alert type, event, address) — the
-        // insert-first claim that dedupes two devices with the same email (GOAL-10).
-        await db.collection('watch_alert_sends').createIndex(
-            { slug: 1, alertKey: 1, eventId: 1, email: 1 },
-            { unique: true, background: true }
-        )
-        await db.collection('watch_alert_sends').createIndex(
-            { status: 1 },
-            { background: true }
-        )
-        // Comment reports: one row per (comment, reporter), the fence that stops a
-        // second report by the same person becoming a second vote (Q6 moderation).
-        await db.collection('comment_reports').createIndex(
-            { commentId: 1, reporterHandle: 1 },
-            { unique: true, background: true }
-        )
-        dbLogger.info('MongoDB indexes created successfully')
+        await db.collection(spec.collection).createIndex(spec.keys, spec.options)
+        return true
     } catch (error) {
-        dbLogger.warn('Index creation warning', {
+        const detail = { error: error instanceof Error ? error.message : 'Unknown error' }
+        // These warnings are part of the old helpers' operational contract.
+        if (spec.options.name === 'slot_orders_slot_date_paid') {
+            dbLogger.warn('slot_orders paid-only index not created, legacy index kept', detail)
+        } else if (spec.options.name === 'claims_makerHandle_approved_unique') {
+            dbLogger.warn('claims approved-only unique index not created', detail)
+        } else {
+            dbLogger.warn('Index creation warning', detail)
+        }
+        return false
+    }
+}
+
+async function dropLegacySlotIndex(db: Db): Promise<void> {
+    const slotOrders = db.collection('slot_orders')
+    try {
+        const existing = await slotOrders.indexes()
+        if (existing.some((index) => index.name === 'slot_orders_slot_1_date_1')) {
+            await slotOrders.dropIndex('slot_orders_slot_1_date_1')
+            dbLogger.info('slot_orders legacy all-status index dropped')
+        }
+    } catch (error) {
+        dbLogger.warn('slot_orders legacy index drop failed', {
             error: error instanceof Error ? error.message : 'Unknown error'
         })
-        // Don't fail on index creation errors in production
     }
+}
 
-    // Add TTL index for automatic cleanup if needed (optional)
-    // Uncomment to auto-delete entries after 365 days
-    // await db.collection('waitlist').createIndex(
-    //   { createdAt: 1 }, 
-    //   { expireAfterSeconds: 31536000, background: true }
-    // )
+async function verifyRequiredIndexes(db: Db): Promise<void> {
+    const required = INDEX_SPECS.filter((spec) => spec.required)
+    const collections = [...new Set(required.map((spec) => spec.collection))]
+    const found = new Map<string, Awaited<ReturnType<ReturnType<Db['collection']>['indexes']>> | null>()
+    await Promise.all(collections.map(async (name) => {
+        try {
+            found.set(name, await db.collection(name).indexes())
+        } catch (error) {
+            // A failed read marks only this collection missing; every other read still runs.
+            found.set(name, null)
+            dbLogger.warn('Index verification warning', {
+                error: error instanceof Error ? error.message : 'Unknown error'
+            })
+        }
+    }))
+    missingRequired = required.filter((spec) => {
+        const actual = found.get(spec.collection)
+        if (!actual) return true
+        return !actual.some((index) =>
+            isDeepStrictEqual(index.key, spec.keys) &&
+            index.unique === true &&
+            isDeepStrictEqual(index.partialFilterExpression ?? null, spec.options.partialFilterExpression ?? null)
+        )
+    }).map(indexId)
+}
+
+async function ensureIndexes(db: Db, only: IndexSpec[] = INDEX_SPECS): Promise<void> {
+    lastIndexAttempt = Date.now()
+    const work = only.map(async (spec) => {
+        const created = await createOneIndex(db, spec)
+        // The paid-only fence must stand before the old, stricter one goes.
+        if (created && spec.options.name === 'slot_orders_slot_date_paid') {
+            await dropLegacySlotIndex(db)
+        }
+    })
+    if (only === INDEX_SPECS) {
+        work.push((async () => {
+            if (!(await ensureScreenerReportTtl(db.collection('screener_reports')))) {
+                dbLogger.warn('screener_reports three-year TTL index not created')
+            }
+        })())
+    }
+    // Creation and verification are both nonfatal: reads stay available and /health reports the gap.
+    await Promise.all(work)
+    await verifyRequiredIndexes(db)
+    if (missingRequired.length === 0) dbLogger.info('MongoDB indexes created successfully')
 }
 
 export function getDb() {
@@ -386,6 +293,8 @@ export async function closeMongo(): Promise<void> {
     generation++
     client = null
     readyDb = null
+    missingRequired = []
+    lastIndexAttempt = 0
     const drain = (async () => {
         if (inFlight) {
             // openMongo cleans up its own client if the attempt is retired.
@@ -425,16 +334,39 @@ export async function pingWithinTimeout(
 }
 
 export async function checkMongoHealth(): Promise<boolean> {
-    if (!client || !readyDb) {
+    const currentClient = client
+    const db = readyDb
+    if (!currentClient || !db) {
         dbLogger.debug('MongoDB health check: not connected')
         return false
     }
-    const healthy = await pingWithinTimeout(() => readyDb!.admin().ping())
+    const pingHealthy = await pingWithinTimeout(() => db.admin().ping())
+    if (pingHealthy && missingRequired.length > 0 && Date.now() - lastIndexAttempt >= 60_000) {
+        if (!indexRetry) {
+            const wanted = new Set(missingRequired)
+            const retry = INDEX_SPECS.filter((spec) => spec.required && wanted.has(indexId(spec)))
+            // Concurrent health requests share one attempt, and a missing fence is retried
+            // no more than once a minute instead of turning /health into an index builder.
+            indexRetry = ensureIndexes(db, retry).catch((error) => {
+                dbLogger.warn('Index retry warning', {
+                    error: error instanceof Error ? error.message : 'Unknown error'
+                })
+            }).finally(() => {
+                indexRetry = null
+            })
+        }
+        await indexRetry
+    }
+    const healthy = pingHealthy && Boolean(client && readyDb) && missingRequired.length === 0
     if (healthy) {
         dbLogger.debug('MongoDB health check: healthy')
-    } else {
+    } else if (!pingHealthy) {
         dbLogger.warn('MongoDB health check failed (ping rejected or timed out)', {
             timeoutMs: MONGO_HEALTH_TIMEOUT_MS,
+        })
+    } else {
+        dbLogger.warn('MongoDB health check failed (required indexes missing)', {
+            count: missingRequired.length,
         })
     }
     return healthy

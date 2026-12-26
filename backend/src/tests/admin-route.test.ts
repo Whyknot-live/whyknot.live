@@ -672,6 +672,28 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
         })
     })
 
+    it('a rejected pitch takes its address back when approved, unless somebody else has it by now', async () => {
+        await withEnv({}, async () => {
+            const db = createFakeDb({ collections: { submissions: [
+                { slug: 'first', status: 'rejected', urlNormalized: 'https://one.example#released:first', releasedUrl: 'https://one.example', slotDate: '2099-01-05' },
+            ] } })
+            const router = createAdminRouter({ db: async () => db, now: () => FIXED_NOW })
+            const cookie = await makeCookie()
+            const approve = () => router.request('/admin/submissions/first', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie },
+                body: JSON.stringify({ decision: 'approved' }),
+            })
+            const collection = db.collection
+            db.collection = ((name: string) => ({ ...collection(name), updateOne: async () => { throw Object.assign(new Error('E11000'), { code: 11000 }) } })) as typeof collection
+            const taken = await approve()
+            assert.deepEqual([taken.status, await taken.json(), db.collections.submissions[0].status], [409, { error: 'address_taken' }, 'rejected'])
+            db.collection = collection
+            assert.equal((await approve()).status, 200)
+            assert.deepEqual([db.collections.submissions[0].status, db.collections.submissions[0].urlNormalized], ['approved', 'https://one.example'])
+        })
+    })
+
     it('updates submission status on review, rejects invalid decisions, and returns 404 for unknown slug', async () => {
         await withEnv({}, async () => {
             const db = createFakeDb({

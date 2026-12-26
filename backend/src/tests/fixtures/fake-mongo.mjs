@@ -16,6 +16,7 @@ plugin({
                 export const connectMongo = async () => {}
                 export const closeMongo = async () => {}
                 export const checkMongoHealth = async () => true
+                export const missingIndexes = () => []
                 export const getDb = () => ({ collection: () => rows })
             `,
         }))

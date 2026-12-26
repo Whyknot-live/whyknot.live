@@ -23,6 +23,7 @@ function makeCollection(overrides: Partial<ReviewsCollection> = {}): ReviewsColl
     const collection: ReviewsCollection = {
         find: unused as unknown as ReviewsCollection['find'],
         findOne: unused,
+        countDocuments: unused,
         insertOne: unused,
         updateOne: unused,
         deleteOne: unused,
@@ -92,6 +93,7 @@ function fakeDb(options: FakeOptions = {}) {
         if (name === 'review_helpful_votes') {
             return makeCollection({
                 findOne: async (filter) => helpfulRows.find((row) => matches(row, filter)) ?? null,
+                countDocuments: async (filter) => helpfulRows.filter((row) => matches(row, filter)).length,
                 insertOne: async (doc) => {
                     const duplicate = helpfulRows.some(
                         (row) => String(row.reviewId) === String(doc.reviewId) && String(row.voterHandle).toLowerCase() === String(doc.voterHandle).toLowerCase(),
@@ -207,10 +209,12 @@ function fakeDb(options: FakeOptions = {}) {
                 return { acknowledged: true }
             },
             updateOne: async (filter, update) => {
-                if (options.incThrows && (update as { $inc?: unknown }).$inc) throw new Error('store hiccup on $inc')
+                const set = (update as { $set?: Row }).$set ?? {}
+                if (options.incThrows && ((update as { $inc?: unknown }).$inc || set.helpfulCount !== undefined)) {
+                    throw new Error('store hiccup on count write')
+                }
                 const row = rows.find((candidate) => matches(candidate, filter))
                 if (!row) return { matchedCount: 0, modifiedCount: 0 }
-                const set = (update as { $set?: Row }).$set ?? {}
                 Object.assign(row, set)
                 const inc = (update as { $inc?: Record<string, number> }).$inc ?? {}
                 for (const [key, delta] of Object.entries(inc)) {
@@ -722,6 +726,17 @@ describe('POST helpful votes (FSA-03)', () => {
         assert.deepStrictEqual(await second.json(), { ok: true, helpfulCount: 2, created: true })
     })
 
+    it('a repeat heals a helpful vote stranded by a stopped count write', async () => {
+        const row = publishedRow({ helpfulCount: 0 })
+        const fake = fakeDb({
+            reviews: [row],
+            helpfulRows: [{ reviewId: String(row._id), voterHandle: 'jay', createdAt: NOW }],
+        })
+        const response = await vote(routerFor(fake.db), 'acme.test', String(row._id), { slug: 'x', makerHandle: 'jay' })
+        assert.deepStrictEqual(await response.json(), { ok: true, helpfulCount: 1, created: false })
+        assert.strictEqual(row.helpfulCount, 1)
+    })
+
     it('a pending, rejected, missing, or wrong-site review answers 404 and stores nothing', async () => {
         const pending = publishedRow({ status: 'pending' })
         const rejected = publishedRow({ status: 'rejected' })
@@ -740,7 +755,7 @@ describe('POST helpful votes (FSA-03)', () => {
         assert.strictEqual(fake.helpfulRows.length, 0)
     })
 
-    it('a throwing $inc rolls the vote row back, and the retry counts once (round-2 must-fix)', async () => {
+    it('a failed count write rolls the vote row back, and the retry counts once', async () => {
         const row = publishedRow()
         const options: FakeOptions = { reviews: [row], incThrows: true }
         const fake = fakeDb(options)

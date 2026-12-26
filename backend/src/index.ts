@@ -33,7 +33,7 @@ import makerAuthRouter from './routes/maker-auth'
 import { mailRouter, internalMailRouter } from './routes/mail'
 import { validateEnv } from './utils/env'
 import { allowedOrigins } from './utils/origins'
-import { connectMongo, closeMongo, checkMongoHealth } from './utils/mongo'
+import { connectMongo, closeMongo, checkMongoHealth, missingIndexes } from './utils/mongo'
 import { startRedis, disconnectRedis, checkRedisHealth, redisStatus } from './utils/redis'
 import { logger, apiLogger, createRequestTimer } from './utils/logger'
 
@@ -162,6 +162,8 @@ app.get('/health', async (c) => {
             status: mongoHealthy && redis !== 'down' ? 'healthy' : 'degraded',
             checks: {
                 mongodb: mongoHealthy,
+                // How many database rules are missing. Their names stay in our own log.
+                indexes: missingIndexes().length,
                 redis: { up: 'up', down: 'down (limits in memory)', off: 'not configured (limits in memory)' }[redis],
                 timestamp: new Date().toISOString()
             }
