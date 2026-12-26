@@ -50,6 +50,8 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                     </button>
                 ))}
             </div>
+            {/* One unit: the word may not end a line that its menu does not share. */}
+            <div class="filter-sort">
             <label class="filter-label" for="discover-sort-btn">Sort</label>
             <Select
                 id="discover-sort"
@@ -64,6 +66,7 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
                 ]}
             />
             <span class="filter-label" aria-live="polite" data-result-count>{sites.length} sites</span>
+            </div>
         </div>
         <div class="card-grid" data-cols="3" data-site-grid>
             {sites.map((site) => (

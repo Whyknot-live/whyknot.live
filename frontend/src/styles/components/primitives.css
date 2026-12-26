@@ -645,6 +645,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
             color-mix(in srgb, var(--shot-b, var(--color-blue-600)) 6%, transparent)),
         var(--color-surface);
 }
+/* Beside cards with a real picture the empty one keeps their height, or the grid gets a hole. */
+.card-grid:has(.site-shot img) .site-shot.is-placeholder { aspect-ratio: 16 / 9; }
 .site-shot.is-placeholder::before { display: none; }
 .site-shot.is-placeholder .shot-mono {
     font-size: var(--text-sm);
@@ -1529,6 +1531,12 @@ a.card-tagline {
     margin-right: var(--space-1);
     font-family: var(--font-sans);
 }
+.filter-bar .filter-sort {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+}
 .filter-bar .filter-select {
     height: var(--chip-height-lg);
     font-size: var(--input-font-size-sm);
@@ -2044,6 +2052,13 @@ dialog.modal::backdrop { background: rgba(9, 42, 40, 0.5); }
 }
 .rank-score { font-size: var(--text-md); }
 .rank-rail .rail-end { flex: none; min-width: 11rem; border-radius: var(--radius-md); }
+/* On a phone the list and its last tile stand under each other, or the tile leaves the screen. */
+@media (max-width: 640px) {
+    .rank-rail { flex-direction: column; gap: var(--space-3); }
+    .rank-rail .rank-list { flex-direction: column; flex-wrap: nowrap; gap: var(--space-2); }
+    .rank-rail .rank-list > li { flex: none; max-width: none; }
+    .rank-rail .rail-end { min-width: 0; min-height: 44px; }
+}
 /* Bento spans */
 @media (min-width: 1024px) {
     .card-grid[data-cols="3"] > .span-2 { grid-column: span 2; }

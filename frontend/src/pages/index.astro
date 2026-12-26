@@ -57,6 +57,8 @@ const featureMono = feature ? feature.name.trim().charAt(0).toUpperCase() : "W";
 const hasLibrary = sites.length > 0;
 // A store row is an anonymous scan until an editor reviews it, so the page may not call every
 // entry "curated". The counts say which is which.
+// The page may only say "Verified" when at least one owner has proved a domain.
+const verifiedCount = sites.filter((site) => site.verified).length;
 const reviewedCount = sites.filter((site) => site.origin !== "scan" || site.reviewed === true).length;
 const scannedCount = sites.length - reviewedCount;
 ---
@@ -74,7 +76,7 @@ const scannedCount = sites.length - reviewedCount;
             </svg>
         </p>
         <div class="container hero-cover-content">
-            <p class="eyebrow-mono" data-reveal="fade">{sites.length === 0 ? "Curated library · Just opening" : "Curated library · Scored · Verified"}</p>
+            <p class="eyebrow-mono" data-reveal="fade">{sites.length === 0 ? "Curated library · Just opening" : verifiedCount > 0 ? "Curated library · Scored · Verified" : "Curated library · Scored"}</p>
             <h1 id="gateway-title" class="gateway-title" data-reveal="fade">
                 Discover websites <em>worth a <span class="gradient-text">click.</span></em>
             </h1>
