@@ -55,10 +55,10 @@ describe('config and release docs are true', () => {
         assert.match(deployment, /BUN_VERSION=1\.4\.4/)
     })
 
-    it('lists Cloudflare crawler block, POLICY_UPDATED and release-check as needing Jay\'s yes', () => {
+    it('keeps the crawler block on, and lists POLICY_UPDATED and release-check as needing Jay\'s yes', () => {
         const needed = "needs Jay's yes, nothing changed at Cloudflare or live"
-        assert.strictEqual(deployment.split(needed).length - 1, 3, 'each of the three release items must say it needs Jay\'s yes')
-        assert.match(deployment, /Cloudflare's crawler block[^\n]*needs Jay's yes, nothing changed at Cloudflare or live/i)
+        assert.strictEqual(deployment.split(needed).length - 1, 2, 'both release items must say it needs Jay\'s yes')
+        assert.match(deployment, /Cloudflare's crawler block:\*\* leave it on/i)
         assert.match(deployment, /POLICY_UPDATED[^\n]*needs Jay's yes, nothing changed at Cloudflare or live/)
         assert.match(deployment, /release-check[^\n]*needs Jay's yes, nothing changed at Cloudflare or live/)
         assert.ok(!/privacy email to registered/i.test(deployment))
