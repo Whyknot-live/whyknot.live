@@ -9,7 +9,7 @@ import { validateEnv } from '../utils/env'
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay'
 import { agreedTo } from '../utils/sale-words'
 import { saveConsent, type SalesDb } from '../utils/sales'
-import { connectRedis, rateLimitCheck } from '../utils/redis'
+import { checkRateLimit, routesUseRedis, setRateLimitHeaders } from '../utils/rate-limit'
 import { getClientAddress } from '../utils/request'
 import { rateLimitMiddleware } from '../middleware/security'
 import { verify } from 'hono/jwt'
@@ -874,79 +874,19 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
 
 // Pure parse shared with tests. Zod strips unknown keys, so a client-supplied
 // timestamp (or anything else) can never reach slot_events — server time only.
-// Per-IP budget for the beacon (mirrors claim.ts/waitlist.ts: Redis when
-// configured, in-memory otherwise). Separate from the shared /api limiter so
+// Per-IP budget for the beacon. Separate from the shared /api limiter so
 // impressions cannot starve other API calls from the same visitor.
-type LocalRateEntry = { count: number; expiresAt: number }
-const recentEvents = new Map<string, LocalRateEntry>()
-const EVENT_WINDOW = 60 * 1000 // 1 minute
 const EVENT_MAX_PER_WINDOW = 30
-const EVENT_MAX_TRACKED_IPS = 1000
-
-function pruneEventRecent(now: number) {
-    for (const [key, entry] of recentEvents) {
-        if (entry.expiresAt <= now) {
-            recentEvents.delete(key)
-        }
-    }
-    if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-        return
-    }
-    const entries = Array.from(recentEvents.entries())
-    entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-    for (const [key] of entries) {
-        recentEvents.delete(key)
-        if (recentEvents.size <= EVENT_MAX_TRACKED_IPS) {
-            break
-        }
-    }
-}
 
 async function enforceEventRateLimit(c: Context): Promise<Response | null> {
     const env = validateEnv()
     const ip = getClientAddress(c)
     const key = `sponsor-event:${ip}`
-    const useRedis = env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL
-
-    if (useRedis && env.REDIS_URL) {
-        try {
-            await connectRedis(env.REDIS_URL)
-            const rateLimit = await rateLimitCheck(key, EVENT_MAX_PER_WINDOW, 60)
-            c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-            c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-            c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-            if (!rateLimit.allowed) {
-                apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'sponsor-event' })
-                return c.json({ error: 'rate_limited' }, 429)
-            }
-            return null
-        } catch (redisError) {
-            apiLogger.error('Redis rate limit error, falling back to in-memory', {
-                error: redisError instanceof Error ? redisError.message : 'Unknown error'
-            })
-        }
-    }
-
-    const now = Date.now()
-    pruneEventRecent(now)
-    const entry = recentEvents.get(key)
-    if (!entry || entry.expiresAt <= now) {
-        const resetAt = now + EVENT_WINDOW
-        recentEvents.set(key, { count: 1, expiresAt: resetAt })
-        c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-        c.header('X-RateLimit-Remaining', String(EVENT_MAX_PER_WINDOW - 1))
-        c.header('X-RateLimit-Reset', String(resetAt))
-        return null
-    }
-    entry.count += 1
-    c.header('X-RateLimit-Limit', String(EVENT_MAX_PER_WINDOW))
-    c.header('X-RateLimit-Remaining', String(Math.max(0, EVENT_MAX_PER_WINDOW - entry.count)))
-    c.header('X-RateLimit-Reset', String(entry.expiresAt))
-    if (entry.count > EVENT_MAX_PER_WINDOW) {
-        apiLogger.warn('Rate limit exceeded (in-memory)', { ip, endpoint: 'sponsor-event' })
-        return c.json({ error: 'rate_limited' }, 429)
-    }
-    return null
+    const rateLimit = await checkRateLimit(key, EVENT_MAX_PER_WINDOW, 60, routesUseRedis(env))
+    setRateLimitHeaders(c, EVENT_MAX_PER_WINDOW, rateLimit)
+    if (rateLimit.allowed) return null
+    apiLogger.warn('Rate limit exceeded', { ip, endpoint: 'sponsor-event' })
+    return c.json({ error: 'rate_limited' }, 429)
 }
 
 export default createSponsorRouter({ checkoutOpen: () => isCheckoutOpen() })

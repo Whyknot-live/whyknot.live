@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { sendWelcomeEmailIfEnabled } from '../utils/email'
-import { connectRedis, rateLimitCheck } from '../utils/redis'
+import { checkRateLimit } from '../utils/rate-limit'
 import { getClientAddress } from '../utils/request'
 import { apiLogger } from '../utils/logger'
 
@@ -23,11 +23,7 @@ const schema = z.object({
     type: z.string().trim().max(MAX_TYPE_LENGTH).optional()
 })
 
-// Local in-memory rate limit state used when Redis is unavailable
-type LocalRateEntry = { count: number; expiresAt: number }
-const WINDOW = 60 * 1000 // 1 minute
 const MAX_PER_WINDOW = 10
-const MAX_TRACKED_IPS = 1000
 
 export interface WaitlistCollection {
     insertOne(document: Record<string, unknown>): Promise<{ insertedId: { toString(): string } }>
@@ -48,7 +44,7 @@ export interface WaitlistDeps {
     db?: () => Promise<WaitlistDb>
     redisRateLimit?: (
         redisUrl: string,
-        ip: string,
+        key: string,
         maxRequests: number,
         windowSeconds: number
     ) => Promise<WaitlistRateLimitResult>
@@ -63,13 +59,12 @@ async function defaultDb(): Promise<WaitlistDb> {
 }
 
 async function defaultRedisRateLimit(
-    redisUrl: string,
-    ip: string,
+    _redisUrl: string,
+    key: string,
     maxRequests: number,
     windowSeconds: number
 ): Promise<WaitlistRateLimitResult> {
-    await connectRedis(redisUrl)
-    return rateLimitCheck(ip, maxRequests, windowSeconds)
+    return checkRateLimit(key, maxRequests, windowSeconds, true)
 }
 
 export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
@@ -78,44 +73,8 @@ export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
     const checkRedisRateLimit = deps.redisRateLimit ?? defaultRedisRateLimit
     const sendWelcome = deps.sendWelcomeEmail ?? sendWelcomeEmailIfEnabled
     const now = deps.now ?? Date.now
-    const recent = new Map<string, LocalRateEntry>()
 
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
-
-    function pruneRecent(nowMs: number) {
-        for (const [ip, entry] of recent) {
-            if (entry.expiresAt <= nowMs) {
-                recent.delete(ip)
-            }
-        }
-        if (recent.size <= MAX_TRACKED_IPS) {
-            return
-        }
-        // Drop oldest windows to maintain an upper bound
-        const entries = Array.from(recent.entries())
-        entries.sort((a, b) => a[1].expiresAt - b[1].expiresAt)
-        for (const [ip] of entries) {
-            recent.delete(ip)
-            if (recent.size <= MAX_TRACKED_IPS) {
-                break
-            }
-        }
-    }
-
-    function applyLocalRateLimit(ip: string, nowMs: number) {
-        pruneRecent(nowMs)
-        const entry = recent.get(ip)
-        if (!entry || entry.expiresAt <= nowMs) {
-            recent.set(ip, { count: 1, expiresAt: nowMs + WINDOW })
-            return { allowed: true, remaining: MAX_PER_WINDOW - 1, resetAt: nowMs + WINDOW }
-        }
-        entry.count += 1
-        return {
-            allowed: entry.count <= MAX_PER_WINDOW,
-            remaining: Math.max(0, MAX_PER_WINDOW - entry.count),
-            resetAt: entry.expiresAt
-        }
-    }
 
     router.post('/waitlist', async (c) => {
         const body = await c.req.json()
@@ -130,6 +89,7 @@ export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
 
         // rate limit
         const ip = getClientAddress(c)
+        const key = `waitlist:${ip}`
 
         apiLogger.debug('Processing waitlist submission', { email: parsed.data.email, ip })
 
@@ -139,7 +99,7 @@ export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
 
         if (useRedis) {
             try {
-                const rateLimit = await checkRedisRateLimit(env.REDIS_URL as string, ip, MAX_PER_WINDOW, 60)
+                const rateLimit = await checkRedisRateLimit(env.REDIS_URL as string, key, MAX_PER_WINDOW, 60)
 
                 // Add rate limit headers
                 c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
@@ -162,8 +122,7 @@ export function createWaitlistRouter(deps: WaitlistDeps = {}): Hono {
 
         // In-memory rate limiting (fallback or when Redis not configured)
         if (!handledByRedis) {
-            const nowMs = now()
-            const localResult = applyLocalRateLimit(ip, nowMs)
+            const localResult = await checkRateLimit(key, MAX_PER_WINDOW, 60, false, now)
             c.header('X-RateLimit-Limit', String(MAX_PER_WINDOW))
             c.header('X-RateLimit-Remaining', String(localResult.remaining))
             c.header('X-RateLimit-Reset', String(localResult.resetAt))
