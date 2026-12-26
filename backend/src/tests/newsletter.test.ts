@@ -629,3 +629,24 @@ describe('the subscribe route 409 body (FSA-05c follow-on)', () => {
         assert.deepStrictEqual(body, { error: 'already_exists' })
     })
 })
+
+describe('confirm emails to one inbox', () => {
+    it('stop at the daily cap, and another address is not affected', async () => {
+        const rows = [pendingSubscriber(), pendingSubscriber({ email: 'calm@example.com' })]
+        const slots = new Map<string, number>()
+        swappedDb = {
+            collection: (name: string) => name !== 'maker_mail_slots' ? fakeNewsletterCollection(rows) : {
+                // The real store's unique key: a full slot refuses the upsert.
+                updateOne: async (filter: { key: string; count: { $lt: number } }) => {
+                    const used = slots.get(filter.key) ?? 0
+                    if (used >= filter.count.$lt) throw Object.assign(new Error('E11000'), { code: 11000 })
+                    slots.set(filter.key, used + 1)
+                },
+            },
+        } as unknown as typeof swappedDb
+        const statuses: number[] = []
+        for (let i = 0; i < 4; i += 1) statuses.push((await postSubscribeThroughRoute('reader@example.com')).status)
+        assert.deepStrictEqual(statuses, [200, 200, 200, 429])
+        assert.strictEqual((await postSubscribeThroughRoute('calm@example.com')).status, 200)
+    })
+})

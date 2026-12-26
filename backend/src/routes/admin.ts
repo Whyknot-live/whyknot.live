@@ -8,6 +8,7 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { allowedOrigins } from '../utils/origins'
 import { getClientAddress } from '../utils/request'
+import { applyLocalRateLimit } from '../middleware/security'
 import { authLogger, apiLogger } from '../utils/logger'
 import type { NewsletterSubscriberDoc } from './newsletter'
 import { getSiteBase } from '../utils/email'
@@ -206,28 +207,32 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
 
       authLogger.debug('Admin login attempt', { ip })
 
-      // Use Redis rate limiting if available
+      // Redis when it is on; this server's own memory when it is off or failing,
+      // so the password is never open to unlimited guesses.
+      const key = `admin-login:${ip}`
+      let rateLimit: AdminRateLimitResult | undefined
       if (env.USE_REDIS_RATE_LIMIT === '1' && env.REDIS_URL) {
         try {
-          const rateLimit = await checkRedisRateLimit(env.REDIS_URL, `admin-login:${ip}`, 5, 900) // 5 attempts per 15 minutes
-
-          c.header('X-RateLimit-Limit', '5')
-          c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
-          c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
-
-          if (!rateLimit.allowed) {
-            authLogger.warn('Admin login rate limit exceeded', { ip })
-            return c.json({
-              error: 'rate_limited',
-              message: 'Too many login attempts. Please try again later.',
-              retryAfter: Math.ceil((rateLimit.resetAt - now().getTime()) / 1000)
-            }, 429)
-          }
+          rateLimit = await checkRedisRateLimit(env.REDIS_URL, key, 5, 900) // 5 attempts per 15 minutes
         } catch (error) {
           authLogger.error('Redis rate limit error during admin login', {
             error: error instanceof Error ? error.message : 'Unknown error'
           })
         }
+      }
+      rateLimit ??= applyLocalRateLimit(key, 5, 900, () => now().getTime())
+
+      c.header('X-RateLimit-Limit', '5')
+      c.header('X-RateLimit-Remaining', String(rateLimit.remaining))
+      c.header('X-RateLimit-Reset', String(rateLimit.resetAt))
+
+      if (!rateLimit.allowed) {
+        authLogger.warn('Admin login rate limit exceeded', { ip })
+        return c.json({
+          error: 'rate_limited',
+          message: 'Too many login attempts. Please try again later.',
+          retryAfter: Math.ceil((rateLimit.resetAt - now().getTime()) / 1000)
+        }, 429)
       }
 
       await next()

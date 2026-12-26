@@ -8,7 +8,7 @@ import { createVotesRouter } from '../routes/votes'
 import { createReviewsRouter } from '../routes/reviews'
 import { createCommentsRouter } from '../routes/comments'
 import { createSponsorRouter } from '../routes/sponsor'
-import { claimStartCaps, mailCaps } from '../utils/maker-limits'
+import { claimStartCaps, inboxMailCap, mailCaps } from '../utils/maker-limits'
 import { createClaimRouter } from '../routes/claim'
 import { createAdminClaimsRouter } from '../routes/admin-claims'
 import { MAKER_SESSION_AUDIENCE, signMakerAuthSession, signMakerSession } from '../utils/maker-session'
@@ -119,6 +119,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
     }
 
     const mail: Array<{ to: string; url?: string; notice?: string }> = []
+    const claimMail: string[] = []
     const authDeps = {
         db: async () => db,
         secret: () => SECRET,
@@ -138,7 +139,10 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
     const claim = createClaimRouter({
         db: async () => db,
         secret: () => SECRET,
-        sendEmail: async () => ({ ok: true }) as never,
+        sendEmail: async (to: string) => {
+            claimMail.push(to)
+            return { ok: true }
+        },
         runCheck: async () => {
             options.duringCheck?.()
             return { ok: true, detail: 'found' }
@@ -235,6 +239,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
             post(auth, '/auth/maker/request', { email, makerHandle, listingKeys: [] }, undefined, visitor),
         indexes,
         mail,
+        claimMail,
         admin,
         later(ms: number) {
             clock = new Date(clock.getTime() + ms)
@@ -1015,6 +1020,19 @@ describe('16. claim starts', () => {
     })
 })
 
+describe('claim emails to one inbox', () => {
+    it('stop at the daily cap whoever asks, while the claims still start', async () => {
+        const w = world()
+        for (let i = 0; i < 5; i += 1) {
+            const res = await w.claimFrom(`203.0.113.${20 + i}`, `flood${i}`, 'Victim@example.com')
+            assert.deepStrictEqual([res.status, res.body.emailSent], [201, i < 3], String(i))
+        }
+        assert.deepStrictEqual(w.claimMail, Array(3).fill('victim@example.com'))
+        const other = await w.claimFrom('203.0.113.40', 'calm', 'other@example.com')
+        assert.strictEqual(other.body.emailSent, true)
+    })
+})
+
 describe('claims from one email on one domain', () => {
     const one = (claimId: string, over: Row = {}): Row =>
         claimRow({ claimId, makerHandle: claimId, ownerEmail: 'x@example.com', domain: 'spam.example', status: 'pending', ...over })
@@ -1097,6 +1115,7 @@ describe('the limits as server settings', () => {
         MAKER_MAIL_PER_VISITOR_PER_DAY: () => mailCaps().perVisitorPerDay,
         MAKER_CLAIM_PER_VISITOR_PER_DAY: () => claimStartCaps().perVisitorPerDay,
         MAKER_CLAIM_OVERALL_PER_DAY: () => claimStartCaps().overallPerDay,
+        MAIL_PER_INBOX_PER_DAY: inboxMailCap,
     }
     const withSetting = async (name: string, value: string | undefined, run: () => unknown) => {
         const before = process.env[name]
@@ -1111,7 +1130,7 @@ describe('the limits as server settings', () => {
     }
 
     it('keeps the default when unset or badly typed, and takes a good number', async () => {
-        const defaults = [5, 60, 3, 10, 5, 30]
+        const defaults = [5, 60, 3, 10, 5, 30, 3]
         for (const [i, [name, read]] of Object.entries(settings).entries()) {
             for (const bad of [undefined, '', '0', '-1', '1.5', '1e3', 'ten', '1000000']) {
                 await withSetting(name, bad, () => assert.strictEqual(read(), defaults[i], `${name}=${bad}`))

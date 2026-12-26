@@ -6,6 +6,8 @@ import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
+import { ensureMakerIndexes } from '../utils/maker-handle'
+import { mayMailInbox } from '../utils/maker-limits'
 import { apiLogger } from '../utils/logger'
 import { getSiteBase, sendConfirmEmailIfEnabled, type NewsletterEmailResult } from '../utils/email'
 
@@ -271,6 +273,11 @@ router.post('/newsletter/subscribe', async (c) => {
                     .findOne({ email: parsed.data.email.trim().toLowerCase() })
             } catch {
                 // The duplicate lookup is best effort; the ordinary 409 answer still stands.
+            }
+            if (existing?.status === 'pending' && existing.confirmToken) {
+                // Counted per receiver: the visitor limit above cannot protect one inbox from many visitors.
+                const mayMail = (await ensureMakerIndexes(db)) && (await mayMailInbox(db, 'newsletter', existing.email).catch(() => false))
+                if (!mayMail) return c.json({ error: 'rate_limited' }, 429)
             }
             const outcome = await resendPendingConfirmation(existing)
             if (outcome.resent) {
