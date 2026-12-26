@@ -367,8 +367,8 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
 
     // Signed per-type unsubscribe: flips only the requested pref (default reviews, so
     // links sent before per-type tokens existed keep working), on every row for this
-    // email+slug, and removes the address from those rows and from the alert outbox so
-    // unsubscribing leaves no plain address behind and no queued mail can still go out.
+    // email+slug. A row loses its address only when no other alert remains on, and only
+    // this type's queued rows go, so the other requested alerts can still arrive.
     // No login — the HMAC token (signed over that type) is the credential; a token
     // minted for another type does not verify here.
     router.get('/sites/:slug/watch-alerts/unsubscribe', async (c) => {
@@ -392,15 +392,22 @@ export function createWatchesRouter(deps: WatchesDeps = {}): Hono {
             }
             const db = await resolveDb()
             const collection = db.collection(WATCHES_COLLECTION)
-            await collection.updateMany?.(
-                { slug, email },
-                {
-                    $set: { [`alerts.${alertKey}`]: false },
-                    $unset: { email: 1, emailStatus: 1, emailConfirmTokenHash: 1, emailConfirmExpiresAt: 1 },
-                },
-            )
+            const watches = await collection.find({ slug, email }).toArray()
+            for (const watch of watches) {
+                const alerts = toWatchState(watch).alerts
+                const anotherAlertOn = WATCH_ALERT_KEYS.some((key) => key !== alertKey && alerts[key])
+                await collection.updateOne(
+                    { slug, email, deviceKey: watch.deviceKey },
+                    {
+                        $set: { [`alerts.${alertKey}`]: false },
+                        ...(!anotherAlertOn
+                            ? { $unset: { email: 1, emailStatus: 1, emailConfirmTokenHash: 1, emailConfirmExpiresAt: 1 } }
+                            : {}),
+                    },
+                )
+            }
             const outbox = db.collection(WATCH_ALERT_SENDS_COLLECTION)
-            const queued = await outbox.find({ slug, email }).toArray()
+            const queued = await outbox.find({ slug, email, alertKey }).toArray()
             for (const row of queued) {
                 await outbox.deleteOne({ _id: row._id })
             }

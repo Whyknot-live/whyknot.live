@@ -17,7 +17,10 @@ type Row = Record<string, unknown>
 
 export interface AdminVotesDb {
     collection(name: string): {
-        find(filter: Row): { sort(order: Record<string, 1 | -1>): { limit(n: number): { toArray(): Promise<Row[]> } } }
+        find(filter: Row): {
+            toArray(): Promise<Row[]>
+            sort(order: Record<string, 1 | -1>): { limit(n: number): { toArray(): Promise<Row[]> } }
+        }
         findOne(filter: Row): Promise<Row | null>
         updateOne(filter: Row, update: Row): Promise<{ modifiedCount?: number }>
     }
@@ -56,10 +59,11 @@ export function createAdminVotesRouter(deps: AdminVotesDeps = {}): Hono {
                 .sort({ createdAt: -1 })
                 .limit(LIMIT)
                 .toArray()
+            const voterHandles = [...new Set(rows.map((row) => row.voterHandle))]
+            // Every matching maker is needed: duplicate or historical maker rows must not consume
+            // a separate cap and leave a voter on this page without an account age.
             const makers = await db.collection(MAKERS_COLLECTION)
-                .find({ normalizedHandle: { $in: rows.map((row) => row.voterHandle) } })
-                .sort({ createdAt: 1 })
-                .limit(LIMIT)
+                .find({ normalizedHandle: { $in: voterHandles } })
                 .toArray()
             const joined = new Map(makers.map((maker) => [maker.normalizedHandle, iso(maker.createdAt)]))
             return c.json({

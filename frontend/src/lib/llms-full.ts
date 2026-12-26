@@ -26,6 +26,17 @@ function formatIsoDate(value: Date | string): string {
     return date.toISOString().slice(0, 10);
 }
 
+/** Store text cannot add Markdown lines, structure or links to the machine-readable document. */
+function safeInlineText(value: string): string {
+    return value
+        .replace(/[\r\n\u2028\u2029]+/g, ' ')
+        .trim()
+        .replace(/\\/g, '\\\\')
+        .replace(/\[/g, '\\[')
+        .replace(/</g, '\\<')
+        .replace(/^([#>\-`])/, '\\$1');
+}
+
 /** Machine-readable verification line, derived from the same state the badge shows. */
 export function verificationLine(site: { verified: boolean; verifyState?: ClaimVerifyState }): string {
     const state = effectiveVerifyState(site);
@@ -35,23 +46,23 @@ export function verificationLine(site: { verified: boolean; verifyState?: ClaimV
 export function buildLlmsFullTxt(sites: readonly LlmsFullSite[]): string {
     const sections = sites.map((site) => {
         const facts = [
-            `# ${site.name} (https://www.whyknot.live/sites/${site.slug}/)`,
+            `# ${safeInlineText(site.name)} (https://www.whyknot.live/sites/${safeInlineText(site.slug)}/)`,
             '',
-            `> ${site.tagline}`,
+            `> ${safeInlineText(site.tagline)}`,
             '',
-            `- URL: ${site.url}`,
-            `- Type: ${site.type} / Category: ${site.category}`,
+            `- URL: ${safeInlineText(site.url)}`,
+            `- Type: ${safeInlineText(site.type)} / Category: ${safeInlineText(site.category)}`,
             `- WhyKnot score: ${site.score}/100 (editorial + automated screening)`,
             `- Performance: ${site.performance}/100`,
             `- Accessibility: ${site.accessibility ?? 'awaiting scan'}`,
             `- SEO: ${site.seo ?? 'awaiting scan'}`,
             `- Best practices: ${site.bestPractices ?? 'awaiting scan'}`,
-            `- Verification: ${verificationLine(site)}`,
-            ...(site.audience ? [`- Audience: ${site.audience}`] : []),
-            ...(site.businessModel ? [`- Business model: ${site.businessModel}`] : []),
-            ...(site.stack.length > 0 ? [`- Technology (detected, heuristic): ${site.stack.join(', ')}`] : []),
+            `- Verification: ${safeInlineText(verificationLine(site))}`,
+            ...(site.audience ? [`- Audience: ${safeInlineText(site.audience)}`] : []),
+            ...(site.businessModel ? [`- Business model: ${safeInlineText(site.businessModel)}`] : []),
+            ...(site.stack.length > 0 ? [`- Technology (detected, heuristic): ${site.stack.map(safeInlineText).join(', ')}`] : []),
             `- Added: ${formatIsoDate(site.publishedAt)}`,
-            ...(site.editorNote ? ['', `Editor's note: ${site.editorNote}`] : []),
+            ...(site.editorNote ? ['', `Editor's note: ${safeInlineText(site.editorNote)}`] : []),
         ];
         return facts.join('\n');
     });

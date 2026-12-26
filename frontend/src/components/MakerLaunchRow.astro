@@ -77,6 +77,6 @@ const rankLabel = !archived && launch.rank && weekTotal >= launch.rank
         <a class="launch-comments" href={`/launches/${launch.slug}/#comments`}>
             {launch.comments} comment{launch.comments === 1 ? '' : 's'}
         </a>
-        <BoostButton boosts={launch.votes} slug={launch.slug} />
+        <BoostButton boosts={launch.votes} slug={launch.slug} launchDay={launch.publishedAt} />
     </div>
 </li>

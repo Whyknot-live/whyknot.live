@@ -77,10 +77,10 @@ test('parse: an expired claim carries badgeState expired', () => {
     assert.equal(parsed.badgeState, 'expired');
 });
 
-test('parse: a missing badgeState derives verified and lastPassAt falls back to reviewedAt', () => {
+test('parse: a missing badgeState fails closed and lastPassAt falls back to reviewedAt', () => {
     const parsed = parseApprovedClaim(row());
     assert.ok(parsed);
-    assert.equal(parsed.badgeState, 'verified');
+    assert.equal(parsed.badgeState, 'unverified');
     assert.equal(parsed.lastPassAt.toISOString(), DAY);
 });
 
@@ -90,11 +90,11 @@ test('parse: a failed badgeState from the recheck producer passes through (FSA-0
     assert.equal(parsed.badgeState, 'failed');
 });
 
-test('parse: an unknown badgeState derives verified rather than guessing a lapsed state', () => {
+test('parse: an unknown badgeState fails closed rather than guessing a current state', () => {
     for (const badgeState of ['pending', 'bogus', 42, null]) {
         const parsed = parseApprovedClaim(row({ badgeState }));
         assert.ok(parsed);
-        assert.equal(parsed.badgeState, 'verified');
+        assert.equal(parsed.badgeState, 'unverified');
     }
 });
 
@@ -121,9 +121,9 @@ test('makers: an expired claim sets verifyState expired', () => {
     assert.equal(makers[0].verifiedAt?.toISOString(), '2026-01-01T00:00:00.000Z');
 });
 
-test('makers: a claim without badgeState sets verifyState verified', () => {
+test('makers: a claim without badgeState sets verifyState unverified', () => {
     const { makers } = applyVerifiedClaims([maker()], [], [row()]);
-    assert.equal(makers[0].verifyState, 'verified');
+    assert.equal(makers[0].verifyState, 'unverified');
 });
 
 test('sites: an expired claim sets verifyState expired and dates from lastPassAt', () => {

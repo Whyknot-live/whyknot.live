@@ -482,6 +482,29 @@ describe('signed unsubscribe', () => {
         })
     })
 
+    it('keeps the address and other queued types while another alert stays on', async () => {
+        await withEnv(async () => {
+            const state: FakeState = {
+                watches: [watchRow({ email: EMAIL, emailStatus: 'confirmed' })],
+                reviews: [],
+                sends: [
+                    { _id: 'review-pending', slug: 'acme.test', alertKey: 'reviews', eventId: 'r1', email: EMAIL, status: 'pending' },
+                    { _id: 'score-pending', slug: 'acme.test', alertKey: 'score', eventId: 's1', email: EMAIL, status: 'pending' },
+                ],
+            }
+            const db = fakeDb(state)
+            const router = createWatchesRouter({ db: async () => db as never })
+            const token = createWatchUnsubToken(EMAIL, 'acme.test', process.env.ADMIN_JWT_SECRET as string)
+            const res = await router.request(`/sites/acme.test/watch-alerts/unsubscribe?email=${encodeURIComponent(EMAIL)}&token=${token}`)
+            assert.strictEqual(res.status, 200)
+            assert.strictEqual((state.watches[0].alerts as Row).reviews, false)
+            assert.strictEqual((state.watches[0].alerts as Row).score, true)
+            assert.strictEqual(state.watches[0].email, EMAIL)
+            assert.strictEqual(state.watches[0].emailStatus, 'confirmed')
+            assert.deepStrictEqual(state.sends.map((row) => row._id), ['score-pending'])
+        })
+    })
+
     it('flush endpoint requires admin auth', async () => {
         await withEnv(async () => {
             const state: FakeState = { watches: [], reviews: [], sends: [] }
@@ -793,8 +816,8 @@ describe('watch alert links on the API host and unsubscribing removes the addres
             const captured: Array<{ to: string; subject: string; html: string; text: string }> = []
             const state: FakeState = {
                 watches: [
-                    watchRow({ email: EMAIL, emailStatus: 'confirmed' }),
-                    watchRow({ deviceKey: KEY_B, email: EMAIL, emailStatus: 'confirmed' }),
+                    watchRow({ email: EMAIL, emailStatus: 'confirmed', alerts: { reviews: true, score: false, verification: false, digest: false } }),
+                    watchRow({ deviceKey: KEY_B, email: EMAIL, emailStatus: 'confirmed', alerts: { reviews: true, score: false, verification: false, digest: false } }),
                     watchRow({ slug: 'other.test', email: EMAIL, emailStatus: 'confirmed' }),
                 ],
                 reviews: [],
@@ -827,7 +850,7 @@ describe('watch alert links on the API host and unsubscribing removes the addres
                 assert.strictEqual(row.email, undefined)
                 assert.strictEqual(row.emailStatus, undefined)
                 assert.strictEqual((row.alerts as Row).reviews, false)
-                assert.strictEqual((row.alerts as Row).score, true)
+                assert.strictEqual((row.alerts as Row).score, false)
             }
             assert.strictEqual(state.watches[2].email, EMAIL, 'another site keeps its own address')
             assert.strictEqual(state.sends.some((row) => row.email === EMAIL), false, 'no outbox row keeps the address or can mail it')
