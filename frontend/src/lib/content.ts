@@ -121,7 +121,7 @@ export async function getFlatSites(deps: SiteSourceDeps = {}): Promise<FlatSite[
     // the editor's copy. Merge keeps the editorial fields and takes the measured ones
     // (frontend/src/lib/site-merge.ts), and a store that is down leaves the collection intact.
     const apiBase = (deps.apiBase ?? import.meta.env.PUBLIC_API_BASE_URL ?? '').trim();
-    const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback);
+    const rows = await loadSiteRows(apiBase, curated.length === 0, deps.fetchImpl ?? fetch, announceSitesFallback, import.meta.env.PROD);
     const mergedRaw: FlatSite[] = rows ? (mergeSiteRows(curated, rows) as FlatSite[]) : curated;
     // Scanned rows arrive without a verifyState; editorial default from the boolean.
     // A scanned row can also upgrade `verified` (site-merge) after the curated

@@ -54,7 +54,7 @@ const hasBothFrames = Boolean(desktopSrc && mobileSrc);
                     buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
                     viewer.querySelectorAll('[data-frame-img]').forEach((img) => {
                         const kind = img.getAttribute('data-frame-img');
-                        if (img instanceof HTMLImageElement) img.hidden = kind !== frame && kind !== 'desktop';
+                        if (img instanceof HTMLImageElement) img.hidden = kind !== frame;
                     });
                 });
             });

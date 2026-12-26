@@ -368,6 +368,7 @@ export async function loadSiteRows(
     curatedIsEmpty: boolean,
     fetchImpl: typeof fetch = fetch,
     log: (line: string) => void = console.info,
+    production = false,
 ): Promise<unknown[] | null> {
     if (!apiBase.trim()) {
         log(
@@ -378,6 +379,10 @@ export async function loadSiteRows(
         return null
     }
     const rows = await fetchSiteRows(apiBase, fetchImpl, log)
+    // With no editorial fallback, an unreachable production store must not replace the live library with nothing.
+    if (production && curatedIsEmpty && !rows) {
+        throw new Error('[sites] production build stopped: the store did not answer and no sites are checked in')
+    }
     if (!rows) {
         log(
             curatedIsEmpty

@@ -282,10 +282,11 @@
 }
 @media (max-width: 959px) {
     .constellation-poster-art {
-        top: 6%;
+        /* The knot is the best of the page: the taped note under it may not cover it. */
+        top: 4.5rem;
         right: 50%;
         transform: translateX(50%);
-        width: clamp(9rem, 44vw, 15rem);
+        width: 8rem;
     }
 }
 /* Proof strip (SCR-01): with the collections cell hidden at zero, three
@@ -341,7 +342,7 @@
 }
 @media (max-width: 959px) {
     /* The note sits above the headline, not beside it, or the headline is cut off. */
-    .hero-cover-section { flex-direction: column; align-items: stretch; justify-content: flex-end; }
+    .hero-cover-section { flex-direction: column; align-items: stretch; justify-content: flex-end; padding-top: 12.5rem; }
     .hero-tape {
         align-self: center;
         /* Relative, never static: the note's two tape pieces are placed against the

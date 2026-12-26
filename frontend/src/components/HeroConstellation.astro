@@ -118,7 +118,7 @@ const payload = JSON.stringify(
         const pts = raw.map(([slug, score, verified], i) => {
             const n = raw.length;
             const golden = Math.PI * (3 - Math.sqrt(5));
-            const y = 1 - (i / (n - 1)) * 2;
+            const y = n === 1 ? 0 : 1 - (i / (n - 1)) * 2;
             const rad = Math.sqrt(Math.max(0, 1 - y * y));
             const theta = golden * i + rand() * 0.35;
             const shell = score >= 90 ? 4.1 : score >= 70 ? 3.3 : 2.6;
@@ -141,10 +141,12 @@ const payload = JSON.stringify(
                 const d = p.pos.distanceToSquared(q.pos);
                 if (d < bestD) { bestD = d; best = j; }
             });
-            const key = [Math.min(i, best), Math.max(i, best)].join("-");
-            if (!edgeSeen.has(key)) {
-                edgeSeen.add(key);
-                edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, pts[best].pos.x, pts[best].pos.y, pts[best].pos.z);
+            if (best >= 0) {
+                const key = [Math.min(i, best), Math.max(i, best)].join("-");
+                if (!edgeSeen.has(key)) {
+                    edgeSeen.add(key);
+                    edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, pts[best].pos.x, pts[best].pos.y, pts[best].pos.z);
+                }
             }
             edgeVerts.push(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0);
         });

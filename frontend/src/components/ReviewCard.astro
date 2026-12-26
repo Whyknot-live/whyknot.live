@@ -32,7 +32,7 @@ const { author, handle, role, avatarUrl, verified = false, rating, date, content
             <div>
                 <div class="cluster" style="gap: var(--space-1); align-items: center;">
                     <span class="review-author-name">{author}</span>
-                    {verified && <VerifyBadge state="verified" date={date} />}
+                    {verified && <VerifyBadge state="verified" />}
                 </div>
                 <div class="review-author-handle">
                     @{handle.replace(/^@/, '')} {role && `· ${role}`}

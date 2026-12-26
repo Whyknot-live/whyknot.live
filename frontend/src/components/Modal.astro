@@ -60,13 +60,34 @@ const { id, title } = Astro.props;
             }
         }
 
-        /* Virtual-cursor SR users can browse behind the Tab trap without
-           background inert — hide main + footer while any modal holds focus. */
-        function setBackgroundInert(on) {
-            document.querySelectorAll('main, footer.site-footer, nav.main-nav').forEach((el) => {
-                if (on && !el.contains(document.querySelector('[data-modal-state="open"]'))) el.setAttribute('inert', '');
-                else if (!document.documentElement.hasAttribute('data-wk-locks')) el.removeAttribute('inert');
-            });
+        /* Walk from the dialog to body so virtual cursors cannot browse any sibling around it. */
+        const backgroundStates = new WeakMap();
+        function setBackgroundInert(on, root = null) {
+            const openRoot = root ?? document.querySelector('[data-modal-root][data-modal-state="open"]');
+            const panel = openRoot?.querySelector('[data-modal]');
+            if (on) {
+                if (!(panel instanceof HTMLElement) || backgroundStates.has(panel)) return;
+                const states = [];
+                let current = panel;
+                while (current.parentElement && current !== document.body) {
+                    const parent = current.parentElement;
+                    for (const sibling of parent.children) {
+                        if (sibling === current || !(sibling instanceof HTMLElement)) continue;
+                        states.push([sibling, sibling.getAttribute('inert')]);
+                        sibling.setAttribute('inert', '');
+                    }
+                    current = parent;
+                }
+                backgroundStates.set(panel, states);
+                return;
+            }
+            if (!(panel instanceof HTMLElement)) return;
+            const states = backgroundStates.get(panel) ?? [];
+            for (const [sibling, inert] of states) {
+                if (inert === null) sibling.removeAttribute('inert');
+                else sibling.setAttribute('inert', inert);
+            }
+            backgroundStates.delete(panel);
         }
 
         function focusPanel(root) {
@@ -101,7 +122,7 @@ const { id, title } = Astro.props;
                 }, EXIT_MS);
             }
             unlockScroll();
-            setBackgroundInert(false);
+            setBackgroundInert(false, root);
             const trigger = root.wkTrigger;
             root.wkTrigger = null;
             if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
