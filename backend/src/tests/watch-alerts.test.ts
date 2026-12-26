@@ -85,7 +85,7 @@ function fakeDb(state: FakeState): WatchAlertsDb {
     return {
         collection: (name: string) => {
             // The daily mail count has its own tests; here every address is under its limit.
-            if (name === 'maker_mail_slots') return { updateOne: async () => ({ matchedCount: 1, modifiedCount: 1 }), createIndex: async () => 'ok' } as never
+            if (!['watches', 'reviews', 'watch_alert_sends', 'site_scans'].includes(name)) return { updateOne: async () => ({ matchedCount: 1, modifiedCount: 1 }), createIndex: async () => 'ok' } as never
             const rows = rowsOf(name)
             return {
                 find: (filter: Row) => ({

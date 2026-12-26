@@ -29,8 +29,9 @@ export type Seller = Record<SellerField, string | null>
 const PLACEHOLDER = /[[\]<>]|^\s*(tbd|tbc|todo|xxx|unknown|none|null|n\/a|-+|\?+)\s*$/i
 const present = (value: string | null): boolean => typeof value === 'string' && Boolean(value.trim()) && !PLACEHOLDER.test(value)
 
-/** A blank detail must never make a buyer's letter or existing-sale page unusable. */
-export function sellerForPrint(seller: Seller = details): Seller {
+/** For letters and pages about a sale already made: a blank detail must not make them unusable.
+ *  Never use it to decide whether sales are open. */
+export function sellerForPrint(seller: Seller): Seller {
     return Object.fromEntries(
         (Object.keys(SELLER_FIELDS) as SellerField[]).map((field) => [
             field,
@@ -41,9 +42,6 @@ export function sellerForPrint(seller: Seller = details): Seller {
 
 /** What the owner really filled in. Whether anything may be sold is decided on this alone. */
 export const SELLER: Seller = details
-
-/** For letters and pages about a sale already made. Never use it to decide whether sales are open. */
-export const PRINTED_SELLER: Seller = sellerForPrint()
 
 /** The names of the details still missing. Validation reads the raw file, not the print fallback. */
 export function missingSellerDetails(seller: Seller = SELLER): string[] {

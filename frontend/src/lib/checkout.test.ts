@@ -163,7 +163,6 @@ describe('printed seller details', () => {
         assert.strictEqual(printed.supportEmail, 'hello@whyknot.live')
         assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }, blank), false)
         assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }), missingSellerDetails(SELLER).length === 0)
-        const source = readFileSync(new URL('./checkout.ts', import.meta.url), 'utf8')
-        assert.doesNotMatch(source, /PRINTED_SELLER|sellerForPrint/)
+        assert.doesNotMatch(readSource(import.meta.url, './checkout.ts'), /sellerForPrint/)
     })
 })
