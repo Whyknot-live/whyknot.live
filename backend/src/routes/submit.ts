@@ -498,8 +498,9 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             if (parsed.data.story !== undefined) {
                 update.story = parsed.data.story
             }
+            // Only while it still waits: an approval that landed meanwhile is not taken back.
             await db.collection('submissions').updateOne(
-                { slug },
+                { slug, status: doc.status },
                 { $set: update, ...(revising ? { $unset: { reviewReason: '' } } : {}) }
             )
             const next = await db.collection('submissions').findOne({ slug })

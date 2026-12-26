@@ -1,9 +1,9 @@
 import { describe, it } from 'bun:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { fetchListing } from '../../lib/launch-status'
+import { fetchListing } from './launch-status'
 
-const source = readFileSync(new URL('./index.astro', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../pages/launch-status/index.astro', import.meta.url), 'utf8')
 
 describe('changes-requested launch status', () => {
     it('shows the editor note and edit link, with a no-JavaScript contact route', async () => {
