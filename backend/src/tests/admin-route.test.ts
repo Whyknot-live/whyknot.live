@@ -601,11 +601,14 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
         })
     })
 
-    it('launches a late approval today, so its voting week is not already over', async () => {
+    it('gives unvoted approvals a future Monday and keeps votes or an existing approval put', async () => {
         await withEnv({}, async () => {
+            const today = FIXED_NOW.toISOString().slice(0, 10)
             const rows: Row[] = [
                 { slug: 'late', status: 'queued', slotDate: '2020-01-01' },
-                { slug: 'planned', status: 'queued', slotDate: '2099-01-01' },
+                { slug: 'today', status: 'queued', slotDate: today },
+                { slug: 'off-monday', status: 'queued', slotDate: '2099-01-01' },
+                { slug: 'future-monday', status: 'queued', slotDate: '2099-01-05' },
                 { slug: 'voted', status: 'changes_requested', slotDate: '2020-01-01', votes: 3 },
                 { slug: 'live', status: 'approved', slotDate: '2020-01-01' },
             ]
@@ -619,9 +622,11 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
                 })
                 assert.equal(res.status, 200)
             }
+            const { nextMonday } = await import('../utils/vote-rules')
+            const next = nextMonday(FIXED_NOW).toISOString().slice(0, 10)
             assert.deepEqual(
                 db.collections.submissions.map((row) => row.slotDate),
-                [FIXED_NOW.toISOString().slice(0, 10), '2099-01-01', '2020-01-01', '2020-01-01'],
+                [next, next, '2099-01-05', '2099-01-05', '2020-01-01', '2020-01-01'],
             )
         })
     })

@@ -109,7 +109,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
     <!-- Step 3: slot + paid skip -->
     <fieldset class="form-step" data-step-panel="3" hidden>
         <legend>Pick your launch day</legend>
-        <SlotPicker days={14} />
+        <SlotPicker days={60} />
         {checkoutOpen && (
         <div class="card spot-card" data-tone="accent">
             <h3>In a hurry?</h3>
@@ -206,6 +206,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
     const previewDescription = document.querySelector('[data-preview-description]');
     const previewStack = document.querySelector('[data-preview-stack]');
     const finalBtn = document.getElementById('submit-final-btn');
+    const slotPicker = document.querySelector('[data-slot-picker]') as HTMLElement | null;
 
     taglineInput?.addEventListener('input', () => {
         if (taglineCount) taglineCount.textContent = String(taglineInput.value.length);
@@ -229,7 +230,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         const orig = previewBtn.textContent;
         previewBtn.textContent = 'Fetching preview…';
         try {
-            const res = await fetch(`${apiBaseUrl}/api/scrape-preview`, {
+            const res = await fetch(`${apiBase}/api/scrape-preview`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url })
@@ -307,7 +308,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         const own = readMakerSignIn()?.handle.toLowerCase() === handle.toLowerCase();
         if (own) return;
         try {
-            const res = await fetch(`${apiBaseUrl}/api/submit/handle/${encodeURIComponent(handle)}`);
+            const res = await fetch(`${apiBase}/api/submit/handle/${encodeURIComponent(handle)}`);
             const data = await res.json().catch(() => ({}));
             if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
             else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.');
@@ -324,10 +325,8 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             showStepError(3, 'Submissions are temporarily unavailable. Please try again later.');
             return;
         }
-        // Note: the free queue date is auto-assigned server-side to the next
-        // free day — the picker above (SlotPicker, role=radiogroup) shows live
-        // queue depth and is informational only. Paid skip (see /pricing) is
-        // the only way to choose an exact day in P1.
+        // The selected Monday goes with the pitch; if hydration failed, the server uses the next
+        // Monday rather than silently losing a choice the maker never got to make.
         const topics = (topicsInput?.value ?? '')
             .split(',')
             .map((t) => t.trim())
@@ -339,14 +338,15 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             tagline: taglineInput?.value.trim() ?? '',
             topics,
             makerHandle: handleInput?.value.trim() ?? '',
-            story: storyInput?.value.trim() || undefined
+            story: storyInput?.value.trim() || undefined,
+            slotDate: slotPicker?.dataset.value || undefined
         };
         finalBtn.disabled = true;
         const orig = finalBtn.textContent;
         finalBtn.textContent = 'Submitting…';
         const signIn = readMakerSignIn();
         try {
-            const res = await fetch(`${apiBaseUrl}/api/submit`, {
+            const res = await fetch(`${apiBase}/api/submit`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

@@ -6,6 +6,7 @@ import type { Filter } from 'mongodb'
 import bcrypt from 'bcrypt'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
+import { isMonday, nextMonday } from '../utils/vote-rules'
 import { allowedOrigins } from '../utils/origins'
 import { getClientAddress } from '../utils/request'
 import { applyLocalRateLimit } from '../middleware/security'
@@ -522,13 +523,23 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
       const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
       const at = now()
       const today = at.toISOString().slice(0, 10)
-      // Voting runs from the launch day to the end of that week. A launch approved after its day
-      // would open late or never, so it launches today. One that already has votes stays put.
+      // Approval gives an unvoted launch its full Monday-to-Monday week. A voted launch keeps its
+      // day and result; a future legacy off-Monday moves to the Monday after that stored day.
       const before = status === 'approved' ? (await db.collection('submissions').find({ slug: c.req.param('slug') }).toArray())[0] : null
-      const late = before && before.status !== 'approved' && !before.votes && String(before.slotDate ?? today) < today
+      const storedDay = String(before?.slotDate ?? '')
+      const storedAt = new Date(storedDay)
+      // Match the stored YYYY-MM-DD contract, not a date JavaScript silently normalised.
+      const validStoredDay = !Number.isNaN(storedAt.getTime()) && storedAt.toISOString().slice(0, 10) === storedDay
+      const future = validStoredDay && storedDay > today
+      let movedSlot: string | undefined
+      if (before && before.status !== 'approved' && !before.votes) {
+        if (!(future && isMonday(storedAt))) {
+          movedSlot = nextMonday(future ? storedAt : at).toISOString().slice(0, 10)
+        }
+      }
       const res = await db.collection('submissions').updateOne(
         { slug: c.req.param('slug') },
-        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: at, ...(late ? { slotDate: today } : {}) } }
+        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: at, ...(movedSlot ? { slotDate: movedSlot } : {}) } }
       )
       if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
       // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).

@@ -15,10 +15,8 @@ import {
     normalizeUrl,
     slugify,
     TAGLINE_MAX_LENGTH,
-    toSlotDateString,
-    earliestSlotDate,
-    findNextFreeSlot
 } from '../utils/submit'
+import { nextMondays } from '../utils/vote-rules'
 import {
     MAKER_HANDLE_RE,
     hasMakerAccount,
@@ -32,9 +30,6 @@ export interface SubmitCollection {
     findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
     insertOne(doc: Record<string, unknown>): Promise<unknown>
     updateOne(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<unknown>
-    aggregate<T = Record<string, unknown>>(pipeline: Record<string, unknown>[]): {
-        toArray(): Promise<T[]>
-    }
 }
 
 export interface SubmitDb {
@@ -44,6 +39,7 @@ export interface SubmitDb {
 export interface SubmitDeps {
     db?: () => Promise<SubmitDb>
     secret?: () => string
+    now?: () => Date
 }
 
 async function defaultDb(): Promise<SubmitDb> {
@@ -68,7 +64,9 @@ const submitSchema = z.object({
     makerHandle: z.string().trim().max(MAX_HANDLE_LENGTH)
         .transform((value) => value.replace(/^@+/, ''))
         .pipe(z.string().regex(MAKER_HANDLE_RE)),
-    story: z.string().trim().max(MAX_STORY_LENGTH).optional()
+    story: z.string().trim().max(MAX_STORY_LENGTH).optional(),
+    // Checked against actual Mondays below so every bad slot has one public error.
+    slotDate: z.unknown().optional()
 })
 
 const patchSchema = z
@@ -173,21 +171,6 @@ function checkRateLimit(
     return result.allowed
 }
 
-async function slotCounts(db: SubmitDb, fromDate: string, untilDate: string): Promise<Record<string, number>> {
-    const rows = await db
-        .collection('submissions')
-        .aggregate<{ _id: string; count: number }>([
-            { $match: { slotDate: { $gte: fromDate, $lt: untilDate } } },
-            { $group: { _id: '$slotDate', count: { $sum: 1 } } }
-        ])
-        .toArray()
-    const counts: Record<string, number> = {}
-    for (const row of rows) {
-        counts[row._id] = row.count
-    }
-    return counts
-}
-
 function publicView(doc: {
     slug: string
     name: string
@@ -234,6 +217,7 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
     const recent = new Map<string, LocalRateEntry>()
     const resolveDb = deps.db ?? defaultDb
     const resolveSecret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
+    const currentTime = deps.now ?? (() => new Date())
 
     router.use('*', bodyLimit({ maxSize: 16 * 1024 }))
 
@@ -244,6 +228,14 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             apiLogger.debug('Invalid submit payload', { errors: parsed.error.format() })
             return c.json({ error: 'invalid_request' }, 400)
         }
+
+        // Free launches have no capacity limit: every maker may pick any of the next eight Mondays.
+        const mondays = nextMondays(currentTime(), 8).map((day) => day.toISOString().slice(0, 10))
+        const requestedSlot = parsed.data.slotDate
+        if (requestedSlot !== undefined && (typeof requestedSlot !== 'string' || !mondays.includes(requestedSlot))) {
+            return c.json({ error: 'invalid_slot' }, 400)
+        }
+        const slotDate = typeof requestedSlot === 'string' ? requestedSlot : mondays[0]!
 
         const ip = getClientAddress(c)
         if (!checkRateLimit(recent, c, ip)) {
@@ -278,16 +270,6 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                     break
                 }
                 slug = `${base}-${attempt}`
-            }
-
-            // Auto-assign the next free launch day.
-            const firstDay = earliestSlotDate()
-            const searchDays = 90
-            const untilDay = toSlotDateString(new Date(Date.parse(firstDay) + searchDays * 86_400_000))
-            const counts = await slotCounts(db, firstDay, untilDay)
-            const slotDate = findNextFreeSlot(counts, firstDay, searchDays)
-            if (!slotDate) {
-                return c.json({ error: 'no_slots' }, 503)
             }
 
             // Read before the insert, so this listing does not count against itself.

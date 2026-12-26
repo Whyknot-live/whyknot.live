@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { apiLogger } from '../utils/logger'
-import { buildAvailability, toSlotDateString } from '../utils/submit'
+import { toSlotDateString, type SlotAvailability } from '../utils/submit'
+import { nextMondays } from '../utils/vote-rules'
 
 const MAX_DAYS = 60
 
@@ -48,6 +49,11 @@ export function createSlotsRouter(deps: SlotsDeps = {}): Hono {
             const current = now()
             const today = toSlotDateString(current)
             const end = toSlotDateString(new Date(current.getTime() + parsed.data.days * 24 * 60 * 60 * 1000))
+            const mondays = nextMondays(current, Math.ceil(parsed.data.days / 7) + 1)
+                .map(toSlotDateString)
+                .filter((date) => date < end)
+                // A 60-day picker always offers exactly the eight Mondays submit accepts.
+                .slice(0, 8)
             const rows = await db
                 .collection('submissions')
                 .aggregate<{ _id: string; count: number }>([
@@ -59,9 +65,15 @@ export function createSlotsRouter(deps: SlotsDeps = {}): Hono {
             for (const row of rows) {
                 counts[row._id] = row.count
             }
-            // Capacity is the in-memory SLOT_CAPACITY constant; only the
-            // per-day counts are read from the submissions collection.
-            return c.json(buildAvailability(counts, today, parsed.data.days))
+            // Zero capacity means uncapped to the picker. available=1 keeps older clients from
+            // treating a shared Monday as full; taken remains an informational count.
+            const availability: SlotAvailability[] = mondays.map((date) => ({
+                date,
+                capacity: 0,
+                taken: counts[date] ?? 0,
+                available: 1,
+            }))
+            return c.json(availability)
         } catch (err) {
             apiLogger.error('Slots availability failed', {
                 error: err instanceof Error ? err.message : 'Unknown error'

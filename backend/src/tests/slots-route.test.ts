@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSlotsRouter, type SlotsDb } from '../routes/slots'
-import { SLOT_CAPACITY, type SlotAvailability } from '../utils/submit'
+import { type SlotAvailability } from '../utils/submit'
+import { isMonday } from '../utils/vote-rules'
 
 const FIXED_NOW = new Date('2026-12-15T12:00:00.000Z')
 
@@ -25,10 +26,11 @@ function fakeDb(rows: Array<{ _id: string; count: number }>): FakeSlotsDb {
 }
 
 describe('GET /slots/availability', () => {
-    it('defaults to 14 days and maps aggregation counts to taken/available slots', async () => {
+    it('defaults to 14 days and returns only uncapped Mondays with informational counts', async () => {
         const db = fakeDb([
-            { _id: '2026-12-15', count: 2 },
-            { _id: '2026-12-17', count: 5 },
+            { _id: '2026-12-15', count: 100 },
+            { _id: '2026-12-21', count: 2 },
+            { _id: '2026-12-28', count: 5 },
         ])
         const router = createSlotsRouter({
             db: async () => db,
@@ -39,32 +41,23 @@ describe('GET /slots/availability', () => {
         assert.equal(res.status, 200)
 
         const slots = (await res.json()) as SlotAvailability[]
-        assert.equal(slots.length, 14)
-        assert.equal(slots[0].date, '2026-12-15')
-        assert.equal(slots[0].capacity, SLOT_CAPACITY)
-        assert.equal(slots[0].taken, 2)
-        assert.equal(slots[0].available, Math.max(0, SLOT_CAPACITY - 2))
+        assert.deepEqual(
+            slots.map((slot) => slot.date),
+            ['2026-12-21', '2026-12-28'],
+        )
+        assert.ok(slots.every((slot) => isMonday(`${slot.date}T00:00:00Z`)))
+        assert.ok(slots.every((slot) => slot.capacity === 0 && slot.available === 1))
+        assert.deepEqual(slots.map((slot) => slot.taken), [2, 5])
 
-        assert.equal(slots[1].date, '2026-12-16')
-        assert.equal(slots[1].taken, 0)
-        assert.equal(slots[1].available, SLOT_CAPACITY)
-
-        // Over-capacity day clamps available to 0
-        assert.equal(slots[2].date, '2026-12-17')
-        assert.equal(slots[2].taken, 5)
-        assert.equal(slots[2].available, 0)
-
-        assert.equal(slots[13].date, '2026-12-28')
-
-        // Verify aggregation window [$gte today, $lt end]
+        // The database window stays bounded even though free Mondays have no capacity limit.
         assert.equal(db.seenPipelines.length, 1)
         assert.deepEqual(db.seenPipelines[0][0], {
             $match: { slotDate: { $gte: '2026-12-15', $lt: '2026-12-29' } },
         })
     })
 
-    it('supports custom valid days values up to 60', async () => {
-        const db = fakeDb([{ _id: '2026-12-16', count: 1 }])
+    it('supports custom valid days values and offers only the next eight Mondays for 60 days', async () => {
+        const db = fakeDb([{ _id: '2026-12-21', count: 1 }])
         const router = createSlotsRouter({
             db: async () => db,
             now: () => FIXED_NOW,
@@ -72,14 +65,35 @@ describe('GET /slots/availability', () => {
 
         const res5 = await router.request('/slots/availability?days=5')
         assert.equal(res5.status, 200)
-        const slots5 = (await res5.json()) as SlotAvailability[]
-        assert.equal(slots5.length, 5)
-        assert.equal(slots5[1].taken, 1)
+        assert.deepEqual(await res5.json(), [])
 
         const res60 = await router.request('/slots/availability?days=60')
         assert.equal(res60.status, 200)
         const slots60 = (await res60.json()) as SlotAvailability[]
-        assert.equal(slots60.length, 60)
+        assert.deepEqual(slots60.map((slot) => slot.date), [
+            '2026-12-21',
+            '2026-12-28',
+            '2027-01-04',
+            '2027-01-11',
+            '2027-01-18',
+            '2027-01-25',
+            '2027-02-01',
+            '2027-02-08',
+        ])
+        assert.equal(slots60[0].taken, 1)
+        assert.ok(slots60.every((slot) => slot.available === 1))
+    })
+
+    it('offers exactly the eight valid submit Mondays on a Sunday too', async () => {
+        const router = createSlotsRouter({
+            db: async () => fakeDb([]),
+            now: () => new Date('2026-12-20T12:00:00.000Z'),
+        })
+        const res = await router.request('/slots/availability?days=60')
+        const slots = (await res.json()) as SlotAvailability[]
+        assert.equal(slots.length, 8)
+        assert.equal(slots[0].date, '2026-12-21')
+        assert.equal(slots[7].date, '2027-02-07')
     })
 
     it('rejects invalid days parameters (0, 61, negative, non-numeric, float) with 400', async () => {

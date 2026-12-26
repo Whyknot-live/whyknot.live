@@ -86,7 +86,9 @@ export async function hydrateSlotPicker(root: Element): Promise<void> {
             card.tabIndex = -1;
             card.setAttribute('aria-checked', 'false');
 
-            const isFull = slot.available <= 0;
+            // Zero capacity is the API's uncapped free-launch marker, not a full day.
+            const uncapped = slot.capacity === 0;
+            const isFull = !uncapped && slot.available <= 0;
             if (isFull) {
                 card.classList.add('is-disabled');
                 card.disabled = true;
@@ -127,7 +129,7 @@ export async function hydrateSlotPicker(root: Element): Promise<void> {
 
             const badge = document.createElement('span');
             badge.className = `slot-card-badge ${isFull ? 'is-full' : ''}`;
-            badge.textContent = isFull ? 'Full' : `${slot.available} left`;
+            badge.textContent = uncapped ? 'Open' : isFull ? 'Full' : `${slot.available} left`;
 
             card.appendChild(dateSpan);
             card.appendChild(badge);

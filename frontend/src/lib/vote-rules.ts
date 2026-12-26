@@ -5,8 +5,8 @@
  * deployed apart and cannot import each other. `frontend/src/lib/sale-files.test.ts` fails when
  * they differ.
  *
- * One equal vote per person per launch. Voting on a launch runs from its launch day to the end of
- * that week, Monday 00:00 UTC. Most votes wins, and the launch that was submitted first wins a tie.
+ * One equal vote per inbox per launch. New launches start on Monday 00:00 UTC and are open for
+ * seven days. Legacy launches on another day still close on the following Monday.
  */
 
 /** New votes one account can cast in a UTC day. A vote taken back still counts towards it. */
@@ -15,6 +15,25 @@ export const VOTES_PER_DAY = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 
 type When = Date | string | number
+
+/** Whether the UTC day is Monday. */
+export function isMonday(when: When): boolean {
+    return new Date(when).getUTCDay() === 1
+}
+
+/** Monday 00:00 UTC strictly after the current UTC day, including when that day is Monday. */
+export function nextMonday(after: When): Date {
+    const date = new Date(after)
+    const midnight = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    const daysSinceMonday = (date.getUTCDay() + 6) % 7
+    return new Date(midnight + (7 - daysSinceMonday) * DAY_MS)
+}
+
+/** The requested number of consecutive Mondays, starting strictly after the current UTC day. */
+export function nextMondays(after: When, count = 8): Date[] {
+    const first = nextMonday(after).getTime()
+    return Array.from({ length: count }, (_, index) => new Date(first + index * 7 * DAY_MS))
+}
 
 /** From the launch day until the next Monday, 00:00 UTC. The closing moment itself is closed. */
 export function voteWindow(launchDay: When): { opensAt: Date; closesAt: Date } {
