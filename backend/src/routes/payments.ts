@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono'
+import { isCheckoutOpen } from '../utils/checkout'
+import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
@@ -48,8 +50,8 @@ router.get('/payments/config', (c) => {
     return c.json({
         configured: isPaymentsConfigured(),
         keyId: env.RAZORPAY_KEY_ID ?? '',
-        currency: env.RAZORPAY_CURRENCY ?? 'INR',
-        verifiedAmountPaise: PLANS.verified.amountPaise,
+        currency: pricedCurrency(env.RAZORPAY_CURRENCY) ?? DEFAULT_CURRENCY,
+        verifiedAmountPaise: PRICES[pricedCurrency(env.RAZORPAY_CURRENCY) ?? DEFAULT_CURRENCY].verified,
         proPlanConfigured: Boolean(env.RAZORPAY_PLAN_PRO_ID),
         teamPlanConfigured: Boolean(env.RAZORPAY_PLAN_TEAM_ID)
     })
@@ -147,6 +149,41 @@ async function countRecentCreatesHybrid(
     return { count: orders + subs, oldestCreatedAt: times.length ? new Date(Math.min(...times)) : null }
 }
 
+type CheckoutRows = {
+    find: (filter: Record<string, unknown>) => {
+        sort: (by: { createdAt: -1 }) => { limit: (n: number) => { toArray: () => Promise<unknown[]> } }
+    }
+    updateOne: (filter: Record<string, unknown>, update: Record<string, unknown>) => Promise<unknown>
+}
+
+/** A checkout may be resumed only while it still waits to be paid. */
+export async function findRecentCheckout(
+    rows: Pick<CheckoutRows, 'find'>,
+    email: string,
+    plan: string,
+    since: Date,
+): Promise<RecentCreateRow | null> {
+    const found = await rows
+        .find({ email, plan, status: 'created', createdAt: { $gte: since } })
+        .sort({ createdAt: -1 })
+        .limit(1)
+        .toArray()
+    return (found[0] ?? null) as RecentCreateRow | null
+}
+
+/** Records what happened to a checkout, and frees its duplicate key so a new one can be made. */
+export async function settleCheckout(
+    rows: Pick<CheckoutRows, 'updateOne'>,
+    id: { orderId: string } | { subscriptionId: string },
+    status: string,
+): Promise<void> {
+    await rows.updateOne(id, { $set: { status }, $unset: { dedupeKey: '' } })
+}
+
+export function subscriptionRequest(planId: string, plan: 'pro' | 'team', email: string) {
+    return { plan_id: planId, total_count: PLANS[plan].totalCount, customer_notify: 1, notes: { email, plan } }
+}
+
 const createOrderSchema = z.object({
     email: emailSchema,
     plan: z.literal('verified')
@@ -169,7 +206,7 @@ router.post('/payments/create-order', async (c) => {
     try {
         const db = getDb()
         const email = parsed.data.email.toLowerCase()
-        const currency = env.RAZORPAY_CURRENCY ?? 'INR'
+        const currency = pricedCurrency(env.RAZORPAY_CURRENCY) ?? DEFAULT_CURRENCY
         const result = await createOnceIdempotent({
             email,
             plan: 'verified',
@@ -185,17 +222,14 @@ router.post('/payments/create-order', async (c) => {
             }),
             effects: {
                 now: () => new Date(),
-                findRecent: async (e, p, since) =>
-                    ((await db.collection('payment_orders')
-                        .find({ email: e, plan: p, status: 'created', createdAt: { $gte: since } })
-                        .sort({ createdAt: -1 }).limit(1).toArray())[0] ?? null) as RecentCreateRow | null,
+                findRecent: (e, p, since) => findRecentCheckout(db.collection('payment_orders'), e, p, since),
                 countRecentHour: (e, since) => countRecentCreatesHybrid(db, e, since),
                 createExternal: async () => {
                     const rzp = getRazorpay()
                     const receipt = `vrf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     return (rzp.orders as any).create({
-                        amount: PLANS.verified.amountPaise,
+                        amount: PRICES[currency].verified,
                         currency,
                         receipt,
                         notes: { email, plan: 'verified' }
@@ -249,19 +283,12 @@ router.post('/payments/create-subscription', async (c) => {
             existingBody: (row) => ({ subscriptionId: row.subscriptionId, keyId: env.RAZORPAY_KEY_ID }),
             effects: {
                 now: () => new Date(),
-                findRecent: async (e, p, since) =>
-                    ((await db.collection('subscriptions')
-                        .find({ email: e, plan: p, createdAt: { $gte: since } })
-                        .sort({ createdAt: -1 }).limit(1).toArray())[0] ?? null) as RecentCreateRow | null,
+                findRecent: (e, p, since) => findRecentCheckout(db.collection('subscriptions'), e, p, since),
                 countRecentHour: (e, since) => countRecentCreatesHybrid(db, e, since),
                 createExternal: async () => {
                     const rzp = getRazorpay()
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    return (rzp.subscriptions as any).create({
-                        plan_id: planId,
-                        customer_notify: 1,
-                        notes: { email, plan }
-                    })
+                    return (rzp.subscriptions as any).create(subscriptionRequest(planId, plan, email))
                 },
                 insertCreate: async (doc) => { await db.collection('subscriptions').insertOne(doc) },
             },
@@ -669,6 +696,8 @@ export type WebhookEffects = {
     // Removes the payment_events dedupe key so a redelivery reprocesses after a
     // failed side effect (idempotent effects make the replay safe).
     deletePaymentEvent: (key: string) => Promise<unknown>
+    // Writes what happened on our copy of the order or subscription, so it is not resumed.
+    settleCheckout?: (input: { orderId?: string; subscriptionId?: string; status: string }) => Promise<unknown>
     logWarn: (message: string, meta?: Record<string, unknown>) => void
 }
 
@@ -907,6 +936,15 @@ export async function processWebhook(input: {
                 }
             }
         }
+        if (subscription?.id && event.startsWith('subscription.')) {
+            await effects.settleCheckout?.({
+                subscriptionId: subscription.id,
+                status: subscription.status ?? event.slice('subscription.'.length),
+            })
+        }
+        if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
+            await effects.settleCheckout?.({ orderId, status: 'paid' })
+        }
         // Sponsor inventory: the same captured payment flips slot_orders created -> paid
         // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
         if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
@@ -1005,6 +1043,10 @@ router.post('/payments/webhook', async (c) => {
                 markSlotOrderPaid: (input) =>
                     markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
                 deletePaymentEvent,
+                settleCheckout: ({ orderId, subscriptionId, status }) =>
+                    subscriptionId
+                        ? settleCheckout(getDb().collection('subscriptions'), { subscriptionId }, status)
+                        : settleCheckout(getDb().collection('payment_orders'), { orderId: String(orderId) }, status),
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }
         })

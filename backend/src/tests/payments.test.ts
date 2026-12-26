@@ -1811,7 +1811,7 @@ describe('gap 4: per-email recent-order dedupe + stricter create limit', () => {
     })
 
     it('unconfigured payments still answer 503 before any dedupe or DB work (both create routes)', async () => {
-        await withPaymentsEnv({ RAZORPAY_KEY_ID: undefined, RAZORPAY_KEY_SECRET: undefined }, async () => {
+        await withPaymentsEnv({ CHECKOUT_OPEN: 'true', RAZORPAY_KEY_ID: undefined, RAZORPAY_KEY_SECRET: undefined }, async () => {
             const order = await paymentsRouter.request('/payments/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
