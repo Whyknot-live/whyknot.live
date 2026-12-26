@@ -79,7 +79,7 @@ export async function withinDailyCaps(
 }
 
 /** Whether one more email of this kind may go to this address today, whoever asked for it. */
-export function mayMailInbox(db: { collection(name: string): unknown }, kind: 'claim' | 'newsletter', email: string): Promise<boolean> {
+export function mayMailInbox(db: { collection(name: string): unknown }, kind: 'claim' | 'newsletter' | 'watch', email: string): Promise<boolean> {
     return withinDailyCaps(db, new Date(), [[`inbox:${kind}:${email}`, inboxMailCap()]])
 }
 

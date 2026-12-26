@@ -40,11 +40,25 @@ export function paidMail(sale: Purchase): SaleMail {
     }
     if (sale.slotDate) lines.push(`Your slot runs on ${day(new Date(`${sale.slotDate}T00:00:00Z`))} (UTC).`)
     lines.push(
-        `Cancel or get a refund: ${cancelPageUrl()}\n${back}${sale.slotDate ? ', as long as your slot has not started' : ''}.`,
+        `Cancel or get a refund: ${cancelPageUrl()}\n${back}.`,
         `Order number: ${sale.order}. ${questions()}`,
         seller(),
     )
     return { to: sale.email, subject: isMonthly(sale.product) ? `You're on ${name}` : `You paid for ${name}`, lines }
+}
+
+/** A paid sponsor whose day was taken hears what happened and what happens to the money. */
+export function slotConflictMail(sale: Purchase, reference: string): SaleMail {
+    const name = productLabel(sale.product)
+    return {
+        to: sale.email,
+        subject: `Your ${name} day was already taken`,
+        lines: [
+            `You paid ${priceOf(sale.product)} for ${name}, but that day was taken a moment before your payment arrived.`,
+            `The full amount comes back to the way you paid. Questions: ${SELLER.supportEmail}.`,
+            `Order number: ${sale.order}. Reference: ${reference}.`,
+        ],
+    }
 }
 
 export function reminderMail(sale: Purchase): SaleMail {

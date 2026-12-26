@@ -36,7 +36,7 @@ const MAX_HEATMAP_POINTS = 50;
 const HEATMAP_PAGES = ['/', '/pricing', '/launches'];
 
 /** Pages where people type or see their own things: only the visit and errors count. */
-const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener|sponsor|launch-status|404)(\/|$)/;
+const PRIVATE_PAGE = /^\/(account|edit|payment|submit|newsletter|verify|maker|contact|feedback|screener|sponsor|launch-status|cancel-or-refund|sites|404)(\/|$)/;
 
 /** The few page markers the client needs to name a page without its real address. */
 export interface PageMarkers {

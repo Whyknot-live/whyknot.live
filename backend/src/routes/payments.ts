@@ -10,7 +10,7 @@ import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, planChargesOu
 import { agreedTo } from '../utils/sale-words'
 import { asPurchase, markPaid, saveConsent, type Purchase, type SalesDb } from '../utils/sales'
 import { paidMail, sendSaleMail } from '../utils/sale-mails'
-import { isSellerComplete } from '../utils/seller'
+
 import {
     deletePaymentEvent,
     findEntitlementByPaymentId,
@@ -21,6 +21,7 @@ import {
 } from '../utils/entitlements'
 import { verifyAdminToken } from './admin'
 import { markSponsorOrderPaid, type SlotOrderDoc } from './sponsor'
+import { refundSponsorConflict } from './refunds'
 import { rateLimitMiddleware } from '../middleware/security'
 import { apiLogger } from '../utils/logger'
 
@@ -1066,7 +1067,6 @@ export async function mailPaid(
     db: SalesDb = getDb() as unknown as SalesDb,
     send = sendSaleMail,
 ): Promise<void> {
-    if (!isSellerComplete()) return
     try {
         const row = await db.collection(store).findOne(id)
         const sale = row && asPurchase(store, row)
@@ -1120,7 +1120,12 @@ router.post('/payments/webhook', async (c) => {
                 markPaid: recordSale,
                 markSlotOrderPaid: async (input) => {
                     const slots = getDb().collection<SlotOrderDoc>('slot_orders')
-                    if (await markSponsorOrderPaid(slots, input)) await mailPaid('slot_orders', { orderId: input.orderId })
+                    const db = getDb() as unknown as SalesDb
+                    const paid = await markSponsorOrderPaid(slots, {
+                        ...input,
+                        onConflict: (orderId) => refundSponsorConflict(orderId, db),
+                    })
+                    if (paid) await mailPaid('slot_orders', { orderId: input.orderId })
                 },
                 deletePaymentEvent,
                 settleCheckout: ({ orderId, subscriptionId, status }) =>
