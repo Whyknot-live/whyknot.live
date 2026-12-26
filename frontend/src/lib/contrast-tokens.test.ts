@@ -1,3 +1,4 @@
+import { readSource as _rsTM, stripCssComments as _sccTM } from './guard-helpers'
 /**
  * Contrast family (judge rows J-2/J-5/J-15, 12 Dec 2026): token pairs that
  * render as text must clear WCAG 4.5:1, computed here from the token hex at
@@ -594,3 +595,431 @@ describe('dark translucent token mixes and status button hover stops hold >= 4.5
         assert.ok(ratio(WHITE, tokenRgb('--color-info', 'dark')) < 4.5, 'pre-fix solid dark info hover must fail 4.5:1')
     })
 })
+
+// Joined from launch-board-tab-marker.test.ts
+;(() => {
+const readSource = _rsTM; const stripCssComments = _sccTM;
+/**
+ * Guards the launch-board tab bar's current-tab marker (l47 self-review, 6 Dec 2026).
+ *
+ * `primitives.css` reserves a 2 px bottom border on every tab (transparent when idle) and colours
+ * it on `[aria-current="page"]`, so the marker costs no layout shift. `design-system.css` loads
+ * after it, and its `.tab { border: 0 }` reset zeroed that width at the same specificity - the
+ * current tab then differed from its five neighbours by text colour alone, which is a colour-only
+ * cue and fails 1.4.1 on six equal-weight labels. The fix removes the reset so primitives.css stays
+ * the one owner of the border.
+ *
+ * These read the real stylesheets from disk with comments stripped, so a comment quoting a rule
+ * cannot satisfy or fail them.
+ */
+
+const readComponentCss = (file: string) => stripCssComments(readSource(import.meta.url, `../styles/components/${file}`))
+
+const primitives = readComponentCss('primitives.css')
+const designSystem = readComponentCss('design-system.css')
+const index = readComponentCss('index.css')
+
+/** Body of the first top-level `.tab { ... }` rule, or null. `.tab:hover`/`.tab[...]` do not match. */
+function baseTabRule(css: string): string | null {
+    const match = stripCssComments(css).match(/(?:^|\n)\.tab\s*\{([^}]*)\}/)
+    return match ? match[1] : null
+}
+
+/** Body of the active-tab rule (both the aria-selected and aria-current selector forms). */
+function activeTabRule(css: string): string | null {
+    const match = stripCssComments(css).match(
+        /\.tab\[aria-selected="true"\]\s*,\s*\.tab\[aria-current="page"\]\s*\{([^}]*)\}/,
+    )
+    return match ? match[1] : null
+}
+
+/** Body of the dark-theme active-tab override rule, or null. */
+function darkActiveTabRule(css: string): string | null {
+    const match = stripCssComments(css).match(
+        /:root\[data-theme="dark"\]\s+\.tab\[aria-selected="true"\]\s*,\s*:root\[data-theme="dark"\]\s+\.tab\[aria-current="page"\]\s*\{([^}]*)\}/,
+    )
+    return match ? match[1] : null
+}
+
+/**
+ * Any border reset that would zero the reserved marker width — shorthand or
+ * any single side (F3: the old regex could not see `border-bottom: 0`).
+ */
+const BORDER_RESET = /(?:^|[;{\s])border(?:-width|-(?:bottom|top|left|right)(?:-width)?)?\s*:\s*(?:0(?:px|rem|em)?|none)\b/
+
+const tokens = stripCssComments(readSource(import.meta.url, '../styles/tokens.css'))
+
+function tokenHex(block: string, name: string): string {
+    const hex = block.match(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{6})`))?.[1]
+    assert.ok(hex, `tokens.css must define ${name} as a 6-digit hex`)
+    return hex
+}
+
+function luminance(hex: string): number {
+    const channels = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+function contrastRatio(a: string, b: string): number {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
+function hasValidTabMarkerCascade(primitivesCss: string, designSystemCss: string): boolean {
+    const dsRule = baseTabRule(designSystemCss)
+    if (dsRule && BORDER_RESET.test(dsRule)) return false
+    const active = activeTabRule(primitivesCss)
+    return Boolean(active && /border-bottom-color:\s*var\(--color-accent-600\)/.test(active))
+}
+
+describe('launch-board tab marker', () => {
+    it('loads primitives.css before design-system.css, as the marker depends on that order', () => {
+        const first = index.indexOf("'./primitives.css'")
+        const later = index.indexOf("'./design-system.css'")
+        assert.ok(first !== -1 && later !== -1, 'both stylesheets are imported by components/index.css')
+        assert.ok(first < later, 'primitives.css must load before design-system.css')
+    })
+
+    it('reserves a real 2px border on every tab, so the marker cannot shift layout', () => {
+        const rule = baseTabRule(primitives)
+        assert.ok(rule, 'primitives.css must own a base `.tab` rule')
+        assert.match(
+            rule,
+            /border-bottom:\s*2px solid transparent/,
+            'primitives.css `.tab` must reserve border-bottom: 2px solid transparent in both states',
+        )
+    })
+
+    it('colours the marker without ever letting a later rule zero the border width', () => {
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, designSystem), true)
+    })
+
+    it('negative control: a border: 0 reset in design-system.css fails the tab marker cascade guard', () => {
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, '\n.tab { border: 0; }'), false)
+        assert.strictEqual(hasValidTabMarkerCascade(primitives, '\n.tab { border-bottom: 0; }'), false)
+    })
+
+    it('overrides the marker to accent-400 in the dark theme', () => {
+        const dark = darkActiveTabRule(primitives)
+        assert.ok(dark, 'primitives.css must own a :root[data-theme="dark"] active-tab override')
+        assert.match(
+            dark,
+            /border-bottom-color:\s*var\(--color-accent-400\)/,
+            'in dark, accent-600 falls under 3:1, so the marker must switch to accent-400',
+        )
+    })
+
+    it('keeps the marker at WCAG 3:1 against its page background in both themes', () => {
+        const darkBlock = tokens.match(/:root\[data-theme="?dark"?\]\s*\{([^}]*)\}/)?.[1]
+        assert.ok(darkBlock, 'tokens.css must define a dark ([data-theme=dark]) block')
+        const lightBg = tokenHex(tokens, '--color-bg')
+        const darkBg = tokenHex(darkBlock, '--color-bg')
+        const accent600 = tokenHex(tokens, '--color-accent-600')
+        const accent400 = tokenHex(tokens, '--color-accent-400')
+
+        const active = activeTabRule(primitives)
+        assert.ok(active, 'primitives.css must own the active-tab rule')
+        const baseToken = active.match(/border-bottom-color:\s*var\((--color-accent-\d+)\)/)?.[1]
+        assert.ok(baseToken, 'the base active rule must paint with an accent token')
+        const baseHex = tokenHex(tokens, baseToken)
+        const baseRatio = contrastRatio(baseHex, lightBg)
+        assert.ok(
+            baseRatio >= 3,
+            `${baseToken} on the light background is ${baseRatio.toFixed(2)}:1, under the 3:1 non-text minimum`,
+        )
+        assert.ok(
+            contrastRatio(accent600, lightBg) >= 3,
+            `accent-600 on the light background must reach 3:1; got ${contrastRatio(accent600, lightBg).toFixed(2)}:1`,
+        )
+        assert.ok(
+            contrastRatio(accent400, darkBg) >= 3,
+            `accent-400 on the dark background must reach 3:1; got ${contrastRatio(accent400, darkBg).toFixed(2)}:1`,
+        )
+        assert.ok(
+            Math.abs(contrastRatio('#000000', '#ffffff') - 21) < 0.01,
+            'sanity: black on white must compute to 21:1',
+        )
+    })
+
+    it('negative control: the border-reset regex sees a single-side reset, not the reserved border', () => {
+        assert.match('border-bottom: 0;', BORDER_RESET, 'a border-bottom: 0 reset must match')
+        assert.match('.tab { border-bottom: 0; }', BORDER_RESET, 'a reset inside a rule must match')
+        assert.match('border-bottom-width: 0;', BORDER_RESET, 'a border-bottom-width: 0 reset must match')
+        assert.match('border: 0px;', BORDER_RESET, 'a border: 0px reset must match')
+        assert.doesNotMatch(
+            'border-bottom: 2px solid transparent;',
+            BORDER_RESET,
+            'the reserved 2px transparent border must not match',
+        )
+        assert.doesNotMatch(
+            'border-bottom-width: 2px;',
+            BORDER_RESET,
+            'a real 2px side width must not match',
+        )
+    })
+})
+})()
+
+// Joined from countdown-layout.test.ts
+;(() => {
+/**
+ * AUDIT-1213 B4 (SCR-28, /launches/upcoming 3/10): the per-launch countdown
+ * timers wrapped unit-by-unit inside the half-width card cells and interleaved
+ * across launches (`01 DAYS : 01 HRS : 03 DAYS : 01 HRS / 58 MIN : 58 MIN`),
+ * and the light-theme numerals/separators used --color-primary
+ * (= accent-100 #a5f0e9, 1.29:1 on white) far under 4.5:1.
+ *
+ * Seam (smallest honest): `.countdown-timer` never wraps anywhere, and the
+ * upcoming board wraps each Countdown in `.upcoming-countdown`, whose scoped
+ * rules give compact flex units (min-width <= 64px, flex 1 1 0) so each
+ * launch's timer reads on one line inside its card. The scoped separator is
+ * opaque, so the token-pair contrast math below is the painted contrast.
+ * Light numerals take the strong accent step; the dark override keeps
+ * --color-primary (accent-400 on the dark surface, pinned >= 4.5:1).
+ * House pattern: node:test source/CSS pins; contrast math from token hex.
+ */
+
+const tokensCss = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+const upcoming = readFileSync(new URL('../pages/launches/upcoming.astro', import.meta.url), 'utf8')
+
+const lightBlock = tokensCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
+const darkBlock = tokensCss.match(/:root\[data-theme=dark\]\s*\{([^}]*)\}/)?.[1] ?? ''
+
+function tokenRaw(name: string, theme: 'light' | 'dark'): string {
+    const inBlock = (block: string) => block.match(new RegExp(`${name.replace(/-/g, '\\-')}:\\s*([^;]+);`))?.[1]?.trim()
+    return (theme === 'dark' ? inBlock(darkBlock) : undefined) ?? inBlock(lightBlock) ?? ''
+}
+
+type Rgb = { r: number; g: number; b: number }
+
+function resolveHex(value: string, theme: 'light' | 'dark', depth = 0): Rgb {
+    const v = value.trim()
+    const ref = /^var\((--[\w-]+)\)$/.exec(v)
+    if (ref && depth < 5) return resolveHex(tokenRaw(ref[1], theme), theme, depth + 1)
+    const hex = /^#([0-9a-fA-F]{6})$/.exec(v)
+    assert.ok(hex, `expected a hex token value, got: ${v}`)
+    return {
+        r: parseInt(hex[1].slice(0, 2), 16),
+        g: parseInt(hex[1].slice(2, 4), 16),
+        b: parseInt(hex[1].slice(4, 6), 16),
+    }
+}
+
+const tokenRgb = (name: string, theme: 'light' | 'dark'): Rgb => resolveHex(tokenRaw(name, theme), theme)
+
+const luminance = ({ r, g, b }: Rgb): number => {
+    const f = (c: number) => {
+        c /= 255
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+}
+
+const ratio = (a: Rgb, b: Rgb): number => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
+/** Every `.countdown-timer { ... }` body in cascade order (the file defines it twice). */
+const timerBodies = [...tokensCss.matchAll(/\.countdown-timer\s*\{([^}]*)\}/g)].map((m) => m[1])
+/** The enforce-solid-colour rule that paints numerals and separators (both themes). */
+const painted = (dark: boolean): Rgb => {
+    const re = dark
+        ? /:root\[data-theme=dark\]\s+\.countdown-timer \.timer-number,\s*:root\[data-theme=dark\]\s+\.countdown-timer \.timer-separator\s*\{[^}]*color:\s*([^;]+);/
+        : /\.countdown-timer \.timer-number,\s*\.countdown-timer \.timer-separator\s*\{[^}]*color:\s*([^;]+);/
+    const raw = tokensCss.match(re)?.[1]
+    assert.ok(raw, `timer numeral colour rule not found (dark=${dark})`)
+    return resolveHex(raw.replace(/!important.*$/, ''), dark ? 'dark' : 'light')
+}
+/** A scoped card rule body, e.g. `.upcoming-countdown .timer-unit { ... }`. */
+const scopedBody = (selector: string): string => {
+    const body = tokensCss.match(new RegExp(`\\.upcoming-countdown ${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1]
+    assert.ok(body, `scoped rule .upcoming-countdown ${selector} not found`)
+    return body
+}
+
+describe('B4: a countdown timer never wraps unit-by-unit', () => {
+    it('no .countdown-timer rule wraps (both definitions pin nowrap)', () => {
+        assert.ok(timerBodies.length >= 2, 'expected both .countdown-timer definitions to still exist')
+        for (const body of timerBodies) {
+            assert.doesNotMatch(body, /flex-wrap:\s*wrap/, 'a wrapping timer interleaves across launches')
+        }
+        assert.ok(
+            timerBodies.some((b) => /flex-wrap:\s*nowrap/.test(b)),
+            'at least one .countdown-timer rule must pin nowrap',
+        )
+    })
+
+    it('negative control: the pre-fix wrapping rule fails the no-wrap predicate', () => {
+        const fixture = '.countdown-timer { display: flex; flex-wrap: wrap; }'
+        assert.match(fixture, /flex-wrap:\s*wrap/)
+    })
+
+    it('the upcoming board wraps each Countdown in the scoped card class', () => {
+        const wrapperAt = upcoming.indexOf('upcoming-countdown')
+        const countdownAt = upcoming.indexOf('<Countdown')
+        assert.ok(wrapperAt !== -1, 'upcoming.astro must scope the countdown wrapper')
+        assert.ok(countdownAt !== -1 && wrapperAt < countdownAt, 'the scoped wrapper must wrap the Countdown')
+    })
+
+    it('card-scoped timer is nowrap with compact flex units', () => {
+        const timer = scopedBody('.countdown-timer')
+        assert.match(timer, /flex-wrap:\s*nowrap/)
+        const unit = scopedBody('.timer-unit')
+        assert.match(unit, /flex:\s*1\s+1\s+0/, 'units share the card width evenly instead of forcing wraps')
+        const minWidth = unit.match(/min-width:\s*([0-9.]+)(px|rem)/)
+        assert.ok(minWidth, 'scoped .timer-unit needs a compact min-width')
+        const px = parseFloat(minWidth[1]) * (minWidth[2] === 'rem' ? 16 : 1)
+        assert.ok(px <= 64, `scoped unit min-width ${px}px must be compact (<= 64px, was 120px)`)
+    })
+
+    it('card-scoped separators are opaque so the contrast pair is the painted pair', () => {
+        assert.match(scopedBody('.timer-separator'), /opacity:\s*1/)
+    })
+})
+
+describe('B4: timer numerals clear 4.5:1 in both themes (token-pair math)', () => {
+    it('light numerals/separators clear 4.5:1 on the light surface', () => {
+        const fg = painted(false)
+        const on = ratio(fg, tokenRgb('--color-surface', 'light'))
+        assert.ok(on >= 4.5, `light timer ratio ${on.toFixed(2)} must be >= 4.5 (was accent-100 on white, 1.29)`)
+    })
+
+    it('dark numerals/separators still clear 4.5:1 on the dark surface (no regression)', () => {
+        const fg = painted(true)
+        const on = ratio(fg, tokenRgb('--color-surface', 'dark'))
+        assert.ok(on >= 4.5, `dark timer ratio ${on.toFixed(2)} must stay >= 4.5`)
+    })
+
+    it('negative control: the pre-fix light pair (accent-100 #a5f0e9 on white) fails the same predicate', () => {
+        const WHITE = { r: 255, g: 255, b: 255 }
+        assert.ok(ratio(resolveHex('#a5f0e9', 'light'), WHITE) < 4.5, 'the old light pair must not pass')
+    })
+})
+})()
+
+// Joined from avatar-contrast.test.ts
+;(() => {
+/**
+ * Avatar initials contrast (judge row J-6, 12 Dec 2026): initials are small
+ * bold text and need ≥4.5:1 against EVERY stop of the avatar gradient, in
+ * both themes. Measured in browser before the fix: white on accent-400
+ * #20c5b5 = 2.16:1 (light), near-black inverse on blue-500 = 4.20:1 (dark) —
+ * both themes failed at least one stop. This guard resolves the live
+ * .avatar rule (primitives.css, the cascade winner) against the token
+ * values it references, per theme, and pins the minimum pair ≥ 4.5.
+ * Source-level hex math, house pattern; browser probe numbers are in the
+ * build receipt (`lane/research/avatar-contrast-build-2026-12-12.md`).
+ */
+
+const primitives = readFileSync(new URL('../styles/components/primitives.css', import.meta.url), 'utf8')
+const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+
+type Rgb = { r: number; g: number; b: number }
+
+const parseHex = (hex: string): Rgb => {
+    const h = hex.replace('#', '')
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+    return {
+        r: parseInt(full.slice(0, 2), 16),
+        g: parseInt(full.slice(2, 4), 16),
+        b: parseInt(full.slice(4, 6), 16),
+    }
+}
+
+/** --var values from the FIRST light :root block and dark :root[data-theme] block only. */
+function tokenMaps(css: string): { light: Map<string, string>; dark: Map<string, string> } {
+    const blockAt = (from: number): string => {
+        const open = css.indexOf('{', from)
+        const close = css.indexOf('}', open)
+        return open > -1 && close > open ? css.slice(open, close) : ''
+    }
+    const grab = (block: string) => {
+        const map = new Map<string, string>()
+        for (const m of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) map.set(m[1], m[2].trim())
+        return map
+    }
+    const darkAt = css.indexOf(':root[data-theme=dark]')
+    return {
+        light: grab(blockAt(css.indexOf(':root {'))),
+        dark: darkAt > -1 ? grab(blockAt(darkAt)) : new Map(),
+    }
+}
+
+const NAMED: Record<string, Rgb> = { white: { r: 255, g: 255, b: 255 }, black: { r: 0, g: 0, b: 0 } }
+
+/** Resolve a colour token (hex, named, or var(--x) via the theme map) to rgb. */
+function resolveColor(value: string, vars: Map<string, string>, seen = new Set<string>()): Rgb | null {
+    const v = value.trim()
+    if (/^#[0-9a-f]{3,8}$/i.test(v)) return parseHex(v.slice(0, v.length === 4 ? 4 : 7))
+    if (NAMED[v]) return NAMED[v]
+    const varMatch = v.match(/var\((--[\w-]+)\)/)
+    if (varMatch && !seen.has(varMatch[1])) {
+        seen.add(varMatch[1])
+        const inner = vars.get(varMatch[1])
+        return inner ? resolveColor(inner, vars, seen) : null
+    }
+    return null
+}
+
+const lum = (c: Rgb): number => {
+    const f = (v: number) => {
+        const s = v / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+}
+const contrast = (a: Rgb, b: Rgb): number => {
+    const l1 = lum(a), l2 = lum(b)
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+
+/**
+ * Minimum initials-vs-gradient contrast of the live .avatar rule, per theme.
+ * Gradient stops and text colour are read from the rule; var() references
+ * resolve through the token maps (dark falls back to light values).
+ */
+function minAvatarContrast(primitivesCss: string, tokensCss: string): { light: number; dark: number } {
+    const body = (primitivesCss.match(/\.avatar\s*\{([^}]*)\}/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '')
+    // Stops come from the background declaration only (its var() parens nest,
+    // so a [^)]* gradient match would truncate at the first var close).
+    const bgAt = body.indexOf('background:')
+    const bgDecl = bgAt > -1 ? body.slice(bgAt, body.indexOf(';', bgAt)) : ''
+    const stops = [...bgDecl.matchAll(/#[0-9a-f]{3,8}\b|var\(--[\w-]+\)/gi)].map((m) => m[0])
+    const colorValue = body.match(/(?:^|;)\s*color:\s*([^;]+);/)?.[1] ?? ''
+    const maps = tokenMaps(tokensCss)
+    const perTheme = (vars: Map<string, string>) => {
+        const fg = resolveColor(colorValue, vars)
+        const resolved = stops.map((s) => resolveColor(s, vars)).filter((c): c is Rgb => c !== null)
+        if (!fg || resolved.length < stops.length || resolved.length === 0) return 0
+        return Math.min(...resolved.map((stop) => contrast(fg, stop)))
+    }
+    const mergedDark = new Map([...maps.light, ...maps.dark])
+    return { light: perTheme(maps.light), dark: perTheme(mergedDark) }
+}
+
+describe('avatar initials clear 4.5:1 against every gradient stop, both themes (J-6)', () => {
+    it('light initials pass against both stops', () => {
+        const { light } = minAvatarContrast(primitives, tokens)
+        assert.ok(light >= 4.5, `light minimum contrast ${light.toFixed(2)} must be ≥ 4.5`)
+    })
+
+    it('dark initials pass against both stops (no theme flip below the floor)', () => {
+        const { dark } = minAvatarContrast(primitives, tokens)
+        assert.ok(dark >= 4.5, `dark minimum contrast ${dark.toFixed(2)} must be ≥ 4.5`)
+    })
+
+    it('negative control: the pre-fix inverse-on-token-gradient rule fails the same math', () => {
+        const oldPrimitives = `.avatar {
+    color: var(--color-text-inverse);
+    background: linear-gradient(135deg, var(--color-accent-400), var(--color-blue-500));
+}`
+        const { light, dark } = minAvatarContrast(oldPrimitives, tokens)
+        assert.ok(light < 4.5, `white on #20c5b5 must fail (got ${light.toFixed(2)})`)
+        assert.ok(dark < 4.5, `near-black on #2080b3 must fail (got ${dark.toFixed(2)})`)
+    })
+})
+})()
