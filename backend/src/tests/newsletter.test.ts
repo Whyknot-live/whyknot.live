@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { Hono } from 'hono'
 // @ts-expect-error -- bun:test ships no types in this repo (no @types/bun); used only for the module mock below.
-import { mock } from 'node:test'
+import { mock } from 'bun:test'
 import {
     DEFAULT_ISSUES_PAGE,
     isValidNewsletterEmail,

@@ -3,7 +3,7 @@ import { escapeHtml } from '../templates/newsletter-531'
 import { getSiteBase, sendNewsletterEmail, type NewsletterEmailResult } from './email'
 import { SELLER_NAME, isMonthly, priceOf, productLabel } from './sale-words'
 import { monthEnd, refundEnds, type Purchase } from './sales'
-import { SELLER } from './seller'
+import { PRINTED_SELLER } from './seller'
 
 export type SaleMail = { to: string; subject: string; lines: string[] }
 export type SendSaleMail = (mail: SaleMail) => Promise<NewsletterEmailResult>
@@ -27,8 +27,8 @@ export const sendSaleMail: SendSaleMail = ({ to, subject, lines }) =>
         tags: [{ name: 'category', value: 'sale' }],
     })
 
-const questions = () => `Questions: ${SELLER.supportEmail}.`
-const seller = () => `${SELLER_NAME}, ${SELLER.address}`
+const questions = () => `Questions: ${PRINTED_SELLER.supportEmail}.`
+const seller = () => `${SELLER_NAME}, ${PRINTED_SELLER.address}`
 
 export function paidMail(sale: Purchase): SaleMail {
     const name = productLabel(sale.product)
@@ -55,7 +55,7 @@ export function slotConflictMail(sale: Purchase, reference: string): SaleMail {
         subject: `Your ${name} day was already taken`,
         lines: [
             `You paid ${priceOf(sale.product)} for ${name}, but that day was taken a moment before your payment arrived.`,
-            `The full amount comes back to the way you paid. Questions: ${SELLER.supportEmail}.`,
+            `The full amount comes back to the way you paid. Questions: ${PRINTED_SELLER.supportEmail}.`,
             `Order number: ${sale.order}. Reference: ${reference}.`,
         ],
     }
@@ -95,7 +95,7 @@ export function complaintMail(ask: { email: string; reference: string; askedAt: 
             `Your report reached WhyKnot on ${moment(ask.askedAt)}. Your ticket number is ${ask.reference}.`,
             `We confirm it within 48 hours and settle it within one month.`,
             `Your copy of what was sent: ${url}`,
-            `${SELLER.officerName}, ${SELLER.officerTitle}: ${SELLER.officerEmail}, ${SELLER.officerPhone}.`,
+            `${PRINTED_SELLER.officerName}, ${PRINTED_SELLER.officerTitle}: ${PRINTED_SELLER.officerEmail}, ${PRINTED_SELLER.officerPhone}.`,
             'If you did not send this, ignore this email.',
         ],
     }
@@ -137,5 +137,5 @@ export function waitingMail(sale: Purchase, want: 'stop' | 'refund', reference: 
 
 /** To the grievance officer: something needs a person. */
 export function officerMail(subject: string, lines: string[]): SaleMail {
-    return { to: String(SELLER.officerEmail), subject: `WhyKnot: ${subject}`, lines }
+    return { to: String(PRINTED_SELLER.officerEmail), subject: `WhyKnot: ${subject}`, lines }
 }

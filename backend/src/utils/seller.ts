@@ -39,15 +39,19 @@ export function sellerForPrint(seller: Seller = details): Seller {
     ) as Seller
 }
 
-export const SELLER: Seller = sellerForPrint()
+/** What the owner really filled in. Whether anything may be sold is decided on this alone. */
+export const SELLER: Seller = details
+
+/** For letters and pages about a sale already made. Never use it to decide whether sales are open. */
+export const PRINTED_SELLER: Seller = sellerForPrint()
 
 /** The names of the details still missing. Validation reads the raw file, not the print fallback. */
-export function missingSellerDetails(seller: Seller = details): string[] {
+export function missingSellerDetails(seller: Seller = SELLER): string[] {
     return (Object.keys(SELLER_FIELDS) as SellerField[])
         .filter((field) => !present(seller[field]))
         .map((field) => SELLER_FIELDS[field])
 }
 
-export function isSellerComplete(seller: Seller = details): boolean {
+export function isSellerComplete(seller: Seller = SELLER): boolean {
     return missingSellerDetails(seller).length === 0
 }

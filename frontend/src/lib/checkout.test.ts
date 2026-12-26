@@ -13,7 +13,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource, stripAstroComments } from './guard-helpers'
-import { SELLER, type Seller } from './seller'
+import { SELLER, type Seller, missingSellerDetails, sellerForPrint } from './seller'
 import {
     CHECKOUT_OPEN_ENV,
     PLAN_CTA,
@@ -153,5 +153,17 @@ describe('the sponsor page', () => {
             hasSponsorCheckoutContract(`${src}\n<form data-checkout-available="false"></form>`),
             false,
         )
+    })
+})
+
+describe('printed seller details', () => {
+    it('never open checkout: what fills a gap in a letter is not a detail the owner gave', () => {
+        const blank = Object.fromEntries(Object.keys(SELLER).map((field) => [field, null])) as Seller
+        const printed = sellerForPrint(blank)
+        assert.strictEqual(printed.supportEmail, 'hello@whyknot.live')
+        assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }, blank), false)
+        assert.strictEqual(isCheckoutOpen({ [CHECKOUT_OPEN_ENV]: 'true' }), missingSellerDetails(SELLER).length === 0)
+        const source = readFileSync(new URL('./checkout.ts', import.meta.url), 'utf8')
+        assert.doesNotMatch(source, /PRINTED_SELLER|sellerForPrint/)
     })
 })

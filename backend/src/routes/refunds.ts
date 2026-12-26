@@ -38,6 +38,7 @@ import { priceOf, productLabel, rupees } from '../utils/sale-words'
 import {
     isRunning,
     monthEnd,
+    asPurchase,
     newReference,
     orderKey,
     purchasesOf,
