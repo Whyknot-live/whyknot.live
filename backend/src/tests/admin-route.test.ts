@@ -180,14 +180,19 @@ function createFakeDb(options: {
                     const existing = rows.find((r) => matches(r, filter))
                     if (!existing) {
                         if (updateOptions?.upsert) {
+                            // The real store's unique index: one record per issue and reader.
+                            if (name === 'newsletter_sends' && rows.some((r) => r.issueSlug === filter.issueSlug && r.email === filter.email)) {
+                                throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+                            }
                             rows.push({ ...filter, ...((update.$set as Row | undefined) ?? {}) })
-                            return { matchedCount: 0, modifiedCount: 0 }
+                            return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 }
                         }
                         return { matchedCount: 0, modifiedCount: 0 }
                     }
                     Object.assign(existing, (update.$set as Row | undefined) ?? {})
                     return { matchedCount: 1, modifiedCount: 1 }
                 },
+                createIndex: async () => 'ok',
                 insertMany: async (docs) => {
                     ensureNotFailing()
                     insertedMany.push({ collection: name, docs })
@@ -753,6 +758,16 @@ describe('POST /admin/newsletter/preview and POST /admin/newsletter/send', () =>
             // Archive published to newsletter_issues
             assert.equal(db.collections.newsletter_issues.length, 1)
             assert.equal(db.collections.newsletter_issues[0].slug, 'issue-7')
+
+            // The same issue again: only the reader whose letter failed is tried again.
+            const again = await router.request('/admin/newsletter/send', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await makeCookie() },
+                body: JSON.stringify({ ...validNewsletterPayload(), meta: { number: 7, slug: 'issue-7', date: '2026-12-15' } }),
+            })
+            assert.equal(again.status, 200)
+            assert.deepEqual(sentEmails.slice(2).map((m) => m.to), ['confirmed2@example.com'])
+            assert.equal(db.collections.newsletter_sends.length, 2)
         })
     })
 

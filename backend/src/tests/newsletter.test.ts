@@ -313,7 +313,7 @@ describe('issueArchiveDocument', () => {
     }
 
     it('carries the whole issue so the archive can render it', async () => {
-        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, new Date('2026-12-06T18:00:00Z'))
+        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, new Date('2026-12-06T18:00:00Z')) as Record<string, unknown>
         assert.strictEqual(doc.number, 7)
         assert.strictEqual(doc.slug, 'issue-7')
         assert.strictEqual(doc.subject, 'Roundup seven')
@@ -326,7 +326,7 @@ describe('issueArchiveDocument', () => {
 
     it('records the delivery counts and when the row was last written', async () => {
         const at = new Date('2026-12-06T18:00:00Z')
-        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, at)
+        const doc = issueArchiveDocument(await builtIssue(), { sent: 12, failed: 1 }, at) as Record<string, unknown>
         assert.strictEqual(doc.sent, 12)
         assert.strictEqual(doc.failed, 1)
         assert.deepStrictEqual(doc.updatedAt, at)
@@ -381,7 +381,7 @@ describe('issueArchiveDocument', () => {
 
     it('carries the issue and the delivery counts', async () => {
         const issue = await builtIssue()
-        const doc = issueArchiveDocument(issue, { sent: 12, failed: 1 }, at)
+        const doc = issueArchiveDocument(issue, { sent: 12, failed: 1 }, at) as Record<string, unknown>
         assert.strictEqual(doc.number, 4)
         assert.strictEqual(doc.slug, 'issue-4')
         assert.strictEqual(doc.subject, 'The fourth roundup')
@@ -394,7 +394,7 @@ describe('issueArchiveDocument', () => {
 
     it('keeps all 5 rising, 3 deals and the underdog', async () => {
         const issue = await builtIssue()
-        const doc = issueArchiveDocument(issue, { sent: 0, failed: 0 }, at)
+        const doc = issueArchiveDocument(issue, { sent: 1, failed: 0 }, at) as Record<string, unknown>
         assert.strictEqual((doc.rising as unknown[]).length, 5)
         assert.strictEqual((doc.deals as unknown[]).length, 3)
         assert.ok(doc.underdog)

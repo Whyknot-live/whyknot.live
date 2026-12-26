@@ -134,7 +134,8 @@ export interface AdminCollection {
     filter: Record<string, unknown>,
     update: Record<string, unknown>,
     options?: Record<string, unknown>,
-  ): Promise<{ matchedCount?: number; modifiedCount?: number }>
+  ): Promise<{ matchedCount?: number; modifiedCount?: number; upsertedCount?: number }>
+  createIndex(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
   insertMany(docs: Row[]): Promise<unknown>
 }
 
