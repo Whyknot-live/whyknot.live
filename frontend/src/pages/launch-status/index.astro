@@ -31,7 +31,7 @@ const description = 'Where this listing sits in review.';
             <div id="listing-skeleton">
                 <KnotSkeleton variant="lines" punSeed="listing-loading" />
             </div>
-            <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style></noscript>
+            <noscript><style>#listing-skeleton{display:none}#listing-loading{display:none}</style><p class="card-tagline">This page needs JavaScript. <a href="/contact/">Contact us</a>.</p></noscript>
             <BundleFallback
                 flag="wkListingAlive"
                 hideIds={['listing-skeleton', 'listing-loading']}

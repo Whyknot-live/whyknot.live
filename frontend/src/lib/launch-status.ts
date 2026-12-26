@@ -18,6 +18,7 @@ export interface ListingView {
     tagline: string
     slotDate: string
     status: string
+    reviewReason: string
 }
 
 export interface ListingCopy {
@@ -126,6 +127,7 @@ export function describeListing(listing: {
     tagline?: unknown
     slotDate?: unknown
     status?: unknown
+    reviewReason?: unknown
 }): { state: ListingState; copy: ListingCopy } {
     const state = toListingState(listing.status)
     const base = BASE[state]
@@ -133,12 +135,14 @@ export function describeListing(listing: {
         typeof listing.slotDate === 'string' && listing.slotDate.trim().length > 0
             ? `Reserved for ${listing.slotDate.trim()}.`
             : ''
+    const reviewReason = typeof listing.reviewReason === 'string' ? listing.reviewReason.trim() : ''
+    const reason = state === 'changes_requested' && reviewReason ? `Reviewer note: ${reviewReason}` : ''
     return {
         state,
         copy: {
             eyebrow: base.eyebrow,
             headline: base.headline,
-            body: slot ? `${base.body} ${slot}` : base.body,
+            body: [base.body, reason, slot].filter(Boolean).join(' '),
         },
     }
 }
@@ -184,6 +188,7 @@ export async function fetchListing(slug: string, deps: FetchDeps): Promise<Listi
         tagline: typeof raw.tagline === 'string' ? raw.tagline : '',
         slotDate: typeof raw.slotDate === 'string' ? raw.slotDate : '',
         status: typeof raw.status === 'string' ? raw.status : '',
+        reviewReason: typeof raw.reviewReason === 'string' ? raw.reviewReason : '',
     }
     const { state, copy } = describeListing(listing)
     return { state: 'ok', listing, listingState: state, copy }

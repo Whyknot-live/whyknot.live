@@ -20,7 +20,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
     <!-- Step 1: paste URL -->
     <fieldset class="form-step" data-step-panel="1">
-        <legend>Paste your URL</legend>
+        <legend tabindex="-1">Paste your URL</legend>
         <div class="form-group">
             <label for="submit-url">Live product URL</label>
             <input
@@ -34,20 +34,20 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             />
         </div>
         <div class="cluster">
-            <button type="button" class="btn btn-primary" id="submit-preview-btn">Preview</button>
             <button type="button" class="btn" data-next-step>Continue</button>
+            <button type="button" class="btn btn-ghost" id="submit-preview-btn">Preview</button>
         </div>
         <div class="card" data-preview-box hidden>
             <h3 data-preview-title></h3>
             <p class="card-tagline" data-preview-description></p>
             <p class="form-note" data-preview-stack></p>
         </div>
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-note" data-form-error id="submit-url-error" role="alert" hidden></p>
     </fieldset>
 
     <!-- Step 2: details -->
     <fieldset class="form-step" data-step-panel="2" hidden>
-        <legend>Launch details</legend>
+        <legend tabindex="-1">Launch details</legend>
         <div class="form-group">
             <label for="submit-name">Product name</label>
             <input type="text" class="form-input" id="submit-name" name="name" required maxlength="120" />
@@ -99,7 +99,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             ></textarea>
             <p class="form-note"><span data-story-count>0</span> words (80–150 recommended, optional).</p>
         </div>
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-note" data-form-error id="submit-details-error" role="alert" hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="button" class="btn" data-next-step>Continue</button>
@@ -108,7 +108,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
 
     <!-- Step 3: slot + paid skip -->
     <fieldset class="form-step" data-step-panel="3" hidden>
-        <legend>Pick your launch day</legend>
+        <legend tabindex="-1">Pick your launch day</legend>
         <SlotPicker days={60} />
         {checkoutOpen && (
         <div class="card spot-card" data-tone="accent">
@@ -122,7 +122,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
             </div>
         </div>
         )}
-        <p class="form-note" data-form-error hidden></p>
+        <p class="form-note" data-form-error id="submit-slot-error" role="alert" hidden></p>
         <div class="cluster">
             <button type="button" class="btn btn-ghost" data-prev-step>Back</button>
             <button type="submit" class="btn btn-primary" id="submit-final-btn">Submit launch</button>
@@ -156,7 +156,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         showStepError(1, 'Submissions are temporarily unavailable. Please try again later.');
     }
 
-    function showStep(n) {
+    function showStep(n, moveFocus = true) {
         currentStep = n;
         for (const panel of panels) {
             panel.hidden = panel.dataset.stepPanel !== String(n);
@@ -168,14 +168,24 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
                 dot.removeAttribute('aria-current');
             }
         }
+        if (moveFocus) {
+            const panel = panels.find((p) => p.dataset.stepPanel === String(n));
+            panel?.querySelector('legend')?.focus({ preventScroll: true });
+        }
     }
 
-    function showStepError(step, message) {
+    function showStepError(step, message, field?: HTMLElement | null) {
+        clearStepError(step);
         const panel = panels.find((p) => p.dataset.stepPanel === String(step));
         const box = panel ? panel.querySelector('[data-form-error]') : null;
         if (box) {
             box.textContent = message;
             box.hidden = false;
+            if (field) {
+                field.setAttribute('aria-invalid', 'true');
+                field.setAttribute('aria-describedby', box.id);
+                field.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -183,6 +193,10 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         const panel = panels.find((p) => p.dataset.stepPanel === String(step));
         const box = panel ? panel.querySelector('[data-form-error]') : null;
         if (box) {
+            for (const field of box.parentElement?.querySelectorAll('[aria-invalid="true"]') ?? []) {
+                field.removeAttribute('aria-invalid');
+                field.removeAttribute('aria-describedby');
+            }
             box.textContent = '';
             box.hidden = true;
         }
@@ -219,7 +233,7 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         clearStepError(1);
         const url = urlInput?.value.trim() ?? '';
         if (!url) {
-            showStepError(1, 'Paste your product URL first.');
+            showStepError(1, 'Paste your product URL first.', urlInput);
             return;
         }
         if (!apiBaseUrl) {
@@ -268,25 +282,25 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         btn.addEventListener('click', () => {
             clearStepError(currentStep);
             if (currentStep === 1 && !(urlInput?.value.trim())) {
-                showStepError(1, 'Paste your product URL first.');
+                showStepError(1, 'Paste your product URL first.', urlInput);
                 return;
             }
             if (currentStep === 2) {
                 if (!nameInput?.value.trim()) {
-                    showStepError(2, 'Give your product a name.');
+                    showStepError(2, 'Give your product a name.', nameInput);
                     return;
                 }
                 const tagline = taglineInput?.value.trim() ?? '';
                 if (!tagline || tagline.length > 60) {
-                    showStepError(2, 'Tagline is required and must be 60 characters or fewer.');
+                    showStepError(2, 'Tagline is required and must be 60 characters or fewer.', taglineInput);
                     return;
                 }
                 if (!handleInput?.value.trim()) {
-                    showStepError(2, 'Add your maker handle so voters know who built this.');
+                    showStepError(2, 'Add your maker handle so voters know who built this.', handleInput);
                     return;
                 }
                 if (!/^@*[A-Za-z0-9_-]{1,64}$/.test(handleInput.value.trim())) {
-                    showStepError(2, 'A handle uses letters, numbers, - or _ only.');
+                    showStepError(2, 'A handle uses letters, numbers, - or _ only.', handleInput);
                     return;
                 }
             }
@@ -310,8 +324,8 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         try {
             const res = await fetch(`${apiBaseUrl}/api/submit/handle/${encodeURIComponent(handle)}`);
             const data = await res.json().catch(() => ({}));
-            if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.');
-            else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.');
+            if (data.account) showStepError(2, 'That handle has an account. Sign in with its email to submit under it. If someone else holds it, contact us.', handleInput);
+            else if (data.taken) showStepError(2, 'That handle is already in use. If it is yours, sign in first.', handleInput);
             else clearStepError(2);
         } catch {
             // The submit itself answers; this is only an early word.
@@ -396,5 +410,5 @@ const checkoutOpen = isCheckoutOpen(import.meta.env);
         }
     });
 
-    showStep(1);
+    showStep(1, false);
 </script>
