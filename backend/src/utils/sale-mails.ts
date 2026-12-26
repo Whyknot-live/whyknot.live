@@ -40,7 +40,7 @@ export function paidMail(sale: Purchase): SaleMail {
     }
     if (sale.slotDate) lines.push(`Your slot runs on ${day(new Date(`${sale.slotDate}T00:00:00Z`))} (UTC).`)
     lines.push(
-        `Cancel or get a refund: ${cancelPageUrl()}\n${back}.`,
+        `Cancel or get a refund: ${cancelPageUrl()}\n${back}${sale.slotDate ? ', as long as your slot has not started' : ''}.`,
         `Order number: ${sale.order}. ${questions()}`,
         seller(),
     )

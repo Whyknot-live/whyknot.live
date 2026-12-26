@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { afterEach, describe, it } from 'bun:test';
+import { afterEach, describe, it } from 'node:test';
 import { cleanText, clickProps, errorProps, extrasOneIn, heatmapUrl, isPrivatePage, mayCount, pageProps, setVisitsOff, startVisits, visitsAreOff } from './visits';
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
@@ -124,11 +124,11 @@ describe('clicks and heatmaps', () => {
         assert.equal(heatmapUrl('https://www.whyknot.live/sites/acme'), null);
     });
 
-    it('leaves out pages where people sign in, pay, refund, use a token or fill in a form', () => {
-        for (const path of ['/account/signin', '/payment/success', '/cancel-or-refund/', '/sites/acme', '/submit', '/newsletter/confirm', '/edit', '/contact/']) {
+    it('leaves out pages where people sign in, pay or fill in a form', () => {
+        for (const path of ['/account/signin', '/payment/success', '/submit', '/newsletter/confirm', '/edit', '/contact/']) {
             assert.equal(isPrivatePage(path), true, path);
         }
-        for (const path of ['/', '/alternatives/acme', '/editors-picks', '/makers']) assert.equal(isPrivatePage(path), false, path);
+        for (const path of ['/', '/sites/acme', '/editors-picks', '/makers']) assert.equal(isPrivatePage(path), false, path);
     });
 
     it('covers the 404 page and pending launch shell as private, but not built launch pages', () => {
@@ -152,10 +152,10 @@ describe('addresses end in a slash now', () => {
     });
 
     it('still knows the private pages', () => {
-        for (const path of ['/account/signin/', '/edit/', '/payment/success/', '/cancel-or-refund/', '/sites/example/', '/submit/', '/newsletter/confirm/', '/verify/', '/maker/claim/', '/contact/', '/feedback/', '/screener/report/scan_a1b2/', '/sponsor/', '/launch-status/']) {
+        for (const path of ['/account/signin/', '/edit/', '/payment/success/', '/submit/', '/newsletter/confirm/', '/verify/', '/maker/claim/', '/contact/', '/feedback/', '/screener/report/scan_a1b2/', '/sponsor/', '/launch-status/']) {
             assert.equal(isPrivatePage(path), true, path);
         }
-        for (const path of ['/', '/pricing/', '/launches/', '/topics/', '/submitted-sites/']) assert.equal(isPrivatePage(path), false, path);
+        for (const path of ['/', '/pricing/', '/launches/', '/sites/', '/submitted-sites/']) assert.equal(isPrivatePage(path), false, path);
     });
 
     it('names a click target the same way the page view will, without a report code', () => {

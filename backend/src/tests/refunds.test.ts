@@ -23,7 +23,7 @@ function shop(rows: Record<string, Array<Record<string, unknown>>>, at = '2026-1
     const calls: string[] = []
     const revoked: string[] = []
     const refunded = new Set<string>()
-    const state = { now: new Date(at), down: false, configured: true, mailUp: true }
+    const state = { now: new Date(at), down: false, configured: true, mailUp: true, sellerMissing: false }
     const pay: PayBack = {
         fetchPayment: async (id) => {
             if (state.down) throw new Error('timeout')
@@ -41,7 +41,7 @@ function shop(rows: Record<string, Array<Record<string, unknown>>>, at = '2026-1
         send: async (letter) => { mails.push(letter); return { ok: state.mailUp } },
         revoke: async ({ tier }) => { revoked.push(tier) },
         now: () => state.now,
-        open: () => true,
+        open: () => !state.sellerMissing,
         secret: () => 'x'.repeat(32),
         rateLimitKeyPrefix: `refunds-${(run += 1)}`,
     })
@@ -257,6 +257,24 @@ describe('reporting a problem', () => {
 })
 
 describe('the emails after paying', () => {
+    it('retries receipts for 60 days, oldest first, at most 100 in one run', async () => {
+        const orders = Array.from({ length: 101 }, (_, i) => order({
+            orderId: `old_${i}`,
+            paymentId: `pay_old_${i}`,
+            paidAt: new Date(PAID.getTime() + i * 60 * 60 * 1000),
+        }))
+        const db = fakeDb({ payment_orders: orders }) as unknown as SalesDb
+        const mails: SaleMail[] = []
+        const send = async (mail: SaleMail) => { mails.push(mail); return { ok: true } }
+        const now = new Date(PAID.getTime() + 60 * DAY)
+        assert.equal(await sendDueSaleMails(db, now, send), 100)
+        const numbers = mails.map((mail) => /Order number: (old_\d+)/.exec(mail.lines.join(' '))?.[1])
+        assert.equal(numbers[0], 'old_0')
+        assert.equal(numbers.at(-1), 'old_99')
+        assert.ok(!numbers.includes('old_100'))
+        assert.equal(await sendDueSaleMails(db, now, send), 1)
+        assert.match(mails.at(-1)?.lines.join(' ') ?? '', /Order number: old_100/)
+    })
     it('one "you paid" email per sale, with the refund date, the link and the seller', async () => {
         const db = fakeDb({ subscriptions: [{ subscriptionId: 'sub_1', email: BUYER, plan: 'pro', status: 'active' }] })
         const pay = { paymentId: 'pay_1', paidAt: PAID, currentEnd: new Date('2027-01-01T10:00:00Z') }
@@ -303,10 +321,18 @@ describe('nothing is sold on words the buyer did not tick, or by a seller nobody
             }
         }
     })
-    it('answers nothing on the refund routes while a detail is missing', async () => {
-        const router = createRefundsRouter({ open: () => false, rateLimitKeyPrefix: 'refunds-closed' })
-        for (const path of ['ask', 'look', 'confirm'])
-            assert.equal((await router.request(`/refunds/${path}`, { method: 'POST', body: '{}' })).status, 503)
+    it('asks, looks, confirms and cancels while a seller detail is missing', async () => {
+        const s = shop({ payment_orders: [order()], subscriptions: [plan()] })
+        s.state.sellerMissing = true
+        const refund = await s.askFor('refund')
+        assert.equal(refund.status, 200)
+        assert.equal((await s.post('look', { token: refund.token })).status, 200)
+        assert.equal((await s.post('confirm', { token: refund.token, order: 'order_1' })).body.state, 'done')
+        const stop = await s.askFor('stop')
+        assert.equal(stop.status, 200)
+        assert.equal((await s.post('look', { token: stop.token })).status, 200)
+        assert.equal((await s.post('confirm', { token: stop.token, order: 'sub_1' })).body.state, 'done')
+        assert.deepEqual(s.calls, ['refund pay_1 149900', 'cancel sub_1 month end'])
     })
     it('refuses a payment plan that does not charge the price on the page', () => {
         const real = { period: 'monthly', interval: 1, item: { amount: 149900, currency: 'INR' } }

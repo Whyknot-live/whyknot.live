@@ -1,6 +1,6 @@
-import { describe, it } from 'bun:test'
+import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { createWatchesRouter, type WatchesDb } from './watches'
+import { createWatchesRouter, type WatchesDb } from '../routes/watches'
 import { SITE_SCANS_COLLECTION } from '../utils/sites'
 import { WATCHES_COLLECTION } from '../utils/watches'
 

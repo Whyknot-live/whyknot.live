@@ -1,6 +1,6 @@
-import { describe, it } from 'bun:test'
+import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { retryNewsletterUnsubscribe, type RetryNewsletterUnsubscribeDb } from './newsletter'
+import { retryNewsletterUnsubscribe, type RetryNewsletterUnsubscribeDb } from '../routes/newsletter'
 
 describe('newsletter unsubscribe retries', () => {
     it('deletes the subscriber row left behind after its suppression mark was saved', async () => {

@@ -74,7 +74,7 @@ export function commentStatusOf(row: Record<string, unknown> | null | undefined)
 }
 
 /** True unless a moderator has hidden the row. */
-export function isPublishedComment(row: Record<string, unknown> | null | undefined): CommentStatus {
+export function isPublishedComment(row: Record<string, unknown> | null | undefined): boolean {
     return commentStatusOf(row) === 'published'
 }
 
