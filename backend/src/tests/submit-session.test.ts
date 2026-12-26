@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { decode, sign } from 'hono/jwt'
 import submitRouter, {
     authorizeSubmissionPatch,
+    createSubmitRouter,
     extractBearerToken,
-    makerSessionSecret
+    makerSessionSecret,
+    type SubmitDb
 } from '../routes/submit'
 import * as submitModule from '../routes/submit'
 import {
@@ -14,6 +16,7 @@ import {
     signMakerSession,
     verifyMakerSession
 } from '../utils/maker-session'
+import { fakeDb } from './fake-db'
 
 const SECRET = 'maker_session_test_secret_at_least_32_chars'
 const OTHER_SECRET = 'a_different_maker_session_secret_32'
@@ -266,5 +269,68 @@ describe('PATCH /api/submissions/:slug requires the owning maker', () => {
             !src.includes('require a maker-auth session here'),
             'the free-edit TODO must be gone now that the session exists'
         )
+    })
+})
+
+function reviewWorld(status: string) {
+    const db = fakeDb({
+        submissions: [{
+            slug: 'acme-review',
+            name: 'Acme Review',
+            tagline: 'Before the correction',
+            topics: [],
+            makerHandle: 'jay',
+            story: 'The maker story',
+            status,
+            reviewReason: 'Use a real product name',
+            slotDate: '2027-01-04',
+            url: 'https://acme-review.example'
+        }],
+        makers: []
+    })
+    const router = createSubmitRouter({ db: async () => db as unknown as SubmitDb, secret: () => SECRET })
+    return { db, router }
+}
+
+async function reviewKey() {
+    return signMakerSession({ slug: 'acme-review', makerHandle: 'jay' }, SECRET)
+}
+
+describe('PATCH /api/submissions/:slug review corrections', () => {
+    it('requeues a corrected changes_requested listing and clears the editor note', async () => {
+        const { db, router } = reviewWorld('changes_requested')
+        const res = await router.request('/submissions/acme-review', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await reviewKey()}` },
+            body: JSON.stringify({ tagline: 'After the correction' })
+        })
+        assert.strictEqual(res.status, 200)
+        assert.strictEqual(((await res.json()) as { status: string }).status, 'queued')
+        assert.strictEqual(db.stores.submissions[0].status, 'queued')
+        assert.strictEqual(db.stores.submissions[0].tagline, 'After the correction')
+        assert.strictEqual(db.stores.submissions[0].reviewReason, undefined)
+
+        for (const status of ['approved', 'rejected']) {
+            const lockedWorld = reviewWorld(status)
+            const locked = await lockedWorld.router.request('/submissions/acme-review', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await reviewKey()}` },
+                body: JSON.stringify({ tagline: 'Must not be saved' })
+            })
+            assert.strictEqual(locked.status, 409)
+            assert.deepStrictEqual(await locked.json(), { error: 'locked' })
+        }
+    })
+
+    it('returns the editor note only to the maker reading a changes_requested listing', async () => {
+        const { router } = reviewWorld('changes_requested')
+        const res = await router.request('/submissions/acme-review', {
+            headers: { Authorization: `Bearer ${await reviewKey()}` }
+        })
+        assert.strictEqual(res.status, 200)
+        const body = (await res.json()) as { reviewReason?: string; story?: string }
+        assert.strictEqual(body.reviewReason, 'Use a real product name')
+        assert.strictEqual(body.story, 'The maker story')
+        assert.strictEqual((await router.request('/submissions/acme-review')).status, 404)
     })
 })

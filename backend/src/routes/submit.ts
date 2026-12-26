@@ -17,6 +17,8 @@ import {
     TAGLINE_MAX_LENGTH,
 } from '../utils/submit'
 import { nextMondays } from '../utils/vote-rules'
+import { approvedClaimFilter, isApprovedClaim } from '../utils/votes'
+import { normalizeDomain } from '../utils/verify-checks'
 import {
     MAKER_HANDLE_RE,
     hasMakerAccount,
@@ -254,10 +256,35 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
         const db = await resolveDb()
 
         try {
-            const existing = await db
-                .collection('submissions')
-                .findOne({ urlNormalized: normalized.toLowerCase() })
-            if (existing) {
+            // Authenticate before duplicate handling so a verified owner can replace a squatting pitch.
+            const bearer = c.req.header('Authorization')
+            const token = extractBearerToken(bearer)
+            const signedIn = token ? await verifyMakerAuthSession(token, secret) : null
+            if (bearer !== undefined && (!signedIn || !(await isSessionCurrent(db, signedIn)))) {
+                return c.json({ error: 'unauthorized' }, 401)
+            }
+            const ownerIdentity = signedIn
+                ? {
+                      voterHandle: makerHandleKey(signedIn.makerHandle),
+                      makerId: signedIn.makerId,
+                      email: signedIn.email
+                  }
+                : null
+            const approvedOwner = ownerIdentity
+                ? await db.collection('claims').findOne({
+                      ...approvedClaimFilter(ownerIdentity),
+                      domain: normalizeDomain(normalized)
+                  })
+                : null
+            const verifiedOwner = Boolean(
+                ownerIdentity && approvedOwner && isApprovedClaim(approvedOwner, ownerIdentity)
+            )
+            const existing = await db.collection('submissions').findOne({
+                urlNormalized: normalized.toLowerCase(),
+                status: { $in: ['queued', 'changes_requested', 'approved'] }
+            })
+            // Rejected pitches release their address. Only a verified owner may replace a live one.
+            if (existing && (existing.status === 'approved' || !verifiedOwner)) {
                 return c.json({ error: 'already_submitted' }, 409)
             }
 
@@ -272,15 +299,6 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 slug = `${base}-${attempt}`
             }
 
-            // Read before the insert, so this listing does not count against itself.
-            const bearer = c.req.header('Authorization')
-            const token = extractBearerToken(bearer)
-            const signedIn = token ? await verifyMakerAuthSession(token, secret) : null
-            // A sign-in that no longer counts is refused before anything is saved, so the maker
-            // can sign in and send the same listing again.
-            if (bearer !== undefined && (!signedIn || !(await isSessionCurrent(db, signedIn)))) {
-                return c.json({ error: 'unauthorized' }, 401)
-            }
             const ownsHandle =
                 signedIn !== null && makerHandleKey(signedIn.makerHandle) === makerHandleKey(parsed.data.makerHandle)
             if (!ownsHandle && (await hasMakerAccount(db, parsed.data.makerHandle))) {
@@ -289,6 +307,22 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             const handleTaken = !ownsHandle && (await isHandleTaken(db, parsed.data.makerHandle))
 
             const now = new Date()
+            if (existing) {
+                const replaced = (await db.collection('submissions').updateOne(
+                    { slug: existing.slug, status: { $in: ['queued', 'changes_requested'] } },
+                    {
+                        $set: {
+                            status: 'rejected',
+                            reviewReason: 'replaced by the verified owner',
+                            updatedAt: now
+                        }
+                    }
+                )) as { matchedCount?: number }
+                // An approval that landed after the read always wins.
+                if (replaced.matchedCount === 0) {
+                    return c.json({ error: 'already_submitted' }, 409)
+                }
+            }
             await db.collection('submissions').insertOne({
                 url: normalized,
                 urlNormalized: normalized.toLowerCase(),
@@ -382,7 +416,13 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 url: String(doc.url)
             })
             if (visibility.story) {
-                return c.json({ ...view, story: String(doc.story ?? '') })
+                return c.json({
+                    ...view,
+                    story: String(doc.story ?? ''),
+                    ...(doc.status === 'changes_requested'
+                        ? { reviewReason: String(doc.reviewReason ?? '') }
+                        : {})
+                })
             }
             return c.json(view)
         } catch (err) {
@@ -438,10 +478,14 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 apiLogger.warn('Submission patch with a key from before the handle moved', { ip, slug })
                 return c.json({ error: 'forbidden' }, 403)
             }
-            if (doc.status !== 'queued') {
+            if (doc.status !== 'queued' && doc.status !== 'changes_requested') {
                 return c.json({ error: 'locked' }, 409)
             }
-            const update: Record<string, unknown> = { updatedAt: new Date() }
+            const revising = doc.status === 'changes_requested'
+            const update: Record<string, unknown> = {
+                updatedAt: new Date(),
+                ...(revising ? { status: 'queued' } : {})
+            }
             if (parsed.data.name !== undefined) {
                 update.name = parsed.data.name
             }
@@ -454,7 +498,10 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
             if (parsed.data.story !== undefined) {
                 update.story = parsed.data.story
             }
-            await db.collection('submissions').updateOne({ slug }, { $set: update })
+            await db.collection('submissions').updateOne(
+                { slug },
+                { $set: update, ...(revising ? { $unset: { reviewReason: '' } } : {}) }
+            )
             const next = await db.collection('submissions').findOne({ slug })
             if (!next) {
                 return c.json({ error: 'server_error' }, 500)

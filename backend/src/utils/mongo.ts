@@ -126,9 +126,19 @@ async function ensureIndexes(db: Db): Promise<void> {
             { dedupeKey: 1 },
             { unique: true, background: true, partialFilterExpression: { dedupeKey: { $exists: true } } }
         )
-        await db.collection('submissions').createIndex(
+        const submissions = db.collection('submissions')
+        // A rejected pitch releases its URL; simultaneous live pitches still meet a unique fence.
+        const submissionIndexes = await submissions.indexes()
+        if (submissionIndexes.some((index) => index.name === 'urlNormalized_1' && !index.partialFilterExpression)) {
+            await submissions.dropIndex('urlNormalized_1')
+        }
+        await submissions.createIndex(
             { urlNormalized: 1 },
-            { unique: true, background: true }
+            {
+                unique: true,
+                background: true,
+                partialFilterExpression: { status: { $in: ['queued', 'changes_requested', 'approved'] } }
+            }
         )
         await db.collection('submissions').createIndex(
             { slug: 1 },
