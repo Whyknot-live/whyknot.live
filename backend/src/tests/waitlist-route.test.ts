@@ -1,4 +1,5 @@
-import { describe, it } from 'node:test'
+import { beforeEach, describe, it } from 'node:test'
+import { resetLocalRateLimiter } from '../utils/rate-limit'
 import assert from 'node:assert/strict'
 import { createWaitlistRouter, type WaitlistDb } from '../routes/waitlist'
 
@@ -65,6 +66,9 @@ function postWaitlist(
         body: typeof body === 'string' ? body : JSON.stringify(body),
     })
 }
+
+// One limiter serves every route, so each case starts with no counted requests.
+beforeEach(resetLocalRateLimiter)
 
 describe('POST /waitlist', () => {
     it('accepts a valid signup, stores document, sets rate-limit headers, and triggers welcome email', async () => {

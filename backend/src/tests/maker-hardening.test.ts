@@ -1,4 +1,5 @@
-import { after, before, describe, it } from 'node:test'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { resetLocalRateLimiter } from '../utils/rate-limit'
 import { ObjectId } from 'mongodb'
 import assert from 'node:assert'
 import { saleWords } from '../utils/sale-words'
@@ -301,6 +302,9 @@ const claimRow = (over: Row = {}): Row => ({
 })
 const session = (over: Partial<{ makerId: string; makerHandle: string; email: string }> = {}) =>
     signMakerAuthSession({ makerId: 'maker-alice', makerHandle: 'alice', email: 'alice@example.com', ...over }, SECRET)
+
+// One limiter serves every route, so each case starts with no counted requests.
+beforeEach(resetLocalRateLimiter)
 
 describe('a claim awaiting approval', () => {
     it('opens the account for nobody, its own email included', async () => {

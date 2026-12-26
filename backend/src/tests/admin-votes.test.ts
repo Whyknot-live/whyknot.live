@@ -1,4 +1,4 @@
-import { test } from 'bun:test'
+import { test } from 'node:test'
 import assert from 'node:assert'
 import { sign } from 'hono/jwt'
 import { createAdminVotesRouter, type AdminVotesDb } from '../routes/admin-votes'
@@ -54,9 +54,12 @@ test('a separate maker cap cannot leave a voter on the page without an account a
             createdAt: new Date(Date.UTC(2020, 0, 1, 0, 0, i)),
         })),
     ]
-    const previousSecret = process.env.ADMIN_JWT_SECRET
+    const before = { ...process.env }
     const secret = 'admin-votes-test-secret-at-least-32-characters'
-    process.env.ADMIN_JWT_SECRET = secret
+    Object.assign(process.env, {
+        MONGODB_URI: 'mongodb://127.0.0.1:1/test', MONGODB_DB: 'whyknot-test', ADMIN_JWT_SECRET: secret,
+        ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53),
+    })
     try {
         const token = await sign({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 600 }, secret)
         const router = createAdminVotesRouter({ db: async () => fakeDb(votes, makers) })
@@ -66,7 +69,7 @@ test('a separate maker cap cannot leave a voter on the page without an account a
         assert.strictEqual(body.votes.length, 200)
         assert.notStrictEqual(body.votes.find((vote) => vote.voterHandle === 'voter-199')?.joinedAt, null)
     } finally {
-        if (previousSecret === undefined) delete process.env.ADMIN_JWT_SECRET
-        else process.env.ADMIN_JWT_SECRET = previousSecret
+        for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key]
+        Object.assign(process.env, before)
     }
 })
