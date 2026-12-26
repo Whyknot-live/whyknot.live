@@ -1,4 +1,4 @@
-import { describe, it } from 'bun:test'
+import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import {
     MAX_NEWSLETTER_SENDS_PER_RUN,
