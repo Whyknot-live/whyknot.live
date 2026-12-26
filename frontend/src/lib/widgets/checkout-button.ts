@@ -158,6 +158,10 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
             });
         }
 
+        /** The boxes the buyer ticked, word for word: the server refuses the order without them. */
+        const agreed = () =>
+            Array.from(form?.querySelectorAll<HTMLInputElement>('input[name="agree"]') ?? [], (box) => (box.checked ? box.value : ''));
+
         async function startCheckout(targetEmail: string): Promise<void> {
             btn.disabled = true;
             const orig = btn.textContent;
@@ -171,7 +175,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                     const res = await fetch(`${apiBase}/api/payments/create-order`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetEmail, plan: 'verified' }),
+                        body: JSON.stringify({ email: targetEmail, plan: 'verified', agreed: agreed() }),
                     });
                     const data = (await res.json()) as Record<string, unknown>;
                     if (!res.ok) throw new Error(String(data.error ?? 'Order initiation failed'));
@@ -183,7 +187,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                         currency: data.currency,
                         order_id: data.orderId,
                         name: 'WhyKnot',
-                        description: 'Verified Domain Registry (one-time)',
+                        description: 'Claim your site (one time)',
                         prefill: { email: targetEmail },
                         theme: { color: '#20c5b5' },
                         handler: async (resp: Record<string, string>) => {
@@ -214,7 +218,7 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
                     const res = await fetch(`${apiBase}/api/payments/create-subscription`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetEmail, plan }),
+                        body: JSON.stringify({ email: targetEmail, plan, agreed: agreed() }),
                     });
                     const data = (await res.json()) as Record<string, unknown>;
                     if (!res.ok) {
@@ -258,12 +262,8 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
         }
 
         btn.addEventListener('click', () => {
-            const currentEmail = emailInput?.value.trim() ?? '';
-            if (currentEmail && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(currentEmail)) {
-                void startCheckout(currentEmail);
-            } else {
-                openCheckoutModal();
-            }
+            // Always: the price, the terms and the boxes are in the dialog.
+            openCheckoutModal();
         });
 
         form?.addEventListener('submit', (e) => {
@@ -272,6 +272,13 @@ export function initCheckoutButtons(options: CheckoutInitOptions = {}): void {
             if (!val || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)) {
                 if (errorDiv) {
                     errorDiv.textContent = 'Please provide a valid receipt email.';
+                    errorDiv.style.display = 'block';
+                }
+                return;
+            }
+            if (agreed().includes('')) {
+                if (errorDiv) {
+                    errorDiv.textContent = 'Please tick every box to continue.';
                     errorDiv.style.display = 'block';
                 }
                 return;

@@ -8,6 +8,7 @@ import { securityHeaders, rateLimitMiddleware } from './middleware/security'
 import waitlistRouter from './routes/waitlist'
 import adminRouter from './routes/admin'
 import paymentsRouter from './routes/payments'
+import refundsRouter from './routes/refunds'
 import scrapeRouter from './routes/scrape'
 import submitRouter from './routes/submit'
 import slotsRouter from './routes/slots'
@@ -17,6 +18,7 @@ import newsletterRouter from './routes/newsletter'
 import screenerRouter from './routes/screener'
 import catalogRouter from './routes/catalog'
 import votesRouter from './routes/votes'
+import adminVotesRouter from './routes/admin-votes'
 import commentsRouter from './routes/comments'
 import sitesRouter from './routes/sites'
 import adminSitesRouter from './routes/admin-sites'
@@ -76,7 +78,7 @@ logger.info('CORS origins configured', { origins: corsOrigins });
 app.use('/api/*', cors({
     origin: corsOrigins,
     credentials: true,
-    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     // X-Watch-Key is the device key a site watch travels in (routes/watches.ts). It is a
     // preference holder, not a credential, and it never rides in a cookie or a URL.
     allowHeaders: ['Content-Type', 'Authorization', 'X-Watch-Key'],
@@ -97,6 +99,7 @@ app.use('/api/*', rateLimitMiddleware())
 app.route('/api', waitlistRouter)
 app.route('/api', adminRouter)
 app.route('/api', paymentsRouter)
+app.route('/api', refundsRouter)
 app.route('/api', scrapeRouter)
 app.route('/api', submitRouter)
 app.route('/api', slotsRouter)
@@ -106,6 +109,7 @@ app.route('/api', newsletterRouter)
 app.route('/api', screenerRouter)
 app.route('/api', catalogRouter)
 app.route('/api', votesRouter)
+app.route('/api', adminVotesRouter)
 app.route('/api', commentsRouter)
 app.route('/api', sitesRouter)
 app.route('/api', adminSitesRouter)

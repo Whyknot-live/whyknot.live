@@ -30,7 +30,6 @@ import {
     isIn30dWindow,
     isUpcoming,
     isoWeekBounds,
-    launchEventVelocity,
     liveOnly,
     weekKey,
     weeklyWinners,
@@ -40,8 +39,8 @@ import {
     decayedVelocity,
     rankedBoard,
     type RankedLaunch,
-    type VotesBySource,
 } from './ranking';
+import { byVotes } from './vote-rules';
 
 /** The six boards, in the order the tab bar shows them. */
 export type LaunchBoardKey = 'today' | 'week' | 'month' | 'rising' | 'upcoming' | 'winners';
@@ -55,7 +54,7 @@ export interface BoardLaunch {
     publishedAt: Date;
     votes: number;
     comments: number;
-    votesBySource?: VotesBySource | null;
+    submittedAt?: Date | null;
     status?: string | null;
     scheduledAt?: Date | string | null;
 }
@@ -103,10 +102,9 @@ export function nextWeekKey(nowMs: number = Date.now()): string {
 /**
  * Each board's clock, in one table.
  *
- * These anchors are not interchangeable and are not "the newest launch" for every
- * board: Winners and Rising anchor on the newest LIVE launch (B1 alignment;
- * Rising live-only since M5, so a scheduled slot anchors neither its rows nor
- * its clock), and Today, Week, Month and Upcoming count from the real clock. Today
+ * These anchors are not interchangeable: Rising anchors on the newest LIVE launch
+ * (live-only since M5, so a scheduled slot anchors neither its rows nor its
+ * clock), and every other board counts from the real clock. Today
  * (ruling #7), Week (ruling #6a) and Month (F13) are the exceptions that prove
  * the copy: their windows are the UTC calendar day / calendar week / last
  * thirty days of the clock, and a quiet day, week or month shows the dated
@@ -126,8 +124,8 @@ const CLOCKS: Record<LaunchBoardKey, (launches: BoardLaunch[], nowMs?: number) =
     rising: (launches) => newestLive(launches),
     /** Upcoming counts from the real clock, as Month now does. */
     upcoming: (_launches, nowMs = Date.now()) => nowMs,
-    /** Winners anchors on the newest LIVE launch (weeklyWinners' own default since B1). */
-    winners: (launches) => newestLive(launches),
+    /** Winners counts from the real clock: a week has a winner once it is over. */
+    winners: (_launches, nowMs = Date.now()) => nowMs,
 };
 
 /**
@@ -161,7 +159,7 @@ export function todayFallback<T extends BoardLaunch>(launches: T[]): T | null {
 
 /** Today's board: the day's live launches, ranked. */
 function todayRows<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): RankedLaunch<T>[] {
-    return rankedBoard(todayLaunches(launches, nowMs), CLOCKS.today(launches, nowMs));
+    return rankedBoard(todayLaunches(launches, nowMs));
 }
 
 /**
@@ -228,7 +226,7 @@ function upcomingRows<T extends BoardLaunch>(launches: T[], nowMs: number = Date
         .sort((a, b) => a.publishedAt.valueOf() - b.publishedAt.valueOf());
 }
 
-/** The right rail's last completed week: its winner plus the next two by backing velocity. */
+/** The right rail's last completed week: its winner plus the next two by votes. */
 export interface RailWinner<T> {
     week: string;
     winner: T;
@@ -237,12 +235,12 @@ export interface RailWinner<T> {
 
 /**
  * The rail derivation (decider #10 option B), owned here like every board filter so
- * pages never hold a private copy: the newest week BEFORE `currentWeek` that has a
- * winner, with runners-up from that week's velocity-ranked archive board.
+ * pages never hold a private copy: the newest finished week that has a
+ * winner, with runners-up from that week's archive board.
  */
-export function railWinner<T extends BoardLaunch>(launches: T[], currentWeek: string): RailWinner<T> | null {
-    const winners = weeklyWinners(launches);
-    const week = [...winners.keys()].filter((w) => w !== currentWeek).sort().at(-1);
+export function railWinner<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): RailWinner<T> | null {
+    const winners = weeklyWinners(launches, nowMs);
+    const week = [...winners.keys()].at(-1);
     if (!week) return null;
     const winner = winners.get(week)!;
     const places = archivedWeekBoard(launches, week)
@@ -252,8 +250,8 @@ export function railWinner<T extends BoardLaunch>(launches: T[], currentWeek: st
 }
 
 /** Winners: one row per ISO week that has a winner, newest week first. */
-function winnersRows<T extends BoardLaunch>(launches: T[]): WinnerWeek<T>[] {
-    const winners = weeklyWinners(launches, CLOCKS.winners(launches));
+function winnersRows<T extends BoardLaunch>(launches: T[], nowMs: number = Date.now()): WinnerWeek<T>[] {
+    const winners = weeklyWinners(launches, CLOCKS.winners(launches, nowMs));
     return [...winners.keys()]
         .sort()
         .reverse()
@@ -297,7 +295,7 @@ export function boardRows<T extends BoardLaunch>(
         case 'upcoming':
             return upcomingRows(launches, nowMs);
         case 'winners':
-            return winnersRows(launches);
+            return winnersRows(launches, nowMs);
     }
 }
 
@@ -364,32 +362,13 @@ export function archiveWeekPaths<T extends BoardLaunch>(launches: T[], nowMs: nu
 }
 
 /**
- * One archived ISO week's board (GOAL-15): its live launches ordered exactly as
- * `weeklyWinners` orders a week — backing velocity desc, then votes desc, then
- * slug asc — anchored on the newest publishedAt overall, weeklyWinners' own
- * default, so archive #1 is the launch that won the week. Unknown week → [].
+ * One archived ISO week's board (GOAL-15): its live launches in the order `weeklyWinners` uses, so
+ * archive #1 is the launch that won the week. Unknown week → [].
  */
-/**
- * The archive ordering both archive boards share: backing velocity desc, then
- * votes desc, then slug asc — the order `weeklyWinners` crowns a week by, so an
- * archive board's #1 is the launch its week page already crowns. Extracted
- * unchanged from `archivedWeekBoard` when the year archive joined it; a year
- * board introduces no second ranking rule and crowns no yearly winner.
- */
-function byBackingVelocity<T extends BoardLaunch>(anchor: number) {
-    return (a: T, b: T) => {
-        const byVelocity = launchEventVelocity(b, anchor) - launchEventVelocity(a, anchor);
-        if (byVelocity !== 0) return byVelocity;
-        if (a.votes !== b.votes) return b.votes - a.votes;
-        return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
-    };
-}
-
 export function archivedWeekBoard<T extends BoardLaunch>(launches: T[], week: string): T[] {
-    const anchor = newestTime(launches);
     return liveOnly(launches)
         .filter((launch) => weekKey(launch.publishedAt) === week)
-        .sort(byBackingVelocity<T>(anchor));
+        .sort(byVotes);
 }
 
 /**
@@ -446,16 +425,14 @@ export function archiveYearPaths<T extends BoardLaunch>(launches: T[], nowMs: nu
 
 /**
  * One archived calendar year's board (GOAL-15): its live launches ordered
- * exactly as `archivedWeekBoard` orders a week (`byBackingVelocity` above),
- * anchored on the newest publishedAt overall. Unknown, gap or
- * scheduled-only year → []. Row 1 is the year's velocity leader, not a
+ * exactly as `archivedWeekBoard` orders a week. Unknown, gap or
+ * scheduled-only year → []. Row 1 has the year's most votes, it is not a
  * crowned yearly winner: no such rule exists anywhere in the module.
  */
 export function archivedYearBoard<T extends BoardLaunch>(launches: T[], year: string): T[] {
-    const anchor = newestTime(launches);
     return liveOnly(launches)
         .filter((launch) => launch.publishedAt.toISOString().slice(0, 4) === year)
-        .sort(byBackingVelocity<T>(anchor));
+        .sort(byVotes);
 }
 
 /**

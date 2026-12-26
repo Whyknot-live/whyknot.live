@@ -1,6 +1,7 @@
 import { after, before, describe, it } from 'node:test'
 import { ObjectId } from 'mongodb'
 import assert from 'node:assert'
+import { saleWords } from '../utils/sale-words'
 import { sign } from 'hono/jwt'
 import { createMakerAuthRouter, type MakerAuthDeps } from '../routes/maker-auth'
 import { createSubmitRouter } from '../routes/submit'
@@ -135,7 +136,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
     }
     const auth = createMakerAuthRouter(authDeps as unknown as MakerAuthDeps)
     const submit = createSubmitRouter({ db: async () => db, secret: () => SECRET })
-    const votes = createVotesRouter({ db: async () => db, secret: () => SECRET })
+    const votes = createVotesRouter({ db: async () => db, secret: () => SECRET, now: () => clock })
     const claim = createClaimRouter({
         db: async () => db,
         secret: () => SECRET,
@@ -212,6 +213,7 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
         sponsorOrder: (slug: string, key: string) =>
             send(sponsor, '/sponsor/order', 'POST', key, {
                 slot: 'launch-boost',
+                agreed: saleWords('launch-boost').boxes,
                 date: '2026-12-20',
                 email: 'ada@example.com',
                 url: `https://whyknot.live/launches/${slug}`,
@@ -257,7 +259,14 @@ function world(seed: Record<string, Row[]> = {}, options: { brokenIndexes?: bool
                 makerHandle,
             }, token)
         },
-        vote: (token: string) => post(votes, '/launches/first/vote', {}, token),
+        // On somebody else's launch that is open today: a maker cannot vote for their own.
+        vote: (token: string) => {
+            const launches = (stores.submissions ??= [])
+            if (!launches.some((row) => row.slug === 'neighbour')) {
+                launches.push({ slug: 'neighbour', makerHandle: 'neighbour', status: 'approved', slotDate: clock.toISOString().slice(0, 10) })
+            }
+            return post(votes, '/launches/neighbour/vote', {}, token)
+        },
         claim: (makerHandle: string, ownerEmail: string, token?: string) =>
             post(claim, '/claim/start', { makerHandle, ownerEmail, domain: 'mine.example', method: 'dns' }, token),
         decide: (id: string, body: unknown) => post(admin, `/admin/claims/${id}`, body),

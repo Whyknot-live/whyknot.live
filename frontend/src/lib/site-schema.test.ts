@@ -102,8 +102,8 @@ describe('siteSchemaGraph', () => {
 describe('siteFaqPairs', () => {
     it('asks what the site is and what it runs on', () => {
         const [first, second] = siteFaqPairs(site())
-        assert.strictEqual(first.question, 'What is Linear?')
-        assert.match(first.answer, /project tools/)
+        assert.strictEqual(first.question, 'What is the Linear website?')
+        assert.match(first.answer, /under Project tools:/)
         assert.match(first.answer, /planning and building products/)
         assert.strictEqual(second.question, 'What does Linear run on?')
         assert.strictEqual(second.answer, 'Linear uses Next.js and Vercel.')
@@ -111,7 +111,7 @@ describe('siteFaqPairs', () => {
 
     it('asks how it scored when there is no technology list, and the answer is true', () => {
         const [first, second] = siteFaqPairs(site({ stack: [] }))
-        assert.strictEqual(first.question, 'What is Linear?')
+        assert.strictEqual(first.question, 'What is the Linear website?')
         assert.strictEqual(second.question, 'How did Linear score?')
         assert.match(second.answer, /91 out of 100 overall/)
         assert.match(second.answer, /performance 88 out of 100/)
@@ -132,7 +132,7 @@ describe('siteFaqPairs', () => {
 
     it('asks a real question when the row has no description', () => {
         const [first, second] = siteFaqPairs(site({ tagline: null, stack: [] }))
-        assert.strictEqual(first.question, 'What is Linear?')
+        assert.strictEqual(first.question, 'What is the Linear website?')
         assert.match(first.answer, /Project tools/)
         assert.strictEqual(second.question, 'How did Linear score?')
         for (const pair of [first, second]) {

@@ -93,11 +93,11 @@ export function siteFaqPairs(site: SchemaSite): FaqPair[] {
 
     let first: FaqPair
     if (tagline && category) {
-        first = { question: `What is ${name}?`, answer: `${name} is a ${category.toLowerCase()} site listed on WhyKnot: ${sentence(tagline)}` }
+        first = { question: `What is the ${name} website?`, answer: `${name} is a website listed on WhyKnot under ${category}: ${sentence(tagline)}` }
     } else if (tagline) {
-        first = { question: `What is ${name}?`, answer: `${name} is listed on WhyKnot: ${sentence(tagline)}` }
+        first = { question: `What is the ${name} website?`, answer: `${name} is listed on WhyKnot: ${sentence(tagline)}` }
     } else if (category) {
-        first = { question: `What is ${name}?`, answer: `${name} is listed on WhyKnot in the ${category} category.` }
+        first = { question: `What is the ${name} website?`, answer: `${name} is listed on WhyKnot in the ${category} category.` }
     } else {
         first = { question: `Where is ${name} listed?`, answer: `${name} is listed on WhyKnot at ${site.url}.` }
     }
@@ -149,7 +149,8 @@ export function siteSchemaGraph(site: SchemaSite, origin: string = DEFAULT_ORIGI
     }
     if (description) application.description = description
     if (category) application.applicationCategory = category
-    if (text(site.screenshot)) application.screenshot = text(site.screenshot)
+    const screenshot = text(site.screenshot)
+    if (screenshot) application.screenshot = new URL(screenshot, `${base}/`).href
     const published = day(site.publishedAt)
     if (published) application.datePublished = published
     if (price !== null) {

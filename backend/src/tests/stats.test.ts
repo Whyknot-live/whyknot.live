@@ -23,7 +23,10 @@ function fakeDb(
     const counted: string[] = []
 
     function matches(row: Row, filter: Row): boolean {
-        return Object.entries(filter).every(([key, value]) => row[key] === value)
+        return Object.entries(filter).every(([key, value]) =>
+            value && typeof value === 'object'
+                ? '$exists' in value ? (row[key] !== undefined) === value.$exists : row[key] !== (value as Row).$ne
+                : row[key] === value)
     }
 
     const db: StatsDb = {
@@ -85,8 +88,8 @@ describe('GET /stats', () => {
                     { status: 'pending' },
                     { status: 'rejected' },
                 ],
-                [SITE_SCANS_COLLECTION]: [{}, {}, {}],
-                [LAUNCH_VOTES_COLLECTION]: [{}, {}, {}, {}, {}],
+                [SITE_SCANS_COLLECTION]: [{}, {}, {}, { removed: true }],
+                [LAUNCH_VOTES_COLLECTION]: [{}, {}, {}, {}, {}, { removedAt: new Date() }],
                 [CLAIMS_COLLECTION]: [
                     { status: 'approved' },
                     { status: 'approved' },

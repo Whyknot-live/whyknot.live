@@ -18,6 +18,7 @@
  * site the store did not return is not. Nothing here imports `astro:content`.
  */
 import { weeklyWinners, type ScoredLaunchInput } from './launch-events'
+import { isSellerComplete } from './seller'
 
 export interface SitemapEntry {
     url: string
@@ -82,6 +83,13 @@ export const STATIC_PAGES: ReadonlyArray<Omit<SitemapEntry, 'lastmod'>> = [
     { url: '/legal/methodology/', changefreq: 'monthly', priority: '0.6' },
     { url: '/privacy-policy/', changefreq: 'yearly', priority: '0.3' },
     { url: '/terms-of-service/', changefreq: 'yearly', priority: '0.3' },
+    // Built only once the seller's details are filled in (pages/[selling].astro).
+    ...(isSellerComplete()
+        ? [
+              { url: '/refund-policy/', changefreq: 'yearly', priority: '0.3' },
+              { url: '/cancel-or-refund/', changefreq: 'yearly', priority: '0.3' },
+          ]
+        : []),
 ]
 
 export function buildSitemapPages(input: SitemapInput): SitemapEntry[] {

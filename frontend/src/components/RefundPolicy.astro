@@ -1,0 +1,62 @@
+---
+import { policyUpdatedLabel } from '../lib/policy-date';
+import { REFUND_DAYS } from '../lib/sale-words';
+import { SELLER } from '../lib/seller';
+---
+
+<article class="privacy-page">
+    <section class="privacy-header">
+        <div class="section-container">
+            <h1 class="page-title">Refunds</h1>
+            <p class="last-updated">Last updated: {policyUpdatedLabel}</p>
+            <p><a class="btn" href="/cancel-or-refund/">Cancel or get a refund</a></p>
+        </div>
+    </section>
+    <section class="privacy-content">
+        <div class="section-container">
+            <div class="policy-content">
+                <section class="policy-section">
+                    <h2>Change of mind</h2>
+                    <p>Ask within {REFUND_DAYS} days of your first payment and we will refund all of it. You don't need to give a reason.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>Something wrong</h2>
+                    <p>If the service is faulty or not as described, tell us at any time. We will fix it or refund you.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>Monthly plans</h2>
+                    <p>The {REFUND_DAYS} days cover your first payment. After that, cancel any time to stop the next charge. Your plan stays on until the end of the month you paid for.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>Sponsored slots</h2>
+                    <p>You can get a full refund within {REFUND_DAYS} days of paying if your slot has not started. A slot starts at 00:00 UTC on its day.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>What happens after a refund</h2>
+                    <p>The paid features stop. For "Claim your site", the badge is removed.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>How to ask</h2>
+                    <p>Use the <a href="/cancel-or-refund/">Cancel or refund</a> page, or email <a href={`mailto:${SELLER.supportEmail}`}>{SELLER.supportEmail}</a> with your order number.</p>
+                    <p>We count from the moment you press the button, not from when you open our email.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>When you get it</h2>
+                    <p>We send refunds within 7 working days, to the way you paid. Your bank may take a few more days to show it.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>Fair use</h2>
+                    <p>One change-of-mind refund per person for each product, unless the law where you live gives you more.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>Your legal rights</h2>
+                    <p>Nothing here takes away rights you have under the law where you live.</p>
+                </section>
+                <section class="policy-section">
+                    <h2>If you live in the EU or UK</h2>
+                    <p>You have a legal right to withdraw within 14 days of buying. Use "Withdraw from contract here" on the <a href="/cancel-or-refund/">Cancel or refund</a> page, or write to us. We will refund you in full within 14 days of hearing from you.</p>
+                </section>
+            </div>
+        </div>
+    </section>
+</article>

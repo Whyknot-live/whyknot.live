@@ -61,7 +61,7 @@ describe('isoWeekBounds', () => {
 
 describe('launchWeekContext', () => {
     it('derives week rank and total from the same-week live launches only', () => {
-        // Velocity at the newest-live anchor (2026-12-01): beta > gamma > alpha.
+        // By votes: beta > gamma > alpha.
         const ctx = launchWeekContext(library, gamma);
         assert.strictEqual(ctx.key, '2026-W48');
         assert.strictEqual(ctx.rank, 2);
@@ -86,7 +86,7 @@ describe('launchWeekContext', () => {
     it('B1: the rank-1 launch is the weeklyWinners winner for the same week (scheduled row at 99 votes never wins)', () => {
         // Reviewer probe shape: `sched` carries 99 votes in 2026-W48. Before the
         // fix weeklyWinners crowned sched while launchWeekContext ranked beta #1.
-        const winner = weeklyWinners(library).get('2026-W48');
+        const winner = weeklyWinners(library, '2027-02-01T00:00:00Z').get('2026-W48');
         assert.strictEqual(winner?.slug, 'beta');
         assert.notStrictEqual(winner?.slug, 'sched', 'a scheduled launch is never a winner');
         const rank1 = library
@@ -95,35 +95,20 @@ describe('launchWeekContext', () => {
         assert.strictEqual(rank1?.slug, winner?.slug, 'facts rank-1 and winners archive must agree');
         // A scheduled row in a later week creates no winner week of its own.
         const futureSched = { slug: 'future-sched', votes: 999, comments: 0, status: 'scheduled', publishedAt: '2027-01-05T12:00:00Z' };
-        const winners = weeklyWinners([...library, futureSched]);
+        const winners = weeklyWinners([...library, futureSched], '2027-02-01T00:00:00Z');
         assert.strictEqual(winners.has(weekKey(futureSched.publishedAt)), false);
         assert.strictEqual(winners.get('2026-W48')?.slug, 'beta');
     });
 
-    it('m2: velocity ties break by slug ascending, whatever the input order', () => {
-        const tieA = { slug: 'tie-a', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        const tieB = { slug: 'tie-b', votes: 10, comments: 1, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        for (const order of [[tieA, tieB], [tieB, tieA]]) {
-            assert.strictEqual(launchWeekContext(order, tieA).rank, 1, 'tie-a must win the tie in both orders');
-            assert.strictEqual(launchWeekContext(order, tieB).rank, 2);
-            assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'tie-a');
+    it('a tie goes to the launch submitted first, whatever the input order, and the winner agrees', () => {
+        const base = { votes: 10, comments: 0, status: 'live', publishedAt: '2026-11-25T00:00:00Z' };
+        const late = { ...base, slug: 'a-late', comments: 50, submittedAt: '2026-11-20T00:00:01Z' };
+        const early = { ...base, slug: 'z-early', submittedAt: '2026-11-20T00:00:00Z' };
+        for (const order of [[late, early], [early, late]]) {
+            assert.strictEqual(launchWeekContext(order, early).rank, 1);
+            assert.strictEqual(launchWeekContext(order, late).rank, 2);
+            assert.strictEqual(weeklyWinners(order, '2026-11-30T00:00:00Z').get('2026-W48')?.slug, 'z-early');
         }
-    });
-
-    it('N1: velocity ties break by votes descending, then slug (matches weeklyWinners)', () => {
-        // b2 probe shape: equal velocity (4 + 2*3 = 10, same publishedAt) with
-        // differing votes. weeklyWinners crowns the higher-vote row; the context
-        // rank-1 must be the same launch in both input orders — and the winners
-        // archive board order must carry the same votes tie-break.
-        const aaa = { slug: 'aaa', votes: 4, comments: 2, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        const bbb = { slug: 'bbb', votes: 10, comments: 0, status: 'live', publishedAt: '2026-11-25T12:00:00Z' };
-        for (const order of [[aaa, bbb], [bbb, aaa]]) {
-            assert.strictEqual(weeklyWinners(order).get('2026-W48')?.slug, 'bbb');
-            assert.strictEqual(launchWeekContext(order, bbb).rank, 1, 'bbb must rank #1 on the votes tie-break');
-            assert.strictEqual(launchWeekContext(order, aaa).rank, 2);
-        }
-        const winnersPage = readFileSync(new URL('../pages/launches/winners/[week].astro', import.meta.url), 'utf8');
-        assert.match(winnersPage, /launchVelocity\(b, now\) - launchVelocity\(a, now\) \|\| b\.votes - a\.votes/);
     });
 
     it('negative control: fixture mutations flip rank and total', () => {
@@ -154,7 +139,7 @@ describe('launchFacts with week context', () => {
         const byLabel = new Map(rows.map((r) => [r.label, r]));
         assert.strictEqual(byLabel.get('Week')?.value, '2026-W48 · 23 Nov – 29 Nov');
         assert.strictEqual(byLabel.get('Week rank')?.value, '#2 of 3');
-        assert.strictEqual(byLabel.get('Backed')?.value, '20 times');
+        assert.strictEqual(byLabel.get('Votes')?.value, '20');
         assert.strictEqual(byLabel.get('Maker')?.value, 'Ada Lovelace');
         assert.strictEqual(byLabel.get('Maker')?.href, '/maker/ada');
     });

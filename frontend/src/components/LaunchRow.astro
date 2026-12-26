@@ -5,7 +5,7 @@
    LaunchCard's badge mapping so the two board languages cannot drift.
 
    `rank` is optional because only two boards hold a real ranking: Today numbers
-   its backing-velocity order and Rising numbers its decayed-velocity order. Week
+   its votes order and Rising numbers its momentum order. Week
    and Month sort by date, newest first, so they pass no rank and the row shows no
    numeral - a number there would be read out as "Rank 1" for a ranking those
    boards never compute (review F1, 5 Dec 2026). */
@@ -58,7 +58,7 @@ const opensAt = launch.scheduledAt ? new Date(launch.scheduledAt) : launch.publi
         <p class="card-tagline">{launch.tagline}</p>
     </div>
     <div class="launch-row-stats">
-        <BoostButton boosts={launch.votes} slug={launch.slug} />
+        <BoostButton boosts={launch.votes} slug={launch.slug} launchDay={launch.publishedAt} />
         <a class="launch-comments" href={`/launches/${launch.slug}/#comments`}>
             {launch.comments} comment{launch.comments === 1 ? '' : 's'}
         </a>

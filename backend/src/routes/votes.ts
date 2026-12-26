@@ -1,69 +1,50 @@
 /**
- * POST /api/launches/:slug/vote - a maker's backing for a launch.
+ * Voting on a launch: cast it, take it back, and read which launches you voted for.
  *
- * The only credential today is the maker session minted at submit
- * (`backend/src/utils/maker-session.ts`). What that session proves is WHO is voting - its maker
- * handle - and nothing more. It does not prove that the voter owns the launch being voted on:
- * backing someone else's launch is the ordinary case this board exists for, so a session minted
- * for one launch may vote on any launch that exists.
+ * Anyone signed in has one vote per launch and every vote counts the same. Makers cannot vote for
+ * their own launch. The rules and the week they run in are in `utils/vote-rules.ts`.
  *
- * The vote is keyed by (launch slug, voter handle), so a rotated token cannot vote twice on the
- * same launch, and one maker can still back as many launches as they like.
- *
- * The weight is never decided here: it comes from `utils/votes.ts`, the one backend place that
- * publishes the numbers, which the sync test fences against `frontend/src/lib/ranking.ts`. It is
- * the VOTER's weight - an approved domain claim on their handle is full, anything else a quarter.
- *
- * The fence is the unique index on {slug, voterHandle} in `launch_votes`. A duplicate is caught
- * from the duplicate-key error, never from a prior read, because two taps can race between any
- * read and the write.
+ * One vote per person is held by the unique index on {slug, voterHandle}, not by a read before the
+ * write: two taps can race between any read and the write.
  */
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
 import { apiLogger } from '../utils/logger'
 import { verifyMakerAuthSession } from '../utils/maker-session'
-import { isSessionCurrent } from '../utils/maker-handle'
+import { ensureMakerIndexes, isSessionCurrent } from '../utils/maker-handle'
+import { withinDailyCaps } from '../utils/maker-limits'
+import { VOTES_PER_DAY, voteState } from '../utils/vote-rules'
 import { extractBearerToken, makerSessionSecret } from './submit'
 import {
     CLAIMS_COLLECTION,
+    COUNTED_VOTE,
     LAUNCH_VOTES_COLLECTION,
-    addVote,
-    buildVoteDocument,
-    ensureVoteUniqueness,
+    ensureVoteFence,
     isDuplicateVoteError,
-    readVoteCounts,
-    readVoterVerification,
+    isOwnLaunch,
+    voteCount,
     voterKey,
-    type VoteCounts,
 } from '../utils/votes'
+
+type Row = Record<string, unknown>
 
 /** The slice of the driver the routes need, so a test can pass a fake. */
 export interface VotesCollection {
-    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
-    insertOne(doc: Record<string, unknown>): Promise<unknown>
-    updateOne(
-        filter: Record<string, unknown>,
-        update: Record<string, unknown>
-    ): Promise<{ matchedCount?: number }>
-    deleteOne(filter: Record<string, unknown>): Promise<unknown>
-    createIndex?(keys: Record<string, 1 | -1>, options?: Record<string, unknown>): Promise<unknown>
+    findOne(filter: Row): Promise<Row | null>
+    find(filter: Row): { sort(order: Record<string, 1 | -1>): { limit(n: number): { toArray(): Promise<Row[]> } } }
+    insertOne(doc: Row): Promise<unknown>
+    updateOne(filter: Row, update: Row): Promise<unknown>
+    deleteOne(filter: Row): Promise<{ deletedCount?: number }>
 }
 
 export interface VotesDb {
-    /**
-     * The claims collection is read through this same seam, so a test injects a fake claims store
-     * and no test can reach a real database.
-     */
     collection(name: string): VotesCollection
 }
 
 export interface VotesDeps {
-    /** Resolve the database per request; production connects lazily, a test hands over a fake. */
     db?: () => Promise<VotesDb>
-    /** The maker session key; a test signs its own tokens with a fixed secret. */
     secret?: () => string
-    /** The clock, so a test can assert the stored `createdAt`. */
     now?: () => Date
 }
 
@@ -73,156 +54,147 @@ async function defaultDb(): Promise<VotesDb> {
     return getDb() as unknown as VotesDb
 }
 
-function defaultSecret(): string {
-    return makerSessionSecret(validateEnv())
-}
-
-/**
- * The fence is built once per database and the answer is cached only on success, so a transient
- * failure can be retried by the next vote. Its permanent home is the index list in
- * `utils/mongo.ts`; see the note beside `VOTE_UNIQUE_INDEX` in `utils/votes.ts`.
- */
-const fenceReady = new WeakMap<object, true>()
-
-function voteFenceReady(db: VotesDb): Promise<boolean> {
-    if (fenceReady.get(db)) return Promise.resolve(true)
-    return ensureVoteUniqueness(db.collection(LAUNCH_VOTES_COLLECTION)).then((ready) => {
-        if (ready) fenceReady.set(db, true)
-        return ready
-    })
+/** The day a launch goes live, as the public board dates it (`launchFromPublic` in the frontend). */
+function launchDayOf(launch: Row): Date {
+    const slot = typeof launch.slotDate === 'string' && launch.slotDate ? `${launch.slotDate}T00:00:00Z` : null
+    return new Date((slot ?? launch.createdAt) as string)
 }
 
 export function createVotesRouter(deps: VotesDeps = {}): Hono {
     const router = new Hono()
     const resolveDb = deps.db ?? defaultDb
-    const resolveSecret = deps.secret ?? defaultSecret
+    const resolveSecret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
     const now = deps.now ?? (() => new Date())
 
-    router.post('/launches/:slug/vote', async (c) => {
-        // Authenticate BEFORE the slug check and before any database work: an unauthenticated
-        // caller (or a listing edit token from POST /api/submit) gets a 401 without reaching Mongo.
+    /** The signed-in account, checked before any database work. A listing's edit key is not one. */
+    async function signedIn(c: Context) {
         const token = extractBearerToken(c.req.header('Authorization'))
         const session = token ? await verifyMakerAuthSession(token, resolveSecret()) : null
-        if (!token || !session) {
-            apiLogger.warn('Vote without a valid authenticated maker session', { slug: c.req.param('slug') })
-            return c.json({ error: 'unauthorized' }, 401)
-        }
+        const voterHandle = session ? voterKey(session.makerHandle) : null
+        return session && voterHandle ? { session, voterHandle } : null
+    }
 
-        // The voter's key is the session's handle, and the session's own slug is not consulted:
-        // it says which submission minted the token, not which launch the person may back.
-        const voterHandle = voterKey(session.makerHandle)
-        if (!voterHandle) {
-            return c.json({ error: 'invalid_request' }, 400)
-        }
+    function failed(c: Context, err: unknown) {
+        apiLogger.error('Vote failed', { error: err instanceof Error ? err.message : 'Unknown error', slug: c.req.param('slug') })
+        return c.json({ error: 'server_error' }, 500)
+    }
 
-        const slug = (c.req.param('slug') ?? '').trim()
-        if (!slug) {
-            return c.json({ error: 'not_found' }, 404)
-        }
+    /** Everything casting and taking back have in common, up to the open week. */
+    async function openLaunch(c: Context) {
+        const voter = await signedIn(c)
+        if (!voter) return { refused: c.json({ error: 'unauthorized' }, 401) }
+        const db = await resolveDb()
+        if (!(await isSessionCurrent(db, voter.session))) return { refused: c.json({ error: 'unauthorized' }, 401) }
 
+        // Only a launch the public board shows can be voted on.
+        const launchFilter = { slug: (c.req.param('slug') ?? '').trim(), status: 'approved' }
+        const launch = await db.collection('submissions').findOne(launchFilter)
+        if (!launch) return { refused: c.json({ error: 'not_found' }, 404) }
+        const votesNow = async () => voteCount((await db.collection('submissions').findOne(launchFilter))?.votes)
+        const addToCount = (by: 1 | -1) => db.collection('submissions').updateOne(launchFilter, { $inc: { votes: by } })
+        return { ...voter, db, launch, votesNow, addToCount, row: { slug: launchFilter.slug, voterHandle: voter.voterHandle } }
+    }
+
+    router.post('/launches/:slug/vote', async (c) => {
         try {
-            const db = await resolveDb()
-            if (!(await isSessionCurrent(db, session))) {
-                return c.json({ error: 'unauthorized' }, 401)
-            }
-            const submissions = db.collection('submissions')
-            // Only a launch the public board can show may be backed. A queued or rejected
-            // submission has no page, so a vote on it would be a count nobody could have given,
-            // appearing out of nowhere the day it is approved. `PUBLIC_SUBMISSION_STATUS` in
-            // `utils/catalog.ts` is the same string, repeated here to keep this module free of a
-            // cycle through `utils/votes.ts`.
-            const launchFilter = { slug, status: 'approved' }
-            const launch = await submissions.findOne(launchFilter)
-            if (!launch) {
-                return c.json({ error: 'not_found' }, 404)
-            }
+            const open = await openLaunch(c)
+            if (open.refused) return open.refused
+            const { db, launch, session, row, votesNow, addToCount } = open
+            const votes = db.collection(LAUNCH_VOTES_COLLECTION)
 
-            // Fail closed when the fence cannot be built: without it two racing taps can both
-            // insert, and the count on the board would be a lie.
-            if (!(await voteFenceReady(db))) {
-                apiLogger.error('Vote refused: the unique fence is missing', { slug })
+            if (await isOwnLaunch(db.collection(CLAIMS_COLLECTION), launch, session)) {
+                return c.json({ error: 'own_launch' }, 403)
+            }
+            if (!(await ensureVoteFence(db)) || !(await ensureMakerIndexes(db))) {
                 return c.json({ error: 'voting_unavailable' }, 503)
             }
 
-            // The weight belongs to the authenticated voter, not to the launch: an approved claim
-            // bound to this maker account ID or verified email is full, everything else - including
-            // a claims store we cannot read - is the unverified quarter.
-            const claims = db.collection(CLAIMS_COLLECTION)
-            const verification = await readVoterVerification(claims, {
-                voterHandle,
-                makerId: session.makerId,
-                email: session.email,
-            })
-            if (verification.failed) {
-                apiLogger.warn('Vote stored as unverified: the claims store could not be read', {
-                    slug,
-                })
-            }
+            const at = now()
+            const state = voteState(launchDayOf(launch), at)
+            if (state !== 'open') return c.json({ error: `voting_${state}` }, 409)
 
-            const doc = buildVoteDocument({
-                slug,
-                makerHandle: session.makerHandle,
-                voterVerified: verification.verified,
-                now: now(),
-            })
-            if (!doc) {
-                return c.json({ error: 'invalid_request' }, 400)
+            const already = async () => {
+                const held = await votes.findOne(row)
+                if (held?.removedAt) return c.json({ error: 'vote_removed' }, 403)
+                return held ? c.json({ ok: true, votes: await votesNow(), created: false }) : null
             }
-
-            const votes = db.collection(LAUNCH_VOTES_COLLECTION)
-            try {
-                await votes.insertOne({ ...doc })
-            } catch (err) {
-                if (isDuplicateVoteError(err)) {
-                    // A duplicate is refused as a WRITE, not as a request: the answer is the same
-                    // board with created:false, so a double tap never shows an error for a vote
-                    // that counted once. (409 would also be defensible; 200 is chosen because the
-                    // client's job is to show the count, and the count is already right.)
-                    const current = await submissions.findOne(launchFilter).catch(() => null)
-                    const counts = readVoteCounts(current ?? launch)
-                    return c.json({
-                        ok: true,
-                        votes: counts.votes,
-                        bySource: counts.bySource,
-                        created: false,
-                    })
-                }
-                throw err
-            }
+            const held = await already()
+            if (held) return held
 
             try {
-                await submissions.updateOne(
-                    launchFilter,
-                    { $inc: { votes: 1, [`votesBySource.${doc.source}`]: 1 } }
-                )
+                await votes.insertOne({ ...row, makerId: session.makerId, createdAt: at })
             } catch (err) {
-                // Never count a vote we did not store, and never store a vote the board cannot
-                // see: take the row back before the 500.
-                await votes.deleteOne({ slug, voterHandle: doc.voterHandle }).catch(() => undefined)
+                if (!isDuplicateVoteError(err)) throw err
+                return (await already()) ?? c.json({ ok: true, votes: await votesNow(), created: false })
+            }
+            /** Drops a vote that did not reach the count. If a take-back got to the row first, it
+             *  already lowered the count for it, and that is put right instead. */
+            const drop = async () => {
+                if ((await votes.deleteOne(row)).deletedCount !== 1) await addToCount(1)
+            }
+            // The row comes first, so pressing twice at once uses one of the day's votes, not two.
+            let counted = false
+            try {
+                counted = await withinDailyCaps(db, at, [[`vote:${session.makerId}`, VOTES_PER_DAY]])
+                if (counted) await addToCount(1)
+            } catch (err) {
+                await drop()
                 throw err
             }
-
-            // `$inc` is unconditional, so read the board back for the true numbers. A failed read
-            // falls back to the pre-vote count plus this vote rather than failing a vote that did
-            // land and is already counted.
-            const fresh = await submissions.findOne(launchFilter).catch(() => null)
-            const counts: VoteCounts = fresh
-                ? readVoteCounts(fresh)
-                : addVote(readVoteCounts(launch), doc.source)
-
-            // Never the voter's handle: a vote is a number on the board, not a face.
-            return c.json({
-                ok: true,
-                votes: counts.votes,
-                bySource: counts.bySource,
-                created: true,
-            })
+            if (!counted) {
+                await drop()
+                return c.json({ error: 'daily_limit' }, 429)
+            }
+            // The voter's name never leaves the server: a vote is a number on the board.
+            return c.json({ ok: true, votes: await votesNow(), created: true })
         } catch (err) {
-            apiLogger.error('Vote failed', {
-                error: err instanceof Error ? err.message : 'Unknown error',
-                slug,
-            })
-            return c.json({ error: 'server_error' }, 500)
+            return failed(c, err)
+        }
+    })
+
+    router.delete('/launches/:slug/vote', async (c) => {
+        try {
+            const open = await openLaunch(c)
+            if (open.refused) return open.refused
+            const { db, launch, row, votesNow, addToCount } = open
+            const votes = db.collection(LAUNCH_VOTES_COLLECTION)
+
+            // A closed week keeps its result, so a vote cannot leave it either.
+            const state = voteState(launchDayOf(launch), now())
+            if (state !== 'open') return c.json({ error: `voting_${state}` }, 409)
+
+            const held = await votes.findOne({ ...row, ...COUNTED_VOTE })
+            // Of two take-backs at once only one deletes the row, and only that one moves the count.
+            const taken = held ? (await votes.deleteOne({ ...row, ...COUNTED_VOTE })).deletedCount === 1 : false
+            if (taken) {
+                try {
+                    await addToCount(-1)
+                } catch (err) {
+                    await votes.insertOne(held!)
+                    throw err
+                }
+            }
+            return c.json({ ok: true, votes: await votesNow(), takenBack: taken })
+        } catch (err) {
+            return failed(c, err)
+        }
+    })
+
+    /** The launches this account has a vote on, newest first, so a page can show it. */
+    router.get('/votes/mine', async (c) => {
+        try {
+            const voter = await signedIn(c)
+            if (!voter) return c.json({ error: 'unauthorized' }, 401)
+            const db = await resolveDb()
+            if (!(await isSessionCurrent(db, voter.session))) return c.json({ error: 'unauthorized' }, 401)
+            const rows = await db.collection(LAUNCH_VOTES_COLLECTION)
+                .find({ voterHandle: voter.voterHandle, ...COUNTED_VOTE })
+                .sort({ createdAt: -1 })
+                .limit(500)
+                .toArray()
+            return c.json({ slugs: rows.map((row) => row.slug) })
+        } catch (err) {
+            return failed(c, err)
         }
     })
 

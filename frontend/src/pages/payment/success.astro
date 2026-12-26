@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
+import { isSellerComplete } from '../../lib/seller';
 
 ---
 <Layout title="Payment successful | WhyKnot" description="What to do after a WhyKnot payment.">
@@ -22,6 +23,7 @@ import SectionHeader from '../../components/SectionHeader.astro';
                 <p class="card-tagline">DNS, file, or meta verification.</p>
             </a>
         </div>
+        {isSellerComplete() && <p class="method-note">Changed your mind? <a href="/cancel-or-refund/">Cancel or get a refund</a>.</p>}
     </div>
 </Layout>
 

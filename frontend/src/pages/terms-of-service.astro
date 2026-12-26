@@ -1,6 +1,38 @@
 ---
 import { policyUpdatedLabel } from '../lib/policy-date';
 import Layout from '../layouts/Layout.astro';
+import { SELLER, isSellerComplete } from '../lib/seller';
+import { PLAN_MONTHS, SELLER_NAME } from '../lib/sale-words';
+
+/* The selling terms name the seller, so they appear only once every detail is filled in
+   (data/seller.json). Until then this page keeps its old text and nothing can be bought. */
+const selling = isSellerComplete();
+const SECTIONS = [
+ ['acceptance', 'Acceptance of Terms'],
+ ['description', 'Description of Service'],
+ ...(selling ? [
+ ['seller', 'Who You Are Buying From'],
+ ['complaints', 'Complaints'],
+ ['prices', 'Prices and Payment'],
+ ['delivery', 'Delivery'],
+ ['refunds', 'Cancelling and Refunds'],
+ ['paid-placement', 'Paid Placement'],
+ ] : []),
+ ['user-accounts', 'User Accounts'],
+ ['acceptable-use', 'Acceptable Use'],
+ ['prohibited-conduct', 'Prohibited Conduct'],
+ ['content', 'Content and Intellectual Property'],
+ ['submissions', 'User Submissions'],
+ ['privacy', 'Privacy'],
+ ['disclaimers', 'Disclaimers'],
+ ['limitation-liability', 'Limitation of Liability'],
+ ['indemnification', 'Indemnification'],
+ ['termination', 'Termination'],
+ ['governing-law', selling ? 'Law and Disputes' : 'Governing Law'],
+ ['changes', 'Changes to Terms'],
+ ['contact', 'Contact Information'],
+];
+const number = (id: string) => SECTIONS.findIndex(([section]) => section === id) + 1;
 
 const lastUpdated = policyUpdatedLabel;
 const schema = {
@@ -44,21 +76,7 @@ const schema = {
  <nav class="toc" aria-label="Table of contents">
  <h2 class="toc-title">Table of Contents</h2>
  <ul class="toc-list">
- <li><a href="#acceptance">Acceptance of Terms</a></li>
- <li><a href="#description">Description of Service</a></li>
- <li><a href="#user-accounts">User Accounts</a></li>
- <li><a href="#acceptable-use">Acceptable Use</a></li>
- <li><a href="#prohibited-conduct">Prohibited Conduct</a></li>
- <li><a href="#content">Content and Intellectual Property</a></li>
- <li><a href="#submissions">User Submissions</a></li>
- <li><a href="#privacy">Privacy</a></li>
- <li><a href="#disclaimers">Disclaimers</a></li>
- <li><a href="#limitation-liability">Limitation of Liability</a></li>
- <li><a href="#indemnification">Indemnification</a></li>
- <li><a href="#termination">Termination</a></li>
- <li><a href="#governing-law">Governing Law</a></li>
- <li><a href="#changes">Changes to Terms</a></li>
- <li><a href="#contact">Contact Information</a></li>
+ {SECTIONS.map(([id, label]) => <li><a href={`#${id}`}>{label}</a></li>)}
  </ul>
  </nav>
 
@@ -66,7 +84,7 @@ const schema = {
  <div class="terms-content-body">
  
  <section id="acceptance" class="terms-section">
- <h2>1. Acceptance of Terms</h2>
+ <h2>{number('acceptance')}. Acceptance of Terms</h2>
  <p>
  By accessing, browsing, or using the WhyKnot website (whyknot.live) or any of our 
  services, you acknowledge that you have read, understood, and agree to be bound by 
@@ -79,14 +97,16 @@ const schema = {
  </p>
 
  <p>
- You must be at least 13 years old (or the age of majority in your jurisdiction) 
- to use our services. If you are under 18, you represent that you have your 
+ {selling
+ ? 'You must be 18 or older to buy a paid plan or open a paid account.'
+ : 'You must be at least 13 years old (or the age of majority in your jurisdiction) to use our services.'}
+ If you are under 18, you represent that you have your 
  parent's or guardian's permission to use our services.
  </p>
  </section>
 
  <section id="description" class="terms-section">
- <h2>2. Description of Service</h2>
+ <h2>{number('description')}. Description of Service</h2>
  <p>
  WhyKnot is a platform that curates and showcases innovative tools, services, 
  and resources to help users discover solutions they might not have known they needed. 
@@ -101,15 +121,87 @@ const schema = {
  <li>Educational content and resources</li>
  </ul>
 
+ {selling ? (
+ <p>
+ If we end something you paid for, we give you at least 30 days' notice where we can 
+ and refund the part you have not used.
+ </p>
+ ) : (
  <p>
  We reserve the right to modify, suspend, or discontinue any aspect of our services 
  at any time, with or without notice. We may also impose limits on certain features 
  or restrict access to parts of our services.
  </p>
+ )}
  </section>
 
+ {selling && (
+ <>
+ <section id="seller" class="terms-section">
+ <h2>{number('seller')}. Who You Are Buying From</h2>
+ <p>
+ WhyKnot is a product of <strong>{SELLER_NAME}</strong>, a sole proprietorship in India 
+ owned by {SELLER.ownerName}.
+ </p>
+ <p>
+ Address: {SELLER.address}.<br>
+ Email: <a href={`mailto:${SELLER.supportEmail}`}>{SELLER.supportEmail}</a>. Phone: {SELLER.phone}.<br>
+ Udyam number: {SELLER.udyam}. GSTIN: {SELLER.gstin}.
+ </p>
+ <p>Payments are handled by Razorpay. Razorpay is not the seller.</p>
+ </section>
+
+ <section id="complaints" class="terms-section">
+ <h2>{number('complaints')}. Complaints</h2>
+ <p>
+ Grievance officer: {SELLER.officerName}, {SELLER.officerTitle}.<br>
+ Email: <a href={`mailto:${SELLER.officerEmail}`}>{SELLER.officerEmail}</a>. Phone: {SELLER.officerPhone}.
+ </p>
+ <p>
+ We confirm your complaint within 48 hours, with a copy and a ticket number, and 
+ settle it within one month. The quickest way is <a href="/cancel-or-refund/">Report a problem</a>.
+ </p>
+ </section>
+
+ <section id="prices" class="terms-section">
+ <h2>{number('prices')}. Prices and Payment</h2>
+ <p>The price you see before paying is the full price. We show any tax separately.</p>
+ <p>
+ Paid plans renew every month until you cancel, for up to {PLAN_MONTHS} months, and then end. 
+ Your bank may tell you before each charge.
+ </p>
+ <p>
+ We will never raise your price without asking. We ask 14 to 30 days before. If you 
+ don't agree, your plan ends and you are not charged the new price.
+ </p>
+ </section>
+
+ <section id="delivery" class="terms-section">
+ <h2>{number('delivery')}. Delivery</h2>
+ <p>
+ Everything we sell is digital. Nothing is shipped. Access starts right after payment. 
+ A sponsored slot runs on the day you pick. Checking that you own a website can take up 
+ to {SELLER.ownershipCheckTime}. If we can't confirm it, we refund you.
+ </p>
+ </section>
+
+ <section id="refunds" class="terms-section">
+ <h2>{number('refunds')}. Cancelling and Refunds</h2>
+ <p>
+ You can cancel online any time on the <a href="/cancel-or-refund/">Cancel or refund</a> page. 
+ There is no cancellation fee. Our <a href="/refund-policy/">Refund Policy</a> is part of these terms.
+ </p>
+ </section>
+
+ <section id="paid-placement" class="terms-section">
+ <h2>{number('paid-placement')}. Paid Placement</h2>
+ <p>Sponsored places are labelled "Sponsored". Paying never changes a score, rank or badge.</p>
+ </section>
+ </>
+ )}
+
  <section id="user-accounts" class="terms-section">
- <h2>3. User Accounts</h2>
+ <h2>{number('user-accounts')}. User Accounts</h2>
  
  <h3>Account Creation</h3>
  <p>
@@ -135,7 +227,7 @@ const schema = {
  </section>
 
  <section id="acceptable-use" class="terms-section">
- <h2>4. Acceptable Use</h2>
+ <h2>{number('acceptable-use')}. Acceptable Use</h2>
  <p>
  You agree to use our services only for lawful purposes and in accordance with 
  these Terms. You are responsible for ensuring that your use of our services 
@@ -161,7 +253,7 @@ const schema = {
  </section>
 
  <section id="prohibited-conduct" class="terms-section">
- <h2>5. Prohibited Conduct</h2>
+ <h2>{number('prohibited-conduct')}. Prohibited Conduct</h2>
  <p>You agree not to engage in any of the following prohibited activities:</p>
 
  <h3>Content Violations</h3>
@@ -198,7 +290,7 @@ const schema = {
  </section>
 
  <section id="content" class="terms-section">
- <h2>6. Content and Intellectual Property</h2>
+ <h2>{number('content')}. Content and Intellectual Property</h2>
  
  <h3>Our Content</h3>
  <p>
@@ -233,7 +325,7 @@ const schema = {
  </section>
 
  <section id="submissions" class="terms-section">
- <h2>7. User Submissions</h2>
+ <h2>{number('submissions')}. User Submissions</h2>
  
  <h3>Your Content</h3>
  <p>
@@ -268,7 +360,7 @@ const schema = {
  </section>
 
  <section id="privacy" class="terms-section">
- <h2>8. Privacy</h2>
+ <h2>{number('privacy')}. Privacy</h2>
  <p>
  Your privacy is important to us. Our Privacy Policy explains how we collect, 
  use, and protect your information when you use our services. By using our services, 
@@ -282,7 +374,7 @@ const schema = {
  </section>
 
  <section id="disclaimers" class="terms-section">
- <h2>9. Disclaimers</h2>
+ <h2>{number('disclaimers')}. Disclaimers</h2>
  
  <h3>Service Availability</h3>
  <p>
@@ -314,7 +406,7 @@ const schema = {
  </section>
 
  <section id="limitation-liability" class="terms-section">
- <h2>10. Limitation of Liability</h2>
+ <h2>{number('limitation-liability')}. Limitation of Liability</h2>
  <p>
  To the fullest extent permitted by applicable law, WhyKnot and its officers, 
  directors, employees, agents, and affiliates shall not be liable for any indirect, 
@@ -334,6 +426,13 @@ const schema = {
  twelve (12) months preceding the claim, or $100, whichever is greater.
  </p>
 
+ {selling && (
+ <p>
+ Nothing in these terms limits responsibility that the law does not allow us to limit, 
+ or your right to a refund for a faulty service.
+ </p>
+ )}
+
  <p>
  Some jurisdictions do not allow the exclusion or limitation of certain damages, 
  so some of the above limitations may not apply to you.
@@ -341,7 +440,7 @@ const schema = {
  </section>
 
  <section id="indemnification" class="terms-section">
- <h2>11. Indemnification</h2>
+ <h2>{number('indemnification')}. Indemnification</h2>
  <p>
  You agree to indemnify, defend, and hold harmless WhyKnot and its officers, 
  directors, employees, agents, and affiliates from and against any claims, 
@@ -365,7 +464,7 @@ const schema = {
  </section>
 
  <section id="termination" class="terms-section">
- <h2>12. Termination</h2>
+ <h2>{number('termination')}. Termination</h2>
  
  <h3>Termination by You</h3>
  <p>
@@ -374,6 +473,14 @@ const schema = {
  </p>
 
  <h3>Termination by Us</h3>
+ {selling ? (
+ <p>
+ We may close an account at once for fraud, harm or illegal use. If we end something you 
+ paid for in any other case, we give you at least 30 days' notice where we can and refund 
+ the part you have not used.
+ </p>
+ ) : (
+ <>
  <p>
  We may suspend or terminate your access to our services at any time, with or 
  without cause, and with or without notice. Reasons for termination may include:
@@ -384,6 +491,8 @@ const schema = {
  <li>Extended inactivity</li>
  <li>Technical or security issues</li>
  </ul>
+ </>
+ )}
 
  <h3>Effect of Termination</h3>
  <p>
@@ -400,8 +509,18 @@ const schema = {
  </section>
 
  <section id="governing-law" class="terms-section">
- <h2>13. Governing Law and Dispute Resolution</h2>
- 
+ <h2>{number('governing-law')}. {selling ? 'Law and Disputes' : 'Governing Law and Dispute Resolution'}</h2>
+ {selling ? (
+ <>
+ <p>
+ Indian law applies, and courts in {SELLER.courtCity} can hear disputes. If you are a 
+ consumer living elsewhere, you keep the protection of your local law and can use your 
+ local courts where that law allows it.
+ </p>
+ <p>Please write to us first; most problems are quicker to fix that way.</p>
+ </>
+ ) : (
+ <>
  <h3>Governing Law</h3>
  <p>
  These Terms are governed by and construed in accordance with the laws of the 
@@ -427,10 +546,12 @@ const schema = {
  Notwithstanding the above, we may seek injunctive or other equitable relief 
  in any court of competent jurisdiction to protect our intellectual property rights.
  </p>
+ </>
+ )}
  </section>
 
  <section id="changes" class="terms-section">
- <h2>14. Changes to Terms</h2>
+ <h2>{number('changes')}. Changes to Terms</h2>
  <p>
  We reserve the right to modify these Terms at any time. When we make material 
  changes, we will notify you by:
@@ -456,7 +577,7 @@ const schema = {
  </section>
 
  <section id="contact" class="terms-section">
- <h2>15. Contact Information</h2>
+ <h2>{number('contact')}. Contact Information</h2>
  <p>
  If you have any questions, concerns, or disputes regarding these Terms of Service, 
  please contact us:
@@ -469,12 +590,11 @@ const schema = {
  <div class="contact-method">
  <strong>General Contact:</strong> hello@whyknot.live
  </div>
+ {selling && (
  <div class="contact-method">
- <strong>Address:</strong><br>
- WhyKnot<br>
- [Address will be updated when available]<br>
- United States
+ <strong>Address:</strong> {SELLER_NAME}, {SELLER.address}
  </div>
+ )}
  </div>
 
  <p>

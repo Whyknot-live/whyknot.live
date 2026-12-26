@@ -1,516 +1,288 @@
-import { describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { createVotesRouter, type VotesCollection, type VotesDb } from '../routes/votes'
+import { createVotesRouter, type VotesDb } from '../routes/votes'
+import { createAdminVotesRouter, type AdminVotesDb } from '../routes/admin-votes'
 import { signMakerAuthSession, signMakerSession } from '../utils/maker-session'
-import {
-    CLAIMS_COLLECTION,
-    LAUNCH_VOTES_COLLECTION,
-    VOTE_SOURCES,
-    VOTE_WEIGHTS,
-    isApprovedClaim,
-} from '../utils/votes'
+import { sign } from 'hono/jwt'
+import { VOTES_PER_DAY, byVotes, utcMoment, voteState, voteWindow } from '../utils/vote-rules'
+import { isApprovedClaim } from '../utils/votes'
+import { weeklyWinners } from '../utils/launch-events'
+import { fakeDb } from './fake-db'
 
 const SECRET = 'vote_test_secret_at_least_32_characters'
-const NOW = new Date('2026-12-04T12:00:00.000Z')
+const DAY = 24 * 60 * 60 * 1000
+/** Tuesday. The launch goes live that day, so its voting closes on Monday 28 December. */
+const TUESDAY = '2026-12-22'
+const CLOSES = Date.parse('2026-12-28T00:00:00Z')
 
 type Row = Record<string, unknown>
 
-/** Every method a route might call, with a loud default so an unexpected call is a failure. */
-function makeCollection(overrides: Partial<VotesCollection> = {}): VotesCollection {
-    const unused = async (): Promise<never> => {
-        throw new Error('the route called a collection method this fake does not expect')
+const launch = (over: Row = {}): Row => ({
+    slug: 'acme', url: 'https://acme.test/', status: 'approved', makerHandle: 'founder', slotDate: TUESDAY,
+    createdAt: new Date('2026-12-20T09:00:00Z'), ...over,
+})
+const maker = (handle: string): Row => ({
+    makerId: `id-${handle}`, handle, normalizedHandle: handle, email: `${handle}@example.com`, createdAt: new Date('2026-12-01T00:00:00Z'),
+})
+
+function setup(launches: Row[], handles: string[], extra: Record<string, Row[]> = {}) {
+    const db = fakeDb({ submissions: launches, makers: handles.map(maker), ...extra })
+    let at = new Date('2026-12-23T12:00:00Z')
+    const now = () => at
+    const router = createVotesRouter({ db: async () => db as unknown as VotesDb, secret: () => SECRET, now })
+    const admin = createAdminVotesRouter({ db: async () => db as unknown as AdminVotesDb, now })
+    const ask = async (method: string, path: string, handle: string | null) => {
+        const token = handle && (await signMakerAuthSession(
+            { makerId: `id-${handle.toLowerCase()}`, makerHandle: handle, email: `${handle.toLowerCase()}@example.com` }, SECRET))
+        const res = await router.request(path, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        return { status: res.status, body: (await res.json()) as Row }
     }
-    const collection: VotesCollection = {
-        findOne: unused,
-        insertOne: unused,
-        updateOne: unused,
-        deleteOne: unused,
-    }
-    return Object.assign(collection, overrides)
-}
-
-/**
- * The claims read as the store would answer it: an equality on `status`, and the anchored
- * case-insensitive handle match `approvedClaimFilter` builds. A fake that only compared strings
- * would hide a case bug the real store would show.
- */
-function matchesRegexOrEq(value: unknown, condition: unknown): boolean {
-    if (condition && typeof condition === 'object') {
-        const { $regex, $options, $exists } = condition as {
-            $regex?: string
-            $options?: string
-            $exists?: boolean
-        }
-        if (typeof $exists === 'boolean') {
-            const present = value !== undefined
-            return present === $exists
-        }
-        if (typeof $regex === 'string') {
-            const pattern = new RegExp($regex, typeof $options === 'string' ? $options : '')
-            return typeof value === 'string' && pattern.test(value)
-        }
-    }
-    return value === condition
-}
-
-function matchesClaim(row: Row, filter: Row): boolean {
-    if (filter.status !== undefined && row.status !== filter.status) return false
-
-    if (filter.makerHandle !== undefined && !matchesRegexOrEq(row.makerHandle, filter.makerHandle)) {
-        return false
-    }
-
-    if (Array.isArray(filter.$or)) {
-        return (filter.$or as Row[]).some((branch) =>
-            Object.entries(branch).every(([key, cond]) => matchesRegexOrEq(row[key], cond))
-        )
-    }
-
-    return true
-}
-
-interface FakeOptions {
-    launches?: Row[]
-    claims?: Row[]
-    /** The negative control: any database access throws. */
-    throwOnUse?: boolean
-    /** The claims store is down: the vote must still be accepted, at the unverified quarter. */
-    throwOnClaims?: boolean
-}
-
-/**
- * A fake driver over plain rows. `launch_votes` enforces the unique (slug, voterHandle) fence by
- * throwing MongoDB's duplicate-key code, so the route's error path is exercised, not bypassed.
- */
-function fakeDb(options: FakeOptions = {}) {
-    const launches = options.launches ?? []
-    const claims = options.claims ?? []
-    const voteRows: Row[] = []
-
-    function collection(name: string): VotesCollection {
-        if (options.throwOnUse) throw new Error('the database must not be touched')
-
-        if (name === 'submissions') {
-            return makeCollection({
-                findOne: async (filter) =>
-                    launches.find(
-                        (row) =>
-                            row.slug === filter.slug &&
-                            (filter.status === undefined || row.status === filter.status)
-                    ) ?? null,
-                updateOne: async (filter, update) => {
-                    const row = launches.find((candidate) => candidate.slug === filter.slug)
-                    if (!row) return { matchedCount: 0 }
-                    const inc = (update as { $inc?: Record<string, number> }).$inc ?? {}
-                    for (const [path, amount] of Object.entries(inc)) {
-                        if (path === 'votes') {
-                            row.votes = Number(row.votes ?? 0) + amount
-                        } else if (path.startsWith('votesBySource.')) {
-                            const source = path.slice('votesBySource.'.length)
-                            const bySource =
-                                (row.votesBySource as Record<string, number> | undefined) ?? {}
-                            bySource[source] = (bySource[source] ?? 0) + amount
-                            row.votesBySource = bySource
-                        }
-                    }
-                    return { matchedCount: 1 }
-                },
-            })
-        }
-
-        if (name === 'makers') return makeCollection({ findOne: async (filter) => ({ makerId: filter.makerId }), })
-
-        if (name === CLAIMS_COLLECTION) {
-            return makeCollection({
-                findOne: async (filter) => {
-                    if (options.throwOnClaims) throw new Error('the claims store is unreachable')
-                    return claims.find((row) => matchesClaim(row, filter)) ?? null
-                },
-            })
-        }
-
-        if (name === LAUNCH_VOTES_COLLECTION) {
-            return makeCollection({
-                insertOne: async (doc) => {
-                    const clash = voteRows.some(
-                        (row) => row.slug === doc.slug && row.voterHandle === doc.voterHandle
-                    )
-                    if (clash) {
-                        const err = new Error('E11000 duplicate key') as Error & { code?: number }
-                        err.code = 11000
-                        throw err
-                    }
-                    voteRows.push(doc)
-                    return { acknowledged: true }
-                },
-                deleteOne: async (filter) => {
-                    const index = voteRows.findIndex(
-                        (row) => row.slug === filter.slug && row.voterHandle === filter.voterHandle
-                    )
-                    if (index >= 0) voteRows.splice(index, 1)
-                    return { deletedCount: index >= 0 ? 1 : 0 }
-                },
-            })
-        }
-
-        throw new Error(`unexpected collection ${name}`)
-    }
-
-    return { db: { collection } as VotesDb, launches, claims, voteRows }
-}
-
-function launch(overrides: Row = {}): Row {
     return {
-        slug: 'acme',
-        url: 'https://acme.test/',
-        status: 'approved',
-        votes: 0,
-        votesBySource: {},
-        ...overrides,
+        db, admin, router,
+        setTime: (when: string | number) => { at = new Date(when) },
+        vote: (handle: string | null, slug = 'acme') => ask('POST', `/launches/${slug}/vote`, handle),
+        takeBack: (handle: string | null, slug = 'acme') => ask('DELETE', `/launches/${slug}/vote`, handle),
+        mine: (handle: string | null) => ask('GET', '/votes/mine', handle),
+        rows: () => db.stores.launch_votes ?? [],
+        count: (slug = 'acme') => Number(db.stores.submissions.find((row) => row.slug === slug)?.votes ?? 0),
     }
 }
 
-/** An approved domain claim, the row `routes/admin.ts:376-385` serves once an editor decides. */
-function approvedClaim(overrides: Row = {}): Row {
-    return {
-        claimId: 'a1b2c3d4e5f60718293a4b5c',
-        makerHandle: 'jay',
-        makerId: 'maker-jay',
-        ownerEmail: 'jay@example.com',
-        domain: 'jay.test',
-        method: 'dns',
-        status: 'approved',
-        ...overrides,
-    }
-}
+describe('one equal vote per person per launch', () => {
+    it('counts ten accounts as ten votes, all the same, whatever any of them has proved', async () => {
+        const people = Array.from({ length: 10 }, (_, i) => `person${i}`)
+        const t = setup([launch()], people, {
+            claims: [{ status: 'approved', makerHandle: 'person0', makerId: 'id-person0', domain: 'person0.test' }],
+        })
+        const answers = await Promise.all(people.map((name) => t.vote(name)))
+        assert.ok(answers.every((answer) => answer.status === 200 && answer.body.created === true))
+        assert.strictEqual(t.count(), 10)
+        assert.ok(t.rows().every((row) => !('weight' in row) && !('source' in row)))
+    })
 
-function routerFor(db: VotesDb) {
-    return createVotesRouter({ db: async () => db, secret: () => SECRET, now: () => NOW })
-}
+    it('counts twenty presses at once as one vote', async () => {
+        const t = setup([launch()], ['sam'])
+        const answers = await Promise.all(Array.from({ length: 20 }, (_, i) => t.vote(i % 2 ? 'sam' : 'SAM')))
+        assert.strictEqual(answers.filter((answer) => answer.body.created === true).length, 1)
+        assert.strictEqual(t.rows().length, 1)
+        assert.strictEqual(t.count(), 1)
+        assert.strictEqual(t.db.stores.maker_mail_slots[0].count, 1, 'and as one of the day’s votes')
+    })
 
-async function vote(
-    router: ReturnType<typeof routerFor>,
-    slug: string,
-    session: { slug?: string; makerHandle: string; makerId?: string; email?: string } | null
-) {
-    const headers: Record<string, string> = {}
-    if (session) {
-        const normalized = session.makerHandle.trim().toLowerCase()
-        headers.Authorization = `Bearer ${await signMakerAuthSession(
-            {
-                makerId: session.makerId ?? `maker-${normalized}`,
-                makerHandle: session.makerHandle,
-                email: session.email ?? `${normalized}@example.com`,
-            },
-            SECRET
-        )}`
-    }
-    return router.request(`/launches/${slug}/vote`, { method: 'POST', headers })
-}
-
-type VoteBody = {
-    ok: boolean
-    votes: number
-    bySource: Record<string, number>
-    created: boolean
-}
-
-describe('the vote weight constant', () => {
-    it('publishes exactly the two numbers the site prints in frontend/src/lib/ranking.ts', () => {
-        const source = readFileSync(
-            new URL('../../../frontend/src/lib/ranking.ts', import.meta.url),
-            'utf8'
-        )
-        const start = source.indexOf('export const VOTE_WEIGHTS = {')
-        assert.ok(start > -1, 'the frontend must still publish VOTE_WEIGHTS')
-        const end = source.indexOf('} as const', start)
-        assert.ok(end > start, 'VOTE_WEIGHTS must still end with `} as const`')
-
-        // Comments can carry numbers for other reasons (the discarded 0.1 tier); they are not
-        // weights, so only the declarations themselves are read.
-        const block = source
-            .slice(start, end)
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-            .replace(/\/\/[^\n]*/g, '')
-
-        const published: Record<string, number> = {}
-        for (const match of block.matchAll(/([A-Za-z_][\w]*)\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
-            published[match[1]] = Number(match[2])
+    it('does not count without the unique index', async () => {
+        const t = setup([launch()], ['sam'])
+        const plain = t.db.collection
+        const broken = {
+            ...t.db,
+            collection: (name: string) => ({ ...plain(name), createIndex: async () => { throw new Error('refused') } }),
         }
+        const router = createVotesRouter({ db: async () => broken as unknown as VotesDb, secret: () => SECRET, now: () => new Date('2026-12-23T12:00:00Z') })
+        const token = await signMakerAuthSession({ makerId: 'id-sam', makerHandle: 'sam', email: 'sam@example.com' }, SECRET)
+        const res = await router.request('/launches/acme/vote', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+        assert.strictEqual(res.status, 503)
+        assert.strictEqual(t.rows().length, 0)
+    })
 
-        assert.deepStrictEqual(
-            published,
-            { ...VOTE_WEIGHTS },
-            'the backend copy and the published methodology table must agree'
-        )
-        assert.deepStrictEqual(
-            Object.keys(published).sort(),
-            [...VOTE_SOURCES].sort(),
-            'two weight keys, never a third'
-        )
+    it('keeps no vote the board could not count', async () => {
+        const t = setup([launch()], ['sam'])
+        const plain = t.db.collection
+        const broken = {
+            ...t.db,
+            collection: (name: string) => name === 'submissions'
+                ? { ...plain(name), updateOne: async () => { throw new Error('down') } }
+                : plain(name),
+        }
+        const router = createVotesRouter({ db: async () => broken as unknown as VotesDb, secret: () => SECRET, now: () => new Date('2026-12-23T12:00:00Z') })
+        const token = await signMakerAuthSession({ makerId: 'id-sam', makerHandle: 'sam', email: 'sam@example.com' }, SECRET)
+        const res = await router.request('/launches/acme/vote', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+        assert.strictEqual(res.status, 500)
+        assert.strictEqual(t.rows().length, 0)
     })
 })
 
-describe('POST /api/launches/:slug/vote', () => {
-    it('refuses a duplicate vote as a write and keeps the count at one', async () => {
-        const { db, voteRows } = fakeDb({ launches: [launch()] })
-        const router = routerFor(db)
-
-        const first = await vote(router, 'acme', { slug: 'acme', makerHandle: 'Jay' })
-        assert.strictEqual(first.status, 200)
-        const firstBody = (await first.json()) as VoteBody
-        assert.deepStrictEqual(firstBody, {
-            ok: true,
-            votes: 1,
-            bySource: { unverified: 1 },
-            created: true,
-        })
-
-        // A second session for the same handle on the same launch - what a rotated token looks
-        // like - is the same vote, even with the handle's case changed.
-        const second = await vote(router, 'acme', { slug: 'acme', makerHandle: 'JAY' })
-        assert.strictEqual(second.status, 200)
-        const secondBody = (await second.json()) as VoteBody
-        assert.deepStrictEqual(secondBody, {
-            ok: true,
-            votes: 1,
-            bySource: { unverified: 1 },
-            created: false,
-        })
-
-        assert.strictEqual(voteRows.length, 1, 'one stored vote for one person on one launch')
-        assert.strictEqual(
-            JSON.stringify(secondBody).toLowerCase().includes('jay'),
-            false,
-            'the response never carries a voter handle'
-        )
+describe('who can vote', () => {
+    it('refuses a visitor, a made-up token, a listing key and a signed-out session, and touches no votes', async () => {
+        const t = setup([launch()], ['sam'])
+        assert.strictEqual((await t.vote(null)).status, 401)
+        assert.strictEqual((await t.takeBack(null)).status, 401)
+        assert.strictEqual((await t.mine(null)).status, 401)
+        for (const token of ['nonsense', await signMakerSession({ slug: 'acme', makerHandle: 'sam' }, SECRET)]) {
+            const res = await t.router.request('/launches/acme/vote', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+            assert.strictEqual(res.status, 401)
+        }
+        t.db.stores.makers[0].sessionVersion = 1
+        assert.strictEqual((await t.vote('sam')).status, 401)
+        assert.strictEqual(t.rows().length, 0)
     })
 
-    it('applies the unverified weight when the voter holds no approved claim', async () => {
-        const { db, voteRows } = fakeDb({
-            launches: [launch()],
-            // Pending and rejected claims prove nothing, whatever domain they name.
-            claims: [
-                approvedClaim({ status: 'pending' }),
-                approvedClaim({ claimId: 'f'.repeat(24), status: 'rejected', domain: 'x.test' }),
+    it('refuses a maker on their own launch: by handle, by the account that sent it in, by their approved website', async () => {
+        const t = setup(
+            [
+                launch(),
+                launch({ slug: 'alias', makerHandle: 'other-name', submittedBy: 'id-founder', url: 'https://alias.test' }),
+                launch({ slug: 'claimed', makerHandle: 'agency', url: 'https://www.claimed.test/home' }),
+                launch({ slug: 'old-claim', makerHandle: 'agency', url: 'https://old.test' }),
             ],
-        })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'acme', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 200)
-        const body = (await response.json()) as VoteBody
-        assert.deepStrictEqual(body, {
-            ok: true,
-            votes: 1,
-            bySource: { unverified: 1 },
-            created: true,
-        })
-        assert.deepStrictEqual(voteRows[0], {
-            slug: 'acme',
-            voterHandle: 'jay',
-            weight: 0.25,
-            source: 'unverified',
-            createdAt: NOW,
-        })
-    })
-
-    it('applies full weight when an approved claim exists for the voter, whatever its case', async () => {
-        const { db, voteRows } = fakeDb({
-            launches: [launch()],
-            claims: [approvedClaim({ makerHandle: 'Jay' })],
-        })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'acme', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 200)
-        const body = (await response.json()) as VoteBody
-        assert.deepStrictEqual(body, {
-            ok: true,
-            votes: 1,
-            bySource: { verified: 1 },
-            created: true,
-        })
-        assert.deepStrictEqual(voteRows[0], {
-            slug: 'acme',
-            voterHandle: 'jay',
-            weight: 1,
-            source: 'verified',
-            createdAt: NOW,
-        })
-    })
-
-    it('accepts the vote at a quarter when there are no claims at all (negative control)', async () => {
-        const { db, voteRows } = fakeDb({ launches: [launch()] })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'acme', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 200)
-        assert.strictEqual(voteRows[0].source, 'unverified')
-        assert.strictEqual(voteRows[0].weight, 0.25)
-    })
-
-    it('accepts the vote as unverified when the claims store is down, never as verified', async () => {
-        const { db, voteRows } = fakeDb({ launches: [launch()], throwOnClaims: true })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'acme', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 200, 'a broken claims store must not block voting')
-        const body = (await response.json()) as VoteBody
-        assert.deepStrictEqual(body, {
-            ok: true,
-            votes: 1,
-            bySource: { unverified: 1 },
-            created: true,
-        })
-        assert.strictEqual(
-            voteRows[0].source,
-            'unverified',
-            'an unreadable store must not be read as trust'
-        )
-    })
-
-    it('401s an unauthenticated vote without touching the database (negative control)', async () => {
-        const { db } = fakeDb({ launches: [launch()], throwOnUse: true })
-        const router = routerFor(db)
-
-        const anonymous = await vote(router, 'acme', null)
-        assert.strictEqual(anonymous.status, 401)
-        assert.deepStrictEqual(await anonymous.json(), { error: 'unauthorized' })
-
-        const garbage = await router.request('/launches/acme/vote', {
-            method: 'POST',
-            headers: { Authorization: 'Bearer not-a-real-token' },
-        })
-        assert.strictEqual(garbage.status, 401)
-        assert.deepStrictEqual(await garbage.json(), { error: 'unauthorized' })
-
-        const editToken = await signMakerSession({ slug: 'acme', makerHandle: 'jay' }, SECRET)
-        const listingTokenRes = await router.request('/launches/acme/vote', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${editToken}` },
-        })
-        assert.strictEqual(listingTokenRes.status, 401)
-        assert.deepStrictEqual(await listingTokenRes.json(), { error: 'unauthorized' })
-    })
-
-    it('404s a launch that does not exist, whatever launch the session was minted for', async () => {
-        const { db, voteRows } = fakeDb({ launches: [] })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'missing', { slug: 'another-launch', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 404)
-        assert.deepStrictEqual(await response.json(), { error: 'not_found' })
-        assert.strictEqual(voteRows.length, 0)
-    })
-
-    it('lets a session minted for launch A vote on launch B, under the voter handle', async () => {
-        const { db, voteRows } = fakeDb({
-            launches: [
-                launch({ slug: 'acme' }),
-                launch({ slug: 'beta', url: 'https://beta.test/' }),
-            ],
-            claims: [approvedClaim({ makerHandle: 'jay' })],
-        })
-        const router = routerFor(db)
-
-        const response = await vote(router, 'beta', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(response.status, 200, 'backing another launch is the point')
-        const body = (await response.json()) as VoteBody
-        assert.deepStrictEqual(body, {
-            ok: true,
-            votes: 1,
-            bySource: { verified: 1 },
-            created: true,
-        })
-
-        // Stored against the launch voted on and the VOTER's handle, weighted by the voter's own
-        // claim - not by the launch the token was minted for.
-        assert.deepStrictEqual(voteRows, [
+            ['founder'],
             {
-                slug: 'beta',
-                voterHandle: 'jay',
-                weight: 1,
-                source: 'verified',
-                createdAt: NOW,
+                claims: [
+                    { status: 'approved', makerId: 'id-founder', domain: 'claimed.test' },
+                    { status: 'approved', ownerEmail: 'founder@example.com', domain: 'old.test' },
+                ],
             },
-        ])
-        // No second source key: the vote was full weight and nothing else was written.
-        assert.deepStrictEqual(Object.keys(body.bySource), ['verified'])
-        assert.strictEqual(
-            JSON.stringify(body).toLowerCase().includes('jay'),
-            false,
-            'the response never carries a voter handle'
         )
+        for (const slug of ['acme', 'alias', 'claimed', 'old-claim']) {
+            const { status, body } = await t.vote(slug === 'acme' ? 'Founder' : 'founder', slug)
+            assert.deepStrictEqual([slug, status, body.error], [slug, 403, 'own_launch'])
+        }
+        assert.strictEqual(t.rows().length, 0)
     })
 
-    it('refuses a second vote from the same handle on launch B, even from a session for launch C', async () => {
-        const { db, voteRows } = fakeDb({
-            launches: [launch({ slug: 'beta' }), launch({ slug: 'gamma' })],
-        })
-        const router = routerFor(db)
-
-        const first = await vote(router, 'beta', { slug: 'beta', makerHandle: 'jay' })
-        assert.strictEqual(first.status, 200)
-        assert.strictEqual(((await first.json()) as VoteBody).created, true)
-
-        // A different session (minted for launch C) and a different case is still the same voter
-        // on the same launch: the (slug, voterHandle) fence holds across sessions.
-        const second = await vote(router, 'beta', { slug: 'gamma', makerHandle: 'JAY' })
-        assert.strictEqual(second.status, 200)
-        const secondBody = (await second.json()) as VoteBody
-        assert.deepStrictEqual(secondBody, {
-            ok: true,
-            votes: 1,
-            bySource: { unverified: 1 },
-            created: false,
-        })
-        assert.strictEqual(voteRows.length, 1, 'one person, one launch, one vote')
+    it('treats a maker’s second account as a normal account', async () => {
+        const t = setup([launch()], ['founder', 'founder2'])
+        assert.strictEqual((await t.vote('founder')).status, 403)
+        assert.strictEqual((await t.vote('founder2')).status, 200)
+        assert.strictEqual(t.count(), 1)
     })
 
-    it('reads the maker session before any database call and never gates on the launch it names (source guard)', () => {
-        const src = readFileSync(new URL('../routes/votes.ts', import.meta.url), 'utf8')
-        const start = src.indexOf("router.post('/launches/:slug/vote'")
-        assert.ok(start > -1, 'the vote route must exist')
-        const body = src.slice(start)
-        const authAt = body.indexOf('extractBearerToken(')
-        const denyAt = body.indexOf("error: 'unauthorized'")
-        const dbAt = body.indexOf('await resolveDb()')
-        assert.ok(authAt > -1 && denyAt > -1 && dbAt > -1, 'auth, the 401 and the db call must exist')
-        assert.ok(authAt < denyAt, 'the maker session must be read before the 401 is returned')
-        assert.ok(denyAt < dbAt, 'the 401 must be returned before the database is resolved')
+    it('never sends a voter’s name back', async () => {
+        const t = setup([launch()], ['sam'])
+        assert.doesNotMatch(JSON.stringify((await t.vote('sam')).body), /sam/)
+    })
 
-        // The session proves WHO is voting; it says nothing about which launch they may back, and
-        // a session-slug comparison here would hold every launch to one vote.
-        assert.strictEqual(
-            body.includes('session.slug'),
-            false,
-            'the vote route must not compare the session slug with the launch slug'
-        )
-        assert.strictEqual(body.includes('forbidden'), false, 'no launch-ownership 403')
-
-        // The badge flag was never written, so it can never be read: the claims store is truth.
-        assert.strictEqual(body.includes('site_scans'), false, 'the vote path reads no scan row')
-        const utils = readFileSync(new URL('../utils/votes.ts', import.meta.url), 'utf8')
-        assert.strictEqual(utils.includes('site_scans'), false, 'the weight reads no scan row')
+    it('hides a launch the board does not show', async () => {
+        const t = setup([launch({ status: 'queued' })], ['sam'])
+        assert.strictEqual((await t.vote('sam')).status, 404)
+        assert.strictEqual((await t.vote('sam', 'missing')).status, 404)
     })
 })
 
-describe('the vote boundary', () => {
-    // A vote on a submission nobody can see yet would surface later as a count nobody could have
-    // given. The public catalog serves approved rows only, so the vote route does too.
-    it('refuses a launch that is not approved, without writing a row', async () => {
-        const { db, voteRows } = fakeDb({ launches: [launch({ status: 'queued' })] })
-        const router = routerFor(db)
-        const res = await vote(router, 'acme', { slug: 'acme', makerHandle: 'jay' })
-        assert.strictEqual(res.status, 404)
-        assert.strictEqual(voteRows.length, 0)
+describe('taking a vote back', () => {
+    it('removes it once, however many presses arrive together, and allows a new one', async () => {
+        const t = setup([launch()], ['sam', 'ana'])
+        await t.vote('sam')
+        await t.vote('ana')
+        assert.deepStrictEqual((await t.mine('sam')).body.slugs, ['acme'])
+        const answers = await Promise.all(Array.from({ length: 10 }, () => t.takeBack('sam')))
+        assert.strictEqual(answers.filter((answer) => answer.body.takenBack === true).length, 1)
+        assert.strictEqual(t.count(), 1, 'ana still counts')
+        assert.deepStrictEqual((await t.mine('sam')).body.slugs, [])
+        assert.strictEqual((await t.vote('sam')).body.votes, 2)
     })
 
-    // Belt and braces on the weight: a row for somebody else or an unlinked handle string must
-    // never confer the full vote, even if a driver or a fake ever answers a filter with one.
-    it('never takes full weight from an approved claim for another handle or another maker account', () => {
+    it('does nothing for somebody with no vote', async () => {
+        const t = setup([launch()], ['sam', 'ana'])
+        await t.vote('ana')
+        assert.deepStrictEqual((await t.takeBack('sam')).body, { ok: true, votes: 1, takenBack: false })
+    })
+
+    it('ends level after votes and take-backs fired together', async () => {
+        const t = setup([launch()], ['sam'])
+        for (let round = 0; round < 3; round += 1) {
+            await Promise.all([t.vote('sam'), t.takeBack('sam'), t.vote('sam'), t.takeBack('sam')])
+            assert.strictEqual(t.count(), t.rows().length)
+        }
+    })
+})
+
+describe('the fixed week', () => {
+    it('is open from the launch day to the last moment of Sunday, and shut one second either side', async () => {
+        const t = setup([launch()], ['early', 'first', 'last', 'late'])
+        t.setTime('2026-12-21T23:59:59Z')
+        assert.deepStrictEqual(await t.vote('early'), { status: 409, body: { error: 'voting_not_open' } })
+        t.setTime('2026-12-22T00:00:00Z')
+        assert.strictEqual((await t.vote('first')).status, 200)
+        t.setTime(CLOSES - 1)
+        assert.strictEqual((await t.vote('last')).status, 200)
+        t.setTime(CLOSES)
+        assert.strictEqual((await t.vote('late')).body.error, 'voting_closed')
+        t.setTime(CLOSES + 1000)
+        assert.deepStrictEqual(await t.vote('late'), { status: 409, body: { error: 'voting_closed' } })
+        assert.deepStrictEqual(await t.takeBack('last'), { status: 409, body: { error: 'voting_closed' } })
+        assert.strictEqual(t.count(), 2)
+    })
+
+    it('closes on the next Monday whichever day the launch goes live, new year included', () => {
+        for (let day = 0; day < 7; day += 1) {
+            const { opensAt, closesAt } = voteWindow(Date.parse('2026-12-28T00:00:00Z') + day * DAY)
+            assert.strictEqual(closesAt.toISOString(), '2027-01-04T00:00:00.000Z')
+            assert.strictEqual(voteState(opensAt, opensAt), 'open')
+            assert.strictEqual(voteState(opensAt, closesAt), 'closed')
+        }
+        assert.strictEqual(utcMoment(CLOSES), 'Monday 28 December 2026, 00:00 UTC')
+    })
+
+    it('goes to most votes, then to the launch submitted first, and only once it is over', () => {
+        const row = (slug: string, votes: number, submittedAt: string, comments = 0) =>
+            ({ slug, votes, comments, submittedAt, publishedAt: `${TUESDAY}T00:00:00Z` })
+        const rows = [
+            row('a-later', 5, '2026-12-20T09:00:01Z'),
+            row('z-earlier', 5, '2026-12-20T09:00:00Z'),
+            row('talked-about', 4, '2026-12-01T09:00:00Z', 500),
+        ]
+        assert.deepStrictEqual([...rows].sort(byVotes).map((r) => r.slug), ['z-earlier', 'a-later', 'talked-about'])
+        assert.strictEqual(weeklyWinners(rows, CLOSES).get('2026-W52')?.slug, 'z-earlier')
+        assert.strictEqual(weeklyWinners(rows, CLOSES - 1).size, 0, 'an open week has no winner')
+        assert.strictEqual(weeklyWinners(rows.map((r) => ({ ...r, votes: 0 })), CLOSES).size, 0, 'nobody voted, nobody won')
+    })
+})
+
+describe('the daily limit', () => {
+    it(`lets one account cast ${VOTES_PER_DAY} votes a day, even all at once, and not one more by taking some back`, async () => {
+        const slugs = Array.from({ length: VOTES_PER_DAY + 5 }, (_, i) => `launch-${i}`)
+        const t = setup(slugs.map((slug) => launch({ slug, url: `https://${slug}.test` })), ['sam', 'ana'])
+        const answers = await Promise.all(slugs.map((slug) => t.vote('sam', slug)))
+        assert.strictEqual(answers.filter((answer) => answer.status === 200).length, VOTES_PER_DAY)
+        assert.strictEqual(answers.filter((answer) => answer.body.error === 'daily_limit').length, 5)
+
+        const cast = slugs[answers.findIndex((answer) => answer.status === 200)]
+        const refused = slugs[answers.findIndex((answer) => answer.status === 429)]
+        assert.strictEqual((await t.vote('sam', cast)).body.created, false, 'a second tap is answered, not refused')
+        await t.takeBack('sam', cast)
+        assert.strictEqual((await t.vote('sam', refused)).status, 429)
+        assert.strictEqual((await t.vote('ana', refused)).status, 200, 'the limit is per account')
+        t.setTime('2026-12-24T00:00:00Z')
+        assert.strictEqual((await t.vote('sam', refused)).status, 200)
+    })
+})
+
+describe('removing a fake vote', () => {
+    const saved = { ...process.env }
+    beforeEach(() => { Object.assign(process.env, { MONGODB_URI: 'mongodb://127.0.0.1:1', MONGODB_DB: 'whyknot_votes_test', ADMIN_PASSWORD_HASH: '$2b$12$' + 'a'.repeat(53), ADMIN_JWT_SECRET: SECRET }) })
+    afterEach(() => { process.env = { ...saved } })
+
+    it('needs an editor and a reason, counts once, keeps the record, and cannot be voted around', async () => {
+        const t = setup([launch()], ['sam', 'ana'])
+        await t.vote('sam')
+        await t.vote('ana')
+        const post = async (body: Row, headers: Record<string, string>) =>
+            t.admin.request('/admin/votes/remove', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+        const editor = { cookie: `adminToken=${await sign({ sub: 'admin', exp: Math.floor(Date.now() / 1000) + 600 }, SECRET, 'HS256')}`, origin: 'https://whyknot.live' }
+        const fake = { slug: 'acme', voterHandle: 'sam', reason: 'Bought on a forum' }
+
+        assert.strictEqual((await post(fake, {})).status, 401)
+        assert.strictEqual((await post({ ...fake, reason: ' ' }, editor)).status, 400)
+        assert.strictEqual(t.count(), 2)
+
+        const answers = await Promise.all(Array.from({ length: 5 }, () => post(fake, editor)))
+        assert.deepStrictEqual(answers.map((answer) => answer.status).sort(), [200, 404, 404, 404, 404])
+        assert.strictEqual(t.count(), 1)
+
+        assert.strictEqual((await t.vote('sam')).body.error, 'vote_removed')
+        assert.strictEqual((await t.takeBack('sam')).body.takenBack, false, 'the voter cannot wipe the record')
+        assert.deepStrictEqual((await t.mine('sam')).body.slugs, [])
+        assert.strictEqual(t.count(), 1)
+
+        const listed = await (await t.admin.request('/admin/votes?show=removed', { headers: editor })).json() as { votes: Row[] }
+        assert.deepStrictEqual(listed.votes, [{
+            slug: 'acme', voterHandle: 'sam', votedAt: '2026-12-23T12:00:00.000Z', joinedAt: '2026-12-01T00:00:00.000Z',
+            removedAt: '2026-12-23T12:00:00.000Z', reason: 'Bought on a forum',
+        }])
+    })
+})
+
+describe('an approved claim counts only for its own account', () => {
+    it('refuses another handle, another account and another email', () => {
         const jay = { voterHandle: 'jay', makerId: 'maker-jay', email: 'jay@example.com' }
         assert.strictEqual(
             isApprovedClaim({ status: 'approved', makerHandle: 'jo', makerId: 'maker-jay', ownerEmail: 'jay@example.com' }, jay),

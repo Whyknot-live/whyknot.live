@@ -37,10 +37,7 @@ function launch(slug: string, publishedAt: string, extra: Partial<BoardLaunch> =
 
 /**
  * Live launches in calendar 2024, 2025 and 2026, plus a scheduled-only 2028
- * (the newest publishedAt overall, so it is also the velocity anchor, as in
- * the week fixture). The 2026 board carries a three-way velocity tie at one
- * publishedAt: equal weighted sums (10 = 10 votes, or 4 votes + 2
- * triple-weighted comments) at equal age.
+ * (the newest publishedAt overall). The 2026 board carries ties at 10 and at 4 votes.
  */
 const FIXTURE: BoardLaunch[] = [
     launch('y24-solo', '2024-06-10T00:00:00Z', { votes: 2 }),
@@ -81,13 +78,13 @@ describe('launchedYears', () => {
 })
 
 describe('archivedYearBoard', () => {
-    it('orders by velocity desc, then votes desc, then slug asc (the week-archive rule)', () => {
+    it('orders by votes, then the earlier launch, then slug (the week-archive rule)', () => {
         assert.deepStrictEqual(slugs(archivedYearBoard(FIXTURE, '2026')), [
+            'y26-old',
             'y26-tie-charlie',
+            'y26-boundary-start',
             'y26-tie-alpha',
             'y26-tie-bravo',
-            'y26-old',
-            'y26-boundary-start',
             'y26-new-quiet',
         ])
     })

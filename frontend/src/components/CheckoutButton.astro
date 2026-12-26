@@ -6,6 +6,9 @@
    dialog.css) for email input instead of window.prompt(),
    and WhyKnotToast for clean non-blocking feedback. */
 import Icon from './Icon.astro';
+import SaleTerms from './SaleTerms.astro';
+import { WHO_CAN_BUY } from '../lib/checkout';
+import { PRODUCT_NAMES, saleWords } from '../lib/sale-words';
 
 interface Props {
     plan: 'verified' | 'pro' | 'team';
@@ -27,18 +30,15 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
     <div class="wk-modal" role="dialog" aria-modal="true" aria-labelledby={`${modalId}-title`} id={modalId} data-modal tabindex="-1">
     <div class="modal-head">
         <h3 id={`${modalId}-title`}>
-            {plan === 'verified' ? 'Verify Domain Ownership' : `Subscribe to ${plan.toUpperCase()}`}
+            {PRODUCT_NAMES[plan]}
         </h3>
         <button type="button" class="modal-x" data-modal-close aria-label="Close dialog"><Icon name="close" size="sm" /></button>
     </div>
     <div class="modal-body">
-        <p class="field-hint" style="margin-bottom: var(--space-4)">
-            Enter your official receipt email to initialize Razorpay checkout.
-        </p>
         <form id={`${modalId}-form`} class="stack" style="gap: var(--space-3)">
             <div class="field" data-field>
                 <label class="field-label" for={emailInputId}>
-                    Receipt Email Address
+                    Your email, for the receipt
                     <span class="field-required" aria-hidden="true"> *</span>
                 </label>
                 <input
@@ -48,16 +48,18 @@ const emailInputId = `rzp-email-${plan}-${uniqueId}`;
                     required
                     class="form-input"
                     value={email}
-                    placeholder="architect@domain.com"
+                    placeholder="you@example.com"
                     autocomplete="email"
                     data-modal-autofocus
                 />
             </div>
+            <SaleTerms product={plan} />
+            <p class="field-hint">{WHO_CAN_BUY}</p>
             <div id={`${modalId}-error`} class="field-error" role="alert" style="display: none;"></div>
             <div class="cluster" style="justify-content: flex-end; margin-top: var(--space-2)">
                 <button type="button" class="btn btn-ghost" data-dialog-cancel>Cancel</button>
                 <button type="submit" class="btn btn-primary" id={`${modalId}-submit`}>
-                    Proceed to Payment <Icon name="arrow-right" size="sm" />
+                    {saleWords(plan).button}
                 </button>
             </div>
         </form>

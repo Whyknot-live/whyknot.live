@@ -520,9 +520,15 @@ export function createAdminRouter(deps: AdminDeps = {}): Hono {
       const parsed = z.object({ decision: z.enum(['approved', 'changes_requested', 'rejected']), reason: z.string().max(500).optional() }).safeParse(await c.req.json().catch(() => null))
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400)
       const status = parsed.data.decision === 'approved' ? 'approved' : parsed.data.decision === 'rejected' ? 'rejected' : 'changes_requested'
+      const at = now()
+      const today = at.toISOString().slice(0, 10)
+      // Voting runs from the launch day to the end of that week. A launch approved after its day
+      // would open late or never, so it launches today. One that already has votes stays put.
+      const before = status === 'approved' ? (await db.collection('submissions').find({ slug: c.req.param('slug') }).toArray())[0] : null
+      const late = before && before.status !== 'approved' && !before.votes && String(before.slotDate ?? today) < today
       const res = await db.collection('submissions').updateOne(
         { slug: c.req.param('slug') },
-        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: now() } }
+        { $set: { status, reviewReason: parsed.data.reason ?? null, reviewedAt: at, ...(late ? { slotDate: today } : {}) } }
       )
       if (res.matchedCount === 0) return c.json({ error: 'not_found' }, 404)
       // Note: paid-skip refund on reject is wired when Razorpay refunds land (submit-flow follow-up).

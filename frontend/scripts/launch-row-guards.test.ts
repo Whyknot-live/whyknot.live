@@ -48,8 +48,8 @@ describe('ranked launch board', () => {
 
     test('the rank and the order come from one function, not a counter in the markup', () => {
         const page = read('pages/launches/index.astro');
-        expect(page).toContain('rankedBoard(todays, now)');
-        expect(page).not.toContain('launchVelocity(b, now) - launchVelocity(a, now)');
+        expect(page).toContain('rankedBoard(todays)');
+        expect(page).not.toContain('.sort(');
     });
 
     test('a row carries the 8px row radius, never the large card radius', () => {

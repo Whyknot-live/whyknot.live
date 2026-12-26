@@ -601,6 +601,31 @@ describe('GET /admin/submissions and POST /admin/submissions/:slug', () => {
         })
     })
 
+    it('launches a late approval today, so its voting week is not already over', async () => {
+        await withEnv({}, async () => {
+            const rows: Row[] = [
+                { slug: 'late', status: 'queued', slotDate: '2020-01-01' },
+                { slug: 'planned', status: 'queued', slotDate: '2099-01-01' },
+                { slug: 'voted', status: 'changes_requested', slotDate: '2020-01-01', votes: 3 },
+                { slug: 'live', status: 'approved', slotDate: '2020-01-01' },
+            ]
+            const db = createFakeDb({ collections: { submissions: rows } })
+            const router = createAdminRouter({ db: async () => db, now: () => FIXED_NOW })
+            for (const { slug } of rows) {
+                const res = await router.request(`/admin/submissions/${slug}`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', origin: 'https://whyknot.live', cookie: await makeCookie() },
+                    body: JSON.stringify({ decision: 'approved' }),
+                })
+                assert.equal(res.status, 200)
+            }
+            assert.deepEqual(
+                db.collections.submissions.map((row) => row.slotDate),
+                [FIXED_NOW.toISOString().slice(0, 10), '2099-01-01', '2020-01-01', '2020-01-01'],
+            )
+        })
+    })
+
     it('updates submission status on review, rejects invalid decisions, and returns 404 for unknown slug', async () => {
         await withEnv({}, async () => {
             const db = createFakeDb({

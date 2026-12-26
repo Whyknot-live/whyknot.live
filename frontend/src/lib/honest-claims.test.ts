@@ -29,6 +29,10 @@ const BANNED = [
     /Maya Chen|Rowan Bell|Samir Shah|northstar-studio|arcade-atlas/,
 ]
 
+// A report gets a ticket at once and warns the grievance officer before 48 hours are up
+// (backend/src/jobs/send-sale-mails.ts). Both pages stay hidden until that officer is named.
+const ANSWERED = new Set(['pages/terms-of-service.astro', 'lib/widgets/cancel-page.ts'])
+
 const files = (dir: string): string[] =>
     readdirSync(join(src, dir), { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
@@ -41,7 +45,7 @@ describe('claims the site may not make', () => {
     it('finds none in anything that ships', () => {
         const found = shipped.flatMap((f) => {
             const text = readFileSync(join(src, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')
-            return BANNED.filter((claim) => claim.test(text)).map((claim) => `${f}: ${claim}`)
+            return BANNED.filter((claim) => claim.test(text) && !(ANSWERED.has(f) && claim.source.startsWith('within 48'))).map((claim) => `${f}: ${claim}`)
         })
         assert.deepStrictEqual(found, [])
     })

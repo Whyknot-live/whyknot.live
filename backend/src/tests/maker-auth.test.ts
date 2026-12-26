@@ -158,14 +158,7 @@ function createSharedFakeDb() {
                     const inc = (update as { $inc?: Record<string, number> }).$inc
                     if (inc) {
                         for (const [path, amount] of Object.entries(inc)) {
-                            if (path.startsWith('votesBySource.')) {
-                                const source = path.slice('votesBySource.'.length)
-                                const bySource = (row.votesBySource as Record<string, number> | undefined) ?? {}
-                                bySource[source] = (bySource[source] ?? 0) + amount
-                                row.votesBySource = bySource
-                            } else {
-                                row[path] = Number(row[path] ?? 0) + amount
-                            }
+                            row[path] = Number(row[path] ?? 0) + amount
                         }
                     }
                     return { matchedCount: 1, modifiedCount: 1 }
@@ -347,9 +340,8 @@ describe('end-to-end separation: POST /api/submit editToken vs community routes'
             makerHandle: 'bob',
             story: '',
             status: 'approved',
-            slotDate: '2026-12-12',
+            slotDate: '2026-12-10',
             votes: 0,
-            votesBySource: {},
         })
         stores[REVIEWS_COLLECTION].push({
             slug: 'target.test',
@@ -472,7 +464,7 @@ describe('end-to-end separation: POST /api/submit editToken vs community routes'
         assert.strictEqual(stores[REVIEWS_COLLECTION][0].status, 'approved')
         assert.strictEqual(stores[REVIEWS_COLLECTION][0].authorHandle, 'alice')
 
-        // 5. Alice's authenticated session gets verified (1.0) vote weight because her claim is linked
+        // 5. Alice's sign-in casts a vote
         const aliceToken = await signMakerAuthSession(
             { makerId: 'maker-alice', makerHandle: 'alice', email: 'alice@example.com' },
             SECRET
@@ -482,8 +474,7 @@ describe('end-to-end separation: POST /api/submit editToken vs community routes'
             headers: { Authorization: `Bearer ${aliceToken}` },
         })
         assert.strictEqual(aliceVote.status, 200)
-        assert.strictEqual(stores[LAUNCH_VOTES_COLLECTION][0].source, 'verified')
-        assert.strictEqual(stores[LAUNCH_VOTES_COLLECTION][0].weight, 1)
+        assert.strictEqual(stores[LAUNCH_VOTES_COLLECTION][0].makerId, 'maker-alice')
     })
 
     it('binds domain claims to authenticated makerId and blocks unauthenticated claims on owned handles', async () => {

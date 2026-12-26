@@ -2,6 +2,8 @@
 import { policyUpdatedLabel } from '../lib/policy-date';
 import Layout from '../layouts/Layout.astro';
 import { countingOn } from '../lib/counting';
+import { isCheckoutOpen } from '../lib/checkout';
+import { isSellerComplete } from '../lib/seller';
 
 const counting = countingOn(import.meta.env);
 
@@ -148,6 +150,17 @@ const schema = {
                 and removed after three years. The
                 <a href="/cookie-policy/">cookie policy</a> is the same facts in a table.
               </p>
+
+              {isSellerComplete() && (
+                <Fragment>
+                  <h3>What we keep when you buy</h3>
+                  <p>
+                    Your email address, the order number, what you paid, and the words you agreed to with the
+                    date and time. If you cancel, ask for a refund or report a problem, we keep that request too.
+                    We keep these for at least three years, because they are the proof of what was agreed.
+                  </p>
+                </Fragment>
+              )}
             </section>
 
             <section id="how-we-use-information" class="policy-section">
@@ -174,7 +187,7 @@ const schema = {
                 <li><strong>MongoDB Atlas</strong> keeps our database: addresses, messages, submissions, maker accounts, watches and page counts.</li>
                 <li><strong>Resend</strong> delivers the loop, the emails that confirm a sign-up or a watch, and watch alerts.</li>
                 <li><strong>Cloudflare</strong> also receives the mail you send us, and <strong>Brevo</strong> sends our replies.</li>
-                <li><strong>Razorpay</strong> is our payment company. Nothing is on sale today; it holds the records of any earlier payment.</li>
+                <li><strong>Razorpay</strong> is our payment company. {isCheckoutOpen(import.meta.env) ? 'It takes your payment and any refund. We never see your card number.' : 'Nothing is on sale today; it holds the records of any earlier payment.'}</li>
                 {counting && <li><strong>PostHog</strong> counts visits, clicks and page errors, as described <a href="#visitor-numbers">above</a>.</li>}
                 {counting && <li><strong>Google Analytics</strong> counts your visit too, <a href="#google-analytics">only if you agree</a>.</li>}
               </ul>

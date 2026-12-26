@@ -1,13 +1,14 @@
 import { isCheckoutOpen } from '../utils/checkout'
-import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
+import { DEFAULT_CURRENCY, PRICES, asksForOtherCurrency, pricedCurrency } from '../utils/prices'
 import { randomUUID } from 'node:crypto'
-import { isCheckoutOpen } from '../utils/checkout'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { connectMongo, getDb } from '../utils/mongo'
 import { validateEnv } from '../utils/env'
 import { getRazorpay, isPaymentsConfigured } from '../utils/razorpay'
+import { agreedTo } from '../utils/sale-words'
+import { saveConsent, type SalesDb } from '../utils/sales'
 import { connectRedis, rateLimitCheck } from '../utils/redis'
 import { getClientAddress } from '../utils/request'
 import { rateLimitMiddleware } from '../middleware/security'
@@ -132,7 +133,9 @@ const orderSchema = z.object({
     email: emailSchema,
     slot: z.enum(SPONSORED_SLOTS),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    url: z.url({ protocol: /^https?$/ }).max(2048).refine(isWebAddress)
+    url: z.url({ protocol: /^https?$/ }).max(2048).refine(isWebAddress),
+    /** The boxes the buyer ticked, word for word. */
+    agreed: z.unknown()
 })
 
 /** The slice of the driver the sponsor routes need, so a test can pass a fake. */
@@ -177,8 +180,6 @@ export interface SponsorDeps {
     /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
     checkoutOpen?: () => boolean
     createRazorpayOrder?: (input: RazorpayOrderInput) => Promise<{ id: string; amount: number; currency: string }>
-    /** Whether new orders are taken at all. The served router passes the CHECKOUT_OPEN switch. */
-    checkoutOpen?: () => boolean
     keyId?: () => string | undefined
     currency?: () => string
     now?: () => Date
@@ -276,7 +277,7 @@ export interface SlotOrderStore {
 // amount_mismatch behaviour.
 export async function markSponsorOrderPaid(
     store: SlotOrderStore,
-    input: { orderId: string; amount?: number; currency?: string }
+    input: { orderId: string; amount?: number; currency?: string; paymentId?: string; paidAt?: Date }
 ): Promise<boolean> {
     const doc = await store.findOne({ orderId: input.orderId })
     // Not a sponsor order (entitlement orders live in payment_orders) — nothing to flip.
@@ -295,10 +296,12 @@ export async function markSponsorOrderPaid(
     // database: this sponsor has paid, but the date is gone. Do not grant the
     // slot and do not hide it either — mark the order as a conflict so it is
     // counted in the admin metrics and a human can decide on a refund.
+    // Kept for a refund: which payment to send back, and when it was made.
+    const paidWith = input.paymentId ? { paymentId: input.paymentId } : {}
     try {
         const res = await store.updateOne(
             { orderId: input.orderId, status: 'created' },
-            { $set: { status: 'paid', paidAt: new Date() } }
+            { $set: { status: 'paid', paidAt: input.paidAt ?? new Date(), ...paidWith } }
         )
         return res.matchedCount === 1
     } catch (err) {
@@ -311,7 +314,7 @@ export async function markSponsorOrderPaid(
         })
         await store.updateOne(
             { orderId: input.orderId },
-            { $set: { status: 'conflict', conflictAt: new Date() } }
+            { $set: { status: 'conflict', conflictAt: new Date(), ...paidWith } }
         )
         return false
     }
@@ -547,10 +550,12 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
             return c.json({ error: 'payments_not_configured' }, 503)
         }
         const body = await c.req.json().catch(() => null)
+        if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
         const parsed = orderSchema.safeParse(body)
         if (!parsed.success) {
             return c.json({ error: 'invalid_request' }, 400)
         }
+        if (!agreedTo(parsed.data.slot, parsed.data.agreed)) return c.json({ error: 'agreement_needed' }, 400)
         const now = getNow()
         if (!isValidSlotDate(parsed.data.date, now)) {
             return c.json({ error: 'invalid_date' }, 400)
@@ -776,6 +781,9 @@ export function createSponsorRouter(deps: SponsorDeps = {}): Hono {
                 { slot: parsed.data.slot, date: parsed.data.date, holdToken },
                 { $set: { orderId: order.id } }
             )
+            await saveConsent(db as unknown as SalesDb, {
+                product: parsed.data.slot, order: order.id, email: normalizedEmail, at: now,
+            })
 
             return c.json({
                 orderId: order.id,

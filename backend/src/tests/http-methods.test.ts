@@ -30,6 +30,12 @@ describe('API method handling', () => {
             })
             assert.strictEqual(preflight.status, 204)
             assert.strictEqual(preflight.headers.get('Access-Control-Allow-Origin'), 'https://www.whyknot.live')
+            // Taking a vote back is a DELETE from the site's own pages.
+            const takeBack = await app.request('/api/launches/fixture/vote', {
+                method: 'OPTIONS',
+                headers: { Origin: 'https://www.whyknot.live', 'Access-Control-Request-Method': 'DELETE' },
+            })
+            assert.match(takeBack.headers.get('Access-Control-Allow-Methods') ?? '', /DELETE/)
         } finally {
             for (const [key, value] of saved) {
                 if (value === undefined) delete process.env[key]

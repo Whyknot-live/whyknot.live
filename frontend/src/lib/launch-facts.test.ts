@@ -19,11 +19,17 @@ describe('launch facts', () => {
         const rows = launchFacts(launch, undefined, formatDate);
         assert.deepStrictEqual(
             rows.map((row) => row.label),
-            ['Launched', 'Backed', 'Discussion'],
+            ['Launched', 'Votes', 'Discussion'],
         );
         assert.strictEqual(rows[0].value, '2026-11-28');
-        assert.strictEqual(rows[1].value, '7 times');
+        assert.strictEqual(rows[1].value, '7');
         assert.strictEqual(rows[2].value, '2 comments');
+    });
+
+    it('shows when a launch was submitted to the minute, because the earlier one wins a tie', () => {
+        const rows = launchFacts({ ...launch, submittedAt: new Date('2026-11-20T09:05:00Z') }, undefined, formatDate);
+        assert.strictEqual(rows[1].label, 'Submitted');
+        assert.strictEqual(rows[1].value, 'Friday 20 November 2026, 09:05 UTC');
     });
 
     it('adds the score and its link only when there is an audited site', () => {
@@ -50,7 +56,7 @@ describe('launch facts', () => {
         assert.strictEqual(plural(1, 'time', 'times'), '1 time');
         assert.strictEqual(plural(2, 'time', 'times'), '2 times');
         const rows = launchFacts({ ...launch, votes: 1, comments: 1 }, undefined, formatDate);
-        assert.strictEqual(rows[1].value, '1 time');
+        assert.strictEqual(rows[1].value, '1');
         assert.strictEqual(rows[2].value, '1 comment');
     });
 

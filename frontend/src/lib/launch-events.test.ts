@@ -66,17 +66,11 @@ describe('weeklyWinners', () => {
     const b = { slug: 'beta', publishedAt: '2021-01-04T12:00:00Z', votes: 100, comments: 0 };
     const c = { slug: 'gamma', publishedAt: '2021-01-11T12:00:00Z', votes: 5, comments: 0 };
 
-    it('picks top velocity per ISO week', () => {
+    it('picks the most votes per finished ISO week', () => {
         const winners = weeklyWinners([a, b, c], '2021-01-20T00:00:00Z');
         assert.strictEqual(winners.size, 2);
         assert.strictEqual(winners.get('2021-W01')?.slug, 'beta');
         assert.strictEqual(winners.get('2021-W02')?.slug, 'gamma');
-    });
-
-    it('works without an explicit now (anchors to newest launch)', () => {
-        const winners = weeklyWinners([a, b]);
-        assert.strictEqual(winners.size, 1);
-        assert.strictEqual(winners.get('2021-W01')?.slug, 'beta');
     });
 });
 

@@ -52,7 +52,6 @@ describe('toPublicLaunch', () => {
             'topics',
             'url',
             'votes',
-            'votesBySource',
         ])
         assert.strictEqual((launch as unknown as Record<string, unknown>).reviewReason, undefined)
     })
@@ -64,12 +63,10 @@ describe('toPublicLaunch', () => {
             ...approved,
             votes: 7,
             comments: 2,
-            votesBySource: { verified: 5, unverified: 2 },
         })
         assert.ok(launch)
         assert.strictEqual(launch.votes, 7)
         assert.strictEqual(launch.comments, 2)
-        assert.deepStrictEqual(launch.votesBySource, { verified: 5, unverified: 2 })
     })
 
     it('reads no count from a row that has none, and drops a source it cannot price', () => {
@@ -77,13 +74,10 @@ describe('toPublicLaunch', () => {
             ...approved,
             votes: -3,
             comments: '12',
-            votesBySource: { verified: -1, unverified: 4, anonymous: 9 },
         })
         assert.ok(launch)
         assert.strictEqual(launch.votes, 0)
         assert.strictEqual(launch.comments, 0)
-        assert.deepStrictEqual(launch.votesBySource, { verified: 0, unverified: 4 })
-        assert.deepStrictEqual(toPublicLaunch({ ...approved })?.votesBySource, null)
     })
 
     // Negative controls: every other review state stays off the public catalog.

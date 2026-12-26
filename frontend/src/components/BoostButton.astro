@@ -1,6 +1,6 @@
 ---
-/* BoostButton — community backing control in WhyKnot's own language.
-   It backs the launch for real: the browser posts the maker sign-in from /account/signin
+/* BoostButton — the vote control in WhyKnot's own language. Press to vote, press again to take it
+   back. It votes for real: the browser posts the maker sign-in from /account/signin
    (`lib/maker-session.ts`) to `POST /api/launches/:slug/vote`, and the number it shows
    afterwards is the count the server returns, never a local increment.
    Paid promotion is always "Sponsored" and never uses this control. */
@@ -8,9 +8,11 @@ export interface Props {
     boosts: number;
     slug: string;
     boosted?: boolean;
+    /** The day it goes live: voting runs from then to the end of that week. */
+    launchDay?: Date;
 }
 
-const { boosts, slug, boosted = false } = Astro.props;
+const { boosts, slug, boosted = false, launchDay } = Astro.props;
 ---
 
 <div class="boost" data-boost-wrap>
@@ -20,9 +22,10 @@ const { boosts, slug, boosted = false } = Astro.props;
         data-boost
         data-launch={slug}
         data-boosted={String(boosted)}
+        data-launch-day={launchDay?.toISOString()}
         aria-pressed={boosted ? 'true' : 'false'}
         aria-label={`Boost ${slug}, ${boosts.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`}
-        title="Back this launch"
+        title="Vote for this launch"
     >
         <span class="boost-ring" aria-hidden="true"></span>
         <span class="boost-plus" aria-hidden="true">+1</span>
@@ -40,8 +43,9 @@ const { boosts, slug, boosted = false } = Astro.props;
 </div>
 
 <script>
-    import { boostLaunch } from '../lib/boost';
+    import { VOTE_REFUSALS, boostLaunch, liveCounts, myVotes } from '../lib/boost';
     import { clearMakerSignIn, readMakerSignIn } from '../lib/maker-session';
+    import { voteState } from '../lib/vote-rules';
 
     const apiBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.PUBLIC_API_BASE_URL ?? '').trim();
 
@@ -85,8 +89,7 @@ const { boosts, slug, boosted = false } = Astro.props;
         button.setAttribute('data-boosted', String(boosted));
         button.setAttribute('aria-pressed', boosted ? 'true' : 'false');
         button.setAttribute('aria-label', `Boost ${button.dataset.launch ?? ''}, ${votes.toLocaleString('en-US')} votes${boosted ? ', boosted' : ''}`);
-        // Mirror beat, ready but honest: the arrow drops only when a served count went down.
-        // The vote route is add-only today, so this never fires until a toggle is ruled.
+        // The arrow drops only when a served count went down, as it does when a vote is taken back.
         if (direction < 0) {
             button.classList.remove('is-unvoting');
             void button.offsetWidth;
@@ -144,25 +147,46 @@ const { boosts, slug, boosted = false } = Astro.props;
             const slug = button.dataset.launch ?? '';
             if (!slug || button.dataset.busy === '1') return;
 
+            // The page may be older than the week it shows, so the reader's clock decides what the
+            // button says and the server decides what counts.
+            const day = button.dataset.launchDay;
+            const state = day ? voteState(day, Date.now()) : 'open';
+            if (state !== 'open') {
+                say(button, VOTE_REFUSALS[`voting_${state}`]);
+                return;
+            }
+
             const session = readMakerSignIn();
             if (!session) {
-                askToSignIn(button, 'Makers boost.');
+                askToSignIn(button, 'Sign in to vote.');
                 return;
             }
 
             button.dataset.busy = '1';
             button.setAttribute('aria-busy', 'true');
-            say(button, 'Backing this launch…');
+            const takeBack = button.dataset.boosted === 'true';
+            say(button, takeBack ? 'Taking your vote back…' : 'Counting your vote…');
 
-            const result = await boostLaunch({ apiBase, slug, token: session.token });
+            const result = await boostLaunch({ apiBase, slug, token: session.token, takeBack });
 
             delete button.dataset.busy;
             button.removeAttribute('aria-busy');
 
             if (result.kind === 'ok') {
-                paint(button, result.votes, true);
+                paint(button, result.votes, !takeBack);
                 if (result.created) celebrate(button);
-                say(button, result.created ? 'Backed. The count is the board’s own.' : 'You have backed this launch already.');
+                say(
+                    button,
+                    takeBack
+                        ? 'Your vote is taken back.'
+                        : result.created
+                          ? 'Your vote is counted. Press again to take it back.'
+                          : 'Your vote was already counted. Press again to take it back.',
+                );
+                return;
+            }
+            if (result.kind === 'refused') {
+                say(button, result.message);
                 return;
             }
             if (result.kind === 'unauthorized') {
@@ -173,14 +197,34 @@ const { boosts, slug, boosted = false } = Astro.props;
                 return;
             }
             if (result.kind === 'not_found') {
-                say(button, 'This launch is not on the public board, so it cannot be backed.');
+                say(button, 'This launch is not on the public board, so it cannot be voted for.');
                 return;
             }
             if (result.kind === 'unconfigured') {
-                say(button, 'Backing is not connected on this build.');
+                say(button, 'Voting is not connected on this build.');
                 return;
             }
-            say(button, result.kind === 'unavailable' ? 'Backing is unavailable right now. Nothing was counted.' : 'That did not go through. Nothing was counted.');
+            say(button, result.kind === 'unavailable' ? 'Voting is unavailable right now. Nothing changed.' : 'That did not go through. Nothing changed.');
+        });
+    }
+
+    // One request a page for today's counts, and one more for a signed-in reader's own votes. A
+    // button pressed in the meantime already shows the server's answer and is left alone.
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-boost]'));
+    if (buttons.length > 0) {
+        const signIn = readMakerSignIn();
+        const untouched = new Set(buttons);
+        for (const button of buttons) button.addEventListener('click', () => untouched.delete(button), { once: true });
+        void Promise.all([liveCounts({ apiBase }), myVotes({ apiBase, token: signIn?.token ?? '' })]).then(([counts, mine]) => {
+            for (const button of untouched) {
+                const slug = button.dataset.launch ?? '';
+                const count = button.querySelector('[data-boost-count]');
+                const shown = counts.get(slug)?.toLocaleString('en-US') ?? count?.textContent ?? '0';
+                if (count) count.textContent = shown;
+                button.setAttribute('data-boosted', String(mine.has(slug)));
+                button.setAttribute('aria-pressed', String(mine.has(slug)));
+                button.setAttribute('aria-label', `Boost ${slug}, ${shown} votes${mine.has(slug) ? ', boosted' : ''}`);
+            }
         });
     }
 </script>

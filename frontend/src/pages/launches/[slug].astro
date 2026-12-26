@@ -28,6 +28,7 @@ import { validHttpsImageUrl } from '../../lib/og-meta';
 import { launchWeekContext } from '../../lib/launch-events';
 import { launchFaqPairs, launchSchemaGraph } from '../../lib/launch-schema';
 import { buildRankBadgeHtml } from '../../lib/embed-badges';
+import { utcMoment, voteWindow } from '../../lib/vote-rules';
 import { isNewBadgeFresh } from '../../lib/launch-badge';
 
 export async function getStaticPaths() {
@@ -39,7 +40,7 @@ const { launch } = Astro.props;
 const [makers, sites, allLaunches] = await Promise.all([getFlatMakers(), getFlatSites(), getFlatLaunches()]);
 const maker = launch.makerHandle ? makers.find((entry) => entry.slug === launch.makerHandle) : undefined;
 const site = launch.siteSlug ? sites.find((entry) => entry.slug === launch.siteSlug) : undefined;
-// Week facts from the real launch list: ISO week, dates, velocity rank among
+// Week facts from the real launch list: ISO week, dates, votes rank among
 // that week's live launches, and the live siblings for the strip below.
 // A scheduled launch has no rank yet — the helpers omit it rather than guess.
 const week = launchWeekContext(allLaunches, launch);
@@ -59,6 +60,7 @@ const title = `${launch.name}: ${launch.tagline} | WhyKnot launches`;
 const description = `${launch.name} by ${launch.maker}: ${launch.tagline} Backed ${launch.votes} times with ${launch.comments} comments.`;
 
 const makerStory = launch.makerStory;
+const voting = voteWindow(launch.publishedAt);
 const facts = launchFacts(launch, site, formatDate, {
     weekKey: week.key,
     weekRange: formatDayRange(week.monday, week.sunday),
@@ -67,11 +69,12 @@ const facts = launchFacts(launch, site, formatDate, {
     makerName: launch.maker,
     makerHref: maker ? `/maker/${maker.slug}/` : undefined,
 });
-// The week rank is a decayed backing-velocity order (launch-events), while the
+// The week rank is the votes order (launch-events), while the
 // week board numeral is newest-first position — label the measure so the two
 // numbers never read as a contradiction (SCR-33).
-const honestFacts = facts.map((fact) =>
-    fact.label === 'Week rank' ? { ...fact, label: 'Week backing rank' } : fact,
+// The vote count is on the button, where it stays current; a second copy here would go stale.
+const honestFacts = facts.filter((fact) => fact.label !== 'Votes').map((fact) =>
+    fact.label === 'Week rank' ? { ...fact, label: 'Week vote rank' } : fact,
 );
 const ogImage = validHttpsImageUrl(site?.screenshot);
 const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undefined;
@@ -110,11 +113,11 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                     <p class="profile-tagline">{launch.tagline}</p>
                     {launch.status === 'scheduled' && (
                         <p class="card-tagline">
-                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Backing and discussion open on launch day.
+                            Opens <TimeStamp date={launch.scheduledAt ?? launch.publishedAt} />. Voting and discussion open on launch day.
                         </p>
                     )}
                     <div class="launch-actions">
-                        <BoostButton boosts={launch.votes} slug={launch.slug} />
+                        <BoostButton boosts={launch.votes} slug={launch.slug} launchDay={launch.publishedAt} />
                         <a class="launch-action-link" href="#comments">
                             {launch.comments === 0 ? 'Join the discussion' : plural(launch.comments, 'comment', 'comments')}
                         </a>
@@ -127,6 +130,10 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                             </a>
                         )}
                     </div>
+                    <p class="card-tagline">
+                        Voting runs from {utcMoment(voting.opensAt)} to {utcMoment(voting.closesAt)}.
+                        One vote each, and you can take it back until it closes. <a href="/legal/methodology/#method-votes">Voting rules</a>
+                    </p>
                     <dl class="launch-facts">
                         {honestFacts.map((fact) => (
                             <div class="launch-fact">

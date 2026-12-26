@@ -5,6 +5,7 @@ import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import SectionHeader from '../../components/SectionHeader.astro';
 import FormField from '../../components/FormField.astro';
+import { isSellerComplete } from '../../lib/seller';
 
 const title = 'Sign in | WhyKnot';
 const description = 'Makers sign in by email to boost, review and comment.';
@@ -38,6 +39,7 @@ const canonical = 'https://www.whyknot.live/account/signin/';
             <button type="submit" class="btn" data-signin-send>Send link</button>
         </form>
 
+        {isSellerComplete() && <p class="confirm-note">Paid for something? <a href="/cancel-or-refund/">Cancel or get a refund</a>. No sign-in needed.</p>}
         <noscript>
             <p class="confirm-note">Signing in needs JavaScript. Enable it and open this page again.</p>
         </noscript>

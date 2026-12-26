@@ -2,6 +2,7 @@
 import Head from '../components/Head.astro';
 import Navigation from '../components/Navigation.astro';
 import CookieConsent from '../components/CookieConsent.astro';
+import { isSellerComplete } from '../lib/seller';
 import Logo from '../components/Logo.astro';
 import Toast from '../components/Toast.astro';
 import NewsletterSubscribe from '../components/NewsletterSubscribe.astro';
@@ -50,6 +51,8 @@ const {
 } = Astro.props;
 
 const currentYear = new Date().getFullYear();
+/* The refund pages exist only once the seller's details are filled in (lib/seller.ts). */
+const selling = isSellerComplete();
 ---
 
 <!DOCTYPE html>
@@ -179,6 +182,8 @@ const currentYear = new Date().getFullYear();
  <nav aria-label="Legal links">
  <a href="/privacy-policy/" class="footer-link" data-astro-prefetch>Privacy Policy</a>
  <a href="/terms-of-service/" class="footer-link" data-astro-prefetch>Terms of Service</a>
+ {selling && <a href="/refund-policy/" class="footer-link">Refund Policy</a>}
+ {selling && <a href="/cancel-or-refund/" class="footer-link">Cancel or refund</a>}
  <a href="/cookie-policy/" class="footer-link">Cookie Policy</a>
  <a href="/sitemap.xml" class="footer-link">Sitemap</a>
  </nav>

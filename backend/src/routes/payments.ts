@@ -1,13 +1,16 @@
 import { Hono, type Context } from 'hono'
 import { isCheckoutOpen } from '../utils/checkout'
-import { DEFAULT_CURRENCY, PRICES, pricedCurrency } from '../utils/prices'
+import { DEFAULT_CURRENCY, PRICES, asksForOtherCurrency, pricedCurrency } from '../utils/prices'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
-import { isCheckoutOpen } from '../utils/checkout'
-import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
+import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, planChargesOurPrice, PLANS } from '../utils/razorpay'
+import { agreedTo } from '../utils/sale-words'
+import { asPurchase, markPaid, saveConsent, type Purchase, type SalesDb } from '../utils/sales'
+import { paidMail, sendSaleMail } from '../utils/sale-mails'
+import { isSellerComplete } from '../utils/seller'
 import {
     deletePaymentEvent,
     findEntitlementByPaymentId,
@@ -186,7 +189,9 @@ export function subscriptionRequest(planId: string, plan: 'pro' | 'team', email:
 
 const createOrderSchema = z.object({
     email: emailSchema,
-    plan: z.literal('verified')
+    plan: z.literal('verified'),
+    /** The boxes the buyer ticked, word for word. */
+    agreed: z.unknown()
 })
 
 router.post('/payments/create-order', async (c) => {
@@ -197,10 +202,12 @@ router.post('/payments/create-order', async (c) => {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
     const body = await c.req.json().catch(() => null)
+    if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
     const parsed = createOrderSchema.safeParse(body)
     if (!parsed.success) {
         return c.json({ error: 'invalid_request' }, 400)
     }
+    if (!agreedTo('verified', parsed.data.agreed)) return c.json({ error: 'agreement_needed' }, 400)
     const env = validateEnv()
     await connectMongo(env.MONGODB_URI, env.MONGODB_DB)
     try {
@@ -238,6 +245,9 @@ router.post('/payments/create-order', async (c) => {
                 insertCreate: async (doc) => { await db.collection('payment_orders').insertOne(doc) },
             },
         })
+        if (result.status === 200) {
+            await saveConsent(db as unknown as SalesDb, { product: 'verified', order: String(result.body.orderId), email, at: new Date() })
+        }
         return c.json(result.body, result.status)
     } catch (err) {
         apiLogger.error('create-order failed', { error: err instanceof Error ? err.message : 'Unknown' })
@@ -247,7 +257,8 @@ router.post('/payments/create-order', async (c) => {
 
 const createSubSchema = z.object({
     email: emailSchema,
-    plan: z.enum(['pro', 'team'])
+    plan: z.enum(['pro', 'team']),
+    agreed: z.unknown()
 })
 
 router.post('/payments/create-subscription', async (c) => {
@@ -258,10 +269,12 @@ router.post('/payments/create-subscription', async (c) => {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
     const body = await c.req.json().catch(() => null)
+    if (asksForOtherCurrency(body)) return c.json({ error: 'currency_not_supported' }, 400)
     const parsed = createSubSchema.safeParse(body)
     if (!parsed.success) {
         return c.json({ error: 'invalid_request' }, 400)
     }
+    if (!agreedTo(parsed.data.plan, parsed.data.agreed)) return c.json({ error: 'agreement_needed' }, 400)
     const planId = getSubscriptionPlanId(parsed.data.plan)
     if (!planId) {
         return c.json({ error: 'subscription_plan_not_configured' }, 501)
@@ -287,12 +300,18 @@ router.post('/payments/create-subscription', async (c) => {
                 countRecentHour: (e, since) => countRecentCreatesHybrid(db, e, since),
                 createExternal: async () => {
                     const rzp = getRazorpay()
+                    if (!planChargesOurPrice(await rzp.plans.fetch(planId), plan)) {
+                        throw new Error(`the ${plan} plan at Razorpay does not charge the price we show`)
+                    }
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     return (rzp.subscriptions as any).create(subscriptionRequest(planId, plan, email))
                 },
                 insertCreate: async (doc) => { await db.collection('subscriptions').insertOne(doc) },
             },
         })
+        if (result.status === 200) {
+            await saveConsent(db as unknown as SalesDb, { product: plan, order: String(result.body.subscriptionId), email, at: new Date() })
+        }
         return c.json(result.body, result.status)
     } catch (err) {
         apiLogger.error('create-subscription failed', { error: err instanceof Error ? err.message : 'Unknown' })
@@ -328,6 +347,8 @@ export type VerifyEffects = {
     // Removes the dedupe key a failed grant committed, so the client's retry can grant. The
     // webhook has the same effect for the same reason (see processWebhook).
     deletePaymentEvent: (key: string) => Promise<unknown>
+    /** Writes the payment on our copy of the sale, and sends the buyer's one "you paid" email. */
+    markPaid?: (sale: PaidSale) => Promise<unknown>
     grantEntitlement: (input: {
         email: string
         tier: 'verified' | 'pro' | 'team'
@@ -351,8 +372,22 @@ export type VerifyInput = {
 
 export type VerifyResult = { status: 400 | 500 | 503 | 200; body: Record<string, unknown> }
 
+export type PaidSale = {
+    orderId?: string
+    subscriptionId?: string
+    paymentId: string
+    paidAt: Date
+    /** Monthly plans: the end of the month this payment bought. */
+    currentEnd?: Date
+}
+
+const fromSeconds = (seconds: number | null | undefined): Date | undefined =>
+    typeof seconds === 'number' && seconds > 0 ? new Date(seconds * 1000) : undefined
+
 export type RazorpayPayment = {
     id?: string
+    /** Unix seconds. */
+    created_at?: number
     order_id?: string
     subscription_id?: string
     status?: string
@@ -526,6 +561,7 @@ export async function processVerifyPayment(input: VerifyInput): Promise<VerifyRe
             throw err
         }
     }
+    await effects.markPaid?.({ orderId, subscriptionId, paymentId, paidAt: fromSeconds(payment.created_at) ?? new Date() })
     // A replay (double click, retried request) confirms again and grants once.
     return { status: 200, body: { ok: true } }
 }
@@ -560,6 +596,7 @@ router.post('/payments/verify', rateLimitMiddleware({ maxRequests: 10, windowSec
                 },
                 recordPaymentEvent,
                 deletePaymentEvent,
+                markPaid: recordSale,
                 grantEntitlement,
                 logWarn: (message, meta) => apiLogger.warn(message, meta)
             }
@@ -620,6 +657,7 @@ type WebhookEventPayload = {
         entity?: {
             id?: string
             order_id?: string
+            created_at?: number
             email?: string
             // Signed payload fields read for the payment bar and the sponsor slot flip.
             amount?: number
@@ -640,7 +678,7 @@ type WebhookEventPayload = {
             status?: string
         }
     }
-    subscription?: { entity?: { id?: string; notes?: Record<string, string>; status?: string } }
+    subscription?: { entity?: { id?: string; notes?: Record<string, string>; status?: string; current_end?: number | null } }
 }
 type WebhookEvent = { event?: string; payload?: WebhookEventPayload }
 
@@ -692,7 +730,8 @@ export type WebhookEffects = {
         razorpaySubscriptionId?: string
     }) => Promise<unknown>
     // Marks the matching slot_orders row paid (no-op for entitlement orders).
-    markSlotOrderPaid: (input: { orderId: string; amount?: number; currency?: string }) => Promise<unknown>
+    markSlotOrderPaid: (input: { orderId: string; amount?: number; currency?: string; paymentId?: string; paidAt?: Date }) => Promise<unknown>
+    markPaid?: (sale: PaidSale) => Promise<unknown>
     // Removes the payment_events dedupe key so a redelivery reprocesses after a
     // failed side effect (idempotent effects make the replay safe).
     deletePaymentEvent: (key: string) => Promise<unknown>
@@ -945,10 +984,22 @@ export async function processWebhook(input: {
         if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
             await effects.settleCheckout?.({ orderId, status: 'paid' })
         }
+        const paidAt = fromSeconds(source?.created_at)
+        if (barOk && paymentId && (event === 'payment.captured' || event === 'order.paid') && orderId) {
+            await effects.markPaid?.({ orderId, paymentId, paidAt: paidAt ?? new Date() })
+        }
+        if (barOk && paymentId && event === 'subscription.charged' && subscription?.id) {
+            await effects.markPaid?.({
+                subscriptionId: subscription.id,
+                paymentId,
+                paidAt: paidAt ?? new Date(),
+                currentEnd: fromSeconds(subscription.current_end),
+            })
+        }
         // Sponsor inventory: the same captured payment flips slot_orders created -> paid
         // (idempotent inside), so /sponsor/metrics occupancy and revenue read real numbers.
         if (barOk && (event === 'payment.captured' || event === 'order.paid') && orderId) {
-            await effects.markSlotOrderPaid({ orderId, amount: source?.amount, currency: source?.currency })
+            await effects.markSlotOrderPaid({ orderId, amount: source?.amount, currency: source?.currency, paymentId, paidAt })
         }
     } catch (err) {
         // The dedupe keys were committed BEFORE the side effects, so returning the
@@ -1008,6 +1059,32 @@ async function findSubscription(subscriptionId: string): Promise<StoredSubscript
     }
 }
 
+/** The buyer's "you paid" email. The payment is settled already, so a failed letter only waits for the job. */
+export async function mailPaid(
+    store: Purchase['store'],
+    id: { orderId: string } | { subscriptionId: string },
+    db: SalesDb = getDb() as unknown as SalesDb,
+    send = sendSaleMail,
+): Promise<void> {
+    if (!isSellerComplete()) return
+    try {
+        const row = await db.collection(store).findOne(id)
+        const sale = row && asPurchase(store, row)
+        if (sale && (await send(paidMail(sale))).ok) {
+            await db.collection(store).updateOne(id, { $set: { paidMailAt: new Date() } })
+        }
+    } catch (err) {
+        apiLogger.error('paid mail failed', { error: err instanceof Error ? err.message : 'Unknown' })
+    }
+}
+
+async function recordSale({ orderId, subscriptionId, ...payment }: PaidSale): Promise<void> {
+    const store = subscriptionId ? 'subscriptions' : 'payment_orders'
+    const id = subscriptionId ? { subscriptionId } : { orderId: String(orderId) }
+    const db = getDb() as unknown as SalesDb
+    if (await markPaid(db.collection(store), id, payment)) await mailPaid(store, id, db)
+}
+
 router.post('/payments/webhook', async (c) => {
     const env = validateEnv()
     const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET ?? ''
@@ -1040,8 +1117,11 @@ router.post('/payments/webhook', async (c) => {
                 findEntitlementForPayment: findEntitlementByPaymentId,
                 revokeEntitlement,
                 grantEntitlement,
-                markSlotOrderPaid: (input) =>
-                    markSponsorOrderPaid(getDb().collection<SlotOrderDoc>('slot_orders'), input),
+                markPaid: recordSale,
+                markSlotOrderPaid: async (input) => {
+                    const slots = getDb().collection<SlotOrderDoc>('slot_orders')
+                    if (await markSponsorOrderPaid(slots, input)) await mailPaid('slot_orders', { orderId: input.orderId })
+                },
                 deletePaymentEvent,
                 settleCheckout: ({ orderId, subscriptionId, status }) =>
                     subscriptionId

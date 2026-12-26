@@ -1,0 +1,20 @@
+---
+/* What a buyer reads and ticks before paying. The boxes start empty, and the server refuses an
+   order without every one of them, word for word (lib/sale-words.ts). */
+import { saleWords, type Product } from '../lib/sale-words';
+
+interface Props {
+    product: Product;
+}
+
+const words = saleWords(Astro.props.product);
+---
+
+<p data-sale-words><strong data-sale-lead>{words.lead}</strong> <span data-sale-detail>{words.detail}</span></p>
+{words.boxes.map((box) => (
+    <label class="agree">
+        <input type="checkbox" name="agree" value={box} required autocomplete="off" />
+        <span>{box}</span>
+    </label>
+))}
+<p class="field-hint">Read the <a href="/terms-of-service/" target="_blank" rel="noopener">Terms</a> and the <a href="/refund-policy/" target="_blank" rel="noopener">Refund Policy</a>.</p>

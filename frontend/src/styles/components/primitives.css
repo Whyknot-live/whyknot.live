@@ -281,6 +281,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
 /* The note drops to its own line under the row. 14px at --color-text-muted clears 4.5:1
    (#486664 on #ffffff is 6.2:1); at 11.5px it read as a whisper. */
 .boost-note {
+    /* After its neighbours, so a message never pushes the comments link and Visit website down. */
+    order: 1;
     flex-basis: 100%;
     margin: 0;
     max-width: 60ch;
@@ -595,6 +597,8 @@ a[aria-disabled="true"] { cursor: not-allowed; }
         repeating-linear-gradient(0deg, var(--shot-rule) 0 1px, transparent 1px 24px),
         repeating-linear-gradient(90deg, var(--shot-rule) 0 1px, transparent 1px 24px);
 }
+/* The grid belongs to the empty tile. A real picture is shown as it is. */
+.site-shot:has(img)::before { display: none; }
 .site-shot[data-accent="coral"] { --shot-a: var(--shot-coral-start); --shot-b: var(--shot-coral-end); }
 .site-shot[data-accent="blue"] { --shot-a: var(--color-blue-300); --shot-b: var(--shot-blue-end); }
 .site-shot[data-accent="green"] { --shot-a: var(--color-accent); --shot-b: var(--shot-green-end); }
@@ -652,7 +656,7 @@ a[aria-disabled="true"] { cursor: not-allowed; }
     border-top: 0;
     padding-top: 0;
 }
-.site-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.site-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .site-card h3, .launch-card h3, .maker-card h3, .collection-card h3 {
     margin: 0;
     font-size: var(--text-lg);

@@ -1,0 +1,59 @@
+---
+/* Open to everyone. The page never says whether an address or order exists: only the link we
+   email shows that, and money moves only from there. */
+import Breadcrumbs from './Breadcrumbs.astro';
+import FormField from './FormField.astro';
+import SectionHeader from './SectionHeader.astro';
+import { REFUND_DAYS } from '../lib/sale-words';
+import { SELLER } from '../lib/seller';
+---
+
+<div class="container section">
+    <Breadcrumbs trail={[{ label: 'Cancel or refund' }]} />
+    <SectionHeader
+        level={1}
+        title="Cancel or get a refund"
+        description="No sign-in and no reason needed. We email you a link to check it is you. Your request counts from the moment you press the button."
+    />
+
+    <form class="cancel-form" data-cancel-form>
+        <div class="cancel-who">
+            <FormField label="Email used to pay" inputId="cancel-email" required>
+                <input type="email" id="cancel-email" name="email" required maxlength="254" autocomplete="email" />
+            </FormField>
+            <FormField label="Order number, if you have it" inputId="cancel-order">
+                <input type="text" id="cancel-order" name="order" maxlength="64" autocomplete="off" />
+            </FormField>
+        </div>
+
+        <h2 class="cancel-question">What would you like to do?</h2>
+        <div class="cancel-choices">
+            <section class="card cancel-choice">
+                <h3>Stop my plan at the end of this month</h3>
+                <p>It stays on until the end of the month you paid for. You won't be charged again.</p>
+                <button type="button" class="btn" data-want="stop">Cancel my plan</button>
+            </section>
+            <section class="card cancel-choice">
+                <h3>Get a refund within {REFUND_DAYS} days</h3>
+                <p>All of your first payment back. <a href="/refund-policy/">Refund Policy</a></p>
+                <button type="button" class="btn" data-want="refund">Withdraw from contract here</button>
+            </section>
+            <section class="card cancel-choice">
+                <h3>Report a problem</h3>
+                <label for="cancel-message">Faulty, or not as described? Tell us at any time.</label>
+                <textarea id="cancel-message" name="message" class="form-textarea" maxlength="4000" rows="3"></textarea>
+                <button type="button" class="btn btn-outline" data-want="problem">Send report</button>
+            </section>
+        </div>
+    </form>
+
+    <div class="confirm-panel" data-cancel-panel role="status" aria-live="polite" tabindex="-1" hidden></div>
+
+    <noscript><p class="confirm-note">This page needs JavaScript. You can also email {SELLER.supportEmail} with your order number.</p></noscript>
+    <p class="confirm-note">Rather write? Email <a href={`mailto:${SELLER.supportEmail}`} data-cancel-support>{SELLER.supportEmail}</a> with your order number.</p>
+</div>
+
+<script>
+    import { initCancelPage } from '../lib/widgets/cancel-page';
+    initCancelPage();
+</script>

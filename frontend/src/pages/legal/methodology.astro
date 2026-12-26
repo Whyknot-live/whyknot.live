@@ -7,7 +7,8 @@ import SectionHeader from '../../components/SectionHeader.astro';
 import ScoreRing from '../../components/ScoreRing.astro';
 import VerifyBadge from '../../components/VerifyBadge.astro';
 import SourceLine from '../../components/SourceLine.astro';
-import { VELOCITY_HALF_LIFE_DAYS, VOTE_WEIGHTS } from '../../lib/ranking';
+import { VELOCITY_HALF_LIFE_DAYS } from '../../lib/ranking';
+import { VOTES_PER_DAY } from '../../lib/vote-rules';
 
 const title = 'Methodology: How WhyKnot scores and verifies';
 const description =
@@ -116,43 +117,33 @@ const description =
         </section>
 
         <section aria-labelledby="method-votes" style="margin-top: var(--space-8)">
-            <h2 id="method-votes">What a vote is worth</h2>
+            <h2 id="method-votes">Voting on launches</h2>
             <p>
-                Backing a launch is one action and it is not worth the same from everyone. A vote is
-                weighted by the only identity we can actually prove: whether the voter's domain was
-                verified. The numbers below are read from the ranking code itself, not typed on
-                this page, so the two cannot disagree.
+                These rules decide each week's winner. Nothing else does: not comments, not page
+                views, not our score, and not money.
             </p>
-            <div class="table-scroll">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Who is voting</th>
-                            <th scope="col" class="num">Weight</th>
-                            <th scope="col">What it can establish</th>
-                            <th scope="col">What it cannot</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <th scope="row">Maker with a verified domain</th>
-                            <td class="num">{VOTE_WEIGHTS.verified.toFixed(2)}</td>
-                            <td>That a real owner of the domain stands behind the vote. Verification is DNS, file or meta tag.</td>
-                            <td>Anything about the site's quality, and anything about money: buying a tier cannot move a score.</td>
-                        </tr>
-                        <tr>
-                            <th scope="row">Anyone else</th>
-                            <td class="num">{VOTE_WEIGHTS.unverified.toFixed(2)}</td>
-                            <td>That a person wanted this seen. Real signal, cheapest to fake.</td>
-                            <td>Who they are. Unverified votes are counted, at a quarter, and never counted as equal.</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <ul class="method-rules">
+                <li><strong>One vote each.</strong> Anyone signed in has one vote per launch, and every vote counts the same.</li>
+                <li><strong>You can change your mind.</strong> Press the button again to take your vote back while voting is open.</li>
+                <li><strong>Not for your own launch.</strong> Makers cannot vote for a launch they made.</li>
+                <li><strong>No paid or traded votes.</strong> You may not buy, sell, reward or swap votes, or vote with extra accounts or bots.</li>
+                <li><strong>A daily limit.</strong> One account can cast {VOTES_PER_DAY} votes a day. The day starts at 00:00 UTC.</li>
+                <li>
+                    <strong>A fixed week.</strong> Voting on a launch opens on its launch day at 00:00 UTC and closes on the
+                    next Monday at 00:00 UTC. In India that is Monday, 5:30 in the morning.
+                </li>
+                <li>
+                    <strong>Most votes wins.</strong> If two launches are level, the one submitted first wins. Each launch page
+                    shows when it was submitted. A week nobody voted in has no winner.
+                </li>
+                <li>
+                    <strong>The result stays.</strong> Nobody can add or take back a vote after the week closes. We remove votes
+                    that turn out to be fake, even then, and keep a record of each one with the reason.
+                </li>
+            </ul>
             <p class="method-note" style="margin-top: var(--space-4)">
-                Votes also decay: a launch's momentum contribution halves every
-                <strong>{VELOCITY_HALF_LIFE_DAYS} days</strong>, so a launch that is live now outranks
-                last month's bigger spike without anyone editing the board.
+                The <a href="/launches/rising/">Rising</a> page is separate. It shows what is moving now: votes plus three
+                times the comments, per day live, halving every <strong>{VELOCITY_HALF_LIFE_DAYS} days</strong>. It names no winner.
             </p>
         </section>
 

@@ -318,6 +318,8 @@ export function createSubmitRouter(deps: SubmitDeps = {}): Hono {
                 story: parsed.data.story ?? '',
                 // The admin queue shows this: nobody proved the handle is theirs.
                 ...(handleTaken ? { handleUnproven: true } : {}),
+                // So this account cannot vote for it, whatever handle it was sent in under.
+                ...(signedIn ? { submittedBy: signedIn.makerId } : {}),
                 status: 'queued',
                 slotDate,
                 createdAt: now,

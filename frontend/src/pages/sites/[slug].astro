@@ -45,7 +45,7 @@ const { site, hasReport } = Astro.props;
 const origin = Astro.site?.origin ?? 'https://www.whyknot.live';
 // A checked-in entry (the same set that has a report.md) carries editorial copy, so its provenance
 // is "editor". A row that exists only in the store is a detected scan.
-const editorialSource = hasReport ? 'editor' : 'detected';
+const editorialSource = hasReport || site.reviewed ? 'editor' : 'detected';
 // A store-only row is an automated scan of a page nobody at WhyKnot has read. It stays noindex and
 // out of the sitemap until an editor reviews it (backend/src/routes/admin-sites.ts), and the page
 // says so instead of presenting the scan as an endorsement.
@@ -73,6 +73,7 @@ const similar = similarSites(allSites, site, 3);
 const alternatives = alternativeSites(allSites, site, 3);
 const related = collectionsForSite(await getFlatCollections(), site.slug);
 const ogImage = validHttpsImageUrl(site.screenshot);
+const removeHref = `mailto:hello@whyknot.live?subject=${encodeURIComponent(`Remove my site: ${site.name}`)}&body=${encodeURIComponent(`Please remove ${origin}/sites/${site.slug}/`)}`;
 const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefined;
 ---
 
@@ -106,6 +107,14 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
                         {hasReport && <a class="btn btn-ghost" href="./report.md">Markdown report</a>}
                         <WatchButton slug={site.slug} name={site.name} />
                     </div>
+                    {site.goodToKnow && <p class="field-hint"><strong>Good to know:</strong> {site.goodToKnow}</p>}
+                    {site.credit && (
+                        <p class="field-hint" data-site-credit>
+                            Made by <a href={site.url}>{site.credit}</a>{site.verified ? '.' : ', who did not ask for this listing and has no tie to WhyKnot.'}
+                            {site.pictureTakenAt && ` The picture shows their site on ${formatDate(site.pictureTakenAt)}; the design is theirs.`}
+                            {' '}Yours? <a href={removeHref}>Remove my site</a>. A person reads every request.
+                        </p>
+                    )}
                 </div>
             </div>
 
@@ -174,7 +183,7 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
                 </div>
             </section>
 
-            <section aria-labelledby="profile-follow" style="margin-top: var(--space-8)">
+            <section aria-labelledby="profile-follow" data-pagefind-ignore style="margin-top: var(--space-8)">
                 <h2 id="profile-follow">Follow updates</h2>
                 <p class="field-hint" style="margin-bottom: var(--space-3)">
                     A watch is saved in this browser, and the count beside the button is the number of
@@ -183,7 +192,7 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
                 <AlertPrefs slug={site.slug} name={site.name} />
             </section>
 
-            <SiteReviews slug={site.slug} siteName={site.name} />
+            <div data-pagefind-ignore><SiteReviews slug={site.slug} siteName={site.name} /></div>
 
             {site.editorNote && (
                 <section aria-labelledby="profile-note" style="margin-top: var(--space-8)">
@@ -210,8 +219,9 @@ const ogImageAlt = ogImage ? `${site.name} website preview on WhyKnot` : undefin
             <section aria-labelledby="profile-history" style="margin-top: var(--space-8)">
                 <h2 id="profile-history">Audit history</h2>
                 <p class="method-note" style="margin-top: var(--space-3)">
-                    Initial baseline verified — historical performance snapshots and telemetry updates
-                    are published following quarterly reviews.
+                    {site.scannedAt
+                        ? `The scores above are from our latest check, on ${formatDate(site.scannedAt)}. Earlier checks are not kept.`
+                        : 'This site has not been checked yet.'}
                 </p>
             </section>
 

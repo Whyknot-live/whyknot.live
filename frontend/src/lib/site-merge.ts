@@ -28,7 +28,7 @@
  *   says so in exactly one line. A database outage never fails a build.
  */
 
-import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher } from './build-fetch'
+import { BUILD_FETCH_TIMEOUT_MS, createCachedBuildFetcher, normalizeApiBase } from './build-fetch'
 import { score, text } from './coerce'
 import { siteHost } from './domain-claim'
 
@@ -52,6 +52,11 @@ export interface ApiSiteRow {
     intent?: unknown
     industry?: unknown
     style?: unknown
+    editorNote?: unknown
+    goodToKnow?: unknown
+    credit?: unknown
+    pictureTakenAt?: unknown
+    addedAt?: unknown
 }
 
 /** A validated row. Mirrors the server projection (backend/src/utils/sites.ts). */
@@ -74,6 +79,11 @@ export interface PublicSite {
     intent: string | null
     industry: string | null
     style: string | null
+    editorNote: string | null
+    goodToKnow: string | null
+    credit: string | null
+    pictureTakenAt: Date | null
+    addedAt: Date | null
 }
 
 /** The shape the site pages already read. Structural so this file does not import Astro. */
@@ -103,6 +113,12 @@ export interface SiteLike {
     intent?: string | null
     industry?: string | null
     style?: string | null
+    editorNote?: string
+    /** What a visitor should know first: flashing images, a paid part, who runs it. */
+    goodToKnow?: string
+    /** Who made the site. Set on every hand-picked entry, with the way to have it removed. */
+    credit?: string
+    pictureTakenAt?: Date
     [key: string]: unknown
 }
 
@@ -155,6 +171,11 @@ export function parseSiteRow(raw: unknown): PublicSite | null {
         intent: text(row.intent),
         industry: text(row.industry),
         style: text(row.style),
+        editorNote: text(row.editorNote),
+        goodToKnow: text(row.goodToKnow),
+        credit: text(row.credit),
+        pictureTakenAt: day(row.pictureTakenAt),
+        addedAt: day(row.addedAt),
     }
 }
 
@@ -181,9 +202,15 @@ export function siteFromRow(row: PublicSite): SiteLike {
         bestPractices: row.bestPractices,
         stack: row.stack,
         scannedAt: row.scannedAt,
-        publishedAt: row.scannedAt,
+        // A later scan moves `scannedAt`; the day an editor added the site does not move.
+        publishedAt: row.addedAt ?? row.scannedAt,
         verified: row.verified,
-        screenshot: row.screenshot,
+        // Our own picture is a file this build writes (pages/library/[slug].jpg.ts).
+        screenshot: row.pictureTakenAt ? `/library/${row.slug}.jpg` : row.screenshot,
+        editorNote: row.editorNote ?? undefined,
+        goodToKnow: row.goodToKnow ?? undefined,
+        credit: row.credit ?? undefined,
+        pictureTakenAt: row.pictureTakenAt ?? undefined,
         origin: 'scan',
         reviewed: row.reviewed,
         intent: row.intent,
@@ -212,7 +239,9 @@ export function mergeSiteRows(curated: SiteLike[], rows: unknown[]): SiteLike[] 
     const byHost = new Map<string, PublicSite>()
     for (const row of incoming) {
         const host = siteHost(row.url)
-        if (host && !byHost.has(host)) byHost.set(host, row)
+        // One page per host. An editor's entry wins, or a visitor's scan of `www.` or of the front
+        // page could push a reviewed entry off the site.
+        if (host && (!byHost.has(host) || (row.reviewed && !byHost.get(host)?.reviewed))) byHost.set(host, row)
     }
 
     const merged: SiteLike[] = curated.map((entry) => {
@@ -358,4 +387,26 @@ export async function loadSiteRows(
         return null
     }
     return rows
+}
+
+/**
+ * One picture's bytes. It throws when the store cannot give them: the list that named the picture
+ * came from the same store a moment earlier, and a page with a broken picture must not ship.
+ * The store allows 100 reads a minute, so a large library waits its turn instead of failing.
+ */
+export async function fetchSitePicture(
+    apiBase: string,
+    slug: string,
+    fetchImpl: typeof fetch = fetch,
+    wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+): Promise<ArrayBuffer> {
+    const url = `${normalizeApiBase(apiBase)}/api/sites/${encodeURIComponent(slug)}/picture`
+    for (let attempt = 0; ; attempt += 1) {
+        const response = await fetchImpl(url, { signal: AbortSignal.timeout(BUILD_FETCH_TIMEOUT_MS) })
+        if (response.ok) return response.arrayBuffer()
+        if (response.status !== 429 || attempt === 3) {
+            throw new Error(`[sites] the picture for ${slug} answered ${response.status}`)
+        }
+        await wait(30_000)
+    }
 }

@@ -23,6 +23,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
+import { WHO_CAN_BUY } from './checkout'
 import {
     sponsorSlotAvailabilityLabel,
     summariseSponsorAvailability,
@@ -36,7 +37,6 @@ const pricingPage = read('../pages/pricing/index.astro')
 const primitives = read('../styles/components/primitives.css')
 const tokens = read('../styles/tokens.css')
 const boostSlot = read('../components/BoostSlot.astro')
-const backendPrices = read('../../../backend/src/utils/prices.ts')
 const renderYaml = read('../../../render.yaml')
 
 /** The named refreshAvailability function scope in the sponsor page script. */
@@ -293,37 +293,16 @@ describe('the pricing page: the sponsor door exists in both switch states', () =
 })
 
 describe('price strings equal backend paise (no invented amounts)', () => {
-    const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`
-
-    it('Boost and Newsletter equal SLOT_AMOUNTS_PAISE, in tiers and in the slot select', () => {
-        const boost = backendPrices.match(/'launch-boost':\s*(\d+)/)
-        const news = backendPrices.match(/newsletter:\s*(\d+)/)
-        assert.ok(boost && news, 'backend declares both slot amounts')
-        const cases = [
-            { name: 'Boost', amount: boost[1], selectValue: 'launch-boost', period: 'day' },
-            { name: 'Newsletter', amount: news[1], selectValue: 'newsletter', period: 'issue' },
-        ] as const
-        for (const { name, amount, selectValue, period } of cases) {
-            const shown = inr(Number(amount))
-            assert.match(
-                sponsorPage,
-                new RegExp(`name:\\s*'${name}',\\s*\\n\\s*price:\\s*'${shown}'`),
-                `${name} tier card price is ${shown} (next to its tier name)`,
-            )
-            // Hide-amounts rework: the select label carries the amount ONLY in
-            // the checkoutOpen branch; closed renders the plain name.
-            assert.match(
-                sponsorPage,
-                new RegExp(`\\{ value: '${selectValue}', label: checkoutOpen \\? '${name} \\(${shown}/${period}\\)' : '${name}' \\}`),
-                `${name} slot-select amount ${shown} sits behind the checkoutOpen gate, plain name when closed`,
+    it('every price on both pages is read from prices.ts, next to the thing it prices', () => {
+        for (const [name, product, unit] of [['Boost', 'launch-boost', 'day'], ['Newsletter', 'newsletter', 'issue']]) {
+            assert.match(sponsorPage, new RegExp(`name: '${name}',\\s*\\n\\s*price: priceOf\\('${product}'\\)`))
+            assert.ok(
+                sponsorPage.includes(`{ value: '${product}', label: checkoutOpen ? \`${name} (\${priceOf('${product}')}/${unit})\` : '${name}' }`),
+                `${name} slot-select amount sits behind the checkoutOpen gate, plain name when closed`,
             )
         }
-    })
-
-    it('Claim your site equals the Razorpay verified amount', () => {
-        const verified = backendPrices.match(/verified:\s*(\d+)/)
-        assert.ok(verified, 'backend declares the verified amount')
-        assert.ok(pricingPage.includes(inr(Number(verified[1]))), `pricing shows ${inr(Number(verified[1]))}`)
+        for (const [name, plan] of [['Claim your site', 'verified'], ['Pro', 'pro'], ['Team', 'team']])
+            assert.match(pricingPage, new RegExp(`name: '${name}',\\s*\\n\\s*price: priceOf\\('${plan}'\\)`))
     })
 
     it('the checkout switch stays pinned false in render.yaml', () => {
@@ -360,8 +339,8 @@ describe('hide-amounts: no ₹ renders while checkout is unconfigured', () => {
 
     it('sponsor cards and the preselect script string gate their amounts on the open state', () => {
         assert.match(sponsorPage, /\{checkoutOpen && <strong class="price-amount">\{tier\.price\}/)
-        assert.match(sponsorPage, /checkoutAvailable \? 'Newsletter \(₹15,000\/issue\)' : 'Newsletter'/)
-        assert.match(sponsorPage, /checkoutAvailable \? 'Boost \(₹2,500\/day\)' : 'Boost'/)
+        assert.match(sponsorPage, /checkoutAvailable \? `Newsletter \(\$\{priceOf\('newsletter'\)\}\/issue\)` : 'Newsletter'/)
+        assert.match(sponsorPage, /checkoutAvailable \? `Boost \(\$\{priceOf\('launch-boost'\)\}\/day\)` : 'Boost'/)
     })
 
     it('negative control: a bare rendered ₹ amount fails the gate check, a gated one passes', () => {
@@ -434,5 +413,17 @@ describe('C3: sponsored stays neutral on money surfaces', () => {
         assert.match(boostSlot, /<SponsoredTag showWhy \/>/)
         assert.match(boostSlot, /data-ad-slot="launch-boost"/)
         assert.match(boostSlot, /aria-label="Sponsored placement \(does not affect rank\)"/)
+    })
+})
+
+describe('sold in India, in rupees, and said where a buyer pays', () => {
+    it('the payment dialog, the plans and the sponsor form all show the one sentence', () => {
+        assert.match(WHO_CAN_BUY, /only in India/)
+        assert.match(WHO_CAN_BUY, /Indian rupees/)
+        const button = read('../components/CheckoutButton.astro')
+        assert.ok(button.indexOf('{WHO_CAN_BUY}') > 0 && button.indexOf('{WHO_CAN_BUY}') < button.indexOf('{saleWords(plan).button}'), 'before the pay button')
+        assert.match(pricingPage, /\{WHO_CAN_BUY\}/)
+        const note = sponsorPage.indexOf('{WHO_CAN_BUY}')
+        assert.ok(note > 0 && note < sponsorPage.indexOf('id="sponsor-submit"'), 'before the pay button')
     })
 })

@@ -1,7 +1,7 @@
 ---
 /* /launches/week/[week] — one archived ISO week's board (GOAL-15): the week's
-   live launches ranked by backing velocity, the same order weeklyWinners uses,
-   so row 1 is the launch that won the week. Static paths come from the live
+   live launches ranked by votes, the same order weeklyWinners uses, so row 1 is
+   the launch that won the week once voting has closed. Static paths come from the live
    catalogue's own weeks plus exactly the next ISO week (the far-future page,
    ruling #7: generated with a designed empty state, no fake rows); the pager
    walks only weeks that exist. Weeks beyond next and finished empty weeks stay
@@ -11,20 +11,23 @@ import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import SectionHeader from '../../../components/SectionHeader.astro';
 import LaunchBoardTabs from '../../../components/LaunchBoardTabs.astro';
 import LaunchRow from '../../../components/LaunchRow.astro';
+import VotingRules from '../../../components/VotingRules.astro';
 import EmptyState from '../../../components/EmptyState.astro';
 import { formatDayRange, getFlatLaunches, weekKey, type FlatLaunch } from '../../../lib/content';
-import { archivedWeekBoard, archiveWeekPaths, boardCounts, isoWeekRange, type LaunchBoardKey } from '../../../lib/launch-boards';
+import { archivedWeekBoard, archiveWeekPaths, boardCounts, boardRows, isoWeekRange, type LaunchBoardKey } from '../../../lib/launch-boards';
 
 export async function getStaticPaths() {
     const launches = await getFlatLaunches();
     const weeks = archiveWeekPaths(launches);
     const counts = boardCounts(launches);
+    const winners = boardRows('winners', launches);
     return weeks.map((week, index) => ({
         params: { week },
         props: {
             week,
             board: archivedWeekBoard(launches, week),
             counts,
+            winner: winners.find((row) => row.week === week)?.winner ?? null,
             prev: weeks[index - 1] ?? null,
             next: weeks[index + 1] ?? null,
             range: isoWeekRange(week),
@@ -36,13 +39,14 @@ interface Props {
     week: string;
     board: FlatLaunch[];
     counts: Record<LaunchBoardKey, number>;
+    /** Null while the week is open, and when nobody voted in it. */
+    winner: FlatLaunch | null;
     prev: string | null;
     next: string | null;
     range: { from: Date; to: Date };
 }
 
-const { week, board, counts, prev, next, range } = Astro.props as Props;
-const winner = board[0];
+const { week, board, counts, winner, prev, next, range } = Astro.props as Props;
 const isoYear = week.slice(0, 4);
 const weekNo = week.slice(6);
 const rangeText = formatDayRange(range.from, range.to);
@@ -59,7 +63,7 @@ const nextGapNote = next && next !== expectedNextWeek ? `${expectedNextWeek} had
 const title = `Week ${weekNo}, ${isoYear} launches | WhyKnot`;
 const description =
     board.length > 0
-        ? `Every launch from ISO week ${week} (${rangeText}), ranked by backing velocity.`
+        ? `Every launch from ISO week ${week} (${rangeText}), ranked by votes.`
         : `Nothing is scheduled in ISO week ${week} (${rangeText}) yet.`;
 ---
 
@@ -71,14 +75,17 @@ const description =
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <>
-                    <p class="card-meta-row">
-                        <a href={`/launches/winners/${week}/`}>Winner: {winner.name} →</a>
-                    </p>
+                    {winner && (
+                        <p class="card-meta-row">
+                            <a href={`/launches/winners/${week}/`}>Winner: {winner.name} →</a>
+                        </p>
+                    )}
                     <ol class="launch-rows">
                         {board.map((launch, index) => (
                             <LaunchRow launch={launch} rank={index + 1} />
                         ))}
                     </ol>
+                    <VotingRules />
                 </>
             ) : (
                 <EmptyState
