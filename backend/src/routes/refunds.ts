@@ -28,6 +28,7 @@ import {
     officerMail,
     refundedMail,
     sendSaleMail,
+    slotConflictMail,
     stoppedMail,
     waitingMail,
     type SaleMail,
@@ -46,7 +47,7 @@ import {
     type Purchase,
     type SalesDb,
 } from '../utils/sales'
-import { isSellerComplete } from '../utils/seller'
+
 import { hashMagicToken } from './maker-auth'
 import { makerSessionSecret } from './submit'
 
@@ -81,6 +82,7 @@ export type RefundsDeps = {
     send?: SendSaleMail
     revoke?: typeof revokeEntitlement
     now?: () => Date
+    /** Retained for old callers: missing seller details never close an existing sale's remedies. */
     open?: () => boolean
     secret?: () => string
     rateLimitKeyPrefix?: string
@@ -140,22 +142,90 @@ async function moneyBack(pay: PayBack, paymentId: string | undefined, reference:
     return amount
 }
 
+/** Takes the one claim on this payment or plan. Null: it is ours. Otherwise what the other one is at. */
+async function takeClaim(db: SalesDb, now: () => Date, _id: string, fields: Record<string, unknown>) {
+    const claims = db.collection(REFUND_CLAIMS_COLLECTION)
+    const at = now()
+    try {
+        await claims.insertOne({ _id, ...fields, state: 'working', at })
+        return null
+    } catch (err) {
+        if ((err as { code?: unknown }).code !== 11000) throw err
+    }
+    const held = await claims.findOne({ _id })
+    const stale = held?.state === 'waiting' || (held?.state === 'working' && at.getTime() - (held.at as Date).getTime() > STALE_CLAIM_MS)
+    if (!held || !stale) return held
+    const took = await claims.updateOne({ _id, state: held.state, at: held.at }, { $set: { state: 'working', at } })
+    return took.modifiedCount === 1 ? null : held
+}
+
+/** A paid conflict uses the ordinary per-payment claim and full-refund operation exactly once. */
+export async function refundSponsorConflict(
+    orderId: string,
+    db: SalesDb,
+    pay: PayBack | null = razorpayBack(),
+    send: SendSaleMail = sendSaleMail,
+    now: () => Date = () => new Date(),
+): Promise<void> {
+    const row = await db.collection('slot_orders').findOne({ orderId, status: 'conflict' })
+    const sale = row && asPurchase('slot_orders', row)
+    if (!sale) return
+    const claims = db.collection(REFUND_CLAIMS_COLLECTION)
+    const id = `refund:${sale.paymentId ?? sale.order}`
+    const reference = newReference()
+    const held = await takeClaim(db, now, id, {
+        want: 'refund', reference, order: sale.order, product: sale.product, email: sale.email, askedAt: sale.paidAt,
+    })
+    if (held) return
+    const claim = await claims.findOne({ _id: id })
+    const keptReference = typeof claim?.reference === 'string' ? claim.reference : reference
+    const askedAt = claim?.askedAt instanceof Date ? claim.askedAt : sale.paidAt
+    const mail = async (letter: SaleMail): Promise<void> => {
+        try {
+            await send(letter)
+        } catch (err) {
+            apiLogger.error('sale mail failed', { subject: letter.subject, error: err instanceof Error ? err.message : 'Unknown' })
+        }
+    }
+    await mail(slotConflictMail(sale, keptReference))
+
+    let amount: number
+    try {
+        if (!pay) throw new Error('payments are not set up')
+        amount = await moneyBack(pay, sale.paymentId, keptReference)
+    } catch (err) {
+        const why = err instanceof Error ? err.message : JSON.stringify(err)
+        await claims.updateOne({ _id: id }, { $set: { state: 'waiting', why } })
+        await mail(waitingMail(sale, 'refund', keptReference, askedAt))
+        await mail(officerMail(`sponsor conflict ${sale.order} needs a person`, [
+            `${sale.email} paid for ${productLabel(sale.product)} on ${String(sale.slotDate)}, but that day was taken first.`,
+            `The automatic refund did not finish: ${why}. The full amount must be returned by hand within 7 working days of ${askedAt.toISOString()}. Reference: ${keptReference}.`,
+        ]))
+        return
+    }
+
+    const doneAt = now()
+    await db.collection(sale.store).updateOne(orderKey(sale), { $set: { status: 'refunded', refundedAt: doneAt } })
+    await claims.updateOne({ _id: id }, { $set: { state: 'done', doneAt, amount } })
+    await mail(refundedMail(sale, rupees(amount), keptReference, askedAt, doneAt))
+    await mail(officerMail(`sponsor conflict ${sale.order} refunded`, [
+        `${sale.email} paid for ${productLabel(sale.product)} on ${String(sale.slotDate)}, but that day was taken first.`,
+        `The full ${rupees(amount)} refund went through the ordinary payment refund path. Reference: ${keptReference}.`,
+    ]))
+}
+
 export function createRefundsRouter(deps: RefundsDeps = {}): Hono {
     const resolveDb = deps.db ?? defaultDb
     const resolvePay = deps.pay ?? razorpayBack
     const send = deps.send ?? sendSaleMail
     const revoke = deps.revoke ?? revokeEntitlement
     const now = deps.now ?? (() => new Date())
-    const open = deps.open ?? (() => isSellerComplete())
     const secret = deps.secret ?? (() => makerSessionSecret(validateEnv()))
 
     const router = new Hono()
     router.use('/refunds/*', bodyLimit({ maxSize: 16 * 1024 }))
     router.use('/refunds/*', rateLimitMiddleware({ maxRequests: 10, windowSeconds: 60, keyPrefix: deps.rateLimitKeyPrefix ?? 'refunds' }))
-    router.use('/refunds/*', async (c, next) => {
-        if (!open()) return c.json({ error: 'not_open' }, 503)
-        return next()
-    })
+
     router.onError((err, c) => {
         apiLogger.error('refund request failed', { path: c.req.path, error: err.message })
         return c.json({ error: 'server_error' }, 500)
@@ -234,22 +304,6 @@ export function createRefundsRouter(deps: RefundsDeps = {}): Hono {
         return c.json({ want, reference, askedAt, purchases: (named.length ? named : all).map((sale) => view(ask, sale)) })
     })
 
-    /** Takes the one claim on this payment or plan. Null: it is ours. Otherwise what the other one is at. */
-    const takeClaim = async (db: SalesDb, _id: string, fields: Record<string, unknown>) => {
-        const claims = db.collection(REFUND_CLAIMS_COLLECTION)
-        const at = now()
-        try {
-            await claims.insertOne({ _id, ...fields, state: 'working', at })
-            return null
-        } catch (err) {
-            if ((err as { code?: unknown }).code !== 11000) throw err
-        }
-        const held = await claims.findOne({ _id })
-        const stale = held?.state === 'waiting' || (held?.state === 'working' && at.getTime() - (held.at as Date).getTime() > STALE_CLAIM_MS)
-        if (!held || !stale) return held
-        const took = await claims.updateOne({ _id, state: held.state, at: held.at }, { $set: { state: 'working', at } })
-        return took.modifiedCount === 1 ? null : held
-    }
 
     router.post('/refunds/confirm', async (c) => {
         const parsed = confirmSchema.safeParse(await c.req.json().catch(() => null))
@@ -272,7 +326,7 @@ export function createRefundsRouter(deps: RefundsDeps = {}): Hono {
         }
         if (verdict !== 'ok') return c.json({ error: verdict }, 409)
 
-        const held = await takeClaim(db, id, {
+        const held = await takeClaim(db, now, id, {
             want, reference, order: sale.order, product: sale.product, email: ask.email, askedAt,
         })
         if (held) return answer(held.state === 'done' ? 'done' : 'waiting', held.reference)

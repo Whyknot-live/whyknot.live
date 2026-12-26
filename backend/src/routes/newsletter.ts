@@ -88,6 +88,24 @@ export function verifyUnsubscribeToken(email: string, token: string, secret: str
     }
 }
 
+export interface RetryNewsletterUnsubscribeDb {
+    collection(name: string): unknown
+}
+
+type UnsubscribeRows = {
+    findOne(filter: Record<string, unknown>): Promise<Record<string, unknown> | null>
+    deleteOne(filter: Record<string, unknown>): Promise<unknown>
+}
+
+/** A saved suppression mark is not proof that the earlier subscriber-row delete finished. */
+export async function retryNewsletterUnsubscribe(db: RetryNewsletterUnsubscribeDb, token: string): Promise<boolean> {
+    const marks = db.collection('newsletter_unsubscribes') as UnsubscribeRows
+    if (!(await marks.findOne({ emailHash: token }))) return false
+    const subscribers = db.collection('newsletter_subscribers') as UnsubscribeRows
+    await subscribers.deleteOne({ unsubscribeToken: token })
+    return true
+}
+
 export function createConfirmToken(): string {
     return crypto.randomBytes(32).toString('hex')
 }
@@ -339,8 +357,7 @@ router.get('/newsletter/unsubscribe', async (c) => {
     const db = getDb()
     try {
         // No login required — the HMAC-signed token IS the credential.
-        const already = await db.collection('newsletter_unsubscribes').findOne({ emailHash: token })
-        if (already) {
+        if (await retryNewsletterUnsubscribe(db, token)) {
             return c.json({ ok: true, already: true })
         }
         const existing = await db.collection<NewsletterSubscriberDoc>('newsletter_subscribers').findOne({ unsubscribeToken: token })

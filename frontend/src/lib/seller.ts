@@ -26,20 +26,28 @@ export const SELLER_FIELDS = {
 export type SellerField = keyof typeof SELLER_FIELDS
 export type Seller = Record<SellerField, string | null>
 
-export const SELLER: Seller = details
-
 const PLACEHOLDER = /[[\]<>]|^\s*(tbd|tbc|todo|xxx|unknown|none|null|n\/a|-+|\?+)\s*$/i
+const present = (value: string | null): boolean => typeof value === 'string' && Boolean(value.trim()) && !PLACEHOLDER.test(value)
 
-/** The names of the details still missing. A placeholder counts as missing. */
-export function missingSellerDetails(seller: Seller = SELLER): string[] {
+/** A blank detail must never make a buyer's letter or existing-sale page unusable. */
+export function sellerForPrint(seller: Seller = details): Seller {
+    return Object.fromEntries(
+        (Object.keys(SELLER_FIELDS) as SellerField[]).map((field) => [
+            field,
+            present(seller[field]) ? seller[field] : 'hello@whyknot.live',
+        ]),
+    ) as Seller
+}
+
+export const SELLER: Seller = sellerForPrint()
+
+/** The names of the details still missing. Validation reads the raw file, not the print fallback. */
+export function missingSellerDetails(seller: Seller = details): string[] {
     return (Object.keys(SELLER_FIELDS) as SellerField[])
-        .filter((field) => {
-            const value = seller[field]
-            return typeof value !== 'string' || !value.trim() || PLACEHOLDER.test(value)
-        })
+        .filter((field) => !present(seller[field]))
         .map((field) => SELLER_FIELDS[field])
 }
 
-export function isSellerComplete(seller: Seller = SELLER): boolean {
+export function isSellerComplete(seller: Seller = details): boolean {
     return missingSellerDetails(seller).length === 0
 }

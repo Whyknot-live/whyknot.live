@@ -277,11 +277,22 @@ export interface SlotOrderStore {
 // amount_mismatch behaviour.
 export async function markSponsorOrderPaid(
     store: SlotOrderStore,
-    input: { orderId: string; amount?: number; currency?: string; paymentId?: string; paidAt?: Date }
+    input: {
+        orderId: string
+        amount?: number
+        currency?: string
+        paymentId?: string
+        paidAt?: Date
+        onConflict?: (orderId: string) => Promise<void>
+    }
 ): Promise<boolean> {
     const doc = await store.findOne({ orderId: input.orderId })
     // Not a sponsor order (entitlement orders live in payment_orders) — nothing to flip.
     if (!doc) return false
+    if (doc.status === 'conflict') {
+        await input.onConflict?.(doc.orderId)
+        return false
+    }
     if (doc.status !== 'created') return false
     if (typeof input.amount === 'number' && input.amount !== doc.amount) {
         apiLogger.warn('sponsor slot payment amount mismatch', { orderId: input.orderId })
@@ -316,6 +327,7 @@ export async function markSponsorOrderPaid(
             { orderId: input.orderId },
             { $set: { status: 'conflict', conflictAt: new Date(), ...paidWith } }
         )
+        await input.onConflict?.(input.orderId)
         return false
     }
 }

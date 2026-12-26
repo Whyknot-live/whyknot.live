@@ -10,8 +10,7 @@ import { closeMongo, connectMongo, getDb } from '../utils/mongo'
 import { mailPaid } from '../routes/payments'
 import { REFUND_REQUESTS_COLLECTION } from '../routes/refunds'
 import { moment, officerMail, reminderMail, sendSaleMail, type SaleMail, type SendSaleMail } from '../utils/sale-mails'
-import { asPurchase, isRunning, orderKey, type SalesDb } from '../utils/sales'
-import { isSellerComplete } from '../utils/seller'
+import { asPurchase, isRunning, orderKey, type Purchase, type SalesDb } from '../utils/sales'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -24,7 +23,6 @@ const WARNINGS = [
 ] as const
 
 export async function sendDueSaleMails(db: SalesDb, now: Date, send: SendSaleMail = sendSaleMail): Promise<number> {
-    if (!isSellerComplete()) return 0
     let sent = 0
     /** Marks first and takes the mark back if the letter did not leave. */
     const once = async (store: string, key: Record<string, unknown>, mark: string, letter: SaleMail) => {
@@ -36,14 +34,19 @@ export async function sendDueSaleMails(db: SalesDb, now: Date, send: SendSaleMai
         else await rows.updateOne(key, { $unset: { [mark]: '' } })
     }
 
-    const missed = { paidAt: { $gte: new Date(now.getTime() - 7 * DAY_MS) }, paidMailAt: { $exists: false } }
+    const missed = { paidAt: { $gte: new Date(now.getTime() - 60 * DAY_MS) }, paidMailAt: { $exists: false } }
+    const receipts: Array<{ store: Purchase['store']; sale: Purchase }> = []
     for (const store of ['payment_orders', 'subscriptions', 'slot_orders'] as const) {
         for (const row of await db.collection(store).find(missed).toArray()) {
             const sale = asPurchase(store, row)
             if (!sale || sale.refundedAt) continue
-            await mailPaid(store, orderKey(sale) as { orderId: string }, db, send)
-            sent += 1
+            receipts.push({ store, sale })
         }
+    }
+    receipts.sort((a, b) => a.sale.paidAt.getTime() - b.sale.paidAt.getTime())
+    for (const { store, sale } of receipts.slice(0, 100)) {
+        await mailPaid(store, orderKey(sale) as { orderId: string }, db, send)
+        sent += 1
     }
 
     const halfYearAgo = new Date(now)
