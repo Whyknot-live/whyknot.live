@@ -20,7 +20,7 @@ const schema = {
     '@type': 'CollectionPage',
     name: 'Discover | WhyKnot',
     description,
-    url: 'https://www.whyknot.live/discover',
+    url: 'https://www.whyknot.live/discover/',
 };
 
 // The merged library, not the checked-in collection: a scanned site lives in the store and
@@ -30,14 +30,14 @@ const cappedAt = sites.length >= DISCOVER_CARD_LIMIT ? DISCOVER_CARD_LIMIT : nul
 const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) => a.localeCompare(b));
 ---
 
-<Layout title={title} description={description} schema={schema} constrainContent>
+<Layout title={title} description={description} schema={schema} noindex={sites.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Discover' }]} />
         <SectionHeader level={1}
             eyebrow="Discovery library"
             title="Discover exceptional websites"
             aside="Scored on real performance and read by an editor."
-            href="/search"
+            href="/search/"
             linkLabel="Search"
         />
         <div class="filter-bar" role="group" aria-label="Filter and sort sites">
@@ -92,11 +92,11 @@ const categories = [...new Set(sites.map((site) => site.category))].sort((a, b) 
             />
         </div>
         <p class="method-note" style="margin-top: var(--space-8)">
-            Scores blend editorial judgment with automated screening. Sites whose verification has lapsed (expired, stale or failed badge) follow current rows in every sort. <a href="/legal/methodology">How ranking works</a>
+            Scores blend editorial judgment with automated screening. Sites whose verification has lapsed (expired, stale or failed badge) follow current rows in every sort. <a href="/legal/methodology/">How ranking works</a>
         </p>
         {cappedAt !== null && (
             <p class="method-note">
-                Showing the top {cappedAt} sites (current verification first, then by score). <a href="/sites">See every site in the library</a>.
+                Showing the top {cappedAt} sites (current verification first, then by score). <a href="/sites/">See every site in the library</a>.
             </p>
         )}
     </div>

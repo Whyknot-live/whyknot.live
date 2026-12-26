@@ -25,22 +25,22 @@ interface NavItem {
 }
 
 const ITEMS: NavItem[] = [
-    { label: 'Discover', href: '/discover', live: true },
+    { label: 'Discover', href: '/discover/', live: true },
     {
         label: 'Launches',
-        href: '/launches',
+        href: '/launches/',
         live: true,
         children: [
-            { label: 'Today', href: '/launches' },
-            { label: 'This week', href: '/launches/week' },
-            { label: 'Winners', href: '/launches/winners' },
+            { label: 'Today', href: '/launches/' },
+            { label: 'This week', href: '/launches/week/' },
+            { label: 'Winners', href: '/launches/winners/' },
         ],
     },
-    { label: 'Collections', href: '/collections', live: true },
-    { label: 'Makers', href: '/makers', live: true },
-    { label: 'Topics', href: '/topics', live: true },
-    { label: 'Pricing', href: '/pricing', live: true },
-    { label: 'Search', href: '/search', live: true },
+    { label: 'Collections', href: '/collections/', live: true },
+    { label: 'Makers', href: '/makers/', live: true },
+    { label: 'Topics', href: '/topics/', live: true },
+    { label: 'Pricing', href: '/pricing/', live: true },
+    { label: 'Search', href: '/search/', live: true },
 ];
 
 function normalizePath(path: string): string {
@@ -50,11 +50,12 @@ function normalizePath(path: string): string {
 function isActive(href: string): boolean {
     if (href === '/') return pathname === '/';
     const current = normalizePath(pathname);
-    return current === href || current.startsWith(`${href}/`);
+    const target = normalizePath(href);
+    return current === target || current.startsWith(`${target}/`);
 }
 
 function isCurrent(href: string): boolean {
-    return normalizePath(pathname) === href;
+    return normalizePath(pathname) === normalizePath(href);
 }
 
 function menuId(href: string): string {

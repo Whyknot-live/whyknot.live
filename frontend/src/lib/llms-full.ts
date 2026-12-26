@@ -35,7 +35,7 @@ export function verificationLine(site: { verified: boolean; verifyState?: ClaimV
 export function buildLlmsFullTxt(sites: readonly LlmsFullSite[]): string {
     const sections = sites.map((site) => {
         const facts = [
-            `# ${site.name} (https://www.whyknot.live/sites/${site.slug})`,
+            `# ${site.name} (https://www.whyknot.live/sites/${site.slug}/)`,
             '',
             `> ${site.tagline}`,
             '',

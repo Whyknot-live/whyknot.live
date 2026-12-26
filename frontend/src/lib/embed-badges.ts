@@ -74,7 +74,7 @@ function escapeHtml(value: string): string {
 }
 
 export function embedProfileUrl(kind: 'sites' | 'launches', slug: string): string {
-    return `https://www.whyknot.live/${kind}/${slug}?${UTM}`
+    return `https://www.whyknot.live/${kind}/${slug}/?${UTM}`
 }
 
 /**

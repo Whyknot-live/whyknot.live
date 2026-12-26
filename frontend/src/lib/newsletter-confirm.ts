@@ -32,25 +32,25 @@ const COPY: Record<ConfirmState, ConfirmCopy> = {
     confirmed: {
         title: 'You are subscribed',
         body: 'The next Sunday roundup arrives by email. Your address is only used for the newsletter.',
-        actionHref: '/newsletter',
+        actionHref: '/newsletter/',
         actionLabel: 'Read the archive',
     },
     already: {
         title: 'Already confirmed',
         body: 'This address is on the list. Nothing else is needed.',
-        actionHref: '/newsletter',
+        actionHref: '/newsletter/',
         actionLabel: 'Read the archive',
     },
     invalid: {
         title: 'This link is no longer valid',
         body: 'Confirmation links work once. Enter your address again to get a fresh one.',
-        actionHref: '/newsletter#subscribe',
+        actionHref: '/newsletter/#subscribe',
         actionLabel: 'Subscribe again',
     },
     missing: {
         title: 'This link is incomplete',
         body: 'The confirmation link needs its token. Use the button in the email, or subscribe again.',
-        actionHref: '/newsletter#subscribe',
+        actionHref: '/newsletter/#subscribe',
         actionLabel: 'Subscribe again',
     },
     server_error: {

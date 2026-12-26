@@ -65,14 +65,14 @@ const description =
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'This week', href: '/launches/week' }, { label: week }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'This week', href: '/launches/week/' }, { label: week }]} />
         <SectionHeader level={1} eyebrow={`Launch board \u00b7 ${week} \u00b7 ${rangeText}`} title={`Week ${weekNo}, ${isoYear}`} />
         <LaunchBoardTabs current={null} counts={counts} archiveLabel={`Archive · ${week}`} />
         <div style="margin-top: var(--space-5)">
             {board.length > 0 ? (
                 <>
                     <p class="card-meta-row">
-                        <a href={`/launches/winners/${week}`}>Winner: {winner.name} →</a>
+                        <a href={`/launches/winners/${week}/`}>Winner: {winner.name} →</a>
                     </p>
                     <ol class="launch-rows">
                         {board.map((launch, index) => (
@@ -84,7 +84,7 @@ const description =
                 <EmptyState
                     title="Nothing scheduled yet"
                     body={`No launches are scheduled for ${rangeText} yet. If you are planning a launch, that week is open.`}
-                    actionHref="/submit"
+                    actionHref="/submit/"
                     actionLabel="Submit a launch"
                     punSeed="week-future"
                 />
@@ -92,8 +92,8 @@ const description =
         </div>
         {(prev || next) && (
             <nav class="week-archive-nav" aria-label="Week archive">
-                {prev && <a href={`/launches/week/${prev}`} aria-label={`Previous week ${prev}`}>← {prev}</a>}
-                {next && <a href={`/launches/week/${next}`} aria-label={`Next week ${next}`}>{next} →</a>}
+                {prev && <a href={`/launches/week/${prev}/`} aria-label={`Previous week ${prev}`}>← {prev}</a>}
+                {next && <a href={`/launches/week/${next}/`} aria-label={`Next week ${next}`}>{next} →</a>}
             </nav>
         )}
         {(prevGapNote || nextGapNote) && (

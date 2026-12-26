@@ -17,7 +17,7 @@ const sites = await getFlatSites();
 const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.name));
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={ranked.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Trending' }]} />
         <SectionHeader level={1} eyebrow="Feed" title="Trending" description={description} />
@@ -25,7 +25,7 @@ const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.nam
             <ol class="rank-board" role="list" aria-label="Sites by WhyKnot score, highest first">
                 {ranked.map((site, index) => (
                     <li>
-                        <a class="rank-row-link" href={`/sites/${site.slug}`}>
+                        <a class="rank-row-link" href={`/sites/${site.slug}/`}>
                             <span class="rank-pos">{String(index + 1).padStart(2, '0')}</span>
                             <span class="rank-body">
                                 <span class="rank-title">{site.name}</span>
@@ -43,14 +43,14 @@ const ranked = rankByScoreTrustFirst(sites, (a, b) => a.name.localeCompare(b.nam
             <EmptyState standard
                 title="Nothing trending yet"
                 body="The board fills once audited sites enter the library."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="Submit a site"
                 note="no scores until there is something to score."
                 punSeed="trending-empty"
             />
         )}
         <p class="method-note" style="margin-top: var(--space-8)">
-            Ranked by WhyKnot score (editorial judgment plus automated screening). Sites whose verification has lapsed (expired, stale or failed) rank after sites with current verification. <a href="/legal/methodology">How ranking works</a>
+            Ranked by WhyKnot score (editorial judgment plus automated screening). Sites whose verification has lapsed (expired, stale or failed) rank after sites with current verification. <a href="/legal/methodology/">How ranking works</a>
         </p>
     </div>
 </Layout>

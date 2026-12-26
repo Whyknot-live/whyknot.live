@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import { validateEnv } from '../utils/env'
 import { connectMongo, getDb } from '../utils/mongo'
+import { isCheckoutOpen } from '../utils/checkout'
 import { getRazorpay, getSubscriptionPlanId, isPaymentsConfigured, PLANS } from '../utils/razorpay'
 import {
     deletePaymentEvent,
@@ -152,6 +153,9 @@ const createOrderSchema = z.object({
 })
 
 router.post('/payments/create-order', async (c) => {
+    if (!isCheckoutOpen()) {
+        return c.json({ error: 'checkout_closed' }, 503)
+    }
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
     }
@@ -213,6 +217,9 @@ const createSubSchema = z.object({
 })
 
 router.post('/payments/create-subscription', async (c) => {
+    if (!isCheckoutOpen()) {
+        return c.json({ error: 'checkout_closed' }, 503)
+    }
     if (!isPaymentsConfigured()) {
         return c.json({ error: 'payments_not_configured' }, 503)
     }

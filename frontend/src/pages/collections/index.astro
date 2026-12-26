@@ -12,7 +12,7 @@ const description = 'Hand-built collections of exceptional websites, grouped aro
 const collections = await getFlatCollections();
 ---
 
-<Layout title={title} description={description} constrainContent>
+<Layout title={title} description={description} noindex={collections.length === 0} constrainContent>
     <div class="container section">
         <Breadcrumbs trail={[{ label: 'Collections' }]} />
         <SectionHeader level={1} eyebrow="Curated" title="Collections" description={description} />
@@ -31,7 +31,7 @@ const collections = await getFlatCollections();
             <EmptyState standard
                 title="No collections yet"
                 body="Collections are built from listed sites. They open with the first curated entry."
-                actionHref="/submit"
+                actionHref="/submit/"
                 actionLabel="Suggest the first site"
                 note="a collection needs a first page."
                 punSeed="collections-empty"

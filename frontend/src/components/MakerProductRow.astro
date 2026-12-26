@@ -23,7 +23,7 @@ const domain = site.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace
 ---
 
 <li class="maker-product-row">
-    <a class="maker-product-name" href={`/sites/${site.slug}`}>{site.name}</a>
+    <a class="maker-product-name" href={`/sites/${site.slug}/`}>{site.name}</a>
     <span class="maker-product-domain">{domain}</span>
     <VerifyBadge state={site.verifyState ?? (site.verified ? 'verified' : 'unverified')} date={site.verifiedAt ? (site.verifiedAt instanceof Date ? site.verifiedAt.toISOString().slice(0, 10) : String(site.verifiedAt).slice(0, 10)) : undefined} />
     <span class="maker-product-cat">{site.category}</span>

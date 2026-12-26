@@ -28,12 +28,12 @@ export interface Props {
 const { current, counts, archiveLabel } = Astro.props;
 
 const boards: Array<{ key: LaunchBoardKey; label: string; href: string }> = [
-    { key: 'today', label: 'Today', href: '/launches' },
-    { key: 'week', label: 'This week', href: '/launches/week' },
-    { key: 'month', label: 'Month', href: '/launches/month' },
-    { key: 'rising', label: 'Rising', href: '/launches/rising' },
-    { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming' },
-    { key: 'winners', label: 'Winners', href: '/launches/winners' },
+    { key: 'today', label: 'Today', href: '/launches/' },
+    { key: 'week', label: 'This week', href: '/launches/week/' },
+    { key: 'month', label: 'Month', href: '/launches/month/' },
+    { key: 'rising', label: 'Rising', href: '/launches/rising/' },
+    { key: 'upcoming', label: 'Upcoming', href: '/launches/upcoming/' },
+    { key: 'winners', label: 'Winners', href: '/launches/winners/' },
 ];
 ---
 

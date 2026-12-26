@@ -45,7 +45,7 @@ const verifiedDateStr = site.verifiedAt ? (site.verifiedAt instanceof Date ? sit
 ---
 
 <article class="card site-card spot-card">
-    <a class="site-card-link" href={`/sites/${site.slug}`} aria-label={`${site.name}: ${site.tagline}`}>
+    <a class="site-card-link" href={`/sites/${site.slug}/`} aria-label={`${site.name}: ${site.tagline}`}>
         {site.screenshot ? (
             <div class="site-shot has-shot" data-accent={site.accent} role="img" aria-label={`Screenshot of ${site.name} (${domain})`}>
                 <img src={site.screenshot} alt="" loading="lazy" decoding="async" />

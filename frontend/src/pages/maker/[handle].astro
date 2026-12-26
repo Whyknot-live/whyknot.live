@@ -64,7 +64,7 @@ const claimLine =
 
 <Layout title={title} description={description} constrainContent>
     <div class="container section">
-        <Breadcrumbs trail={[{ label: 'Makers', href: '/makers' }, { label: maker.name }]} />
+        <Breadcrumbs trail={[{ label: 'Makers', href: '/makers/' }, { label: maker.name }]} />
         <header class="maker-hero" data-reveal>
             <Avatar name={maker.name} size="xl" />
             <div class="maker-id">
@@ -84,7 +84,7 @@ const claimLine =
             </div>
         </header>
         <p class="profile-tagline maker-bio-line" data-reveal style="--reveal-delay: 80ms">{maker.bio}</p>
-        <p class="claim-line maker-claim-line" data-reveal style="--reveal-delay: 120ms"><span data-claim-label={maker.slug}>{claimLine}</span><a class="claim-link" data-claim-link={maker.slug} href={`/maker/claim?handle=${maker.slug}`} hidden={claimState !== 'unverified'}>Claim this profile →</a></p>
+        <p class="claim-line maker-claim-line" data-reveal style="--reveal-delay: 120ms"><span data-claim-label={maker.slug}>{claimLine}</span><a class="claim-link" data-claim-link={maker.slug} href={`/maker/claim/?handle=${maker.slug}`} hidden={claimState !== 'unverified'}>Claim this profile →</a></p>
         {linkEntries.length > 0 && (
             <div class="cluster maker-links" data-reveal style="--reveal-delay: 160ms">
                 {linkEntries.map(([network, href]) => (
@@ -160,7 +160,7 @@ const claimLine =
             <div class="card-meta-row">
                 <SponsoredTag showWhy />
             </div>
-            <h3><a href="/sponsor">Sponsor this maker</a></h3>
+            <h3><a href="/sponsor/">Sponsor this maker</a></h3>
             <p class="card-tagline">One labeled placement on this page, never ranked: it cannot change scores, ranks or badges.</p>
         </aside>
     </div>

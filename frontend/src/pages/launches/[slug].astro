@@ -81,7 +81,7 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
     <div class="container section">
         <Breadcrumbs
             trail={[
-                { label: 'Launches', href: '/launches' },
+                { label: 'Launches', href: '/launches/' },
                 { label: launch.name },
             ]}
         />
@@ -120,7 +120,7 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         </a>
                         {launch.url && <a class="btn" href={launch.url}>Visit website</a>}
                         {maker && (
-                            <a href={`/maker/${maker.slug}`} class="cluster launch-maker-link">
+                            <a href={`/maker/${maker.slug}/`} class="cluster launch-maker-link">
                                 <Avatar name={maker.name} size="sm" />
                                 <strong>{maker.name}</strong>
                                 <VerifyBadge state={maker.verifyState ?? (maker.verified ? 'verified' : 'unverified')} date={maker.verifiedAt ? formatDate(maker.verifiedAt) : undefined} />
@@ -154,7 +154,7 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         <div class="card-meta-row">
                             <ScoreRing score={site.score} label="WhyKnot" size="sm" />
                             <ScoreRing score={site.performance} label="Perf" size="sm" />
-                            <a class="btn btn-ghost" href={`/sites/${site.slug}`}>Full profile</a>
+                            <a class="btn btn-ghost" href={`/sites/${site.slug}/`}>Full profile</a>
                         </div>
                         <p class="card-tagline" style="margin-top: var(--space-3)">
                             Audited {formatDate(site.publishedAt)}. Automated fields carry source and confidence on the profile.
@@ -232,14 +232,14 @@ const ogImageAlt = ogImage ? `${launch.name} website preview on WhyKnot` : undef
                         </details>
                         <div class="cluster" style="margin-top: var(--space-4)">
                             <button type="button" class="btn badge-copy" data-launch-copy>Copy snippet</button>
-                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                            <a class="btn" href={`/badges/?launch=${launch.slug}`}>Get embed badges</a>
                         </div>
                     </>
                 ) : (
                     <>
                         <p>The rank badge appears here once this launch's week is live. Until then there is no rank to share.</p>
                         <div class="cluster" style="margin-top: var(--space-4)">
-                            <a class="btn" href={`/badges?launch=${launch.slug}`}>Get embed badges</a>
+                            <a class="btn" href={`/badges/?launch=${launch.slug}`}>Get embed badges</a>
                         </div>
                     </>
                 )}

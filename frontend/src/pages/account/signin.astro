@@ -8,12 +8,12 @@ import FormField from '../../components/FormField.astro';
 
 const title = 'Sign in | WhyKnot';
 const description = 'Makers sign in by email to boost, review and comment.';
-const canonical = 'https://www.whyknot.live/account/signin';
+const canonical = 'https://www.whyknot.live/account/signin/';
 ---
 
 <Layout title={title} description={description} canonical={canonical} noindex constrainContent>
     <div class="container section stage-center">
-        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches' }, { label: 'Sign in' }]} />
+        <Breadcrumbs trail={[{ label: 'Launches', href: '/launches/' }, { label: 'Sign in' }]} />
         <SectionHeader level={1}
             eyebrow="Makers"
             title="Sign in"

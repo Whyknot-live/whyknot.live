@@ -39,7 +39,7 @@ const { title, body, actionHref, actionLabel, glyph, knot = true, knotSize = "sm
     {note && <p class="hand-note">{note}</p>}
     <div class="cluster">
         {actionHref && actionLabel && <a class="btn" href={actionHref}>{actionLabel}</a>}
-        {standard && <a class="btn btn-ghost" href="/newsletter#subscribe">Follow the newsletter</a>}
+        {standard && <a class="btn btn-ghost" href="/newsletter/#subscribe">Follow the newsletter</a>}
     </div>
     <slot name="foot" />
 </div>

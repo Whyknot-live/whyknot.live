@@ -61,7 +61,7 @@ const pillars = [
                 SEO, and tech stack, then show the evidence behind every number.
             </p>
 
-            <form class="screener-form" action="/screener/scan" method="GET">
+            <form class="screener-form" action="/screener/scan/" method="GET">
                 <div class="screener-input-wrap">
                     <span class="screener-prefix" aria-hidden="true">https://</span>
                     <input
@@ -84,7 +84,7 @@ const pillars = [
                 <div class="screener-quick-chips">
                     <span>Try an example:</span>
                     {sampleSites.map((s) => (
-                        <a href={`/screener/scan?url=${encodeURIComponent(s.url)}`} class="screener-chip">
+                        <a href={`/screener/scan/?url=${encodeURIComponent(s.url)}`} class="screener-chip">
                             {s.label}
                         </a>
                     ))}
@@ -151,8 +151,8 @@ const pillars = [
                 </p>
             </div>
             <div class="screener-cta-actions">
-                <a href="/verify" class="btn btn-secondary">About Verification</a>
-                <a href="/submit" class="btn btn-primary">Submit a launch</a>
+                <a href="/verify/" class="btn btn-secondary">About Verification</a>
+                <a href="/submit/" class="btn btn-primary">Submit a launch</a>
             </div>
         </div>
     </div>

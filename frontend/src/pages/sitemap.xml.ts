@@ -8,8 +8,6 @@ import { buildSitemapPages } from '../lib/sitemap-pages';
 import { buildSitemapResponse } from '../lib/sitemap-xml';
 import { alternativesPageSubjects } from '../lib/alternatives-page';
 
-const today = new Date().toISOString().slice(0, 10);
-
 export async function GET({ site }: { site?: URL }) {
     const origin = site?.origin || (import.meta.env.SITE as string) || 'https://www.whyknot.live';
     const [sites, collections, topics, launches, makers, issues] = await Promise.all([
@@ -22,7 +20,6 @@ export async function GET({ site }: { site?: URL }) {
     ]);
 
     const pages = buildSitemapPages({
-        today,
         sites,
         categories: facetTerms(sites, 'category'),
         stacks: stackTerms(sites),

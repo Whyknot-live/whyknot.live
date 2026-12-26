@@ -37,14 +37,14 @@ const { subjectName, rows, showHint = true } = Astro.props;
                 </p>
             )}
         </div>
-        <a href="/discover" class="btn btn-ghost" style="padding: var(--space-1) var(--space-2); font-size: var(--text-xs);">
+        <a href="/discover/" class="btn btn-ghost" style="padding: var(--space-1) var(--space-2); font-size: var(--text-xs);">
             Browse all sites →
         </a>
     </div>
 
     <div class="alt-nodes-grid">
         {rows.map((row) => (
-            <a class="alt-node alt-node-link" href={`/sites/${row.site.slug}`}>
+            <a class="alt-node alt-node-link" href={`/sites/${row.site.slug}/`}>
                 <div class="alt-node-header">
                     <span class="alt-node-name" title={row.site.name}>{row.site.name}</span>
                     <ScoreRing score={row.site.score} label="WhyKnot score" size="sm" />

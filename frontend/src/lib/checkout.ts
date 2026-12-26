@@ -26,7 +26,7 @@ export const PLAN_CTA: Record<PaidPlan, string> = {
 }
 
 /** Where a sponsor buys a slot, once money is for sale. */
-export const SPONSOR_LINK = { href: '/sponsor', label: 'Sponsor a launch' } as const
+export const SPONSOR_LINK = { href: '/sponsor/', label: 'Sponsor a launch' } as const
 
 /** What a paid card offers: a checkout button, or the launch-update link while money is closed. */
 export type PlanCta =
@@ -45,7 +45,7 @@ export function isCheckoutOpen(env: Record<string, unknown> | undefined): boolea
 /** The CTA for one paid tier, in the state money is actually in. */
 export function planCta(plan: PaidPlan, open: boolean): PlanCta {
     if (open) return { kind: 'checkout', plan, label: PLAN_CTA[plan], href: undefined }
-    return { kind: 'updates', label: 'Follow launch updates', href: '/newsletter#subscribe', plan: undefined }
+    return { kind: 'updates', label: 'Follow launch updates', href: '/newsletter/#subscribe', plan: undefined }
 }
 
 /**

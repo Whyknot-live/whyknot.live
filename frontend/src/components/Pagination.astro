@@ -12,7 +12,8 @@ const { page, totalPages, base } = Astro.props;
 if (totalPages < 1) throw new Error('Pagination requires totalPages >= 1');
 
 function hrefFor(p: number): string {
-    return p === 1 ? base : `${base}/page/${p}`;
+    const root = base.replace(/\/?$/, '/');
+    return p === 1 ? root : `${root}page/${p}/`;
 }
 
 const pageWindow: (number | '…')[] = [];

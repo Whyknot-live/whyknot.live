@@ -46,8 +46,8 @@ const schema = {
     <div class="container section">
         <Breadcrumbs
             trail={[
-                { label: 'Discover', href: '/discover' },
-                { label: site.name, href: `/sites/${site.slug}` },
+                { label: 'Discover', href: '/discover/' },
+                { label: site.name, href: `/sites/${site.slug}/` },
                 { label: 'Alternatives' },
             ]}
         />
@@ -59,11 +59,11 @@ const schema = {
         <AlternativesGraph subjectName={site.name} rows={rows} showHint={false} />
         <p class="method-note" style="margin-top: var(--space-6)">
             {ALTERNATIVES_METHOD_NOTE}
-            <a href={`/sites/${site.slug}`}>{site.name} profile</a>
+            <a href={`/sites/${site.slug}/`}>{site.name} profile</a>
         </p>
         <nav class="alt-page-next cluster" aria-label="Next steps">
-            <a class="btn" href={`/sites/${site.slug}`}>Back to {site.name}</a>
-            <a class="btn btn-ghost" href="/discover">Browse all sites</a>
+            <a class="btn" href={`/sites/${site.slug}/`}>Back to {site.name}</a>
+            <a class="btn btn-ghost" href="/discover/">Browse all sites</a>
         </nav>
     </div>
 </Layout>
