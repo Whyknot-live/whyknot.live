@@ -5,6 +5,10 @@ import {
     applyEntitlementRevoke,
     buildEntitlementGrant,
     buildEntitlementRevoke,
+    completePaymentEvent,
+    EVENT_STALE_MS,
+    PaymentEventBusyError,
+    recordPaymentEvent,
     selectEntitlement,
     type EntitlementDoc,
     type EntitlementsCollection,
@@ -354,5 +358,35 @@ describe('a refund writes the tier back', () => {
             email: 'buyer@example.com', tier: 'verified', razorpayPaymentId: 'pay_badge',
         }, new Date('2026-12-04T00:00:00Z'))
         assert.strictEqual(store.doc.tiers?.team?.status, 'refunded', 'the later old flat write wins while rolling forward')
+    })
+})
+
+describe('a paid buyer is not forgotten when the server stops halfway', () => {
+    it('lets a later delivery finish the work, and does finished work only once', async () => {
+        const rows: Array<Record<string, unknown>> = []
+        const fits = (row: Record<string, unknown>, filter: Record<string, unknown>) =>
+            Object.entries(filter).every(([key, want]) => (want as { $exists?: boolean })?.$exists === false ? !(key in row) : row[key] === want)
+        const db = { collection: () => ({
+            insertOne: async (row: Record<string, unknown>) => {
+                if (rows.some((one) => one.key === row.key)) throw Object.assign(new Error('duplicate'), { code: 11000 })
+                rows.push({ ...row })
+            },
+            findOne: async (filter: Record<string, unknown>) => rows.find((row) => fits(row, filter)) ?? null,
+            updateOne: async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => {
+                const row = rows.find((one) => fits(one, filter))
+                if (row) Object.assign(row, update.$set)
+                return { modifiedCount: row ? 1 : 0 }
+            },
+        }) } as unknown as Parameters<typeof recordPaymentEvent>[1]
+        const paid = { eventId: 'evt_1', type: 'payment.captured', raw: {} }
+        assert.equal(await recordPaymentEvent(paid, db), true)
+        await assert.rejects(recordPaymentEvent(paid, db), PaymentEventBusyError)
+        rows[0].workingAt = new Date(Date.now() - EVENT_STALE_MS - 1)
+        const both = await Promise.allSettled([recordPaymentEvent(paid, db), recordPaymentEvent(paid, db)])
+        assert.equal(both.filter((one) => one.status === 'fulfilled' && one.value).length, 1, 'one delivery takes it over')
+        await completePaymentEvent('evt_1', db)
+        assert.equal(await recordPaymentEvent(paid, db), false)
+        rows.push({ key: 'evt_old' })
+        assert.equal(await recordPaymentEvent({ ...paid, eventId: 'evt_old' }, db), false, 'a row from the old version was finished')
     })
 })

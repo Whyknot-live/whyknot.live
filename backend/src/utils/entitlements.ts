@@ -1,4 +1,4 @@
-import type { Filter } from 'mongodb'
+import type { Db, Filter } from 'mongodb'
 import { getDb } from './mongo'
 
 // Entitlements are the source of truth for paid tiers.
@@ -388,6 +388,13 @@ export class PaymentEventBusyError extends Error {
     }
 }
 
+/** How long one event may be worked on before another delivery may take it over. */
+export const EVENT_STALE_MS = 2 * 60 * 1000
+
+/**
+ * True: this event is ours to do. False: it was done before. Throws PaymentEventBusyError while somebody
+ * else is at it, so the payment company asks again: a process that died on the way must not count as done.
+ */
 export async function recordPaymentEvent(input: {
     eventId?: string
     paymentId?: string
@@ -396,8 +403,7 @@ export async function recordPaymentEvent(input: {
     type: string
     status?: string
     raw: unknown
-}): Promise<boolean> {
-    const db = getDb()
+}, db: Pick<Db, 'collection'> = getDb()): Promise<boolean> {
     const key = input.eventId ?? `${input.type}:${input.paymentId ?? input.orderId ?? input.subscriptionId ?? Date.now()}`
     for (let attempt = 0; attempt < 5; attempt += 1) {
         const at = new Date()
@@ -417,7 +423,7 @@ export async function recordPaymentEvent(input: {
         // Rows written before state existed are completed events, never fresh work to repeat.
         if (!held || held.state !== 'working') return false
         const workingAt = held.workingAt instanceof Date ? held.workingAt : null
-        if (workingAt && at.getTime() - workingAt.getTime() < 2 * 60 * 1000) throw new PaymentEventBusyError()
+        if (workingAt && at.getTime() - workingAt.getTime() < EVENT_STALE_MS) throw new PaymentEventBusyError()
         const fence = workingAt ? { workingAt } : { workingAt: { $exists: false } }
         const took = await db.collection('payment_events').updateOne(
             { key, state: 'working', ...fence },
@@ -429,8 +435,8 @@ export async function recordPaymentEvent(input: {
 }
 
 /** Completion stays with the key: a process crash cannot turn a successful grant into a new one. */
-export async function completePaymentEvent(key: string): Promise<void> {
-    await getDb().collection('payment_events').updateOne(
+export async function completePaymentEvent(key: string, db: Pick<Db, 'collection'> = getDb()): Promise<void> {
+    await db.collection('payment_events').updateOne(
         { key, state: 'working' },
         { $set: { state: 'done', doneAt: new Date() }, $unset: { workingAt: '' } },
     )
