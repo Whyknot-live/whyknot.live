@@ -213,10 +213,11 @@ describe('submission URL ownership and reuse', () => {
     it('replaces the all-status URL index with the active-only unique fence', () => {
         const src = readFileSync(new URL('../utils/mongo.ts', import.meta.url), 'utf8')
         const start = src.indexOf("const submissions = db.collection('submissions')")
-        const end = src.indexOf("{ status: 1, slotDate: 1 }", start)
+        const end = src.indexOf("submissions address index not swapped", start)
         assert.ok(start >= 0 && end > start)
         const block = src.slice(start, end)
         assert.match(block, /dropIndex\('urlNormalized_1'\)/)
+        assert.ok(block.indexOf('createIndex(') < block.indexOf('dropIndex('), 'the new fence stands before the old one goes')
         assert.match(block, /unique: true/)
         assert.match(
             block,

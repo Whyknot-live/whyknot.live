@@ -2572,6 +2572,7 @@ html.js [data-split].is-visible .ch { opacity: 1; transform: none; }
 .not-found { text-align: center; justify-items: center; }
 .not-found .knot { margin-bottom: var(--space-2); }
 .not-found h1 { text-wrap: balance; }
+.not-found p { margin-inline: auto; }
 .not-found .cluster { justify-content: center; }
 
 /* Footer colophon in a human voice. */
